@@ -1,0 +1,184 @@
+import { CatmullRomCurve3, Vector3 } from 'three';
+import type { SectionKind, TrackDef } from '../data/track01';
+import { rng } from '../core/rng';
+
+export interface Gate { index: number; s: number; cx: number; cy: number }
+export type ObstacleKind = 'chunk' | 'plate' | 'girder';
+export interface Obstacle {
+  id: number; s: number; x: number; y: number; r: number; kind: ObstacleKind;
+  small: boolean; ax: number; ay: number; freq: number; phase: number; spin: number;
+}
+export type PickupKind = 'salvage' | 'boostPad' | 'blackBox';
+export interface Pickup { id: number; kind: PickupKind; s: number; x: number; y: number; tag?: string }
+export interface Section { kind: SectionKind; name: string; s0: number; s1: number }
+
+const UP = new Vector3(0, 1, 0);
+
+/**
+ * A closed racing tube. Everything in the race lives in track-local coordinates:
+ *   s = distance along the centerline, x = lateral offset (right), y = vertical offset (up).
+ * This keeps the flight model simple and stable while the world can curve and climb freely.
+ */
+export class Track {
+  readonly def: TrackDef;
+  readonly length: number;
+  readonly step = 2;
+  readonly count: number;
+  private P: Float32Array; private T: Float32Array; private N: Float32Array; private B: Float32Array;
+  private tTable: Float32Array; private dTable: Float32Array;
+  readonly sections: Section[] = [];
+  readonly gates: Gate[] = [];
+  readonly obstacles: Obstacle[] = [];
+  readonly pickups: Pickup[] = [];
+  readonly centroid = new Vector3();
+
+  constructor(def: TrackDef) {
+    this.def = def;
+    const curve = new CatmullRomCurve3(def.points.map(p => new Vector3(...p)), true, 'centripetal');
+    // dense t-uniform sampling -> cumulative distance
+    const M = 8000; const tT = new Float32Array(M + 1), dT = new Float32Array(M + 1);
+    const a = new Vector3(), b = new Vector3();
+    curve.getPoint(0, a); let acc = 0;
+    for (let i = 1; i <= M; i++) { curve.getPoint(i / M, b); acc += b.distanceTo(a); tT[i] = i / M; dT[i] = acc; a.copy(b); }
+    this.tTable = tT; this.dTable = dT; this.length = acc;
+    this.count = Math.floor(acc / this.step);
+    const n = this.count;
+    this.P = new Float32Array(n * 3); this.T = new Float32Array(n * 3); this.N = new Float32Array(n * 3); this.B = new Float32Array(n * 3);
+    const p = new Vector3();
+    for (let i = 0; i < n; i++) { curve.getPoint(this.tAtDist(i * this.step), p); this.P.set([p.x, p.y, p.z], i * 3); this.centroid.add(p); }
+    this.centroid.multiplyScalar(1 / n);
+    const t = new Vector3(), nn = new Vector3(), bb = new Vector3();
+    for (let i = 0; i < n; i++) {
+      const i0 = ((i - 2) % n + n) % n, i1 = (i + 2) % n;
+      t.set(this.P[i1 * 3] - this.P[i0 * 3], this.P[i1 * 3 + 1] - this.P[i0 * 3 + 1], this.P[i1 * 3 + 2] - this.P[i0 * 3 + 2]).normalize();
+      nn.crossVectors(t, UP).normalize();        // right
+      bb.crossVectors(nn, t).normalize();        // up
+      this.T.set([t.x, t.y, t.z], i * 3); this.N.set([nn.x, nn.y, nn.z], i * 3); this.B.set([bb.x, bb.y, bb.z], i * 3);
+    }
+    const pts = def.points.length;
+    for (const sd of def.sections) this.sections.push({ kind: sd.kind, name: sd.name, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) });
+    this.generate();
+  }
+
+  private tAtDist(d: number): number {
+    const D = this.dTable; let lo = 0, hi = D.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] < d) lo = m; else hi = m; }
+    const f = (d - D[lo]) / Math.max(1e-6, D[hi] - D[lo]);
+    return this.tTable[lo] + (this.tTable[hi] - this.tTable[lo]) * f;
+  }
+  private distAtIndex(i: number, pts: number): number {
+    const t = i / pts, k = Math.min(this.tTable.length - 1, Math.round(t * (this.tTable.length - 1)));
+    return this.dTable[k];
+  }
+
+  wrap(s: number): number { const L = this.length; return ((s % L) + L) % L; }
+  /** signed shortest distance from a to b along the loop */
+  delta(a: number, b: number): number { let d = this.wrap(b) - this.wrap(a); const L = this.length; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; }
+
+  private lerpInto(arr: Float32Array, s: number, out: Vector3): Vector3 {
+    const f = this.wrap(s) / this.step, i = Math.floor(f) % this.count, j = (i + 1) % this.count, k = f - Math.floor(f);
+    return out.set(arr[i * 3] + (arr[j * 3] - arr[i * 3]) * k, arr[i * 3 + 1] + (arr[j * 3 + 1] - arr[i * 3 + 1]) * k, arr[i * 3 + 2] + (arr[j * 3 + 2] - arr[i * 3 + 2]) * k);
+  }
+  pointAt(s: number, out: Vector3) { return this.lerpInto(this.P, s, out); }
+  tangentAt(s: number, out: Vector3) { return this.lerpInto(this.T, s, out).normalize(); }
+  rightAt(s: number, out: Vector3) { return this.lerpInto(this.N, s, out).normalize(); }
+  upAt(s: number, out: Vector3) { return this.lerpInto(this.B, s, out).normalize(); }
+
+  private static tmpR = new Vector3(); private static tmpU = new Vector3();
+  toWorld(s: number, x: number, y: number, out: Vector3): Vector3 {
+    this.pointAt(s, out);
+    const r = this.rightAt(s, Track.tmpR), u = this.upAt(s, Track.tmpU);
+    return out.addScaledVector(r, x).addScaledVector(u, y);
+  }
+
+  sectionAt(s: number): Section | null {
+    const w = this.wrap(s);
+    for (const sec of this.sections) if (w >= sec.s0 && w <= sec.s1) return sec;
+    return null;
+  }
+
+  /** turning amount ahead (0 = straight, ~1 = hairpin) */
+  curvature(s: number, ahead = 160): number {
+    const a = this.tangentAt(s, Track.tmpR), b = this.tangentAt(s + ahead, Track.tmpU);
+    return 1 - Math.max(-1, Math.min(1, a.dot(b)));
+  }
+
+  /** +1 if positive lateral x points toward the loop's infield at s */
+  innerSign(s: number): number {
+    const p = this.pointAt(s, new Vector3()), r = this.rightAt(s, new Vector3());
+    return r.dot(this.centroid.clone().sub(p)) > 0 ? 1 : -1;
+  }
+
+  gateOffset(s: number, inTunnel: boolean): [number, number] {
+    if (inTunnel) return [0, 0];
+    return [Math.sin(s * 0.0021) * 13 + Math.sin(s * 0.0007) * 6, Math.cos(s * 0.0016) * 9];
+  }
+
+  obstaclePos(o: Obstacle, time: number): [number, number] {
+    return [o.x + o.ax * Math.sin(time * o.freq + o.phase), o.y + o.ay * Math.cos(time * o.freq * 0.8 + o.phase)];
+  }
+
+  /** Obstacles whose s lies within [s-range, s+range] (handles wrap). Fills `out`. */
+  obstaclesNear(s: number, range: number, out: Obstacle[]): Obstacle[] {
+    out.length = 0;
+    const O = this.obstacles, L = this.length;
+    const scan = (a: number, b: number) => {
+      let lo = 0, hi = O.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (O[m].s < a) lo = m + 1; else hi = m; }
+      for (let i = lo; i < O.length && O[i].s <= b; i++) out.push(O[i]);
+    };
+    const w = this.wrap(s), a = w - range, b = w + range;
+    scan(Math.max(0, a), Math.min(L, b));
+    if (a < 0) scan(L + a, L);
+    if (b > L) scan(0, b - L);
+    return out;
+  }
+
+  private generate() {
+    const R = this.def.radius, rand = rng(this.def.seed), L = this.length;
+    // gates
+    const nG = Math.round(L / this.def.gateSpacing);
+    for (let i = 0; i < nG; i++) {
+      const s = (i + 0.5) * L / nG; const tun = this.sectionAt(s)?.kind === 'tunnel';
+      const [cx, cy] = this.gateOffset(s, tun); this.gates.push({ index: i, s, cx, cy });
+    }
+    const nearGate = (s: number, d: number) => this.gates.some(g => Math.abs(this.delta(g.s, s)) < d);
+    // obstacles inside the tube
+    let id = 0;
+    for (let s = 320; s < L - 120;) {
+      const kind = this.sectionAt(s)?.kind;
+      const dense = kind === 'shards' ? 30 : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : 110;
+      s += dense * (0.6 + rand() * 0.8);
+      if (nearGate(s, 30)) continue;
+      const big = rand() < (kind === 'shards' ? 0.25 : 0.4);
+      const r = big ? 6 + rand() * 4 : 2.6 + rand() * 2.8;
+      const ang = rand() * Math.PI * 2, rad = Math.sqrt(rand()) * (R - r - 4);
+      const drift = rand() < 0.35;
+      const kr = rand();
+      this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
+        kind: kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
+        ax: drift ? 5 + rand() * 9 : 0, ay: drift ? 3 + rand() * 6 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
+    }
+    this.obstacles.sort((a, b) => a.s - b.s);
+    // pickups
+    let pid = 0;
+    for (let s = 200; s < L - 100; s += 230 + rand() * 120) {
+      const [gx, gy] = this.gateOffset(s, false);
+      const k = this.sectionAt(s)?.kind;
+      if (k === 'ionRail') continue;
+      const ox = (rand() - 0.5) * 50, oy = (rand() - 0.5) * 30;
+      this.pickups.push({ id: pid++, kind: 'salvage', s, x: Math.max(-R + 10, Math.min(R - 10, gx + ox)), y: Math.max(-R + 10, Math.min(R - 10, gy + oy)) });
+    }
+    for (const sec of this.sections) {
+      if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12, y: -6 });
+      if (sec.kind === 'tunnel') {
+        const len = sec.s1 - sec.s0;
+        [[0.25, -28, 20], [0.55, 30, -22], [0.82, -10, 32]].forEach(([f, x, y], i) =>
+          this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x, y, tag: `bb${i + 1}` }));
+      }
+    }
+    // a couple of boost pads on long straights elsewhere
+    for (let s = 600; s < L; s += 2400) if (!this.sectionAt(s)) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: 0, y: -8 });
+    this.pickups.sort((a, b) => a.s - b.s);
+  }
+}
