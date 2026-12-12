@@ -1,0 +1,143 @@
+# SpaceWaste Racer
+
+Anti-gravity racing through the wreckage of old space battles. Win races, finish salvage missions, and spend the credits on parts in the garage.
+This is the first playable slice. It has one track: **Track 01: Lyra's Veil**, a 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula. Four racers are playable.
+
+It runs in the browser for quick testing. It is built to ship on **Steam** (desktop via Electron, controller-first, Steam Deck sized).
+
+![concept](docs/concept/images/hero.png)
+
+## Run it
+
+Requires Node 20+.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open the printed URL (default http://localhost:5173).
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server with hot reload |
+| `npm run build` | Type-check plus production build into `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm test` | Vitest unit tests: economy, missions, save migration, and full AI races |
+| `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
+
+Dev helpers:
+- `?laps=1` in the URL runs a short race.
+- `F3` (or the pad's **View/Back** button) toggles the debug overlay (fps, draw calls, triangles).
+
+## Controls
+
+Throttle is always on. Ships auto-accelerate, and you control steering, braking, boost and your perk.
+
+| Action | Keyboard | Gamepad (standard / Steam Deck) |
+| --- | --- | --- |
+| Steer (left/right, up/down in the tube) | WASD / Arrows | Left stick / D-pad |
+| Brake | Space | LT or B |
+| Boost | Shift | A, RB or RT |
+| Racer perk | E | Y or LB |
+| Pause | Esc | Start |
+| Menus | Arrows + Enter / Esc, or mouse | D-pad/stick + A / B |
+
+On-screen button prompts switch to whichever device you used last.
+
+## The game
+
+**Racers.** Each racer has a ship class and a perk:
+
+| Racer | Ship | Perk |
+| --- | --- | --- |
+| Vex "Rustbucket" Okoro | Scrapper | Salvage Magnet: pulls in salvage pods and adds bonus credits |
+| Nyla Sorn | Phantom | Slipstream: drafting behind a rival charges boost fast |
+| Grokk Mar-Tuul | Hauler | Ram Plow: smashes small debris instead of taking damage |
+| K-7 "Kay" | Drone | Ghost Line: shows the optimal racing line for a few seconds |
+
+**Track sections:**
+- Launch Straight.
+- Shard Rapids: a dense debris field.
+- The Hull Tunnel, through a burning dreadnought. Three black boxes are hidden here.
+- The Veil: the nebula, with low visibility and HUD flicker.
+- Ion Rail: boost pads.
+- Reactor Core. The inner lane is a shortcut, but radiation drains your hull.
+
+You must pass through the gates. Each missed gate adds +2s.
+
+**Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
+
+**Missions:**
+- Black Box Recovery.
+- Scavenger.
+- Clean Run.
+- Hot Laps.
+
+Rewards pay out once.
+
+**Prizes.** 1st–4th pay ₡5000 / 3000 / 1500 / 250, plus ₡60 per salvage pod.
+
+## Code layout
+
+```
+src/
+  core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
+  data/      racers, parts, missions, track 01 control points + sections  (pure data)
+  game/      track spline model, race simulation, AI pilots, ship stats, economy, missions  (pure, no DOM/three)
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), nebula sky, effects
+  ui/        DOM menus / garage / HUD, focus navigation for pad + mouse
+  platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
+  main.ts    app state machine and frame loop
+electron/    main process, preload bridge, Steamworks stub
+test/        Vitest suites
+docs/        concept art and the original build prompt
+```
+
+Design notes:
+- **Simulation is separate from rendering.** The race runs at a fixed 120 Hz step in track-local coordinates: distance along the spline, plus lateral and vertical offsets inside the tube. Rendering interpolates between steps. The whole race (AI included) runs headless in Node, and the tests run complete 4-ship races that way.
+- **The platform layer is the only thing that knows about Steam.** Game code calls `platform.save`, `platform.achievements` and `platform.info` only.
+- **Steam Deck target:** 1280×800 at 60 fps. Quality presets (low/medium/high) scale bloom, debris count and pixel ratio. A resolution-scale slider is included.
+
+## Path to Steam
+
+What exists today:
+- An Electron wrapper (`electron/main.cjs`) loads `dist/`.
+- The save file is written atomically to the OS user-data folder.
+- Fullscreen and quit are wired.
+- Achievements route through `electron/steam.cjs`.
+
+Remaining steps:
+
+1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the six achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `FULL_UPGRADE`).
+2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
+3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
+4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=perk. The game reads the standard Gamepad API layout, which Steam Input provides.
+5. **Steam Deck verification:**
+   - It starts at 1280×800, all UI is navigable with the pad, and text is at least 9px at 800p.
+   - Prompts show pad glyphs.
+   - It pauses on focus loss and suspend.
+   - Test on the Deck with the "low" preset.
+6. **Store assets:** capsules, screenshots and a trailer. `docs/concept/` has key art to start from.
+
+## Status
+
+**Done.** Playable in the browser:
+- Track 01 with all sections, 4 racers with perks, and AI opponents.
+- Garage with persistent upgrades, 4 missions, results and prizes.
+- Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
+- Unit tests.
+
+**Stubbed:**
+- Steamworks calls, which are no-ops until `steamworks.js` is installed and `STEAM_APP_ID` is set.
+- Electron packaging.
+
+**Next ideas:**
+- More tracks (other battle sites).
+- Ghost replays.
+- Split-screen.
+- Cosmetic paint and patina options.
+- Online leaderboards via Steam.

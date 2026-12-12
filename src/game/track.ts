@@ -147,7 +147,7 @@ export class Track {
     let id = 0;
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
-      const dense = kind === 'shards' ? 30 : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : 110;
+      const dense = kind === 'shards' ? 40 : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : 110;
       s += dense * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       const big = rand() < (kind === 'shards' ? 0.25 : 0.4);

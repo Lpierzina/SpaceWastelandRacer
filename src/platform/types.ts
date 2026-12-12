@@ -1,0 +1,14 @@
+/** Platform abstraction: the game never talks to browser storage, Electron or Steam directly. */
+export interface SaveStore { load(): Promise<string | null>; save(data: string): Promise<void> }
+export interface Achievements { unlock(id: string): void; isUnlocked(id: string): boolean }
+export interface PlatformInfo { kind: 'web' | 'desktop'; canQuit: boolean; quit(): void; setFullscreen(on: boolean): void; steam: boolean }
+export interface Platform { save: SaveStore; achievements: Achievements; info: PlatformInfo }
+
+export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
+  FIRST_FINISH: { name: 'Wreck Racer', text: 'Finish your first race.' },
+  FIRST_WIN: { name: 'Claim Staked', text: 'Win a race.' },
+  FIRST_PART: { name: 'Bolted On', text: 'Buy your first part.' },
+  CLEAN_RACE: { name: 'Not a Scratch', text: 'Finish a race without hitting debris.' },
+  ALL_MISSIONS: { name: 'Veil Veteran', text: 'Complete every mission on Track 01.' },
+  FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a tier III part.' },
+};

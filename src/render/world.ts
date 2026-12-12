@@ -1,0 +1,308 @@
+import * as THREE from 'three';
+import type { Track, Obstacle } from '../game/track';
+import type { Race, Ship } from '../game/race';
+import type { Quality } from '../core/save';
+import { rng } from '../core/rng';
+import { checkerTexture, windowTexture } from './textures';
+
+const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
+
+/** Rotation whose local X/Y/Z follow the track's right/up/backward vectors at s. */
+function frameQuat(track: Track, s: number, out: THREE.Quaternion) {
+  track.rightAt(s, _r); track.upAt(s, _u); track.tangentAt(s, _t).negate();
+  _m.makeBasis(_r, _u, _t); return out.setFromRotationMatrix(_m);
+}
+
+const DEBRIS_COLORS = [0x3a2a4a, 0x4a3050, 0x2c2236, 0x5a3a2a, 0x40404a, 0x332a40, 0x6a4030];
+
+interface ObsRef { mesh: THREE.InstancedMesh; index: number; base: THREE.Quaternion; scale: THREE.Vector3; axis: THREE.Vector3 }
+
+/** Everything static or semi-static in the level: gates, tube guides, debris, wrecks, section set dressing, pickups. */
+export class World {
+  readonly group = new THREE.Group();
+  private gateMats: THREE.MeshBasicMaterial[] = [];
+  private obsRefs = new Map<number, ObsRef>();
+  private obsMeshes: THREE.InstancedMesh[] = [];
+  private salvage!: THREE.InstancedMesh;
+  private boxes: { mesh: THREE.Group; tag: string }[] = [];
+  private reactor!: THREE.Mesh; private reactorGlow!: THREE.Sprite;
+  private ghost!: THREE.Points;
+  private near: Obstacle[] = [];
+  private lastGateFlash = new Map<number, number>();
+
+  constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
+    const rand = rng(track.def.seed + 7);
+    this.buildGuides();
+    this.buildGates();
+    this.buildObstacles(env, rand);
+    this.buildDecor(quality, env, rand);
+    this.buildWrecks(rand);
+    this.buildSections(rand);
+    this.buildPickups(env);
+    this.buildGhost();
+  }
+
+  private buildGuides() {
+    const tr = this.track, R = tr.def.radius, L = tr.length;
+    // dotted light rails along four "corners" of the tube
+    const pos: number[] = [], col: number[] = [];
+    const cyan = new THREE.Color(0x5ff4ff), pink = new THREE.Color(0xff6fd0);
+    for (let s = 0; s < L; s += 9) for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + k * Math.PI / 2;
+      tr.toWorld(s, Math.cos(a) * R, Math.sin(a) * R, _p); pos.push(_p.x, _p.y, _p.z);
+      const c = k < 2 ? pink : cyan; col.push(c.r, c.g, c.b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.group.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2.4, map: this.glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+    // faint tube rings
+    const lp: number[] = [], seg = 28;
+    for (let s = 0; s < L; s += 80) for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+      tr.toWorld(s, Math.cos(a0) * R, Math.sin(a0) * R, _p); lp.push(_p.x, _p.y, _p.z);
+      tr.toWorld(s, Math.cos(a1) * R, Math.sin(a1) * R, _p); lp.push(_p.x, _p.y, _p.z);
+    }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+    this.group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x8a5aff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })));
+    // start / finish arch
+    const tex = checkerTexture(); tex.repeat.set(12, 1);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(R + 1.5, 1.6, 8, 64), new THREE.MeshBasicMaterial({ map: tex }));
+    tr.toWorld(0, 0, 0, arch.position); frameQuat(tr, 0, arch.quaternion); this.group.add(arch);
+  }
+
+  private buildGates() {
+    const tr = this.track, geo = new THREE.TorusGeometry(tr.def.gateRadius, 0.7, 6, 48);
+    for (const g of tr.gates) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x40e8ff });
+      this.gateMats.push(mat);
+      const m = new THREE.Mesh(geo, mat);
+      tr.toWorld(g.s, g.cx, g.cy, m.position); frameQuat(tr, g.s, m.quaternion);
+      for (let k = 0; k < 4; k++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff70d8, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const a = Math.PI / 4 + k * Math.PI / 2; sp.position.set(Math.cos(a) * tr.def.gateRadius, Math.sin(a) * tr.def.gateRadius, 0); sp.scale.setScalar(5);
+        m.add(sp);
+      }
+      this.group.add(m);
+    }
+  }
+
+  private buildObstacles(env: THREE.Texture | null, rand: () => number) {
+    const tr = this.track;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.35 });
+    const geos = { chunk: new THREE.DodecahedronGeometry(1, 0), plate: new THREE.BoxGeometry(1, 1, 1), girder: new THREE.BoxGeometry(1, 1, 1) };
+    const byKind = { chunk: [] as Obstacle[], plate: [] as Obstacle[], girder: [] as Obstacle[] };
+    for (const o of tr.obstacles) byKind[o.kind].push(o);
+    const col = new THREE.Color();
+    for (const kind of ['chunk', 'plate', 'girder'] as const) {
+      const list = byKind[kind]; if (!list.length) continue;
+      const mesh = new THREE.InstancedMesh(geos[kind], mat, list.length);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      list.forEach((o, i) => {
+        const base = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
+        const scale = kind === 'chunk' ? new THREE.Vector3(o.r * (0.85 + rand() * 0.3), o.r * (0.7 + rand() * 0.3), o.r * (0.85 + rand() * 0.3))
+          : kind === 'plate' ? new THREE.Vector3(o.r * 1.8, o.r * 0.25, o.r * 1.3) : new THREE.Vector3(o.r * 2.4, o.r * 0.35, o.r * 0.35);
+        const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
+        this.obsRefs.set(o.id, { mesh, index: i, base, scale, axis });
+        mesh.setColorAt(i, col.setHex(DEBRIS_COLORS[Math.floor(rand() * DEBRIS_COLORS.length)]).multiplyScalar(1.6));
+        this.placeObstacle(o, 0, false);
+      });
+      this.obsMeshes.push(mesh); this.group.add(mesh);
+    }
+  }
+
+  private placeObstacle(o: Obstacle, time: number, smashed: boolean) {
+    const ref = this.obsRefs.get(o.id)!;
+    const [x, y] = this.track.obstaclePos(o, time);
+    this.track.toWorld(o.s, x, y, _p);
+    _q.copy(ref.base); if (o.spin) _q.premultiply(_q2.setFromAxisAngle(ref.axis, o.spin * time));
+    _s.copy(ref.scale); if (smashed) _s.setScalar(0.0001);
+    ref.mesh.setMatrixAt(ref.index, _m.compose(_p, _q, _s));
+  }
+
+  private buildDecor(quality: Quality, env: THREE.Texture | null, rand: () => number) {
+    const tr = this.track, R = tr.def.radius, n = quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3 });
+    const geo = new THREE.DodecahedronGeometry(1, 0), plateGeo = new THREE.BoxGeometry(1, 0.2, 0.7);
+    const chunks = new THREE.InstancedMesh(geo, mat, n), plates = new THREE.InstancedMesh(plateGeo, mat, Math.floor(n / 3));
+    const col = new THREE.Color();
+    const place = (mesh: THREE.InstancedMesh, i: number, plate: boolean) => {
+      const s = rand() * tr.length; const dense = tr.sectionAt(s)?.kind === 'shards';
+      const a = rand() * Math.PI * 2, d = R + 12 + Math.pow(rand(), dense ? 3 : 1.6) * (dense ? 300 : 700);
+      tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, _p);
+      const size = (plate ? 3 : 1.5) + Math.pow(rand(), 3) * (plate ? 40 : 28) * (d / 300 + 0.4);
+      _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
+      _s.set(size * (0.7 + rand() * 0.6), size * (0.6 + rand() * 0.5), size * (0.7 + rand() * 0.6));
+      mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
+      mesh.setColorAt(i, col.setHex(DEBRIS_COLORS[Math.floor(rand() * DEBRIS_COLORS.length)]).multiplyScalar(1.3));
+    };
+    for (let i = 0; i < chunks.count; i++) place(chunks, i, false);
+    for (let i = 0; i < plates.count; i++) place(plates, i, true);
+    this.group.add(chunks, plates);
+  }
+
+  private hullMaterial(seed: number, repeat: [number, number]) {
+    const { map, emissive } = windowTexture(seed);
+    map.repeat.set(...repeat); emissive.repeat.set(...repeat);
+    return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.7, metalness: 0.4 });
+  }
+
+  private buildWrecks(rand: () => number) {
+    const tr = this.track;
+    for (let i = 0; i < 7; i++) {
+      const g = new THREE.Group(); const len = 260 + rand() * 520, th = len * (0.12 + rand() * 0.06);
+      const mat = this.hullMaterial(20 + i, [len / 60, th / 40]);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(len, th, th * 1.3), mat); g.add(body);
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(len * 0.18, th * 0.6, th * 0.5), mat); tower.position.set(len * 0.05, th * 0.75, 0); g.add(tower);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(th * 0.75, len * 0.25, 4), mat); nose.rotation.z = Math.PI / 2; nose.position.x = len * 0.62; g.add(nose);
+      const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff7030, blending: THREE.AdditiveBlending, depthWrite: false }));
+      fire.position.x = -len / 2; fire.scale.setScalar(th * 2.2); g.add(fire);
+      const s = (i + rand() * 0.5) / 7 * tr.length, a = rand() * Math.PI * 2, d = 500 + rand() * 900;
+      tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d * 0.6 + 120, g.position);
+      g.rotation.set(rand() - 0.5, rand() * 6, rand() - 0.5);
+      this.group.add(g);
+    }
+  }
+
+  private buildSections(rand: () => number) {
+    const tr = this.track, R = tr.def.radius;
+    for (const sec of tr.sections) {
+      if (sec.kind === 'tunnel') {
+        // CSV Dauntless: the track runs through the inside of its broken hull
+        const step = 22, n = Math.ceil((sec.s1 - sec.s0) / step);
+        const mat = this.hullMaterial(5, [3, 1]);
+        const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * 4);
+        const W = R * 2 + 16;
+        let k = 0;
+        for (let i = 0; i < n; i++) {
+          const s = sec.s0 + i * step; frameQuat(tr, s, _q);
+          for (const [x, y, sx, sy] of [[0, R + 8, W, 4], [0, -R - 8, W, 4], [R + 8, 0, 4, W], [-R - 8, 0, 4, W]]) {
+            tr.toWorld(s, x, y, _p); _s.set(sx, sy, step + 1); wall.setMatrixAt(k++, _m.compose(_p, _q, _s));
+          }
+        }
+        this.group.add(wall);
+        // superstructure on top of the hull and the glowing broken ends
+        for (let i = 0; i < 5; i++) {
+          const s = sec.s0 + (i + 0.5) / 5 * (sec.s1 - sec.s0); const b = new THREE.Mesh(new THREE.BoxGeometry(40 + rand() * 50, 20 + rand() * 40, 50), mat);
+          tr.toWorld(s, (rand() - 0.5) * 30, R + 20 + rand() * 20, b.position); frameQuat(tr, s, b.quaternion); this.group.add(b);
+        }
+        for (const s of [sec.s0, sec.s1]) {
+          const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff6a20, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+          tr.toWorld(s, 0, 0, f.position); f.scale.setScalar(R * 4.5); this.group.add(f);
+        }
+        // interior strip lights
+        const lp: number[] = [];
+        for (let s = sec.s0; s < sec.s1; s += 7) for (const [x, y] of [[R + 5, R + 5], [-R - 5, R + 5], [R + 5, -R - 5], [-R - 5, -R - 5]]) { tr.toWorld(s, x * 0.98, y * 0.98, _p); lp.push(_p.x, _p.y, _p.z); }
+        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+      }
+      if (sec.kind === 'veil') {
+        for (let i = 0; i < 40; i++) {
+          const s = sec.s0 + rand() * (sec.s1 - sec.s0), a = rand() * 6.28, d = R * 0.5 + rand() * 260;
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: rand() < 0.5 ? 0xff5ac8 : 0xc070ff, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.18 + rand() * 0.2 }));
+          tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, sp.position); sp.scale.setScalar(120 + rand() * 320); this.group.add(sp);
+        }
+      }
+      if (sec.kind === 'ionRail') {
+        const geo = new THREE.TorusGeometry(R - 1, 0.35, 4, 40), mat = new THREE.MeshBasicMaterial({ color: 0x1f8a9a });
+        for (let s = sec.s0; s < sec.s1; s += 70) { const m = new THREE.Mesh(geo, mat); tr.toWorld(s, 0, 0, m.position); frameQuat(tr, s, m.quaternion); this.group.add(m); }
+      }
+      if (sec.kind === 'reactor') {
+        const mid = (sec.s0 + sec.s1) / 2, sign = tr.innerSign(mid);
+        this.reactor = new THREE.Mesh(new THREE.IcosahedronGeometry(34, 2), new THREE.MeshBasicMaterial({ color: 0xffa050 }));
+        tr.toWorld(mid, sign * (R + 95), 0, this.reactor.position); this.group.add(this.reactor);
+        this.reactorGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff5020, blending: THREE.AdditiveBlending, depthWrite: false }));
+        this.reactorGlow.position.copy(this.reactor.position); this.reactorGlow.scale.setScalar(380); this.group.add(this.reactorGlow);
+        const cage = new THREE.Mesh(new THREE.TorusGeometry(52, 2, 6, 40), new THREE.MeshStandardMaterial({ color: 0x3a2a30, metalness: 0.6, roughness: 0.5 }));
+        cage.position.copy(this.reactor.position); cage.rotation.set(1, 0.4, 0); this.group.add(cage);
+        // shortcut lane markers (hazard orange) on the infield side
+        const lp: number[] = [];
+        for (let s = sec.s0; s < sec.s1; s += 10) { tr.toWorld(s, sign * R * 0.68, 0, _p); lp.push(_p.x, _p.y, _p.z); }
+        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xff7a20, size: 4, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+      }
+    }
+  }
+
+  private buildPickups(env: THREE.Texture | null) {
+    const tr = this.track;
+    const salv = tr.pickups.filter(p => p.kind === 'salvage');
+    this.salvage = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1.8, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffc83a, emissive: 0xffa000, emissiveIntensity: 1.6, metalness: 0.8, roughness: 0.3, envMap: env }), salv.length);
+    this.salvage.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(this.salvage);
+    // boost pads: chevrons
+    const pads = tr.pickups.filter(p => p.kind === 'boostPad');
+    const chev = new THREE.Shape([new THREE.Vector2(-6, -2), new THREE.Vector2(0, 4), new THREE.Vector2(6, -2), new THREE.Vector2(6, 1), new THREE.Vector2(0, 7), new THREE.Vector2(-6, 1)]);
+    const cg = new THREE.ExtrudeGeometry(chev, { depth: 0.6, bevelEnabled: false }); cg.rotateX(-Math.PI / 2);
+    const padMesh = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ color: 0x9ffcff }), pads.length);
+    pads.forEach((p, i) => { tr.toWorld(p.s, p.x, p.y, _p); frameQuat(tr, p.s, _q); padMesh.setMatrixAt(i, _m.compose(_p, _q, _s.set(1.4, 1, 1.4))); });
+    this.group.add(padMesh);
+    for (const p of tr.pickups.filter(p => p.kind === 'blackBox')) {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 4), new THREE.MeshStandardMaterial({ color: 0xff3a2a, emissive: 0xff2010, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.4 })));
+      const blink = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff2020, blending: THREE.AdditiveBlending, depthWrite: false })); blink.scale.setScalar(14); g.add(blink);
+      tr.toWorld(p.s, p.x, p.y, g.position);
+      this.group.add(g); this.boxes.push({ mesh: g, tag: p.tag! });
+    }
+  }
+
+  private buildGhost() {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(160 * 3), 3));
+    this.ghost = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x7ff8ff, size: 3.2, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.ghost.frustumCulled = false; this.ghost.visible = false; this.group.add(this.ghost);
+  }
+
+  flashGate(index: number, missed: boolean, time: number) { this.lastGateFlash.set(index, time); this.gateMats[index].color.setHex(missed ? 0xff3040 : 0xffffff); }
+
+  update(time: number, race: Race | null, player: Ship | null, foundBoxes: string[]) {
+    const tr = this.track;
+    // gates: highlight the next gate for the player
+    if (player) {
+      this.gateMats.forEach((m, i) => {
+        const f = this.lastGateFlash.get(i);
+        if (f !== undefined && time - f < 0.35) return;
+        if (i === player.nextGate) m.color.setHSL(0.5, 1, 0.65 + Math.sin(time * 10) * 0.15);
+        else m.color.setHex(0x40e8ff);
+      });
+    }
+    // obstacles near the camera move; far ones stay put (hidden by fog anyway)
+    const centre = player ? player.progress + 250 : 0;
+    for (const o of tr.obstaclesNear(centre, 900, this.near)) this.placeObstacle(o, race ? race.time : time, race ? race.smashed.has(o.id) : false);
+    for (const m of this.obsMeshes) m.instanceMatrix.needsUpdate = true;
+    // salvage pods spin; hide the ones the player already took this lap
+    const lap = player?.lap ?? 0;
+    const P = tr.pickups;
+    let i = 0;
+    for (const p of P) {
+      if (p.kind !== 'salvage') continue;
+      const taken = player?.collected.has(`${lap}:${p.id}`);
+      tr.toWorld(p.s, p.x, p.y, _p);
+      _q.setFromAxisAngle(_axis.set(0, 1, 0), time * 2 + p.id);
+      this.salvage.setMatrixAt(i++, _m.compose(_p, _q, _s.setScalar(taken ? 0.0001 : 1 + Math.sin(time * 4 + p.id) * 0.12)));
+    }
+    this.salvage.instanceMatrix.needsUpdate = true;
+    for (const b of this.boxes) {
+      b.mesh.visible = !foundBoxes.includes(b.tag) && !(player?.blackBoxes.includes(b.tag));
+      b.mesh.rotation.y = time; (b.mesh.children[1] as THREE.Sprite).material.opacity = Math.sin(time * 6) > 0 ? 1 : 0.2;
+    }
+    if (this.reactor) { const k = 1 + Math.sin(time * 3) * 0.06; this.reactor.scale.setScalar(k); this.reactorGlow.material.opacity = 0.7 + Math.sin(time * 3) * 0.25; }
+    // ghost line: ideal path through upcoming gate centres
+    if (player && player.ghost > 0) {
+      this.ghost.visible = true;
+      const arr = (this.ghost.geometry.attributes.position as THREE.BufferAttribute).array as Float32Array;
+      const G = tr.gates;
+      for (let k = 0; k < 160; k++) {
+        const s = player.progress + 20 + k * 12, w = tr.wrap(s);
+        let gi = G.findIndex(g => g.s > w); if (gi < 0) gi = 0;
+        const g1 = G[gi], g0 = G[(gi - 1 + G.length) % G.length];
+        const span = tr.delta(g0.s, g1.s), f = span > 0 ? Math.min(1, Math.max(0, tr.delta(g0.s, w) / span)) : 0;
+        const e = f * f * (3 - 2 * f);
+        tr.toWorld(s, g0.cx + (g1.cx - g0.cx) * e, g0.cy + (g1.cy - g0.cy) * e, _p);
+        arr.set([_p.x, _p.y, _p.z], k * 3);
+      }
+      this.ghost.geometry.attributes.position.needsUpdate = true;
+      (this.ghost.material as THREE.PointsMaterial).opacity = Math.min(1, player.ghost) * (0.7 + Math.sin(time * 8) * 0.3);
+    } else this.ghost.visible = false;
+  }
+}
