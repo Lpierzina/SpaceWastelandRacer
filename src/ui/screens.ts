@@ -21,6 +21,10 @@ export interface AppApi {
   resume(): void;
   restart(): void;
   quitToMenu(): void;
+  /** Phones/tablets: switch steering between tilt and thumb stick (asks for motion permission where needed). */
+  setTouchSteer(mode: 'tilt' | 'stick', done: () => void): void;
+  /** Whether the settings screen should offer touch/tilt options. */
+  showTouchOptions(): boolean;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -153,11 +157,20 @@ export class Screens {
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(2, qs.indexOf(s.quality) + 1)]; apply(3); }),
       row('Resolution scale', pct(s.resolutionScale), () => { s.resolutionScale = Math.max(0.5, Math.round((s.resolutionScale - 0.1) * 10) / 10); apply(4); }, () => { s.resolutionScale = Math.min(1, Math.round((s.resolutionScale + 0.1) * 10) / 10); apply(4); }),
       tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
-      button('Back', '', onBack),
     ];
+    if (this.app.showTouchOptions()) {
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(8));
+      items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
+      items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(9); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(9); }));
+    }
+    items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');
     el.append(box, h('div', 'tag controls-help', this.app.menu.device === 'touch'
-      ? 'Touch: drag on the left half to steer · BOOST / BRAKE / PERK buttons on the right · II to pause'
+      ? (s.touchSteer === 'tilt'
+        ? 'Touch: rotate the device like a wheel to steer, pull the top toward you / push it away to climb / dive · dragging on the left half overrides · BOOST / BRAKE / PERK on the right'
+        : 'Touch: drag on the left half to steer · BOOST / BRAKE / PERK buttons on the right · II to pause')
       : 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · perk E / Y · pause Esc / Start'));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }

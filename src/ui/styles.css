@@ -141,6 +141,9 @@ body.touch .touch-ui { display: block; }
 .tstick { position: absolute; left: calc(var(--u) * 16); top: calc(100% - var(--u) * 16); width: clamp(104px, calc(var(--u) * 24), 170px); aspect-ratio: 1; transform: translate(-50%, -50%);
   border-radius: 50%; border: 2px solid rgba(63, 240, 255, .35); background: radial-gradient(circle, rgba(63, 240, 255, .08), rgba(63, 240, 255, .02) 70%); opacity: .45; transition: opacity .15s; }
 .tstick.on { opacity: .95; }
+body.tilt .tstick:not(.on) { opacity: .6; border-style: dashed; border-color: rgba(255, 208, 74, .5); }
+body.tilt .tstick:not(.on) i { background: rgba(255, 208, 74, .35); border-color: rgba(255, 230, 150, .9); box-shadow: 0 0 14px rgba(255, 208, 74, .5); transition: transform .05s linear; }
+body.tilt .tstick:not(.on)::after { content: "TILT"; position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; text-align: center; font: 700 11px var(--mono); letter-spacing: .2em; color: rgba(255, 220, 140, .8); }
 .tstick i { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; background: rgba(63, 240, 255, .35); border: 2px solid rgba(160, 250, 255, .8); box-shadow: 0 0 14px rgba(63, 240, 255, .5); }
 .tpad { position: absolute; right: calc(var(--u) * 2.5); bottom: calc(var(--u) * 2.5); width: min(clamp(190px, calc(var(--u) * 40), 300px), 62vh); aspect-ratio: 1; }
 .tbtn { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: none; font-family: var(--sans); font-weight: 900; letter-spacing: .08em;

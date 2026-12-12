@@ -9,6 +9,8 @@ export interface Settings {
   master: number; music: number; sfx: number;
   quality: Quality; resolutionScale: number;
   fullscreen: boolean; cameraShake: boolean; invertY: boolean;
+  /** phones/tablets: steer by tilting the device, or with the on-screen thumb stick */
+  touchSteer: 'tilt' | 'stick'; tiltSensitivity: number;
 }
 
 export interface MissionProgress { progress: number; done: boolean; found?: string[] }
@@ -30,6 +32,7 @@ export interface SaveData {
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.6, sfx: 0.8, quality: 'medium', resolutionScale: 1,
   fullscreen: false, cameraShake: true, invertY: false,
+  touchSteer: 'tilt', tiltSensitivity: 1,
 });
 
 export const defaultSave = (): SaveData => ({

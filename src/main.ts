@@ -46,6 +46,7 @@ class App implements AppApi {
   private lastCount = 4;
   private debug: HTMLElement | null = null;
   private fps = 60;
+  private tiltWarned = false;
 
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
@@ -79,7 +80,12 @@ class App implements AppApi {
       document.body.classList.toggle('kbd-hidden', d === 'pad');
       document.body.classList.toggle('touch', d === 'touch');
     };
-    this.input.onDeviceChange = onDevice; onDevice(this.input.lastDevice);
+    this.input.onDeviceChange = d => { onDevice(d); this.updateTiltMode(); }; onDevice(this.input.lastDevice);
+    // tilt: show the live tilt on the stick knob; switch tilt mode on as soon as the sensor starts reporting
+    this.input.tilt.onUpdate = (sx, sy) => {
+      if (!document.body.classList.contains('tilt') && this.wantsTilt()) this.updateTiltMode();
+      if (this.input.tilt.enabled && this.mode === 'race') this.touch.showTilt(sx, sy);
+    };
     const unlock = () => { this.audio.unlock(); this.audio.setMusic(true); };
     addEventListener('pointerdown', unlock); addEventListener('touchend', unlock); addEventListener('keydown', unlock); addEventListener('gamepadconnected', unlock);
     this.screens.title();
@@ -93,6 +99,40 @@ class App implements AppApi {
     this.audio.setVolumes(s.master, s.music, s.sfx);
     this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
     this.platform.info.setFullscreen(s.fullscreen);
+    this.input.tilt.sensitivity = s.tiltSensitivity;
+    this.updateTiltMode();
+  }
+
+  // ---------------------------------------------------------------- tilt steering (phones / tablets)
+  private wantsTilt() { return this.save.settings.touchSteer === 'tilt' && this.input.lastDevice === 'touch'; }
+  private updateTiltMode() {
+    const on = this.wantsTilt() && this.input.tilt.available;
+    this.input.tilt.enabled = on;
+    document.body.classList.toggle('tilt', on);
+    if (!on) this.touch.showTilt(0, 0);
+  }
+  /** Ask for motion access if needed. Must run inside a tap handler (iOS shows its permission prompt then). */
+  private ensureTilt(): Promise<boolean> {
+    if (this.input.tilt.available) return Promise.resolve(true);
+    return this.input.tilt.request().then(ok => {
+      this.updateTiltMode();
+      if (!ok && !this.tiltWarned) {
+        this.tiltWarned = true;
+        this.notify('Tilt steering unavailable', 'Using the thumb stick. Motion sensors need permission and an https:// page.');
+      }
+      return ok;
+    });
+  }
+  showTouchOptions() { return this.input.lastDevice === 'touch' || this.input.tilt.available; }
+  setTouchSteer(mode: 'tilt' | 'stick', done: () => void) {
+    const s = this.save.settings;
+    s.touchSteer = mode;
+    const finish = () => { this.applySettings(); this.persist(); done(); };
+    if (mode === 'tilt') this.ensureTilt().then(ok => { if (!ok) s.touchSteer = 'stick'; finish(); });
+    else finish();
+  }
+  private notify(title: string, text: string) {
+    const el = h('div', 'ach', `<b>${title}</b>${text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200);
   }
   onBought(_cat: PartCategory, tier: number) {
     this.audio.buy();
@@ -103,6 +143,9 @@ class App implements AppApi {
   startRace(racerId: string) {
     this.save.lastRacer = racerId; this.persist();
     this.audio.unlock();
+    // called from the tap that starts the race, so iOS can show its motion-permission prompt here
+    if (this.wantsTilt()) void this.ensureTilt();
+    this.input.tilt.calibrate();
     const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut
     const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
     const me = racerById(racerId);
@@ -119,10 +162,16 @@ class App implements AppApi {
     this.ui.prepend(this.hud.el);
     this.menu.close();
     this.mode = 'race'; this.acc = 0; this.lastCount = 4;
+    if (this.wantsTilt()) this.hud.toast('HOLD STEADY · CENTRING TILT', '#ffd04a');
+    // keep the OS from flipping landscape/portrait while the player turns the device (works where supported, e.g. Android fullscreen)
+    if (this.wantsTilt()) {
+      const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
+      o?.lock?.(o.type).catch(() => { /* not supported (iOS, desktop) */ });
+    }
   }
-  resume() { if (!this.race) return; this.menu.close(); this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
+  resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate(); this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
   restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id); }
-  quitToMenu() { this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
+  quitToMenu() { screen.orientation?.unlock?.(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
 
   private pause() { if (this.mode !== 'race') return; this.touch.release(); this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
 
@@ -164,7 +213,8 @@ class App implements AppApi {
       }
       if (race.phase === 'countdown') {
         const n = Math.ceil(race.countdown);
-        if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); }
+        // re-centre tilt on every count so the neutral pose is how the player holds the device at GO
+        if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); this.input.tilt.calibrate(); }
       }
       this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
       this.view.renderRace(race, player, this.acc / SIM_DT, dt, this.time);

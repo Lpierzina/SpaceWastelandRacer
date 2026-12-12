@@ -3,7 +3,9 @@ import { h } from './menu';
 
 /**
  * On-screen race controls for phones and tablets.
+ * Steering is by tilting the device (src/core/tilt.ts) unless the player picks the thumb stick in Settings.
  * Left half of the screen: a floating stick that appears under your thumb (steer left/right and up/down in the tube).
+ * In tilt mode the stick stays usable as an override, and its knob shows the current tilt.
  * Right side: BOOST, BRAKE and PERK buttons. Top centre: pause.
  * Multi-touch: each pointer is tracked on its own, so you can steer and boost at once.
  */
@@ -61,6 +63,13 @@ export class TouchControls {
     const shape = (v: number) => { const a = Math.max(0, Math.abs(v) - 0.08) / 0.92; return Math.sign(v) * Math.pow(a, 1.3); };
     this.input.touch.sx = shape(dx / R);
     this.input.touch.sy = shape(-dy / R);
+  }
+
+  /** Tilt mode: show the current tilt on the idle stick so the player can see the wheel centre. */
+  showTilt(sx: number, sy: number) {
+    if (this.stickId !== null) return;
+    const R = Math.max(30, this.base.offsetWidth * 0.4);
+    this.knob.style.transform = `translate(${sx * R}px, ${-sy * R}px)`;
   }
 
   /** Clear all touch input, e.g. when the race is paused or ends. */

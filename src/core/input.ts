@@ -1,4 +1,5 @@
 import type { Controls } from '../game/race';
+import { TiltSteer } from './tilt';
 
 export type Device = 'kbd' | 'pad' | 'touch';
 
@@ -23,6 +24,7 @@ export class Input {
   private stickTimer = 0;
   private pad: Gamepad | null = null;
   readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false };
+  readonly tilt = new TiltSteer();
   lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
   onDeviceChange: ((d: Device) => void) | null = null;
 
@@ -88,7 +90,8 @@ export class Input {
       perk = perk || bt(PAD.Y) > 0.5 || bt(PAD.LB) > 0.5;
     }
     const t = this.touch;
-    if (t.sx || t.sy) { sx = t.sx; sy = t.sy; }
+    if (t.sx || t.sy) { sx = t.sx; sy = t.sy; } // thumb stick, when touched, always wins
+    else if (this.tilt.enabled && this.lastDevice === 'touch') { sx = this.tilt.sx; sy = this.tilt.sy; }
     brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk;
     if (invertY) sy = -sy;
     out.steerX = Math.max(-1, Math.min(1, sx)); out.steerY = Math.max(-1, Math.min(1, sy));

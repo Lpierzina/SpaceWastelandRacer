@@ -24,9 +24,10 @@ Open the printed URL (default http://localhost:5173).
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Vite dev server with hot reload |
+| `npm run dev:mobile` | Same, but over https on your local network, so phones can use tilt steering |
 | `npm run build` | Type-check plus production build into `dist/` |
 | `npm run preview` | Serve the production build |
-| `npm test` | Vitest unit tests: economy, missions, save migration, and full AI races |
+| `npm test` | Vitest unit tests: economy, missions, save migration, tilt maths, and full AI races |
 | `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
 
 Dev helpers:
@@ -50,22 +51,37 @@ On-screen button prompts switch to whichever device you used last.
 
 ### Phones and tablets
 
-The game runs in mobile browsers. Touch controls appear automatically when you touch the screen:
+The game runs in mobile browsers. Touch controls appear automatically when you touch the screen. You steer by **tilting the device**. The thumb stick is optional.
 
 | Action | Touch |
 | --- | --- |
-| Steer | Drag anywhere on the left half of the screen. A stick appears under your thumb. |
-| Boost / Brake / Perk | The round buttons at the bottom right. You can hold them while steering. |
+| Steer left / right | **Rotate the device like a steering wheel** |
+| Climb / dive | **Pull the top edge toward you / push it away**, like a flight stick. *Invert Y* swaps this. |
+| Steer with your thumb (optional) | Drag on the left half of the screen. While your thumb is down it overrides tilt. |
+| Boost / Brake / Perk | The round buttons at the bottom right |
 | Pause | **II** at the top centre |
-| Menus | Tap. Racer cards and garage parts need two taps (select, then confirm), so you don't race or buy by accident. Use **‹ Back** to go back. |
+| Menus | Tap. Racer cards and garage parts need two taps (select, then confirm). **‹ Back** goes back. |
+
+Tilt details:
+- **Centring:** tilt re-centres to however you are holding the device during the countdown, and again whenever you resume from pause. Hold it comfortably at GO.
+- **Indicator:** the dashed "TILT" ring at the bottom left shows your current tilt.
+- **Settings:** *Touch steering* switches between **TILT** and **STICK** (thumb stick only). *Tilt sensitivity* ranges from 50% to 200%.
+- **Portrait or landscape:** tilt works either way. On Android the screen orientation is locked during a race where the browser allows it; on iOS, turn on Rotation Lock.
+- **iPhone/iPad:** Safari asks for motion access when you start the first race. If it's denied or unavailable, the game falls back to the thumb stick.
+
+Motion sensors only work on **https://** pages. To test on a phone, run the line below and open the printed `https://<your-ip>:5173` address from a phone on the same Wi-Fi. Accept the self-signed certificate warning.
+
+```bash
+npm run dev:mobile
+```
 
 How it adapts to the screen:
 - Landscape is the best way to play, but portrait works too. The camera widens its view on tall screens, and the HUD rearranges around your thumbs.
 - Menus scroll when they don't fit, and racer cards swipe sideways.
 - Layouts adapt from small phones (about 360 px wide) up to tablets and desktop, and avoid notches and safe areas.
-- On a phone or tablet's first launch, graphics start on **Low**. You can raise the quality in Settings.
+- On a phone or tablet's first launch, graphics start on **Low**.
 
-Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and landscape) at 1280×800. To try it on a real device, run `npm run dev -- --host` and open the printed network URL from your phone on the same Wi-Fi.
+Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and landscape) at 1280×800. Tilt was tested with simulated orientation events, and the tilt maths has unit tests (`test/tilt.test.ts`).
 
 ## The game
 
@@ -156,7 +172,6 @@ Remaining steps:
 
 **Next ideas:**
 - More tracks (other battle sites).
-- Optional tilt steering on mobile.
 - Ghost replays.
 - Split-screen.
 - Cosmetic paint and patina options.
