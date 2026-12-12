@@ -15,6 +15,7 @@ import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, type Platform } from './platform';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
+import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 
@@ -32,6 +33,7 @@ class App implements AppApi {
   private view!: GameView;
   private track = new Track(TRACK01);
   private hud = new Hud();
+  private touch = new TouchControls(this.input, () => this.pause());
   private screens = new Screens(this);
   private mode: Mode = 'menu';
   private race: Race | null = null;
@@ -52,7 +54,14 @@ class App implements AppApi {
 
   async boot() {
     const loading = h('div', 'loading', 'LOADING THE VEIL…'); this.ui.append(loading);
-    this.save = deserialize(await this.platform.save.load());
+    const raw = await this.platform.save.load();
+    this.save = deserialize(raw);
+    // first launch on a phone or tablet: start on the light graphics preset
+    if (raw === null && this.input.lastDevice === 'touch') {
+      this.save.settings.quality = 'low';
+      this.save.settings.resolutionScale = Math.min(window.devicePixelRatio || 1, 2) > 1.5 ? 0.8 : 1;
+    }
+    this.hud.el.append(this.touch.el);
     await new Promise(r => setTimeout(r, 30));
     const s = this.save.settings;
     this.view = new GameView(document.getElementById('game') as HTMLCanvasElement, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
@@ -65,9 +74,14 @@ class App implements AppApi {
     addEventListener('blur', () => { if (this.mode === 'race') this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'race') this.pause(); });
     this.input.onNav(a => this.onNav(a));
-    this.input.onDeviceChange = d => { this.menu.setDevice(d); document.body.classList.toggle('kbd-hidden', d === 'pad'); };
+    const onDevice = (d: typeof this.input.lastDevice) => {
+      this.menu.setDevice(d);
+      document.body.classList.toggle('kbd-hidden', d === 'pad');
+      document.body.classList.toggle('touch', d === 'touch');
+    };
+    this.input.onDeviceChange = onDevice; onDevice(this.input.lastDevice);
     const unlock = () => { this.audio.unlock(); this.audio.setMusic(true); };
-    addEventListener('pointerdown', unlock); addEventListener('keydown', unlock); addEventListener('gamepadconnected', unlock);
+    addEventListener('pointerdown', unlock); addEventListener('touchend', unlock); addEventListener('keydown', unlock); addEventListener('gamepadconnected', unlock);
     this.screens.title();
     requestAnimationFrame(t => this.frame(t));
   }
@@ -110,7 +124,7 @@ class App implements AppApi {
   restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id); }
   quitToMenu() { this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
 
-  private pause() { if (this.mode !== 'race') return; this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
+  private pause() { if (this.mode !== 'race') return; this.touch.release(); this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
 
   private onNav(a: NavAction) {
     if (a === 'debug') { this.toggleDebug(); return; }
@@ -193,7 +207,7 @@ class App implements AppApi {
   }
 
   private finishRace(race: Race) {
-    this.mode = 'results';
+    this.mode = 'results'; this.touch.release();
     const player = race.ships.find(s => s.isPlayer)!;
     const place = race.placeOf(player);
     const prize = prizeFor(place);

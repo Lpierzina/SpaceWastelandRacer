@@ -162,7 +162,7 @@ export class GameView {
     }
     this.shake *= Math.exp(-5 * dt);
     const fov = 72 + Math.min(14, Math.max(0, (player.v - 200) / 12)) + boostK * 6;
-    this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-4 * dt)); this.camera.updateProjectionMatrix();
+    this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
     // Pink Veil fog
     const inVeil = tr.sectionAt(player.progress)?.kind === 'veil' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
@@ -183,10 +183,20 @@ export class GameView {
     tr.toWorld(this.attractS, Math.sin(time * 0.2) * 20, 14 + Math.sin(time * 0.13) * 8, _a);
     tr.toWorld(this.attractS + 90, 0, 0, _b);
     this.camera.position.copy(_a); tr.upAt(this.attractS, this.camera.up); this.camera.lookAt(_b);
-    this.camera.fov = 70; this.camera.updateProjectionMatrix();
+    this.setFov(70);
     this.fog.density = 0.00045; this.fog.color.setRGB(0.1, 0.03, 0.16);
     this.sparks.update(dt); this.speed.update(dt, 0, false);
     this.draw();
+  }
+
+  private baseFov = 72;
+  /** `fov` is tuned for a landscape 16:10 view. On tall or narrow screens (phones held upright, tablets in
+   *  portrait) widen the vertical FOV so the horizontal view stays close to what it is on a wide screen. */
+  private setFov(fov: number) {
+    const a = this.camera.aspect, ref = 1.45;
+    let f = fov;
+    if (a < ref) f = Math.min(108, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * ref / a) * 180 / Math.PI);
+    if (Math.abs(this.camera.fov - f) > 1e-3) { this.camera.fov = f; this.camera.updateProjectionMatrix(); }
   }
 
   private draw() {

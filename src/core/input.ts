@@ -1,6 +1,9 @@
 import type { Controls } from '../game/race';
 
-export type Device = 'kbd' | 'pad';
+export type Device = 'kbd' | 'pad' | 'touch';
+
+/** Written by the on-screen touch controls (src/ui/touch.ts). */
+export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean }
 export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'debug';
 
 const KEY_NAV: Record<string, NavAction> = {
@@ -19,7 +22,8 @@ export class Input {
   private stickHeld: NavAction | null = null;
   private stickTimer = 0;
   private pad: Gamepad | null = null;
-  lastDevice: Device = 'kbd';
+  readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false };
+  lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
   onDeviceChange: ((d: Device) => void) | null = null;
 
   constructor() {
@@ -31,9 +35,13 @@ export class Input {
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
-    addEventListener('mousemove', () => this.setDevice('kbd'));
+    // pointer events tell mouse and touch apart (touch screens also fire emulated mouse events)
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse') this.setDevice('kbd'); });
+    addEventListener('pointerdown', e => this.setDevice(e.pointerType === 'mouse' ? 'kbd' : 'touch'), { capture: true });
   }
 
+  /** Raise a navigation action from an on-screen control. */
+  trigger(a: NavAction) { this.emit(a); }
   onNav(fn: (a: NavAction) => void) { this.listeners.push(fn); }
   private emit(a: NavAction) { for (const l of this.listeners) l(a); }
   private setDevice(d: Device) { if (d !== this.lastDevice) { this.lastDevice = d; this.onDeviceChange?.(d); } }
@@ -79,6 +87,9 @@ export class Input {
       boost = boost || bt(PAD.A) > 0.5 || bt(PAD.RB) > 0.5 || bt(PAD.RT) > 0.5;
       perk = perk || bt(PAD.Y) > 0.5 || bt(PAD.LB) > 0.5;
     }
+    const t = this.touch;
+    if (t.sx || t.sy) { sx = t.sx; sy = t.sy; }
+    brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk;
     if (invertY) sy = -sy;
     out.steerX = Math.max(-1, Math.min(1, sx)); out.steerY = Math.max(-1, Math.min(1, sy));
     out.brake = brake; out.throttle = 1 - brake * 0.8; out.boost = boost; out.perk = perk;

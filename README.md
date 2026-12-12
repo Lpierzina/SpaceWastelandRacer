@@ -48,6 +48,25 @@ Throttle is always on. Ships auto-accelerate, and you control steering, braking,
 
 On-screen button prompts switch to whichever device you used last.
 
+### Phones and tablets
+
+The game runs in mobile browsers. Touch controls appear automatically when you touch the screen:
+
+| Action | Touch |
+| --- | --- |
+| Steer | Drag anywhere on the left half of the screen. A stick appears under your thumb. |
+| Boost / Brake / Perk | The round buttons at the bottom right. You can hold them while steering. |
+| Pause | **II** at the top centre |
+| Menus | Tap. Racer cards and garage parts need two taps (select, then confirm), so you don't race or buy by accident. Use **‹ Back** to go back. |
+
+How it adapts to the screen:
+- Landscape is the best way to play, but portrait works too. The camera widens its view on tall screens, and the HUD rearranges around your thumbs.
+- Menus scroll when they don't fit, and racer cards swipe sideways.
+- Layouts adapt from small phones (about 360 px wide) up to tablets and desktop, and avoid notches and safe areas.
+- On a phone or tablet's first launch, graphics start on **Low**. You can raise the quality in Settings.
+
+Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and landscape) at 1280×800. To try it on a real device, run `npm run dev -- --host` and open the printed network URL from your phone on the same Wi-Fi.
+
 ## The game
 
 **Racers.** Each racer has a ship class and a perk:
@@ -137,6 +156,7 @@ Remaining steps:
 
 **Next ideas:**
 - More tracks (other battle sites).
+- Optional tilt steering on mobile.
 - Ghost replays.
 - Split-screen.
 - Cosmetic paint and patina options.

@@ -52,8 +52,9 @@ export class Screens {
   private get save() { return this.app.save; }
 
   title() {
-    const el = h('div', 'screen');
-    el.append(h('h1', 'logo', 'SPACEWASTE<br>RACER'), h('div', 'tag', 'WRECK RACING · LYRA NEBULA CIRCUIT'));
+    const el = h('div', 'screen title');
+    const brand = h('div', 'brand'); brand.append(h('h1', 'logo', 'SPACEWASTE<br>RACER'), h('div', 'tag', 'WRECK RACING · LYRA NEBULA CIRCUIT'));
+    el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
       button('Race', 'Track 01 · The Veil Graveyard', () => this.racerSelect()),
@@ -77,7 +78,7 @@ export class Screens {
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
-      return { el: c, onConfirm: () => this.app.startRace(r.id) };
+      return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
     el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every racer'));
     const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
@@ -89,13 +90,13 @@ export class Screens {
     const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'credits', credits(this.save.credits))); el.append(top);
     const racer = RACERS.find(r => r.id === this.save.lastRacer) ?? RACERS[0];
     const split = h('div', 'split');
-    const rows = h('div', 'rows'); rows.style.width = 'min(62vw, calc(var(--u) * 92))';
-    const side = h('div', 'panel'); side.style.width = 'calc(var(--u) * 40)'; side.style.setProperty('--c', racer.color);
+    const rows = h('div', 'rows garage-rows');
+    const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);
     const renderSide = (cat?: PartCategory) => {
       const now = effectiveStats(racer, this.save.owned);
       let next: Stats | undefined;
       if (cat) { const t = nextTier(this.save, cat); if (t) next = effectiveStats(racer, { ...this.save.owned, [cat]: t.tier }); }
-      side.innerHTML = `<img src="${shipImg(racer)}" style="width:100%" alt=""><div class="nm" style="font-weight:900">${racer.shipName}</div>
+      side.innerHTML = `<img src="${shipImg(racer)}" alt=""><div class="nm" style="font-weight:900">${racer.shipName}</div>
         <div class="cl" style="font-family:var(--mono);color:var(--dim);margin-bottom:8px">Preview: ${racer.name}</div>${statBars(now, next)}
         ${this.save.specials.map(s => `<div class="perk">${SPECIAL_PARTS[s]?.name}: ${SPECIAL_PARTS[s]?.text}</div>`).join('')}`;
     };
@@ -107,7 +108,7 @@ export class Screens {
         <div class="d">${t ? `Next: ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${line.tiers[owned - 1].name}` : ''}</div>
         <div class="price ${t && t.price > this.save.credits ? 'no' : ''}">${t ? credits(t.price) : 'MAX'}</div>`;
       rows.append(row);
-      return { el: row, onConfirm: () => {
+      return { el: row, twoTap: true, onConfirm: () => {
         const r = buyNext(this.save, line.category);
         if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(PART_LINES.indexOf(line)); }
       } };
@@ -141,7 +142,7 @@ export class Screens {
     const apply = (i: number) => { this.app.applySettings(); this.app.persist(); redraw(i); };
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const row = (label: string, val: string, left: () => void, right: () => void, confirm?: () => void): Item => {
-      const e = h('div', 'btn set', `<span>${label}</span><span class="val arrows">${val}</span>`); return { el: e, onLeft: left, onRight: right, onConfirm: confirm ?? right };
+      const e = h('div', 'btn set', `<span>${label}</span><span class="val"><b class="arr" data-dir="-1">◀</b><span>${val}</span><b class="arr" data-dir="1">▶</b></span>`); return { el: e, onLeft: left, onRight: right, onConfirm: confirm ?? right };
     };
     const vol = (k: 'master' | 'music' | 'sfx', i: number) => row(k === 'sfx' ? 'Effects volume' : k === 'music' ? 'Music volume' : 'Master volume', pct(s[k]),
       () => { s[k] = Math.max(0, Math.round((s[k] - 0.1) * 10) / 10); apply(i); }, () => { s[k] = Math.min(1, Math.round((s[k] + 0.1) * 10) / 10); apply(i); });
@@ -154,8 +155,10 @@ export class Screens {
       tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
       button('Back', '', onBack),
     ];
-    items.forEach(i => box.append(i.el)); box.style.minWidth = 'calc(var(--u) * 60)';
-    el.append(box, h('div', 'tag', 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · perk E / Y · pause Esc / Start'));
+    items.forEach(i => box.append(i.el)); box.classList.add('settings');
+    el.append(box, h('div', 'tag controls-help', this.app.menu.device === 'touch'
+      ? 'Touch: drag on the left half to steer · BOOST / BRAKE / PERK buttons on the right · II to pause'
+      : 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · perk E / Y · pause Esc / Start'));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
@@ -181,7 +184,7 @@ export class Screens {
       ${r.missionsDone.map(m => `Mission complete: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
       Total credits: <b>${credits(this.save.credits)}</b>`;
-    const menu = h('div', 'menu'); menu.style.flexDirection = 'row';
+    const menu = h('div', 'menu menu-row');
     const items = [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(); }), button('Main menu', '', () => this.app.quitToMenu())];
     items.forEach(i => menu.append(i.el));
     el.append(t, earn, menu);
