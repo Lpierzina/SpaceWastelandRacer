@@ -8,6 +8,27 @@ export interface Controls { steerX: number; steerY: number; throttle: number; br
 export const idleControls = (): Controls => ({ steerX: 0, steerY: 0, throttle: 0, brake: 0, boost: false, perk: false });
 
 export const SHIP_RADIUS = 5;
+
+/**
+ * Feel tuning for flying through debris. The aim is "arcade flow": crashes should feel like your mistake,
+ * glancing blows should not ruin a lap, and threading debris should be rewarded.
+ */
+export const FLIGHT = {
+  /** collision sizes are a bit smaller than the visuals, so "that looked like a miss" is a miss */
+  obstacleHitScale: 0.8, shipHitRadius: 3.8,
+  /** hits off-centre by more than this fraction of the contact distance are scrapes, not crashes */
+  scrapeFraction: 0.55,
+  /** after any hit the ship can't be hit again for this long (no chain crashes) */
+  graceSeconds: 0.8,
+  crashSpeedKeep: 0.72, crashKnock: 32,
+  scrapeSpeedKeep: 0.94, scrapeKnock: 22, scrapeDamage: 0.3,
+  /** passing this close (beyond contact distance) without touching counts as a near miss */
+  nearMissMargin: 6, nearMissBoost: 0.07,
+  /** steering: how fast lateral speed builds and settles (same top lateral speed, snappier response) */
+  lateralAccelMul: 1.3, lateralDamping: 4.2,
+  /** steering assist: look-ahead time and strength of the nudge away from debris about to be clipped */
+  assistLookahead: 0.5, assistStrength: 0.6,
+};
 const RESPAWN_TIME = 3;
 const GATE_PENALTY = 2;
 
@@ -51,6 +72,12 @@ export class Ship {
   readonly collected = new Set<string>();
   readonly hitCooldown = new Map<number, number>();
   wallTime = 0;
+  /** steering assist (player setting; AI flies without it) */
+  assist = false;
+  /** seconds of post-hit invulnerability left */
+  grace = 0;
+  nearMisses = 0;
+  readonly nearSeen = new Map<number, number>();
 
   constructor(id: number, racer: RacerDef, st: ShipStats, isPlayer: boolean, gridProgress: number, gridX: number) {
     this.id = id; this.racer = racer; this.st = st; this.isPlayer = isPlayer;
@@ -75,9 +102,10 @@ export class Ship {
 }
 
 export type RaceEvent =
-  | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle }
+  | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean }
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
+  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle }
   | { type: 'gate'; ship: Ship; index: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number }
@@ -134,6 +162,7 @@ export class Race {
     for (const sh of this.ships) {
       const c = sh.finished && sh.isPlayer ? autoPilot(sh) : controls[sh.id] ?? idleControls();
       if (sh.ghost > 0) sh.ghost -= dt;
+      if (sh.grace > 0) sh.grace -= dt;
       if (sh.respawn > 0) {
         sh.respawn -= dt;
         if (sh.respawn <= 0) {
@@ -155,9 +184,10 @@ export class Race {
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
       if (sh.v < 0) sh.v = 0;
       // lateral
-      const lat = sh.st.lateral * (0.75 + 0.25 * Math.min(1, sh.v / 120));
+      const lat = sh.st.lateral * FLIGHT.lateralAccelMul * (0.75 + 0.25 * Math.min(1, sh.v / 120));
       sh.vx += c.steerX * lat * dt; sh.vy += c.steerY * lat * dt;
-      const damp = Math.exp(-3.2 * dt); sh.vx *= damp; sh.vy *= damp;
+      if (sh.assist) this.steerAssist(sh, lat, dt);
+      const damp = Math.exp(-FLIGHT.lateralDamping * dt); sh.vx *= damp; sh.vy *= damp;
       sh.x += sh.vx * dt; sh.y += sh.vy * dt;
       // tube wall
       const rr = Math.hypot(sh.x, sh.y), maxR = R - SHIP_RADIUS;
@@ -226,6 +256,9 @@ export class Race {
     }
   }
 
+  /** contact distance between a ship and an obstacle */
+  static reach(o: Obstacle) { return o.r * FLIGHT.obstacleHitScale + FLIGHT.shipHitRadius; }
+
   private collideDebris(sh: Ship) {
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
     const sw = tr.wrap(sh.progress);
@@ -234,24 +267,59 @@ export class Race {
       const until = sh.hitCooldown.get(o.id); if (until !== undefined && until > this.time) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time);
       const dz = tr.delta(o.s, sw), dx = sh.x - ox, dy = sh.y - oy;
-      const reach = o.r + SHIP_RADIUS;
-      const d2 = dx * dx + dy * dy + dz * dz * 1.6;
-      if (d2 > reach * reach) continue;
+      const reach = Race.reach(o);
+      const dl = Math.hypot(dx, dy);
+      // near miss: the obstacle passes alongside, inside the margin, without contact
+      if (Math.abs(dz) < 3 && dl >= reach && dl < reach + FLIGHT.nearMissMargin && !sh.nearSeen.has(o.id)) {
+        sh.nearSeen.set(o.id, this.time); sh.nearMisses++;
+        sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost);
+        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o });
+      }
+      if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
+      if (sh.grace > 0) continue;
       sh.hitCooldown.set(o.id, this.time + 1);
-      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      sh.nearSeen.set(o.id, this.time); // a hit is never also a near miss
+      const d = dl || 1;
       if (sh.st.perk === 'ramPlow' && o.small) {
         this.smashed.add(o.id); sh.v *= 0.96;
         this.events.push({ type: 'hit', ship: sh, strength: 0.3, smashed: true, obstacle: o });
         continue;
       }
-      const strength = clamp(sh.v / 260, 0.2, 1.4) * (o.r / 7);
-      let dmg = (6 + sh.v * 0.075) * sh.st.damageMult * (0.55 + o.r / 12);
-      if (sh.shield > 0) { sh.shield--; dmg = 0; }
+      // glancing blow (contact off to the side) = scrape: small damage, keep most speed
+      const scrape = dl > reach * FLIGHT.scrapeFraction;
+      const strength = clamp(sh.v / 260, 0.2, 1.4) * (o.r / 7) * (scrape ? 0.4 : 1);
+      let dmg = (6 + sh.v * 0.075) * sh.st.damageMult * (0.55 + o.r / 12) * (scrape ? FLIGHT.scrapeDamage : 1);
+      if (sh.shield > 0 && !scrape) { sh.shield--; dmg = 0; }
       sh.hull -= dmg; sh.hits++;
-      sh.v *= 0.5;
-      sh.vx += (dx / d) * 70; sh.vy += (dy / d) * 70;
-      this.events.push({ type: 'hit', ship: sh, strength, smashed: false, obstacle: o });
+      sh.v *= scrape ? FLIGHT.scrapeSpeedKeep : FLIGHT.crashSpeedKeep;
+      const knock = scrape ? FLIGHT.scrapeKnock : FLIGHT.crashKnock;
+      sh.vx += (dx / d) * knock; sh.vy += (dy / d) * knock;
+      sh.grace = FLIGHT.graceSeconds;
+      this.events.push({ type: 'hit', ship: sh, strength, smashed: false, obstacle: o, scrape });
     }
+    // forget near-miss bookkeeping for obstacles well behind
+    if (sh.nearSeen.size > 40) for (const [id, t] of sh.nearSeen) if (this.time - t > 3) sh.nearSeen.delete(id);
+  }
+
+  /** Steering assist: gently push the ship away from debris it is about to clip. Steering into a rock still hits it. */
+  private steerAssist(sh: Ship, lat: number, dt: number) {
+    const tr = this.track, look = Math.max(40, sh.v * FLIGHT.assistLookahead), sw = tr.wrap(sh.progress);
+    let ax = 0, ay = 0;
+    for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, this.near)) {
+      if (this.smashed.has(o.id) || (sh.st.perk === 'ramPlow' && o.small)) continue;
+      const ahead = tr.delta(sw, o.s); if (ahead <= 0) continue;
+      const t = ahead / Math.max(sh.v, 60);
+      const [ox, oy] = tr.obstaclePos(o, this.time + t);
+      const px = sh.x + sh.vx * t * 0.5, py = sh.y + sh.vy * t * 0.5; // where we are heading
+      const dx = px - ox, dy = py - oy, d = Math.hypot(dx, dy), zone = Race.reach(o) + 3;
+      if (d >= zone) continue;
+      const urgency = (1 - d / zone) * (1 - ahead / look * 0.5);
+      const nx = d > 0.3 ? dx / d : (sh.x >= ox ? 1 : -1), ny = d > 0.3 ? dy / d : 0;
+      ax += nx * urgency; ay += ny * urgency;
+    }
+    const m = Math.hypot(ax, ay);
+    if (m > 1) { ax /= m; ay /= m; }
+    sh.vx += ax * lat * FLIGHT.assistStrength * dt; sh.vy += ay * lat * FLIGHT.assistStrength * dt;
   }
 
   private collectPickups(sh: Ship) {

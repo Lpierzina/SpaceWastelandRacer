@@ -47,6 +47,7 @@ class App implements AppApi {
   private debug: HTMLElement | null = null;
   private fps = 60;
   private tiltWarned = false;
+  private nearCombo = 0; private nearLast = -10;
 
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
@@ -142,6 +143,7 @@ class App implements AppApi {
 
   startRace(racerId: string) {
     this.save.lastRacer = racerId; this.persist();
+    this.nearCombo = 0; this.nearLast = -10;
     this.audio.unlock();
     // called from the tap that starts the race, so iOS can show its motion-permission prompt here
     if (this.wantsTilt()) void this.ensureTilt();
@@ -152,7 +154,7 @@ class App implements AppApi {
     // AI rivals on the grid first, player starts at the back
     const rivals = RACERS.filter(r => r.id !== me.id);
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
-    race.addShip(me, shipStats(me, this.save), true);
+    race.addShip(me, shipStats(me, this.save), true).assist = this.save.settings.steeringAssist;
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);
@@ -237,7 +239,14 @@ class App implements AppApi {
     for (const e of events) {
       switch (e.type) {
         case 'go': this.audio.countdown(true); break;
-        case 'hit': if (e.ship.isPlayer) { if (e.smashed) this.audio.smash(); else this.audio.hit(e.strength); } break;
+        case 'hit': if (e.ship.isPlayer) { if (e.smashed) this.audio.smash(); else if (e.scrape) this.audio.scrape(); else this.audio.hit(e.strength); this.nearCombo = 0; } break;
+        case 'nearMiss':
+          if (!e.ship.isPlayer) break;
+          // chain near misses within 2.5 s into a combo
+          this.nearCombo = race.time - this.nearLast < 2.5 ? this.nearCombo + 1 : 1; this.nearLast = race.time;
+          this.audio.nearMiss(this.nearCombo);
+          this.hud.toast(this.nearCombo > 1 ? `NEAR MISS ×${this.nearCombo}` : 'NEAR MISS', '#7dffb0');
+          break;
         case 'wall': if (e.ship.isPlayer) this.audio.wall(); break;
         case 'gate': if (e.ship.isPlayer) this.audio.gate(); break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED  +2s', '#ff6070'); } break;

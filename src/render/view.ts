@@ -110,8 +110,8 @@ export class GameView {
     for (const e of events) {
       if (e.type === 'hit') {
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a);
-        this.sparks.burst(p, e.smashed ? 26 : 40, new THREE.Color(e.smashed ? 0xc080ff : 0xffa040), e.smashed ? 30 : 45);
-        if (e.ship.isPlayer) this.shake = Math.min(1.4, this.shake + 0.5 + e.strength * 0.6);
+        this.sparks.burst(p, e.smashed ? 26 : e.scrape ? 18 : 40, new THREE.Color(e.smashed ? 0xc080ff : e.scrape ? 0xffd080 : 0xffa040), e.smashed ? 30 : e.scrape ? 30 : 45);
+        if (e.ship.isPlayer) this.shake = Math.min(1.4, this.shake + (e.scrape ? 0.15 + e.strength * 0.3 : 0.5 + e.strength * 0.6));
       } else if (e.type === 'wall' && e.ship.isPlayer) {
         const p = tr.toWorld(e.ship.progress, e.ship.x * 1.1, e.ship.y * 1.1, _a); this.sparks.burst(p, 10, new THREE.Color(0x80f0ff), 25); this.shake = Math.min(1, this.shake + 0.15);
       } else if (e.type === 'destroyed') {
@@ -136,7 +136,8 @@ export class GameView {
     const k = 1 - Math.exp(-8 * dt);
     v.roll += (-sh.vx * 0.012 - v.roll) * k; v.pitch += (sh.vy * 0.006 - v.pitch) * k;
     _q.setFromEuler(_e.set(v.pitch, 0, v.roll)); g.quaternion.multiply(_q);
-    g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6;
+    g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6
+      && !(sh.grace > 0 && Math.floor(sh.grace * 14) % 2 === 0); // blink while hit-immune
     const thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting ? 1.9 : 1);
     v.model.flames.forEach((f, i) => { const b = v.model.baseFlame[i]; f.scale.set(b * (sh.boosting ? 1.3 : 1), b * (sh.boosting ? 1.3 : 1), b * (2 + thrust * 7) * (0.9 + Math.random() * 0.2)); });
     v.model.glows.forEach((gl, i) => gl.scale.setScalar(v.model.baseFlame[i] * (3 + thrust * 3)));
@@ -151,12 +152,13 @@ export class GameView {
     this.world?.update(time, race, player, []);
     // chase camera: locked to the ship along the track, smoothed sideways (no lag at high speed)
     const boostK = player.boosting ? 1 : 0;
-    if (!this.camInit) { this.camLat.set(pp.x * 0.7, pp.y * 0.7 + 7.5); this.camInit = true; }
+    const CAM_UP = 10; // ship sits low in the frame so it hides less of the debris ahead
+    if (!this.camInit) { this.camLat.set(pp.x * 0.7, pp.y * 0.7 + CAM_UP); this.camInit = true; }
     const k = 1 - Math.exp(-7 * dt);
-    this.camLat.x += (pp.x * 0.7 - this.camLat.x) * k; this.camLat.y += (pp.y * 0.7 + 7.5 - this.camLat.y) * k;
+    this.camLat.x += (pp.x * 0.7 - this.camLat.x) * k; this.camLat.y += (pp.y * 0.7 + CAM_UP - this.camLat.y) * k;
     this.camBack += (24 + boostK * 5 - this.camBack) * (1 - Math.exp(-3 * dt));
     tr.toWorld(pp.prog - this.camBack, this.camLat.x, this.camLat.y, this.camera.position);
-    tr.toWorld(pp.prog + 40, pp.x * 0.85, pp.y * 0.85 + 2, _b);
+    tr.toWorld(pp.prog + 85, pp.x * 0.85, pp.y * 0.85 + 3, _b);
     tr.upAt(pp.prog - this.camBack, _c); this.camera.up.copy(_c);
     this.camera.lookAt(_b);
     if (this.opts.cameraShake && this.shake > 0.01) {

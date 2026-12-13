@@ -27,7 +27,7 @@ Open the printed URL (default http://localhost:5173).
 | `npm run dev:mobile` | Same, but over https on your local network, so phones can use tilt steering |
 | `npm run build` | Type-check plus production build into `dist/` |
 | `npm run preview` | Serve the production build |
-| `npm test` | Vitest unit tests: economy, missions, save migration, tilt maths, and full AI races |
+| `npm test` | Vitest unit tests: economy, missions, save migration, tilt maths, full AI races, and flight-difficulty balance |
 | `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
 
 Dev helpers:
@@ -103,6 +103,14 @@ Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and la
 - Reactor Core. The inner lane is a shortcut, but radiation drains your hull.
 
 You must pass through the gates. Each missed gate adds +2s.
+
+**Flying through debris.** The game aims for arcade flow, so crashes should feel like your own mistake:
+- **Racing line:** most debris frames the path between gates. Some pieces sit in the lane to weave around, and Shard Rapids is the dense one.
+- **Scrapes vs crashes:** hit boxes are a little smaller than the rocks look. Clipping the edge of a rock is a *scrape*: small damage, and you keep most of your speed. Only a solid hit slows you hard.
+- **Grace period:** after any hit your ship blinks and can't be hit again for 0.8 s, so you can't chain-crash.
+- **Near misses:** passing close without touching gives a **NEAR MISS** and boost charge. Chains add up to a ×combo.
+- **Steering assist** (Settings, on by default): a gentle nudge away from debris you're about to clip. You can still hit things if you steer into them.
+- **Tuning:** all values live in `FLIGHT` in `src/game/race.ts`. `test/difficulty.test.ts` races simulated human-like pilots to keep the balance fair.
 
 **Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
 
