@@ -1,13 +1,13 @@
 import './ui/styles.css';
 import { Track } from './game/track';
-import { TRACK01 } from './data/track01';
+import { trackById } from './data/tracks';
 import { Race, idleControls, type Controls, type RaceEvent } from './game/race';
 import { AiPilot } from './game/ai';
 import { shipStats } from './game/stats';
 import { prizeFor } from './game/economy';
 import { applyMissions } from './game/missions';
 import { RACERS, racerById } from './data/racers';
-import { MISSIONS } from './data/missions';
+import { missionsFor } from './data/missions';
 import type { PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
@@ -31,7 +31,8 @@ class App implements AppApi {
   private input = new Input();
   private audio = new AudioSys();
   private view!: GameView;
-  private track = new Track(TRACK01);
+  private track!: Track;
+  private trackCache = new Map<string, Track>();
   private hud = new Hud();
   private touch = new TouchControls(this.input, () => this.pause());
   private screens = new Screens(this);
@@ -67,8 +68,7 @@ class App implements AppApi {
     await new Promise(r => setTimeout(r, 30));
     const s = this.save.settings;
     this.view = new GameView(document.getElementById('game') as HTMLCanvasElement, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
-    this.view.setTrack(this.track);
-    this.hud.setTrack(this.track);
+    this.useTrack(this.save.lastTrack);
     this.applySettings();
     loading.remove();
     addEventListener('resize', () => this.view.resize());
@@ -92,6 +92,29 @@ class App implements AppApi {
     this.screens.title();
     requestAnimationFrame(t => this.frame(t));
   }
+
+  // ---------------------------------------------------------------- tracks
+  private getTrack(id: string) {
+    let t = this.trackCache.get(id);
+    if (!t) { t = new Track(trackById(id)); this.trackCache.set(t.def.id, t); }
+    return t;
+  }
+  /** Switch the world, HUD map and music to a track (no-op if it is already loaded). */
+  private useTrack(id: string) {
+    const t = this.getTrack(id);
+    if (this.track === t) return;
+    this.track = t;
+    this.view.setTrack(t);
+    this.hud.setTrack(t);
+    this.audio.setProgression(t.def.music);
+  }
+  private previewTimer = 0;
+  /** Menus: show a track in the background fly-through (debounced, building a world takes a moment). */
+  previewTrack(id: string) {
+    clearTimeout(this.previewTimer);
+    this.previewTimer = window.setTimeout(() => { if (this.mode === 'menu') this.useTrack(id); }, 220);
+  }
+  currentTrackId() { return this.track.def.id; }
 
   // ---------------------------------------------------------------- AppApi
   persist() { void this.platform.save.save(serialize(this.save)); }
@@ -143,6 +166,8 @@ class App implements AppApi {
 
   startRace(racerId: string) {
     this.save.lastRacer = racerId; this.persist();
+    clearTimeout(this.previewTimer);
+    this.useTrack(this.save.lastTrack);
     this.nearCombo = 0; this.nearLast = -10;
     this.audio.unlock();
     // called from the tap that starts the race, so iOS can show its motion-permission prompt here
@@ -254,12 +279,17 @@ class App implements AppApi {
           if (!e.ship.isPlayer) break;
           if (e.pickup.kind === 'salvage') this.audio.pickup();
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
-          else { this.audio.blackBox(); const found = new Set([...(this.save.missions.blackBox.found ?? []), ...e.ship.blackBoxes]); this.hud.toast(`BLACK BOX ${found.size} / 3`, '#ff5050'); }
+          else {
+            this.audio.blackBox();
+            const def = race.track.def, mission = def.recorderTag === 'log' ? 'captainsLog' : 'blackBox';
+            const found = new Set([...(this.save.missions[mission].found ?? []), ...e.ship.blackBoxes.filter(t => t.startsWith(def.recorderTag))]);
+            this.hud.toast(`${def.recorderName} ${found.size} / 3`, '#ff5050');
+          }
           break;
         case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.toast(e.lap === race.laps - 1 ? 'FINAL LAP' : `LAP ${e.lap + 1}`, '#3ff0ff'); } break;
         case 'finish': if (e.ship.isPlayer) { this.audio.lap(); this.hud.toast(`FINISHED ${e.place}${['st', 'nd', 'rd'][e.place - 1] ?? 'th'}`, '#ffd04a'); } break;
         case 'destroyed': if (e.ship.isPlayer) this.audio.explode(); break;
-        case 'shortcut': if (e.ship.isPlayer) this.hud.toast('REACTOR SHORTCUT', '#ff8040'); break;
+        case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
         case 'ghost': if (e.ship.isPlayer) this.hud.toast('GHOST LINE', '#7ff8ff'); break;
       }
     }
@@ -271,19 +301,24 @@ class App implements AppApi {
     const place = race.placeOf(player);
     const prize = prizeFor(place);
     let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits };
-    const m = applyMissions(save, { place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes, shortcuts: player.shortcuts });
+    const m = applyMissions(save, {
+      trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
+      shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
+    });
     save = m.save;
     const bestLap = player.lapTimes.length ? Math.min(...player.lapTimes) : Infinity;
-    const prevBest = save.bestLaps[this.track.def.id] ?? Infinity;
+    const prevBest = save.bestLaps[race.track.def.id] ?? Infinity;
     const newBestLap = bestLap < prevBest;
-    if (newBestLap) save.bestLaps = { ...save.bestLaps, [this.track.def.id]: bestLap };
+    if (newBestLap) save.bestLaps = { ...save.bestLaps, [race.track.def.id]: bestLap };
     save.stats = { races: save.stats.races + 1, wins: save.stats.wins + (place === 1 ? 1 : 0), podiums: save.stats.podiums + (place <= 3 ? 1 : 0), debrisHits: save.stats.debrisHits + player.hits };
     this.save = save; this.persist();
     const ach = this.platform.achievements;
     ach.unlock('FIRST_FINISH');
     if (place === 1) ach.unlock('FIRST_WIN');
     if (player.hits === 0) ach.unlock('CLEAN_RACE');
-    if (MISSIONS.every(mm => save.missions[mm.id].done)) ach.unlock('ALL_MISSIONS');
+    if (missionsFor('track01').every(mm => save.missions[mm.id].done)) ach.unlock('ALL_MISSIONS');
+    if (missionsFor('track02').every(mm => save.missions[mm.id].done)) ach.unlock('ALL_TITAN_MISSIONS');
+    if (place === 1 && race.track.def.id === 'track02') ach.unlock('TITAN_SLAYER');
     if (m.completed.length) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
@@ -293,4 +328,6 @@ class App implements AppApi {
   }
 }
 
-new App().boot();
+const app = new App();
+if (import.meta.env.DEV) (window as unknown as { app: App }).app = app; // dev-only hook for automated screenshots
+void app.boot();

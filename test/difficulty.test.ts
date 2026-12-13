@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Track, type Obstacle } from '../src/game/track';
-import { TRACK01 } from '../src/data/track01';
+import { TRACKS } from '../src/data/tracks';
+import type { TrackDef } from '../src/data/trackTypes';
 import { Race, idleControls, type Controls } from '../src/game/race';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
@@ -32,8 +33,8 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
   };
 }
 
-function fly(horizon: number, delay: number, assist: boolean) {
-  const track = new Track(TRACK01);
+function fly(def: TrackDef, horizon: number, delay: number, assist: boolean) {
+  const track = new Track(def);
   let crashes = 0, hits = 0, near = 0, laps = 0;
   for (let seed = 1; seed <= 4; seed++) {
     const race = new Race(track, 2);
@@ -50,10 +51,11 @@ function fly(horizon: number, delay: number, assist: boolean) {
   return { crashes: crashes / laps, hits: hits / laps, near: near / laps };
 }
 
-describe('flight feel', () => {
-  const average = fly(0.7, 0.25, true);
-  const newcomer = fly(0.5, 0.32, true);
-  const noDodge = fly(0, 0.25, false);
+describe.each(TRACKS.map(t => [t.label, t] as const))('flight feel: %s', (_label, def) => {
+  const average = fly(def, 0.7, 0.25, true);
+  const newcomer = fly(def, 0.5, 0.32, true);
+  const noDodge = fly(def, 0, 0.25, false);
+  console.log(def.id, JSON.stringify({ average, newcomer, noDodge }, (_k, v) => typeof v === 'number' ? +v.toFixed(2) : v));
 
   it('an average pilot rarely crashes hard; most contact is scrapes', () => {
     expect(average.crashes).toBeLessThan(1.5);

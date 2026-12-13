@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import type { SectionKind, TrackDef } from '../data/track01';
+import type { SectionKind, SectionTheme, TitanDef, TrackDef } from '../data/trackTypes';
 import { rng } from '../core/rng';
 
 export interface Gate { index: number; s: number; cx: number; cy: number }
@@ -12,10 +12,17 @@ export type ObstacleKind = 'chunk' | 'plate' | 'girder';
 export interface Obstacle {
   id: number; s: number; x: number; y: number; r: number; kind: ObstacleKind;
   small: boolean; ax: number; ay: number; freq: number; phase: number; spin: number;
+  /** collision-only piece of a larger shape (e.g. a cannon barrel); drawn by the shape, not as debris */
+  hidden?: boolean;
+  /** pieces of one shape share a group: one hit / one near miss per shape */
+  group?: number;
 }
+/** A cannon barrel lying across the tube: the straight line { n*c + d*t } in the (x, y) cross-section at distance s. */
+export interface Barrel { id: number; s: number; angle: number; c: number; halfLen: number; radius: number }
+export interface TitanPlacement { def: TitanDef; s: number }
 export type PickupKind = 'salvage' | 'boostPad' | 'blackBox';
 export interface Pickup { id: number; kind: PickupKind; s: number; x: number; y: number; tag?: string }
-export interface Section { kind: SectionKind; name: string; s0: number; s1: number }
+export interface Section { kind: SectionKind; name: string; s0: number; s1: number; theme?: SectionTheme }
 
 const UP = new Vector3(0, 1, 0);
 
@@ -35,6 +42,8 @@ export class Track {
   readonly gates: Gate[] = [];
   readonly obstacles: Obstacle[] = [];
   readonly pickups: Pickup[] = [];
+  readonly barrels: Barrel[] = [];
+  readonly titans: TitanPlacement[] = [];
   readonly centroid = new Vector3();
 
   constructor(def: TrackDef) {
@@ -61,7 +70,8 @@ export class Track {
       this.T.set([t.x, t.y, t.z], i * 3); this.N.set([nn.x, nn.y, nn.z], i * 3); this.B.set([bb.x, bb.y, bb.z], i * 3);
     }
     const pts = def.points.length;
-    for (const sd of def.sections) this.sections.push({ kind: sd.kind, name: sd.name, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) });
+    for (const sd of def.sections) this.sections.push({ kind: sd.kind, name: sd.name, theme: sd.theme, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) });
+    for (const t of def.titans ?? []) this.titans.push({ def: t, s: this.distAtIndex(t.at, pts) });
     this.generate();
   }
 
@@ -152,7 +162,7 @@ export class Track {
     let id = 0;
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
-      const dense = kind === 'shards' ? 40 : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : 110;
+      const dense = kind === 'shards' ? (this.sectionAt(s)?.theme === 'plating' ? 52 : 40) : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : kind === 'gunDeck' ? 320 : 110;
       s += dense * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       const big = rand() < (kind === 'shards' ? 0.25 : 0.4);
@@ -176,11 +186,12 @@ export class Track {
       const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
       const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
       const drift = rand() < 0.25;
-      const kr = rand();
+      const kr = rand(), plating = this.sectionAt(s)?.theme === 'plating';
       this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
-        kind: kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
+        kind: plating ? (kr < 0.3 ? 'chunk' : kr < 0.75 ? 'plate' : 'girder') : kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
         ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
     }
+    this.generateBarrels(rand, nearGate, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
     let pid = 0;
@@ -196,11 +207,38 @@ export class Track {
       if (sec.kind === 'tunnel') {
         const len = sec.s1 - sec.s0;
         [[0.25, -28, 20], [0.55, 30, -22], [0.82, -10, 32]].forEach(([f, x, y], i) =>
-          this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x, y, tag: `bb${i + 1}` }));
+          this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x, y, tag: `${this.def.recorderTag}${i + 1}` }));
       }
     }
     // a couple of boost pads on long straights elsewhere
     for (let s = 600; s < L; s += 2400) if (!this.sectionAt(s)) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: 0, y: -8 });
     this.pickups.sort((a, b) => a.s - b.s);
+  }
+
+  /**
+   * Gun Deck: giant cannon barrels lie across the tube. Each one blocks a band just off the racing line,
+   * alternating sides, so the player weaves over / under them. Collision is a row of hidden spheres.
+   */
+  private generateBarrels(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId, bid = 0, side = 1;
+    const BARREL_R = 2.8, HIT_R = BARREL_R / 0.8; // collision spheres shrink by FLIGHT.obstacleHitScale (0.8)
+    for (const sec of this.sections) {
+      if (sec.kind !== 'gunDeck') continue;
+      for (let s = sec.s0 + 60; s < sec.s1 - 40; s += 140 + rand() * 50) {
+        if (nearGate(s, 28)) continue;
+        const angle = (rand() - 0.5) * 0.7, nx = -Math.sin(angle), ny = Math.cos(angle);
+        const [lx, ly] = this.gateOffset(s, false);
+        side = -side;
+        const c = lx * nx + ly * ny + side * (4.5 + rand() * 5.5); // just off the racing line, alternating sides
+        const halfLen = Math.sqrt(Math.max(0, R * R - c * c));
+        const b: Barrel = { id: bid++, s, angle, c, halfLen, radius: BARREL_R };
+        this.barrels.push(b);
+        const group = 100000 + b.id;
+        for (let t = -halfLen + 2; t <= halfLen - 2; t += 4) {
+          this.obstacles.push({ id: id++, s, x: nx * c + Math.cos(angle) * t, y: ny * c + Math.sin(angle) * t, r: HIT_R, kind: 'girder', small: false,
+            ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group });
+        }
+      }
+    }
   }
 }

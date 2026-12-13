@@ -77,12 +77,15 @@ export class AudioSys {
   mission() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.12, undefined, i * 0.12)); }
 
   setMusic(on: boolean) { this.musicOn = on; }
+  private roots = [57, 53, 48, 55]; // A F C G
+  /** Each track has its own 4-bar chord loop (MIDI root notes). */
+  setProgression(roots: number[]) { if (roots.length === 4) this.roots = roots; }
 
   /** Lookahead sequencer: call every frame. 8-bar loop, A minor-ish synthwave. */
   updateMusic() {
     const ctx = this.ctx; if (!ctx || !this.musicOn) { if (ctx) this.seqTime = ctx.currentTime + 0.05; return; }
     const spb = 60 / 112 / 4; // sixteenth notes
-    const roots = [57, 53, 48, 55]; // A F C G
+    const roots = this.roots;
     const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
     while (this.seqTime < ctx.currentTime + 0.15) {
       const t = this.seqTime, s = this.step % 128, bar = Math.floor(s / 16) % 4, beat = s % 16;

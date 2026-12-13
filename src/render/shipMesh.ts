@@ -1,3 +1,4 @@
+import { disposeTree } from './dispose';
 import * as THREE from 'three';
 import { SH, SHIPS } from './art/ships.js';
 import type { ShipKind } from '../data/racers';
@@ -107,17 +108,4 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
 }
 
 /** Free a ship's GPU resources. Textures shared between ships (glow sprite, environment map) are left alone. */
-export function disposeShip(model: ShipModel, shared: (THREE.Texture | null)[]) {
-  const keep = new Set(shared);
-  const textures = new Set<THREE.Texture>();
-  model.group.traverse(o => {
-    const m = o as THREE.Mesh | THREE.Sprite;
-    if (!(o instanceof THREE.Sprite) && (m as THREE.Mesh).geometry) (m as THREE.Mesh).geometry.dispose(); // sprites share one internal geometry
-    const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
-    for (const mat of mats) {
-      for (const t of [(mat as THREE.MeshStandardMaterial).map, (mat as THREE.MeshStandardMaterial).emissiveMap]) if (t && !keep.has(t)) textures.add(t);
-      mat.dispose();
-    }
-  });
-  textures.forEach(t => t.dispose());
-}
+export function disposeShip(model: ShipModel, shared: (THREE.Texture | null)[]) { disposeTree(model.group, shared); }

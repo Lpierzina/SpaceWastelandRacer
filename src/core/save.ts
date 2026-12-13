@@ -27,6 +27,7 @@ export interface SaveData {
   bestLaps: Record<string, number>;
   bestRaces: Record<string, number>;
   lastRacer: string;
+  lastTrack: string;
   stats: { races: number; wins: number; podiums: number; debrisHits: number };
   settings: Settings;
 }
@@ -48,10 +49,15 @@ export const defaultSave = (): SaveData => ({
     scavenger: { progress: 0, done: false },
     cleanRun: { progress: 0, done: false },
     hotLap: { progress: 0, done: false },
+    captainsLog: { progress: 0, done: false, found: [] },
+    gunRunner: { progress: 0, done: false },
+    cometRider: { progress: 0, done: false },
+    titanWin: { progress: 0, done: false },
   },
   bestLaps: {},
   bestRaces: {},
   lastRacer: 'vex',
+  lastTrack: 'track01',
   stats: { races: 0, wins: 0, podiums: 0, debrisHits: 0 },
   settings: defaultSettings(),
 });
