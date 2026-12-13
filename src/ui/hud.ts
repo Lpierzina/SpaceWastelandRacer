@@ -1,7 +1,15 @@
-import type { Race, Ship } from '../game/race';
+import { FLIGHT, type Race, type Ship } from '../game/race';
 import type { Track } from '../game/track';
+import type { ScreenPos } from '../render/view';
 import { h } from './menu';
 import { Vector3 } from 'three';
+
+/** HUD distances: world units to metres (matches the speed readout) */
+const M = 4;
+/** rivals get an on-screen tag within this distance along the track, and an edge arrow when close but off-screen */
+const TAG_RANGE = 2400, ARROW_RANGE = 650;
+
+interface Marker { el: HTMLElement; name: HTMLElement; info: HTMLElement; ship: Ship }
 
 export const fmtTime = (t: number) => {
   if (!isFinite(t)) return '--:--.--';
@@ -19,6 +27,13 @@ export class Hud {
   private map = h('canvas', 'map'); private mapCtx = this.map.getContext('2d')!;
   private center = h('div', 'center'); private section = h('div', 'section'); private warn = h('div', 'warn'); private vig = h('div', 'vignette');
   private toasts = h('div', 'toasts');
+  private stand = h('div', 'stand'); private ability = h('div', 'ability'); private combo = h('div', 'combo');
+  private comboText = h('b'); private comboBar = h('i');
+  private markersEl = h('div', 'markers'); private markers: Marker[] = [];
+  private sp: ScreenPos = { x: 0, y: 0, front: false, cx: 0, cy: 0, dist: 0 };
+  /** unscaled height of a rival tag, measured once per viewport size */
+  private tagH = 0; private tagFor = '';
+  private paceV = 250;
   private mapPts: [number, number][] = []; private mapBox = { minX: 0, minZ: 0, scale: 1, ox: 0, oy: 0 };
   private acc = 0;
   private lastSection = '';
@@ -26,14 +41,82 @@ export class Hud {
   baseCredits = 0;
 
   constructor() {
-    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.time, this.best);
+    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.time, this.best, this.stand);
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
-    br.append(meter('BOOST', this.boost, '#3ff0ff'), meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
+    br.append(this.ability, meter('BOOST', this.boost, '#3ff0ff'), meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
+    const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     const bl = h('div', 'bl'); bl.append(this.map);
     this.map.width = 260; this.map.height = 200;
-    this.el.append(this.vig, tl, tr, br, bl, this.section, this.center, this.warn, this.toasts);
+    this.el.append(this.vig, this.markersEl, tl, tr, br, bl, this.section, this.center, this.warn, this.toasts, this.combo);
+  }
+
+  /** One tag per rival (call at race start). */
+  setShips(ships: Ship[]) {
+    this.markersEl.replaceChildren(); this.markers = [];
+    for (const ship of ships) {
+      if (ship.isPlayer) continue;
+      const el = h('div', 'mk'), name = h('b'), info = h('i');
+      el.style.setProperty('--c', ship.racer.color); el.append(name, info); this.markersEl.append(el);
+      this.markers.push({ el, name, info, ship });
+    }
+  }
+
+  /**
+   * Rival markers, every frame: a tag over each rival on screen (place, name, gap), an arrow at the screen edge
+   * for rivals close by but out of view (behind you, or off to the side).
+   */
+  updateMarkers(race: Race, player: Ship, project: (s: Ship, out: ScreenPos) => ScreenPos) {
+    const W = this.el.clientWidth || innerWidth, H = this.el.clientHeight || innerHeight, r = this.el.getBoundingClientRect();
+    const placed: [number, number, number][] = [], edges: [number, number][] = [], tagW = Math.max(110, W * 0.09);
+    // nearest rivals first, so they keep their spot and farther tags stack above them
+    for (const m of [...this.markers].sort((a, b) => Math.abs(a.ship.progress - player.progress) - Math.abs(b.ship.progress - player.progress))) {
+      const sh = m.ship, gap = sh.progress - player.progress, sp = project(sh, this.sp);
+      const dist = Math.abs(gap);
+      if (race.phase === 'countdown' || sh.respawn > 0 || player.finished || dist > TAG_RANGE) { m.el.className = 'mk'; continue; }
+      const x = sp.x - r.left, margin = 40; let y = sp.y - r.top;
+      const onScreen = sp.front && x > margin && x < W - margin && y > margin && y < H - margin;
+      m.name.textContent = `${race.placeOf(sh)} ${sh.racer.nick}`;
+      m.info.textContent = `${gap >= 0 ? '+' : '−'}${Math.round(dist * M)}m`;
+      m.el.classList.toggle('jam', sh.jammed > 0);
+      if (onScreen) {
+        // closer rivals get bigger, clearer tags; far-off ones shrink and fade so they don't crowd the view ahead
+        const k = Math.max(0.68, Math.min(1.15, 1.15 - dist / 700 * 0.47));
+        m.el.className = `mk on${sh.jammed > 0 ? ' jam' : ''}`;
+        const key = `${W}x${H}`;
+        if (this.tagFor !== key || !this.tagH) { this.tagH = m.el.offsetHeight; this.tagFor = key; }
+        // a tag hangs above its anchor y and scales about its bottom: it covers (y - k*h, y]. Stack overlapping ones upward.
+        const h = this.tagH;
+        for (let i = 0; i < 4; i++) {
+          const hit = placed.find(([px, py, pk]) => Math.abs(px - x) < tagW * Math.max(k, pk) && y > py - pk * h && y < py + k * h);
+          if (!hit) break;
+          y = hit[1] - hit[2] * h - 2;
+        }
+        placed.push([x, y, k]);
+        m.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -135%) scale(${k})`;
+        m.el.style.opacity = dist > 350 ? '0.78' : '1';
+        m.el.style.setProperty('--a', '0deg');
+      } else if (dist < ARROW_RANGE) {
+        // off screen: pin to the screen edge in the rival's direction (behind you = along the bottom)
+        let dx = sp.cx, dy = -sp.cy;
+        if (!sp.front) dy = Math.max(Math.abs(dy), Math.abs(dx) * 0.5 + 1) * 1.5;
+        const a = Math.atan2(dy, dx), ex = W / 2 - 70, ey = H / 2 - 60;
+        const t = Math.min(ex / Math.max(1e-3, Math.abs(Math.cos(a))), ey / Math.max(1e-3, Math.abs(Math.sin(a))));
+        m.el.className = `mk edge${sh.jammed > 0 ? ' jam' : ''}`; m.el.style.opacity = '1';
+        let ex2 = W / 2 + Math.cos(a) * t, ey2 = H / 2 + Math.sin(a) * t;
+        // two rivals in the same direction: slide the second along the edge instead of on top of the first
+        const along = Math.abs(ey2 - H / 2) >= ey - 1; // pinned to the top or bottom edge
+        for (let i = 0; i < 3; i++) {
+          const hit = edges.find(([qx, qy]) => Math.abs(qx - ex2) < tagW && Math.abs(qy - ey2) < 64);
+          if (!hit) break;
+          if (along) ex2 = hit[0] + (hit[0] > W - tagW * 1.5 ? -tagW : tagW); else ey2 = hit[1] + (hit[1] > H - 140 ? -64 : 64);
+        }
+        edges.push([ex2, ey2]);
+        m.el.style.transform = `translate(${ex2}px, ${ey2}px) translate(-50%, -50%)`;
+        m.el.style.setProperty('--a', `${a * 180 / Math.PI + 90}deg`);
+      } else m.el.className = 'mk';
+    }
   }
 
   setTrack(track: Track) {
@@ -64,6 +147,11 @@ export class Hud {
     if (name !== this.lastSection) { this.lastSection = name; if (name) { this.section.textContent = name.toUpperCase(); this.section.classList.add('show'); this.sectionTimer = 2.5; } }
     if (this.sectionTimer > 0) { this.sectionTimer -= dt; if (this.sectionTimer <= 0) this.section.classList.remove('show'); }
     this.el.classList.toggle('flicker', sec?.kind === 'veil');
+    // near-miss combo meter: drains over the combo window
+    const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
+    const showCombo = player.combo >= 2 && left > 0 && !player.finished;
+    this.combo.classList.toggle('show', showCombo);
+    if (showCombo) { this.comboText.textContent = `COMBO ×${player.combo}  +${FLIGHT.nearMissCredits * Math.min(FLIGHT.maxCombo, player.combo + 1)}₡ next`; this.comboBar.style.width = `${left * 100}%`; }
     this.acc += dt; if (this.acc < 0.05) return; this.acc = 0;
     const place = race.placeOf(player);
     this.pos.innerHTML = `${ord(place)}<small> / ${race.ships.length}</small>`;
@@ -77,13 +165,48 @@ export class Hud {
     this.hull.style.width = `${Math.max(0, player.hullFrac) * 100}%`;
     this.shield.textContent = player.shield > 0 ? `SHIELD ${'◆'.repeat(player.shield)}` : '';
     const pk = player.st.perk;
-    if (pk === 'ghostLine') { this.perk.textContent = player.ghost > 0 ? 'GHOST LINE ACTIVE' : 'GHOST LINE: press perk'; this.perk.classList.toggle('on', player.ghost > 0); }
+    if (pk === 'ghostLine') { this.perk.textContent = 'GHOST LINE'; this.perk.classList.add('on'); }
     else if (pk === 'slipstream') { this.perk.textContent = player.drafting ? 'SLIPSTREAM: DRAFTING' : 'SLIPSTREAM'; this.perk.classList.toggle('on', player.drafting); }
     else if (pk === 'ramPlow') { this.perk.textContent = 'RAM PLOW READY'; this.perk.classList.add('on'); }
     else { this.perk.textContent = `SALVAGE ×1.25 · ${player.salvage} pods`; this.perk.classList.add('on'); }
-    this.warn.textContent = player.finished ? '' : player.respawn > 0 ? `HULL BREACH — RESPAWN ${Math.ceil(player.respawn)}` : player.hullFrac < 0.25 ? 'HULL CRITICAL' : '';
-    this.vig.style.boxShadow = player.hullFrac < 0.3 ? `inset 0 0 calc(var(--u) * 20) rgba(255,30,60,${0.5 - player.hullFrac})` : '';
+    this.warn.textContent = player.finished ? '' : player.respawn > 0 ? `HULL BREACH — RESPAWN ${Math.ceil(player.respawn)}`
+      : player.jammed > 0 ? 'JAMMED — NO BOOST' : player.hullFrac < 0.25 ? 'HULL CRITICAL' : '';
+    this.warn.classList.toggle('jam', player.jammed > 0 && player.respawn <= 0);
+    // red edge when the hull is low; a cyan glow when pushing the edge of the flight zone
+    this.vig.style.boxShadow = player.hullFrac < 0.3 ? `inset 0 0 calc(var(--u) * 20) rgba(255,30,60,${0.5 - player.hullFrac})`
+      : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
+    this.updateAbility(player);
+    this.updateStandings(race, player);
     this.drawMap(race, player);
+  }
+
+  private updateAbility(p: Ship) {
+    const r = p.racer, keys = '<span class="k-key">E</span><span class="k-pad">Y</span>';
+    let state: string, cls: string;
+    if (p.finished) { state = ''; cls = ''; }
+    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : 'ACTIVE'; cls = 'active'; }
+    else if (p.abilityReady) { state = 'READY'; cls = 'ready'; }
+    else { state = 'RECHARGES NEXT LAP'; cls = ''; }
+    const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';
+    if (this.ability.innerHTML !== html) this.ability.innerHTML = html;
+    this.ability.className = `ability ${cls}`;
+    this.ability.style.setProperty('--c', r.color);
+  }
+
+  /** Live standings: place, name and time gap to you (from the distance between you and your current pace). */
+  private updateStandings(race: Race, player: Ship) {
+    this.paceV += (Math.max(150, player.v) - this.paceV) * 0.1;
+    const rows = race.order.map((s, i) => {
+      let gap = '';
+      if (s !== player) {
+        if (s.finished && player.finished) gap = `${s.totalTime < player.totalTime ? '−' : '+'}${Math.abs(s.totalTime - player.totalTime).toFixed(1)}s`;
+        else if (s.finished) gap = 'FIN';
+        else { const d = s.progress - player.progress; gap = `${d >= 0 ? '▲' : '▼'}${(Math.abs(d) / this.paceV).toFixed(1)}s`; }
+      }
+      const flags = (s.jammed > 0 ? ' <em class="j">JAM</em>' : '') + (s !== player && s.abilityReady && !s.finished ? ' <em>⚡</em>' : '');
+      return `<div class="${s === player ? 'me' : ''}" style="--c:${s.racer.color}"><span>${i + 1}</span><b>${s === player ? 'YOU' : s.racer.nick}${flags}</b><i>${gap}</i></div>`;
+    }).join('');
+    if (this.stand.innerHTML !== rows) this.stand.innerHTML = rows;
   }
 
   private drawMap(race: Race, player: Ship) {
@@ -98,10 +221,12 @@ export class Hud {
       for (let s = sec.s0; s <= sec.s1; s += 40) { tr.pointAt(s, p); const [a, b] = this.mp(p.x, p.z); s === sec.s0 ? c.moveTo(a, b) : c.lineTo(a, b); }
       c.stroke();
     }
-    for (const sh of race.ships) {
+    c.font = 'bold 13px monospace'; c.textBaseline = 'middle';
+    for (const sh of [...race.ships].sort((a, b) => (a === player ? 1 : 0) - (b === player ? 1 : 0))) { // player drawn on top
       tr.pointAt(sh.progress, p); const [a, b] = this.mp(p.x, p.z);
-      c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 6 : 4, 0, 7); c.fill();
-      if (sh === player) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+      c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 7 : 5, 0, 7); c.fill();
+      c.strokeStyle = sh === player ? '#fff' : 'rgba(0,0,0,.7)'; c.lineWidth = 2; c.stroke();
+      if (sh !== player) { c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(sh.racer.nick[0], a + 8, b); c.fillText(sh.racer.nick[0], a + 8, b); }
     }
   }
 }

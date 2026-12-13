@@ -92,6 +92,9 @@ table.res { border-collapse: collapse; font-size: calc(var(--u) * 2.1); min-widt
 table.res td { padding: calc(var(--u) * .9) calc(var(--u) * 1.6); border-bottom: 1px solid rgba(255, 255, 255, .08); }
 table.res tr.me td { color: var(--cyan); font-weight: 800; }
 table.res td.n { font-family: var(--mono); text-align: right; }
+.earn .dim { color: var(--dim); }
+.perk.ab { border-left-color: var(--gold); }
+.perk.ab em { font-style: normal; color: var(--dim); }
 .earn { font-family: var(--mono); font-size: calc(var(--u) * 1.9); line-height: 1.6; }
 .earn b { color: var(--gold); }
 
@@ -137,6 +140,43 @@ table.res td.n { font-family: var(--mono); text-align: right; }
 @keyframes flicker { 0% { opacity: 1; } 50% { opacity: .55; transform: translateX(1px); } }
 .debug { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); font-family: var(--mono); font-size: 12px; background: rgba(0, 0, 0, .6); padding: 4px 8px; border-radius: 4px; color: #9f9; pointer-events: none; white-space: pre; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); color: var(--pink2); letter-spacing: .3em; background: #05010c; }
+
+/* ---------------------------------------------------------------- rival awareness, abilities, combos */
+.hud .markers { position: absolute; inset: 0; overflow: hidden; }
+.hud .mk { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; white-space: nowrap; will-change: transform; transform-origin: 50% 100%; }
+.hud .mk.on, .hud .mk.edge { display: flex; }
+.hud .mk b { font-family: var(--sans); font-weight: 900; font-size: max(11px, calc(var(--u) * 1.6)); letter-spacing: .08em; color: #fff; text-shadow: 0 1px 2px #000;
+  background: color-mix(in srgb, var(--c) 45%, rgba(10, 4, 20, .7)); border: 2px solid var(--c); border-radius: 6px; padding: 1px calc(var(--u) * .7); }
+.hud .mk i { font-style: normal; font-size: max(10px, calc(var(--u) * 1.4)); color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.hud .mk.on::after { content: ""; border: calc(var(--u) * .8) solid transparent; border-top-color: var(--c); margin-top: 1px; filter: drop-shadow(0 0 4px var(--c)); }
+.hud .mk.edge::before { content: "▲"; order: -1; color: var(--c); font-size: max(18px, calc(var(--u) * 2.8)); line-height: 1; transform: rotate(var(--a)); text-shadow: 0 0 10px var(--c), 0 0 2px #000; }
+.hud .mk.jam b { border-style: dashed; box-shadow: 0 0 10px #6ad8ff; }
+.hud .stand { margin-top: calc(var(--u) * 1.2); display: flex; flex-direction: column; gap: 2px; font-size: max(10px, calc(var(--u) * 1.55)); min-width: calc(var(--u) * 25); }
+.hud .stand div { display: grid; grid-template-columns: calc(var(--u) * 1.8) 1fr auto; align-items: center; gap: calc(var(--u) * .8); padding: 1px calc(var(--u) * .8);
+  border-left: 3px solid var(--c); background: rgba(10, 4, 20, .45); border-radius: 3px; color: #e8dff5; }
+.hud .stand div.me { background: color-mix(in srgb, var(--c) 32%, rgba(10, 4, 20, .55)); color: #fff; }
+.hud .stand b { font-weight: 700; letter-spacing: .04em; }
+.hud .stand i { font-style: normal; color: #b8a8d0; text-align: right; }
+.hud .stand em { font-style: normal; color: #ffd04a; font-size: .85em; margin-left: 4px; }
+.hud .stand em.j { color: #6ad8ff; }
+.hud .ability { font-size: calc(var(--u) * 1.75); text-align: right; color: var(--dim); margin-bottom: calc(var(--u) * .5); min-height: 1.2em; }
+.hud .ability b { color: var(--c); letter-spacing: .06em; }
+.hud .ability.ready { color: #fff; }
+.hud .ability.ready b { text-shadow: 0 0 10px var(--c); }
+.hud .ability.active { color: #fff; animation: flicker .3s steps(2) infinite; }
+.hud .ability span { display: inline-block; border: 1px solid #fff; border-radius: 4px; padding: 0 5px; margin-right: 6px; font-size: .85em; }
+body.kbd-hidden .hud .k-key, body:not(.kbd-hidden) .hud .k-pad, body.touch .hud .ability span { display: none; }
+.hud .combo { position: absolute; left: 50%; bottom: calc(var(--u) * 14); transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .2s; }
+.hud .combo.show { opacity: 1; }
+.hud .combo b { font-family: var(--sans); font-weight: 900; font-size: calc(var(--u) * 2.4); color: #7dffb0; text-shadow: 0 0 12px rgba(125, 255, 176, .7); letter-spacing: .08em; }
+.hud .combo .cbar { width: calc(var(--u) * 24); height: 4px; margin: 4px auto 0; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
+.hud .combo .cbar i { display: block; height: 100%; background: #7dffb0; }
+.hud .warn.jam { color: #8ae6ff; text-shadow: 0 0 20px #2090ff; font-size: calc(var(--u) * 3); }
+body.touch .hud .combo { bottom: calc(var(--u) * 19); }
+body.touch .hud .ability { text-align: center; }
+.tbtn.perk.used { opacity: .4; filter: grayscale(.8); }
+.tbtn.perk.ready { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 26px var(--c); } }
 
 /* ---------------------------------------------------------------- touch controls */
 .touch-ui { display: none; position: absolute; inset: 0; pointer-events: none; }
@@ -206,10 +246,20 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .tstick { top: calc(100% - var(--u) * 13); left: calc(var(--u) * 15); }
 }
 @media (orientation: portrait) {
-  body.touch .hud .br { left: calc(var(--u) * 3.5); transform: none; top: calc(var(--u) * 22); bottom: auto; width: 44vw; }
+  /* left column: race stats, standings, then boost / hull; section names and toasts in the right column under the map */
+  body.touch .hud .br { left: calc(var(--u) * 3.5); transform: none; top: calc(var(--u) * 31.5); bottom: auto; width: 44vw; }
+  body.touch .hud .section { top: calc(var(--u) * 30); left: 46vw; right: calc(var(--u) * 3.5); text-align: right; font-size: calc(var(--u) * 2.2); letter-spacing: .16em; }
+  body.touch .toasts { top: calc(var(--u) * 35); left: 46vw; right: calc(var(--u) * 3); align-items: flex-end; }
+  body.touch .toast { font-size: calc(var(--u) * 2.1); letter-spacing: .05em; text-align: right; }
+  body.touch .hud .ability { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.touch .hud .perkline { text-align: left; }
   body.touch .hud .bl { top: calc(var(--u) * 13); }
   .hud .center { top: 30%; }
+}
+/* the smallest phones: keep the speed readout clear of the pause button */
+@media (orientation: portrait) and (max-width: 360px) {
+  body.touch .hud .spd { font-size: calc(var(--u) * 5); }
+  body.touch .hud .pos { font-size: calc(var(--u) * 6.5); }
 }
 
 .brand { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2.2); }

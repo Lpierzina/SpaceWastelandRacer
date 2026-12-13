@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Track, type Obstacle, type Beam } from '../game/track';
-import type { Race, Ship } from '../game/race';
+import { Race, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
 import { checkerTexture, windowTexture } from './textures';
@@ -18,7 +18,10 @@ function frameQuat(track: Track, s: number, out: THREE.Quaternion) {
 }
 
 
-interface ObsRef { mesh: THREE.InstancedMesh; index: number; base: THREE.Quaternion; scale: THREE.Vector3; axis: THREE.Vector3 }
+interface ObsRef { mesh: THREE.InstancedMesh; index: number; base: THREE.Quaternion; scale: THREE.Vector3; axis: THREE.Vector3; danger: THREE.InstancedBufferAttribute }
+
+/** Debris danger glow: pulses hot orange-red on pieces in the player's path */
+const DANGER_COLOR = 0xff4a1a;
 
 /** Everything static or semi-static in the level: gates, tube guides, debris, wrecks, section set dressing, pickups. */
 export class World {
@@ -30,7 +33,9 @@ export class World {
   private boxes: { mesh: THREE.Group; tag: string }[] = [];
   private reactor!: THREE.Mesh; private reactorGlow!: THREE.Sprite;
   private ghost!: THREE.Points;
-  private near: Obstacle[] = [];
+  private near: Obstacle[] = []; private nearPath: Obstacle[] = [];
+  /** debris currently lit as dangerous, and the pulse of that glow */
+  private dangerLit: ObsRef[] = []; private dangerPulse = { value: 1 };
   private lastGateFlash = new Map<number, number>();
   private pal: ThemePalette;
   private env: THREE.Texture | null;
@@ -99,13 +104,16 @@ export class World {
 
   private buildObstacles(env: THREE.Texture | null, rand: () => number) {
     const tr = this.track;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.35 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.45 });
+    this.readableDebris(mat); this.outlineMat = this.makeOutlineMaterial();
     const geos = { chunk: new THREE.DodecahedronGeometry(1, 0), plate: new THREE.BoxGeometry(1, 1, 1), girder: new THREE.BoxGeometry(1, 1, 1) };
     const byKind = { chunk: [] as Obstacle[], plate: [] as Obstacle[], girder: [] as Obstacle[] };
     for (const o of tr.obstacles) if (!o.hidden) byKind[o.kind].push(o); // hidden pieces belong to bigger shapes (barrels)
     const col = new THREE.Color();
     for (const kind of ['chunk', 'plate', 'girder'] as const) {
       const list = byKind[kind]; if (!list.length) continue;
+      const danger = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1); danger.setUsage(THREE.DynamicDrawUsage);
+      geos[kind].setAttribute('aDanger', danger);
       const mesh = new THREE.InstancedMesh(geos[kind], mat, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       list.forEach((o, i) => {
@@ -113,11 +121,94 @@ export class World {
         const scale = kind === 'chunk' ? new THREE.Vector3(o.r * (0.85 + rand() * 0.3), o.r * (0.7 + rand() * 0.3), o.r * (0.85 + rand() * 0.3))
           : kind === 'plate' ? new THREE.Vector3(o.r * 1.8, o.r * 0.25, o.r * 1.3) : new THREE.Vector3(o.r * 2.4, o.r * 0.35, o.r * 0.35);
         const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
-        this.obsRefs.set(o.id, { mesh, index: i, base, scale, axis });
+        this.obsRefs.set(o.id, { mesh, index: i, base, scale, axis, danger });
         mesh.setColorAt(i, col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.6));
         this.placeObstacle(o, 0, false);
       });
       this.obsMeshes.push(mesh); this.group.add(mesh);
+      // crisp outline: a slightly larger back-face shell drawn in a flat glow colour (danger tints it hot orange)
+      const outline = new THREE.InstancedMesh(geos[kind], this.outlineMat, list.length);
+      outline.instanceMatrix = mesh.instanceMatrix; outline.frustumCulled = false; mesh.frustumCulled = false;
+      this.group.add(outline);
+    }
+  }
+
+  private outlineMat!: THREE.MeshBasicMaterial;
+  private makeOutlineMaterial() {
+    const pal = THEMES[this.track.def.theme];
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(pal.rim).lerp(new THREE.Color(0xffffff), 0.3), side: THREE.BackSide });
+    const pulse = this.dangerPulse;
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.dangerColor = { value: new THREE.Color(DANGER_COLOR) }; sh.uniforms.dangerPulse = pulse;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDanger;\nvarying float vDanger;\nvarying float vCamDist;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDanger = aDanger;\ntransformed *= 1.0 + 0.09 + 0.07 * aDanger;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvCamDist = -mvPosition.z;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 dangerColor;\nuniform float dangerPulse;\nvarying float vDanger;\nvarying float vCamDist;')
+        // no outline on debris grazing the camera (beside / behind the ship): its back faces would fill the view
+        .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if (vCamDist < 16.0) discard;\nvec4 diffuseColor = vec4( mix( diffuse * 0.75, dangerColor * (1.4 + dangerPulse), vDanger ), opacity );')
+        .replace('#include <fog_fragment>', `#ifdef USE_FOG
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * 0.42 );
+          #else
+            float fogFactor = smoothstep( fogNear, fogFar * 1.5, vFogDepth );
+          #endif
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+          #endif`);
+    };
+    return mat;
+  }
+
+  /**
+   * Make race debris easy to read: a glowing rim in the track's rim-light colour outlines every piece against the
+   * sky, fog washes it out less than the scenery, and pieces in the player's path pulse hot orange (aDanger).
+   */
+  private readableDebris(mat: THREE.MeshStandardMaterial) {
+    const rim = new THREE.Color(this.pal.rim).lerp(new THREE.Color(0xffffff), 0.25), pulse = this.dangerPulse;
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.rimColor = { value: rim }; sh.uniforms.dangerColor = { value: new THREE.Color(DANGER_COLOR) }; sh.uniforms.dangerPulse = pulse;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDanger;\nvarying float vDanger;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDanger = aDanger;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 rimColor;\nuniform vec3 dangerColor;\nuniform float dangerPulse;\nvarying float vDanger;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float rimK = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+          totalEmissiveRadiance += rimColor * rimK * 0.4 + dangerColor * vDanger * (0.3 + 0.8 * rimK) * dangerPulse;`)
+        .replace('#include <fog_fragment>', `#ifdef USE_FOG
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * 0.42 );
+          #else
+            float fogFactor = smoothstep( fogNear, fogFar * 1.5, vFogDepth );
+          #endif
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+          #endif`);
+    };
+  }
+
+  /**
+   * Light up the debris the player would hit if they let go of the stick now: predict their path over the next
+   * ~1.4 s (the nose settles back along the track) and glow pieces close to it, brighter the more central.
+   */
+  private updateDanger(race: Race, player: Ship, time: number) {
+    for (const r of this.dangerLit) { r.danger.setX(r.index, 0); r.danger.needsUpdate = true; }
+    this.dangerLit.length = 0;
+    this.dangerPulse.value = 0.7 + 0.3 * Math.sin(time * 14);
+    if (player.finished || player.respawn > 0 || player.phasing || player.ramming) return;
+    const tr = this.track, sw = tr.wrap(player.progress), fwd = Math.max(60, player.v * Math.cos(player.yaw) * Math.cos(player.pitch));
+    const look = Math.max(110, fwd * 1.4), noseX = player.v * Math.sin(player.yaw) * Math.cos(player.pitch), noseY = player.v * Math.sin(player.pitch);
+    for (const o of tr.obstaclesNear(player.progress + look / 2, look / 2 + 6, this.nearPath)) {
+      if (o.hidden || race.smashed.has(o.id) || (player.st.perk === 'ramPlow' && o.small)) continue;
+      const ahead = tr.delta(sw, o.s); if (ahead < -4) continue;
+      const t = Math.max(0, ahead) / fwd, settle = (1 - Math.exp(-3 * t)) / 3, slide = (1 - Math.exp(-3.5 * t)) / 3.5;
+      const px = player.x + noseX * settle + player.vx * slide, py = player.y + noseY * settle + player.vy * slide;
+      const [ox, oy] = tr.obstaclePos(o, race.time + t);
+      const zone = Race.reach(o) + 5, d = Math.hypot(px - ox, py - oy);
+      if (d >= zone) continue;
+      const ref = this.obsRefs.get(o.id); if (!ref) continue;
+      ref.danger.setX(ref.index, Math.min(1, (1 - d / zone) * 1.8)); ref.danger.needsUpdate = true;
+      this.dangerLit.push(ref);
     }
   }
 
@@ -444,6 +535,7 @@ export class World {
     const centre = player ? player.progress + 250 : 0;
     for (const o of tr.obstaclesNear(centre, 900, this.near)) this.placeObstacle(o, race ? race.time : time, race ? race.smashed.has(o.id) : false);
     for (const m of this.obsMeshes) m.instanceMatrix.needsUpdate = true;
+    if (race && player) this.updateDanger(race, player, time);
     // salvage pods spin; hide the ones the player already took this lap
     const lap = player?.lap ?? 0;
     const P = tr.pickups;
@@ -468,13 +560,13 @@ export class World {
     }
     if (this.cometDrift) (this.cometDrift.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(time * 5) * 0.25;
     if (this.reactor) { const k = 1 + Math.sin(time * 3) * 0.06; this.reactor.scale.setScalar(k); this.reactorGlow.material.opacity = 0.7 + Math.sin(time * 3) * 0.25; }
-    // ghost line: ideal path through upcoming gate centres
-    if (player && player.ghost > 0) {
+    // ghost line (K-7's passive): the ideal path through the upcoming gate centres
+    if (player && player.st.perk === 'ghostLine' && !player.finished) {
       this.ghost.visible = true;
       const arr = (this.ghost.geometry.attributes.position as THREE.BufferAttribute).array as Float32Array;
       const G = tr.gates;
       for (let k = 0; k < 160; k++) {
-        const s = player.progress + 20 + k * 12, w = tr.wrap(s);
+        const s = player.progress + 30 + k * 9, w = tr.wrap(s);
         let gi = G.findIndex(g => g.s > w); if (gi < 0) gi = 0;
         const g1 = G[gi], g0 = G[(gi - 1 + G.length) % G.length];
         const span = tr.delta(g0.s, g1.s), f = span > 0 ? Math.min(1, Math.max(0, tr.delta(g0.s, w) / span)) : 0;
@@ -483,7 +575,7 @@ export class World {
         arr.set([_p.x, _p.y, _p.z], k * 3);
       }
       this.ghost.geometry.attributes.position.needsUpdate = true;
-      (this.ghost.material as THREE.PointsMaterial).opacity = Math.min(1, player.ghost) * (0.7 + Math.sin(time * 8) * 0.3);
+      (this.ghost.material as THREE.PointsMaterial).opacity = 0.55 + Math.sin(time * 4) * 0.15;
     } else this.ghost.visible = false;
   }
 

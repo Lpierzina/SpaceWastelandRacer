@@ -75,6 +75,17 @@ export class AudioSys {
   boom(v: number) { if (v < 0.03) return; this.noise(0.9 + v * 0.8, 260 + v * 500, 0.12 + v * 0.35, 0.5); this.tone(55, 0.7 + v * 0.5, 'sine', 0.1 + v * 0.3, 28); }
   /** a Crossfire beam firing close by */
   zap() { this.tone(1900, 0.32, 'sawtooth', 0.045, 240); this.noise(0.25, 7000, 0.05, 6); }
+  /** a racer's ability firing: each has its own sound */
+  ability(kind: 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse') {
+    if (kind === 'towHook') { this.tone(1500, 0.18, 'square', 0.07, 500); this.noise(0.2, 5000, 0.08, 4); }
+    else if (kind === 'phaseDash') { this.tone(400, 0.5, 'sine', 0.12, 2400); this.tone(800, 0.5, 'triangle', 0.06, 3200, 0.05); }
+    else if (kind === 'ramCharge') { this.tone(110, 0.6, 'sawtooth', 0.12, 220); this.noise(0.5, 900, 0.2, 1); }
+    else { this.tone(2400, 0.5, 'sawtooth', 0.06, 120); this.noise(0.45, 3000, 0.16, 2); }
+  }
+  /** caught by an EMP: crackling static */
+  jammed() { this.noise(0.5, 2600, 0.12, 6); for (let i = 0; i < 6; i++) this.tone(2200 + ((i * 1777) % 2400), 0.04, 'square', 0.05, undefined, i * 0.07); }
+  /** tow-hook slingshot */
+  sling() { this.tone(250, 0.35, 'sawtooth', 0.1, 1800); }
   explode() { this.noise(1.2, 1200, 0.5); this.tone(70, 0.9, 'sine', 0.5, 30); }
   ui(confirm = false) { this.tone(confirm ? 990 : 660, 0.06, 'square', 0.05); }
   buy() { this.tone(523, 0.1, 'square', 0.08); this.tone(1046, 0.25, 'square', 0.08, undefined, 0.09); }

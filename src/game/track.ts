@@ -7,6 +7,11 @@ export interface Gate { index: number; s: number; cx: number; cy: number }
 const CORRIDOR = 13;
 /** share of debris placed in the racing lane (the rest frames it) */
 const ON_LINE = 0.14, ON_LINE_SHARDS = 0.22;
+/** The flight zone is wide open (free flight), so debris is spread through all of it: more pieces than the
+ *  racing lane alone would need, with the same number sitting right on the line. */
+const SPREAD = 0.6;
+/** Tube radius the gate weave and lane layout were first designed for; wider tracks scale them up. */
+const BASE_RADIUS = 44;
 
 export type ObstacleKind = 'chunk' | 'plate' | 'girder';
 export interface Obstacle {
@@ -43,6 +48,9 @@ export class Track {
   readonly step = 2;
   readonly count: number;
   private P: Float32Array; private T: Float32Array; private N: Float32Array; private B: Float32Array;
+  /** how fast the centerline turns, per unit of s: [toward right, toward up] (rad per unit) */
+  private K: Float32Array;
+  private kOut: [number, number] = [0, 0];
   private tTable: Float32Array; private dTable: Float32Array;
   readonly sections: Section[] = [];
   readonly gates: Gate[] = [];
@@ -76,6 +84,15 @@ export class Track {
       bb.crossVectors(nn, t).normalize();        // up
       this.T.set([t.x, t.y, t.z], i * 3); this.N.set([nn.x, nn.y, nn.z], i * 3); this.B.set([bb.x, bb.y, bb.z], i * 3);
     }
+    // curvature: change of the tangent over +-20 units, split into its right / up parts
+    this.K = new Float32Array(n * 2);
+    const kw = 10, T = this.T, N = this.N, B = this.B;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + kw) % n) * 3, b = ((i - kw) % n + n) % n * 3, inv = 1 / (2 * kw * this.step);
+      const dx = (T[a] - T[b]) * inv, dy = (T[a + 1] - T[b + 1]) * inv, dz = (T[a + 2] - T[b + 2]) * inv;
+      this.K[i * 2] = dx * N[i * 3] + dy * N[i * 3 + 1] + dz * N[i * 3 + 2];
+      this.K[i * 2 + 1] = dx * B[i * 3] + dy * B[i * 3 + 1] + dz * B[i * 3 + 2];
+    }
     const pts = def.points.length;
     for (const sd of def.sections) this.sections.push({ kind: sd.kind, name: sd.name, theme: sd.theme, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) });
     for (const t of def.titans ?? []) this.titans.push({ def: t, s: this.distAtIndex(t.at, pts) });
@@ -106,6 +123,13 @@ export class Track {
   rightAt(s: number, out: Vector3) { return this.lerpInto(this.N, s, out).normalize(); }
   upAt(s: number, out: Vector3) { return this.lerpInto(this.B, s, out).normalize(); }
 
+  /** Curvature at s: [kx, ky], rad per unit of s, positive = the track bends right / up. The tuple is reused. */
+  curveAt(s: number): [number, number] {
+    const f = this.wrap(s) / this.step, i = Math.floor(f) % this.count, j = (i + 1) % this.count, k = f - Math.floor(f), K = this.K;
+    this.kOut[0] = K[i * 2] + (K[j * 2] - K[i * 2]) * k; this.kOut[1] = K[i * 2 + 1] + (K[j * 2 + 1] - K[i * 2 + 1]) * k;
+    return this.kOut;
+  }
+
   private static tmpR = new Vector3(); private static tmpU = new Vector3();
   toWorld(s: number, x: number, y: number, out: Vector3): Vector3 {
     this.pointAt(s, out);
@@ -131,9 +155,13 @@ export class Track {
     return r.dot(this.centroid.clone().sub(p)) > 0 ? 1 : -1;
   }
 
+  /** Where the racing line (the gate centres) sits in the cross-section at s. It weaves across the whole flight zone. */
   gateOffset(s: number, inTunnel: boolean): [number, number] {
-    if (inTunnel) return [0, 0];
-    return [Math.sin(s * 0.0021) * 13 + Math.sin(s * 0.0007) * 6, Math.cos(s * 0.0016) * 9];
+    const k = this.def.radius / BASE_RADIUS;
+    if (inTunnel) return [Math.sin(s * 0.004) * 10 * (k - 1), 0];
+    // reactor: the line leans to the infield, so the gates cover both the safe side and the hot shortcut lane
+    if (this.sectionAt(s)?.kind === 'reactor') return [this.innerSign(s) * this.def.radius * 0.2, 0];
+    return [(Math.sin(s * 0.0021) * 13 + Math.sin(s * 0.0007) * 6) * k, Math.cos(s * 0.0016) * 9 * k];
   }
 
   /** where a pulse is in its cycle: on = solid now; charge 0..1 while it powers up for the next shot */
@@ -164,7 +192,7 @@ export class Track {
   }
 
   private generate() {
-    const R = this.def.radius, rand = rng(this.def.seed), L = this.length;
+    const R = this.def.radius, rand = rng(this.def.seed), L = this.length, k = R / BASE_RADIUS;
     // gates
     const nG = Math.round(L / this.def.gateSpacing);
     for (let i = 0; i < nG; i++) {
@@ -177,14 +205,14 @@ export class Track {
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
       const dense = kind === 'shards' ? (this.sectionAt(s)?.theme === 'plating' ? 52 : 40) : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : 110;
-      s += dense * (0.6 + rand() * 0.8);
+      s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       const big = rand() < (kind === 'shards' ? 0.25 : 0.4);
       const r = big ? 6 + rand() * 4 : 2.6 + rand() * 2.8;
       // keep a readable racing line: most debris sits away from the gate line (the path between gates),
       // so the field frames your route instead of blocking it. Some pieces still sit on the line to dodge.
       const [lx, ly] = this.gateOffset(s, kind === 'tunnel');
-      const onLine = rand() < (kind === 'shards' ? ON_LINE_SHARDS : ON_LINE);
+      const onLine = rand() < (kind === 'shards' ? ON_LINE_SHARDS : ON_LINE) * SPREAD;
       let px = 0, py = 0;
       if (onLine) {
         // deliberately in the lane, offset to one side so there is always a way past
@@ -212,17 +240,16 @@ export class Track {
     let pid = 0;
     for (let s = 200; s < L - 100; s += 230 + rand() * 120) {
       const [gx, gy] = this.gateOffset(s, false);
-      const k = this.sectionAt(s)?.kind;
-      if (k === 'ionRail') continue;
-      const ox = (rand() - 0.5) * 50, oy = (rand() - 0.5) * 30;
+      if (this.sectionAt(s)?.kind === 'ionRail') continue;
+      const ox = (rand() - 0.5) * 50 * k, oy = (rand() - 0.5) * 30 * k;
       this.pickups.push({ id: pid++, kind: 'salvage', s, x: Math.max(-R + 10, Math.min(R - 10, gx + ox)), y: Math.max(-R + 10, Math.min(R - 10, gy + oy)) });
     }
     for (const sec of this.sections) {
-      if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12, y: -6 });
+      if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12 * k, y: -6 });
       if (sec.kind === 'tunnel') {
         const len = sec.s1 - sec.s0;
         [[0.25, -28, 20], [0.55, 30, -22], [0.82, -10, 32]].forEach(([f, x, y], i) =>
-          this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x, y, tag: `${this.def.recorderTag}${i + 1}` }));
+          this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x: x * k, y: y * k, tag: `${this.def.recorderTag}${i + 1}` }));
       }
     }
     // a couple of boost pads on long straights elsewhere

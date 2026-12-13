@@ -16,7 +16,7 @@ export const TRACK02: TrackDef = {
   subtitle: 'Aurum Drift · where the dreadnought fleets fell',
   blurb: 'Gold-dust starfield and passing comets. Fly between broken dreadnoughts, under a gun deck and through a carrier\'s hangar.',
   laps: 3,
-  radius: 44,
+  radius: 70,
   gateRadius: 32,
   gateSpacing: 460,
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.6, (y - 480) * SCALE]),

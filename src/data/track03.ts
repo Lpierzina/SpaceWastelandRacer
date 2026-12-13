@@ -15,7 +15,7 @@ export const TRACK03: TrackDef = {
   subtitle: 'Orbit of Jadeheart · the battle is still raging',
   blurb: 'A green gas giant fills the sky while two fleets fight overhead. Dodge turbolaser crossfire, skim the cloud tops and race through the planet\'s rings.',
   laps: 3,
-  radius: 44,
+  radius: 70,
   gateRadius: 32,
   gateSpacing: 450,
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.6, (y - 480) * SCALE]),
