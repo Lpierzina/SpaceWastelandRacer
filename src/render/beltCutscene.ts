@@ -74,7 +74,10 @@ export class BeltCutscene implements CutscenePlayer {
   private gates: { mat: THREE.MeshBasicMaterial; beacons: THREE.Sprite[]; flash: THREE.Sprite; lit: boolean; at: number }[] = [];
   private racers: Racer[] = [];
   private blasts: Blasts; private fire: Particles; private smoke: Particles; private trails: Particles;
-  private booms = [{ t: T_FIRE, p: V(0, 20, 90), size: 340, big: true }, { t: T_FIRE + 0.28, p: V(-80, 50, 60), size: 200, big: false }, { t: T_FIRE + 0.65, p: V(70, -10, 85), size: 160, big: false }];
+  private booms = [
+    { t: T_FIRE, p: V(0, 20, 90), size: 440, big: true }, { t: T_FIRE + 0.22, p: V(-80, 50, 60), size: 260, big: false },
+    { t: T_FIRE + 0.5, p: V(70, -10, 85), size: 220, big: false }, { t: T_FIRE + 0.9, p: V(10, 90, 0), size: 180, big: false },
+  ];
   private shake = 0;
 
   constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high') {
@@ -413,6 +416,7 @@ export class BeltCutscene implements CutscenePlayer {
       for (let i = 0; i < 10; i++) this.smoke.emit(_w.copy(p).add(_a.set(rand() - 0.5, rand() - 0.2, rand() - 0.5).multiplyScalar(b.size * 0.8)), b.size * 0.25, SMOKE, t, 3 + rand() * 2);
       this.shake = Math.min(1.4, this.shake + b.size / 250);
       this.onBlast?.(Math.min(1, b.size / 200), b.big);
+      for (let i = 0; i < (b.big ? 50 : 16); i++) this.fire.emit(_w.copy(p).add(_a.set(rand() - 0.5, rand() - 0.4, rand() - 0.3).multiplyScalar(b.size * 0.7)), 20 + rand() * 40, FIRE[Math.floor(rand() * 3)], t, 0.6 + rand() * 0.8);
       if (b.big) {
         this.exMat.emissiveIntensity = 0.15; this.exMat.color.setHex(0x3a3028);
         for (let i = 0; i < 16; i++) {
