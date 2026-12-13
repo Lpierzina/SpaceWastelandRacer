@@ -1,7 +1,8 @@
 import { TRACK01 } from './track01';
 import { TRACK02 } from './track02';
 import { TRACK03 } from './track03';
+import { TRACK04 } from './track04';
 import type { TrackDef } from './trackTypes';
 
-export const TRACKS: TrackDef[] = [TRACK01, TRACK02, TRACK03];
+export const TRACKS: TrackDef[] = [TRACK01, TRACK02, TRACK03, TRACK04];
 export const trackById = (id: string): TrackDef => TRACKS.find(t => t.id === id) ?? TRACK01;

@@ -1,9 +1,10 @@
 import type { AbilityId } from './racers';
 /** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
-export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire';
+export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire' | 'crusher' | 'storm';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
-export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring';
+export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring'
+  | 'tailings' | 'conveyor' | 'massDriver' | 'smelter';
 
 export interface SectionDef {
   kind: SectionKind;
@@ -15,7 +16,7 @@ export interface SectionDef {
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {
@@ -54,6 +55,8 @@ export interface TrackDef {
   /** music tempo (beats per minute), default 112 */
   tempo?: number;
   titans?: TitanDef[];
+  /** a mining station whose ring the track threads (Track 04): where along the track, in control-point index space */
+  station?: { at: number; name: string };
   /** the ability this track suits: it charges twice per lap here, for anyone flying it */
   affinity?: AbilityId;
   /** why, in one line */

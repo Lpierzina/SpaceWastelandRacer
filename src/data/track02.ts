@@ -20,8 +20,8 @@ export const TRACK02: TrackDef = {
   gateRadius: 32,
   gateSpacing: 460,
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.6, (y - 480) * SCALE]),
-  affinity: 'ramCharge',
-  affinityWhy: 'The Gun Deck\'s barrels and the Hull Shatter plating can\'t touch a Ram Charge.',
+  affinity: 'towHook',
+  affinityWhy: 'The Comet Tail\'s long straights string the pack out nose to tail: there\'s always someone to hook.',
   sections: [
     { kind: 'shards', name: 'Hull Shatter', from: 1.7, to: 3.0, theme: 'plating' },
     { kind: 'gunDeck', name: 'Gun Deck', from: 4.0, to: 5.6 },

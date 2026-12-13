@@ -83,8 +83,8 @@ export class AiPilot {
       }
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
-        const k = tr.sectionAt(sh.progress + 150)?.kind;
-        return late && (k === 'shards' || k === 'gunDeck' || k === 'crossfire');
+        const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
+        return late && (k === 'shards' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || sec?.theme === 'conveyor');
       }
     }
   }

@@ -264,6 +264,10 @@ body.touch .hud .meter em.bk { display: none; }
 .hud .perkline { font-size: calc(var(--u) * 1.6); color: var(--dim); margin-top: calc(var(--u) * 1); text-align: right; }
 .hud .perkline.on { color: var(--cyan); }
 .hud .bl { position: absolute; left: calc(var(--u) * 3); bottom: calc(var(--u) * 3); }
+.hud .wind { display: none; align-items: center; gap: calc(var(--u) * 1); margin-bottom: calc(var(--u) * .8); font-family: var(--mono); font-weight: 700; letter-spacing: .2em; font-size: calc(var(--u) * 1.4); color: #e8c8a8; text-shadow: 0 0 8px #000; }
+.hud .wind.show { display: flex; }
+.hud .wind .arr { display: inline-block; font-style: normal; font-size: calc(var(--u) * 3); line-height: 1; color: #ffb070; transition: transform .25s; }
+.hud .wind.strong .arr { color: #ff6a3a; animation: flicker .3s steps(2) infinite; }
 .hud canvas.map { width: calc(var(--u) * 26); height: calc(var(--u) * 20); background: rgba(10, 4, 20, .5); border: 1px solid rgba(255, 140, 220, .3); border-radius: 10px; }
 .hud .center { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-family: var(--sans); font-weight: 900; font-size: calc(var(--u) * 16); color: #fff; text-shadow: 0 0 30px var(--pink); }
 .hud .section { position: absolute; left: 0; right: 0; top: calc(var(--u) * 10); text-align: center; font-family: var(--sans); font-weight: 900; letter-spacing: .3em; font-size: calc(var(--u) * 2.6); color: var(--pink2); text-shadow: 0 0 14px var(--pink); opacity: 0; transition: opacity .4s; }
@@ -425,7 +429,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 }
 @media (orientation: portrait) {
   /* left column: race stats, standings, then boost / hull; section names and toasts in the right column under the map */
-  body.touch .hud .br { left: calc(var(--u) * 3.5); transform: none; top: calc(var(--u) * 31.5); bottom: auto; width: 44vw; }
+  body.touch .hud .br { left: calc(var(--u) * 3.5); transform: none; top: calc(var(--u) * 34.5); bottom: auto; width: 44vw; }
   body.touch .hud .section { top: calc(var(--u) * 30); left: 46vw; right: calc(var(--u) * 3.5); text-align: right; font-size: calc(var(--u) * 2.2); letter-spacing: .16em; }
   body.touch .toasts { top: calc(var(--u) * 35); left: 46vw; right: calc(var(--u) * 3); align-items: flex-end; }
   body.touch .toast { font-size: calc(var(--u) * 2.1); letter-spacing: .05em; text-align: right; }
@@ -434,7 +438,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   body.touch .hud .bl { top: calc(var(--u) * 13); }
   .hud .center { top: 30%; }
   /* final lap: the finish bar sits under the left column, clear of the stats and the map */
-  body.touch .hud .finishbar { top: calc(var(--u) * 46); }
+  body.touch .hud .finishbar { top: calc(var(--u) * 48.5); }
   body.touch .hud.final .section { top: calc(var(--u) * 30); }
   .hud .banner { top: 34%; }
   .cutscene .cap.big { --ls: .1em; font-size: calc(var(--u) * 4.4); }

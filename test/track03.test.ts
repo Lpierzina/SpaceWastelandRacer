@@ -65,5 +65,5 @@ describe('Track 03: Jadeheart Siege', () => {
     }
   });
 
-  it('is registered', () => { expect(TRACKS.map(t => t.id)).toEqual(['track01', 'track02', 'track03']); });
+  it('is registered', () => { expect(TRACKS.map(t => t.id)).toContain('track03'); });
 });

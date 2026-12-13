@@ -44,6 +44,8 @@ export class Hud {
   private banner = h('div', 'banner'); private bannerTimer = 0;
   private finishBar = h('div', 'finishbar'); private finishDist = h('b'); private finishEta = h('i'); private finishFill = h('i', 'fill');
   private flagFlash = h('div', 'flagflash');
+  /** Ash Storm wind gauge: which way the wind is pushing you, and how hard */
+  private wind = h('div', 'wind'); private windArr = h('i', 'arr', '➜');
 
   constructor() {
     const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.time, this.best, this.stand);
@@ -53,7 +55,8 @@ export class Hud {
     this.boostMeter = meter('BOOST<em class="bk k-key">SHIFT · L-CLICK</em><em class="bk k-pad">A · RT</em>', this.boost, '#3ff0ff');
     br.append(this.ability, this.boostMeter, meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
-    const bl = h('div', 'bl'); bl.append(this.map);
+    this.wind.append(this.windArr, h('span', '', 'WIND'));
+    const bl = h('div', 'bl'); bl.append(this.wind, this.map);
     this.map.width = 260; this.map.height = 200;
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
@@ -181,7 +184,14 @@ export class Hud {
     const name = sec?.name ?? '';
     if (name !== this.lastSection) { this.lastSection = name; if (name) { this.section.textContent = name.toUpperCase(); this.section.classList.add('show'); this.sectionTimer = 2.5; } }
     if (this.sectionTimer > 0) { this.sectionTimer -= dt; if (this.sectionTimer <= 0) this.section.classList.remove('show'); }
-    this.el.classList.toggle('flicker', sec?.kind === 'veil');
+    const storm = sec?.kind === 'storm';
+    this.el.classList.toggle('flicker', sec?.kind === 'veil' || storm);
+    this.wind.classList.toggle('show', storm && !player.finished);
+    if (storm) {
+      const m = Math.hypot(player.gustX, player.gustY);
+      this.windArr.style.transform = `rotate(${Math.atan2(-player.gustY, player.gustX)}rad) scale(${0.75 + Math.min(1, m / 110) * 0.6})`;
+      this.wind.classList.toggle('strong', m > 85);
+    }
     // near-miss combo meter: drains over the combo window
     const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
     const showCombo = player.combo >= 2 && left > 0 && !player.finished;
@@ -262,6 +272,13 @@ export class Hud {
 
   private drawMap(race: Race, player: Ship) {
     const c = this.mapCtx, tr = race.track; c.clearRect(0, 0, 260, 200);
+    if (tr.sectionAt(player.progress)?.kind === 'storm' && !player.finished) { // the ash blinds the sensors
+      for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(200,180,160,${Math.random() * 0.25})`; c.fillRect(Math.random() * 260, Math.random() * 200, 2 + Math.random() * 30, 1.5); }
+      c.font = 'bold 18px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = Math.random() < 0.85 ? '#ffb070' : '#fff';
+      c.fillText('SENSORS DOWN', 130, 92); c.font = '12px monospace'; c.fillStyle = 'rgba(255,200,160,.7)'; c.fillText('ASH STORM', 130, 114);
+      c.textAlign = 'start'; c.textBaseline = 'alphabetic';
+      return;
+    }
     c.lineWidth = 6; c.strokeStyle = 'rgba(63,240,255,0.25)'; c.beginPath();
     this.mapPts.forEach(([x, z], i) => { const [a, b] = this.mp(x, z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); c.stroke();
     c.lineWidth = 2; c.strokeStyle = 'rgba(160,250,255,0.8)'; c.stroke();
@@ -296,6 +313,10 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'frigate') return '#ffb070';
   if (sec.theme === 'ring') return '#e4f2ff';
   if (sec.theme === 'flak') return '#ffa050';
+  if (sec.theme === 'tailings') return '#c8a070';
+  if (sec.theme === 'conveyor') return '#ffd040';
+  if (sec.theme === 'massDriver') return '#7ad8ff';
+  if (sec.theme === 'smelter') return '#ff5a20';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
@@ -303,6 +324,8 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'ionRail': return '#9ffcff';
     case 'gunDeck': return '#ffc040';
     case 'crossfire': return '#ff4860';
+    case 'crusher': return '#ffb020';
+    case 'storm': return '#b8a08a';
     default: return '#ffb05a';
   }
 }

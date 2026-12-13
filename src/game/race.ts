@@ -1,6 +1,7 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
-import { Track, type Obstacle, type Pickup } from './track';
+import { Track, gustScale, type Obstacle, type Pickup } from './track';
+import type { SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
 
@@ -117,10 +118,16 @@ export class Ship {
   /** seconds of post-hit invulnerability left */
   grace = 0;
   nearMisses = 0;
-  /** boost pads collected this race, hits taken on a Gun Deck (accomplishments, campaign missions) */
-  pads = 0; gunDeckHits = 0;
-  /** hits taken in a Crossfire section (Track 03 mission) */
-  crossfireHits = 0;
+  /** boost pads collected this race (accomplishments) */
+  pads = 0;
+  /** hits taken in each kind of section (accomplishments and campaign missions: a clean Gun Deck, Crossfire, ...) */
+  readonly sectionHits: Partial<Record<SectionKind, number>> = {};
+  get gunDeckHits() { return this.sectionHits.gunDeck ?? 0; }
+  get crossfireHits() { return this.sectionHits.crossfire ?? 0; }
+  get crusherHits() { return this.sectionHits.crusher ?? 0; }
+  get stormHits() { return this.sectionHits.storm ?? 0; }
+  /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
+  gustX = 0; gustY = 0;
   readonly nearSeen = new Map<number, number>();
   /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
   combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
@@ -354,6 +361,9 @@ export class Race {
     sh.yaw = clamp(sh.yaw + (sh.yawRate - alignY * sh.yaw - dX) * dt, -F.maxYaw, F.maxYaw);
     sh.pitch = clamp(sh.pitch + (sh.pitchRate - alignP * sh.pitch - dY) * dt, -F.maxPitch, F.maxPitch);
     if (sh.assist) this.steerAssist(sh, dt);
+    // Ash Storm: the wind shoves the ship sideways (heavy hulls less)
+    const [gx, gy] = this.track.gust(sh.progress, this.time), gk = gustScale(sh.st.stats.armor);
+    sh.gustX = gx * gk; sh.gustY = gy * gk; sh.vx += sh.gustX * dt; sh.vy += sh.gustY * dt;
     sh.x += (sh.v * Math.sin(sh.yaw) * Math.cos(sh.pitch) + sh.vx) * dt;
     sh.y += (sh.v * Math.sin(sh.pitch) + sh.vy) * dt;
     const damp = Math.exp(-F.slideDamping * dt); sh.vx *= damp; sh.vy *= damp;
@@ -487,8 +497,7 @@ export class Race {
       sh.hitCooldown.set(key, this.time + 1);
       sh.nearSeen.set(key, this.time); // a hit is never also a near miss
       const kind = tr.sectionAt(sh.progress)?.kind;
-      if (kind === 'gunDeck') sh.gunDeckHits++;
-      if (kind === 'crossfire') sh.crossfireHits++;
+      if (kind) sh.sectionHits[kind] = (sh.sectionHits[kind] ?? 0) + 1;
       const d = dl || 1;
       if (sh.st.perk === 'ramPlow' && o.small) {
         this.smashed.add(o.id); sh.v *= 0.96; sh.smashCount++;

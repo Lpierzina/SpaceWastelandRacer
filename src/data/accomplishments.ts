@@ -1,5 +1,6 @@
 export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
-  | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin';
+  | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin'
+  | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -43,9 +44,18 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 1500, rewardText: '₡1,500' },
   { id: 'siegeWin', track: 'track03', name: 'Siege Breaker', text: 'Win a race on Jadeheart Siege.', goal: 1, perRace: true,
     rewardCredits: 4000, rewardText: '₡4,000' },
+  // Track 04: Ashfall Belt
+  { id: 'coreCrates', track: 'track04', name: 'Core Crates', text: 'Recover 3 fire-control core crates that fell off the Ore Line.', goal: 3, perRace: false,
+    rewardCredits: 2500, rewardText: '₡2,500' },
+  { id: 'biteProof', track: 'track04', name: 'Bite Proof', text: 'Finish a race without a single hit in the Crusher Gates.', goal: 1, perRace: true,
+    rewardCredits: 1800, rewardText: '₡1,800' },
+  { id: 'oreBreaker', track: 'track04', name: 'Ore Breaker', text: 'Smash 20 ore buckets or pieces of debris in a single race.', goal: 20, perRace: true,
+    rewardCredits: 1500, rewardText: '₡1,500' },
+  { id: 'beltWin', track: 'track04', name: 'Belt Champion', text: 'Win a race on the Ashfall Belt.', goal: 1, perRace: true,
+    rewardCredits: 4000, rewardText: '₡4,000' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates' };
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

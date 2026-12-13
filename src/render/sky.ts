@@ -115,8 +115,35 @@ vec3 gasSky(vec3 d) {
   }
   return col;
 }
+// Ashfall Belt: a dim red sun behind a sky choked with ash. The belt itself is a broad band of rubble and dust
+// lit orange from one side; smoke from the smelters drifts across it, and only a few stars get through.
+vec3 ashSky(vec3 d) {
+  vec3 col = vec3(0.018, 0.011, 0.008);
+  vec3 S = normalize(uCore);
+  float sd = max(0.0, dot(d, S));
+  vec3 B = normalize(vec3(0.18, 1.0, -0.32));                 // the belt's plane normal
+  float lat = dot(d, B), band = exp(-lat * lat / 0.035);
+  vec3 q = vec3(fbm(d * 2.4), fbm(d * 2.4 + 3.3), fbm(d * 2.4 + 7.9));
+  float dust = fbm(d * 3.2 + q * 2.0);
+  float lanes = smoothstep(0.45, 0.75, fbm(vec3(lat * 40.0, d.x * 3.0, d.z * 3.0) + 11.0));
+  float dv = max(0.0, dust - 0.32) * 2.6 * (0.3 + band * 1.2);
+  dv *= 1.0 - 0.6 * lanes * band;
+  float lit = 0.35 + 0.65 * smoothstep(-0.4, 0.9, dot(d, S));
+  col += mix(vec3(0.16, 0.07, 0.03), vec3(0.95, 0.52, 0.22), clamp(dv * lit, 0.0, 1.0)) * dv * 0.6 * lit;
+  // grains of the belt: tiny lit rocks crowded into the band
+  col += vec3(1.0, 0.7, 0.45) * star(d, 900.0, 0.985 - band * 0.05) * band * 0.45 * lit;
+  // smelter smoke: slow dark-and-grey plumes over everything
+  float smoke = smoothstep(0.42, 0.8, fbm(d * 1.5 + vec3(0.0, 9.0, 4.0) + q));
+  col = mix(col, vec3(0.09, 0.07, 0.06) * (0.4 + 0.9 * lit), smoke * 0.55);
+  // the red sun: a swollen disc in a wide glow, dimmed by the ash
+  col += vec3(1.0, 0.42, 0.18) * pow(sd, 260.0) * 2.4 + vec3(1.0, 0.45, 0.2) * pow(sd, 24.0) * 0.45 + vec3(0.8, 0.3, 0.12) * pow(sd, 4.0) * 0.12;
+  // a few stars through the gaps
+  col += vec3(1.0, 0.85, 0.75) * star(d, 300.0, 0.997) * (1.0 - smoke) * (1.0 - band * 0.8);
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 2.5) { gl_FragColor = vec4(ashSky(d), 1.0); return; }
   if (uTheme > 1.5) { gl_FragColor = vec4(gasSky(d), 1.0); return; }
   if (uTheme > 0.5) { gl_FragColor = vec4(goldSky(d), 1.0); return; }
   vec3 q = vec3(fbm(d * 2.2), fbm(d * 2.2 + 5.2), fbm(d * 2.2 + 9.7));
@@ -144,8 +171,8 @@ export const CORE_DIR = new THREE.Vector3(0.6, 0.35, -0.7).normalize();
 /** Jadeheart, the gas giant of Track 03 (sky direction) */
 export const PLANET_DIR = new THREE.Vector3(-0.2, 0.08, -0.98).normalize();
 
-/** Render a sky (0 = Lyra nebula, 1 = Aurum gold dust, 2 = Jadeheart gas giant) into a cubemap once; returns it for scene.background and lighting. */
-export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: 0 | 1 | 2 = 0): THREE.CubeTexture {
+/** Render a sky (0 = Lyra nebula, 1 = Aurum gold dust, 2 = Jadeheart gas giant, 3 = Ashfall Belt) into a cubemap once; returns it for scene.background and lighting. */
+export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: 0 | 1 | 2 | 3 = 0): THREE.CubeTexture {
   const scene = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR } } });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));

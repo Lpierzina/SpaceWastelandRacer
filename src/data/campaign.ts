@@ -36,7 +36,7 @@ export type Objective =
   /** the ability did its job this many times (slingshots, rivals jammed, things smashed or shoved, obstacles phased through) */
   | { kind: 'mastery'; min: number }
   | { kind: 'smashed'; min: number }
-  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' };
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' };
 
 export interface MissionDef {
   id: string;
@@ -84,9 +84,9 @@ export const CIRCUITS: CircuitDef[] = [
   { id: 'c3', n: 3, name: 'Jadeheart Siege', place: 'Jadeheart, gas giant orbit', color: '#6dff9a', track: 'track03', fee: 8000,
     blurb: 'The battle never stopped here. Automated batteries still fire on anything that moves.',
     intro: { speaker: 'k7', text: 'Rookie. I calculate a 31% probability that you finish this circuit and a 4% probability that you enjoy it. The Jadeheart batteries are still fighting a war their crews abandoned. They fire on anything that moves. I find that relatable.' } },
-  { id: 'c4', n: 4, name: 'Ashfall Belt', place: 'Mining Ring 9', color: '#ff9a5a', fee: 12000,
-    blurb: 'Vex\'s home ring: ore-conveyor tunnels, crusher gates and ash storms that eat your sensors.',
-    intro: { speaker: 'vex', text: 'Welcome to Ring 9. Mind the crushers, mind the ash, and if anyone asks, Pip is not entered in this race.' } },
+  { id: 'c4', n: 4, name: 'Ashfall Belt', place: 'Mining Ring 9', color: '#ff9a5a', track: 'track04', fee: 12000,
+    blurb: 'Vex\'s home ring: ore-conveyor tunnels, crusher gates and an ash storm that eats your sensors. Win here and Grokk\'s Iron Hauler is yours to buy.',
+    intro: { speaker: 'vex', text: 'Welcome to Ring 9. My ring. Every wreck the Veil ever coughed up came through here to be broken: ore lines, crushers, smelters, and an ash storm that eats your sensors for breakfast. Last week somebody burned our salvage exchange, and twelve years of sale records with it. The Court says the race goes ahead. So: mind the crushers, mind the ash, and if anyone asks, Pip is not entered in this race.' } },
   { id: 'c5', n: 5, name: 'Corvane Station', place: 'Coalition naval anchorage', color: '#ff7fb8', fee: 16000,
     blurb: 'Nyla\'s home port: docking spines, a hangar run, and the archive that holds the inquiry into the Veil.',
     intro: { speaker: 'nyla', text: 'They held the inquiry here. Twelve days, no witnesses called. Race well and the archive guards look the other way.' } },
@@ -131,18 +131,18 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c2-claim', circuit: 'c2', name: 'Titan Claim', claim: true, speaker: 'court',
     brief: 'Claim race, Aurum Drift. A podium finish validates your license for the Jadeheart circuit.',
     goals: [{ kind: 'place', max: 3 }], reward: { credits: 2500 }, log: 'sovereign-log' },
-  { id: 'c2-tow', circuit: 'c2', name: 'Hauler Trial', speaker: 'grokk', ship: 'hauler', loaner: true,
-    brief: 'Trial day, small friend! Fly my Iron Hauler. Ram Charge through the Gun Deck: smash six things, debris or racers, Grokk does not judge. Bring her home with more than half her hull. Pebble is in the cockpit. Do not spill Pebble.',
-    goals: [{ kind: 'mastery', min: 6 }, { kind: 'hull', min: 0.5 }], reward: { credits: 2000 }, log: 'hauler-manifest' },
+  { id: 'c2-tow', circuit: 'c2', name: 'Tow Line', speaker: 'grokk', ship: 'scrap',
+    brief: 'Small friend! After the battle Grokk towed pods out of here for three days. You have a harpoon on your nose: tow like Grokk. The Comet Tail strings the pack out nose to tail, always someone to hook. Four slingshots, and finish on the podium.',
+    goals: [{ kind: 'mastery', min: 4 }, { kind: 'place', max: 3 }], reward: { credits: 2000 }, log: 'hauler-manifest' },
   { id: 'c2-duel', circuit: 'c2', name: 'Grudge Match', speaker: 'vex',
     brief: 'Starbreak\'s telling the whole paddock you fly like a cargo crate. Beat her across the line. Don\'t care where you finish, just ahead of her.',
     goals: [{ kind: 'beat', racer: 'nyla' }], reward: { credits: 1500, part: 'engine' }, log: 'halcyon-contract' },
   { id: 'c2-comet', circuit: 'c2', name: 'Comet Tail', speaker: 'pip',
     brief: 'The Comet Run has the best boost pads in the whole Championship. Hit ten in one race. Don\'t tell Dad I told you.',
     goals: [{ kind: 'pads', min: 10 }], reward: { credits: 1200, part: 'boost' }, log: 'unbroken-oath' },
-  { id: 'c2-demo', circuit: 'c2', name: 'Demolition Run', speaker: 'grokk', ship: 'hauler',
-    brief: 'Your own Hauler! Grokk is so proud. The Gun Deck needs tidying. Smash fifteen pieces of debris in one race. Grokk will bring snacks.',
-    goals: [{ kind: 'smashed', min: 15 }], reward: { credits: 3500 }, log: 'turret-tag' },
+  { id: 'c2-demo', circuit: 'c2', name: 'Under the Guns', speaker: 'vex',
+    brief: 'Those Gun Deck turrets got serviced the night before the battle. By whom, is what I\'d like to know. Fly under them clean, no hits on the Gun Deck, and finish on the podium. I\'ll read you the maintenance plates on the way.',
+    goals: [{ kind: 'sectionClean', section: 'gunDeck' }, { kind: 'place', max: 3 }], reward: { credits: 3000 }, log: 'turret-tag' },
   // ---------------------------------------------------------------- 3 · Jadeheart Siege
   { id: 'c3-claim', circuit: 'c3', name: 'Siege Claim', claim: true, speaker: 'court',
     brief: 'Claim race, Jadeheart. Podium finish, and the Court will hear your application for Ashfall Belt.',
@@ -162,6 +162,25 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c3-ghost', circuit: 'c3', name: 'Crossfire Ghost', speaker: 'nyla', ship: 'phantom',
     brief: 'Your own Phantom. Now fly the Crossfire the way I used to: win the race, and take no hits in the Crossfire. Not one.',
     goals: [{ kind: 'sectionClean', section: 'crossfire' }, { kind: 'place', max: 1 }], reward: { credits: 5000 }, log: 'node-zero' },
+  // ---------------------------------------------------------------- 4 · Ashfall Belt
+  { id: 'c4-claim', circuit: 'c4', name: 'Ring Nine Claim', claim: true, speaker: 'court',
+    brief: 'Claim race, Mining Ring 9. The salvage exchange fire is under investigation. The race is not. Podium finish validates your license for Corvane Station.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 4500 }, log: 'ruling-4-019' },
+  { id: 'c4-hauler', circuit: 'c4', name: 'Hauler Trial', speaker: 'grokk', ship: 'hauler', loaner: true,
+    brief: 'Trial day, small friend! Thrask hands built these ore lines, and on Ring 9 a Hauler is king. Fly my Iron Hauler: Ram Charge through buckets, jaws, racers, Grokk does not judge. Smash or shove five things, and WIN. Win, and Grokk\'s Hauler is yours to buy. Pebble is in the cockpit. Do not spill Pebble.',
+    goals: [{ kind: 'mastery', min: 5 }, { kind: 'place', max: 1 }], reward: { credits: 3000 }, log: 'hauler-papers' },
+  { id: 'c4-storm', circuit: 'c4', name: 'Blind Run', speaker: 'vex',
+    brief: 'Ash storm\'s rolling in off the smelters. No map, no sensors, wind that throws you around like washing. Belt kids fly it blind for fun. Take no hits in the Ash Storm and finish on the podium.',
+    goals: [{ kind: 'sectionClean', section: 'storm' }, { kind: 'place', max: 3 }], reward: { credits: 3000, part: 'armor' }, log: 'exchange-ledger' },
+  { id: 'c4-fourteen', circuit: 'c4', name: 'Fourteen', speaker: 'pip',
+    brief: 'Okay so it\'s my birthday. I\'m FOURTEEN. Dad says I still can\'t race, so you\'re racing for me. Fourteen salvage pods, one race, one for every year. I made you a cake. Dad ate it.',
+    goals: [{ kind: 'salvage', min: 14 }], reward: { credits: 2000, part: 'boost' }, log: 'pips-birthday' },
+  { id: 'c4-jaws', circuit: 'c4', name: 'Clean Bite', speaker: 'nyla',
+    brief: 'Grokk says nobody beats a Thraskan through his own crushers. Prove him wrong. Not a scratch from the Crusher Gates, and cross the line ahead of BULKHEAD.',
+    goals: [{ kind: 'sectionClean', section: 'crusher' }, { kind: 'beat', racer: 'grokk' }], reward: { credits: 4000 }, log: 'crusher-jobsheet' },
+  { id: 'c4-demo', circuit: 'c4', name: 'Demolition Run', speaker: 'grokk', ship: 'hauler',
+    brief: 'Your own Hauler! Grokk is so proud. Ring 9 has too much ore lying around and the buckets never stop coming. Smash fifteen things in one race. Grokk will bring snacks.',
+    goals: [{ kind: 'smashed', min: 15 }], reward: { credits: 3500 }, log: 'line4-still' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -199,6 +218,18 @@ export const LOGS: LogDef[] = [
     text: 'At the centre of the battlefield, among the debris: a command node in a Coalition hull, its link antenna still warm. Transmissions: one every six hours, on the harmony channel. Content: a single note. Recommendation: no vessel to approach the Veil Heart until the Championship final.' },
   { id: 'unsent-letter', circuit: 'c3', title: 'Unsent Letter · N. Vos', source: 'Corvane Station, personal files',
     text: 'K-7. They told me you were lost with the airframe. I raced the Veil for six years hoping to hear you on the open channel, reading out the odds. When you finally did, I didn\'t answer. I don\'t know how to tell you what the inquiry decided: that STARBREAK-2 fired the first shot at Lyra\'s Veil. I don\'t believe it. I was asleep. You were the only one awake.' },
+  { id: 'ruling-4-019', circuit: 'c4', title: 'Veil Court Ruling 4-019', source: 'Veil Court, sitting at Mining Ring 9',
+    text: 'In the matter of the fire at the Ring 9 salvage exchange. Twelve years of sale records were destroyed. No one was inside; the doors had been sealed from the outside, by an override code the exchange did not issue. The Union asks the Court to stop the Championship until the fire is explained. The Court declines: a claim is a claim, and Ruling 1-001 does not pause for arson. The Court has, however, opened a file. It is not a thin one.' },
+  { id: 'hauler-papers', circuit: 'c4', title: 'Bill of Sale · IRON HAULER', source: 'Thrask Minor yards, G. Marr',
+    text: 'Hull: Logistics Corps tug, heavy pattern, built Thrask Minor. Served: Lyra\'s Veil (towing). After the war, leased to a Belt broker, hauling ore on Ring 9 during the embargo. Lease ended early: the operator "refused to carry sealed crates to Line 4, citing the noise they made". Sold to the operator for one credit. Fern included.' },
+  { id: 'exchange-ledger', circuit: 'c4', title: 'Exchange Ledger · Page 212', source: 'Ring 9 salvage exchange, scorched',
+    text: 'Fire-control cores bought this year: 412. Buyer: HDS field support. Paid in cash. Delivery: "process on site, Line 4". Every other page of the ledger burned. This one was stuck to the back of the safe, and Vex found it with his good hand.' },
+  { id: 'pips-birthday', circuit: 'c4', title: 'Pip\'s Birthday List', source: 'Ring 9 school slate',
+    text: 'Things I want for my fourteenth birthday. 1: A claim license (Dad: no). 2: To race the Ashfall Belt (Dad: absolutely no). 3: For Dad to tell me why he goes quiet when anyone says Halcyon. 4: A new fern for Pebble so Pebble has a friend. 5: For the exchange not to have burned down, because Mum\'s name was in those books.' },
+  { id: 'crusher-jobsheet', circuit: 'c4', title: 'Job Sheet · Crusher Line 4', source: 'Ring 9 maintenance, night shift',
+    text: 'Account: HDS field support. Task: process 40 crates through Line 4 jaws. Instructions: no inventory, no Union inspector, crusher logs off. Operator note, in pencil: "The crates were humming when they went in. All the same note. They stopped when the jaws closed. I am not working nights any more."' },
+  { id: 'line4-still', circuit: 'c4', title: 'Security Still · Line 4, 03:12', source: 'Ring 9 dock camera, recovered by Grokk',
+    text: 'One frame from the night the exchange burned. Docked at Line 4: a courier, white hull, gold trim, no transponder. Crates going in, empty crates coming out. On the courier\'s flank, half scraped off: the Halcyon wing. Grokk found the camera in a bucket of ore. He says the bucket found him.' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

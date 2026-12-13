@@ -1,5 +1,6 @@
 import { CAMPAIGN_NAME, CIRCUITS, SPEAKERS, circuitById, logById, missionById, missionsIn, type CircuitDef, type MissionDef } from '../data/campaign';
 import { FACTIONS, factionById } from '../data/factions';
+import { sceneFor } from '../data/circuitScenes';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
 import { RACERS, type ShipKind } from '../data/racers';
 import { trackById } from '../data/tracks';
@@ -146,6 +147,8 @@ export class CampaignScreens {
 
   circuit(id: string, focus = 0) {
     const c = circuitById(id)!; const st = circuitState(this.save, c);
+    // the circuit's cut-scene plays the first time you come in (once the entry fee is paid)
+    if ((st === 'entered' || st === 'claimed') && sceneFor(c.id) && !this.save.campaign.scenes.includes(c.id)) { this.app.playCircuitScene(c.id, () => this.circuit(id, focus)); return; }
     if (c.track) this.app.previewTrack(c.track);
     const el = h('div', 'screen solid camp'); el.style.setProperty('--c', c.color);
     const top = h('div', 'topbar'); top.append(h('h2', '', `${two(c.n)} · ${c.name.toUpperCase()}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
@@ -186,7 +189,12 @@ export class CampaignScreens {
       rows.append(r);
       return { el: r, onConfirm: () => this.briefing(m.id) };
     });
-    const hangar = button('Hangar', `flying the ${shipName(this.save.campaign.ship)}`, () => this.hangar(() => this.circuit(c.id, items.length - 2)));
+    const scene = sceneFor(c.id);
+    if (scene) {
+      const replay = button('Replay cut-scene', `${scene.title}, told your people's way`, () => this.app.playCircuitScene(c.id, () => this.circuit(c.id, items.indexOf(replay))));
+      items.push(replay); rows.append(replay.el);
+    }
+    const hangar = button('Hangar', `flying the ${shipName(this.save.campaign.ship)}`, () => this.hangar(() => this.circuit(c.id, items.indexOf(hangar))));
     const b = button('Back', '', back);
     for (const x of [hangar, b]) { items.push(x); rows.append(x.el); }
     el.append(rows);

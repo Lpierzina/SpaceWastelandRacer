@@ -76,6 +76,8 @@ export class AudioSys {
   /** distant capital-ship explosion: a low rumble, quieter with distance (v 0..1) */
   boom(v: number) { if (v < 0.03) return; this.noise(0.9 + v * 0.8, 260 + v * 500, 0.12 + v * 0.35, 0.5); this.tone(55, 0.7 + v * 0.5, 'sine', 0.1 + v * 0.3, 28); }
   /** a Crossfire beam firing close by */
+  /** a crusher's jaws slamming shut: a deep metal clang (v: 0..1 by distance) */
+  clang(v: number) { if (v < 0.03) return; this.noise(0.35, 900, 0.18 * v, 1.5); this.tone(70, 0.45, 'square', 0.12 * v, 45); this.tone(140, 0.25, 'triangle', 0.08 * v, 90); }
   zap() { this.tone(1900, 0.32, 'sawtooth', 0.045, 240); this.noise(0.25, 7000, 0.05, 6); }
   /** a racer's ability firing: each has its own sound */
   ability(kind: 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse') {

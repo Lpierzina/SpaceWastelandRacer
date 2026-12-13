@@ -22,6 +22,9 @@ export interface RunSummary {
   smashed: number;
   crossfireHits: number;
   gunDeckHits: number;
+  /** hits in the Crusher Gates and the Ash Storm (Ashfall Belt) */
+  crusherHits: number;
+  stormHits: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -56,7 +59,7 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
   switch (o.kind) {
     case 'mastery': return masteryText(ability, o.min);
     case 'smashed': return `Smash ${o.min} pieces of debris`;
-    case 'sectionClean': return `Take no hits in the ${o.section === 'crossfire' ? 'Crossfire' : 'Gun Deck'}`;
+    case 'sectionClean': return `Take no hits in the ${SECTION_NAMES[o.section]}`;
     case 'place': return o.max === 1 ? 'Win the race' : `Finish in the top ${o.max}`;
     case 'salvage': return `Collect ${o.min} salvage pods`;
     case 'nearMisses': return `Score ${o.min} near misses`;
@@ -72,6 +75,11 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
 
 export interface Check { text: string; ok: boolean; got: string }
 
+type CleanSection = Extract<Objective, { kind: 'sectionClean' }>['section'];
+const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm' };
+const sectionHits = (r: RunSummary, s: CleanSection) =>
+  s === 'crossfire' ? r.crossfireHits : s === 'gunDeck' ? r.gunDeckHits : s === 'crusher' ? r.crusherHits : r.stormHits;
+
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {
   const checks = m.goals.map((o): Check => {
@@ -79,7 +87,7 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
     switch (o.kind) {
       case 'mastery': return { text, ok: r.abilityHits >= o.min, got: `${r.abilityHits}` };
       case 'smashed': return { text, ok: r.smashed >= o.min, got: `${r.smashed}` };
-      case 'sectionClean': { const n = o.section === 'crossfire' ? r.crossfireHits : r.gunDeckHits; return { text, ok: n === 0, got: `${n} hits` }; }
+      case 'sectionClean': { const n = sectionHits(r, o.section); return { text, ok: n === 0, got: `${n} hits` }; }
       case 'place': return { text, ok: r.place <= o.max, got: `finished ${r.place}` };
       case 'salvage': return { text, ok: r.salvage >= o.min, got: `${r.salvage}` };
       case 'nearMisses': return { text, ok: r.nearMisses >= o.min, got: `${r.nearMisses}` };
@@ -228,7 +236,7 @@ export type ShipState = 'owned' | 'forSale' | 'trial' | 'locked';
 export function shipState(save: SaveData, kind: ShipKind): ShipState {
   if (save.campaign.ships.includes(kind)) return 'owned';
   const d = shipDef(kind);
-  if (save.campaign.done.includes(d.trial)) return 'forSale';
+  if (save.campaign.done.includes(d.trial) || (d.legacyTrial && save.campaign.done.includes(d.legacyTrial))) return 'forSale';
   const m = missionById(d.trial);
   return m && missionOpen(save, m) ? 'trial' : 'locked';
 }
