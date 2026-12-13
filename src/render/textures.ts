@@ -10,18 +10,18 @@ export function glowTexture(): THREE.Texture {
 }
 
 /** Hull panels with random lit windows, used for wrecks and the Dauntless tunnel. */
-export function windowTexture(seed = 1): { map: THREE.Texture; emissive: THREE.Texture } {
+export function windowTexture(seed = 1, base = '#2a1c38', warm = false): { map: THREE.Texture; emissive: THREE.Texture } {
   let s = seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const W = 256, H = 256;
   const a = document.createElement('canvas'); a.width = W; a.height = H; const ax = a.getContext('2d')!;
   const e = document.createElement('canvas'); e.width = W; e.height = H; const ex = e.getContext('2d')!;
-  ax.fillStyle = '#2a1c38'; ax.fillRect(0, 0, W, H); ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H);
-  for (let i = 0; i < 40; i++) { ax.fillStyle = `rgba(${10 + r() * 50},${5 + r() * 25},${20 + r() * 50},0.5)`; ax.fillRect(r() * W, r() * H, 20 + r() * 80, 10 + r() * 40); }
+  ax.fillStyle = base; ax.fillRect(0, 0, W, H); ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H);
+  for (let i = 0; i < 40; i++) { ax.fillStyle = warm ? `rgba(${20 + r() * 50},${18 + r() * 40},${14 + r() * 30},0.5)` : `rgba(${10 + r() * 50},${5 + r() * 25},${20 + r() * 50},0.5)`; ax.fillRect(r() * W, r() * H, 20 + r() * 80, 10 + r() * 40); }
   ax.strokeStyle = 'rgba(0,0,0,0.45)'; ax.lineWidth = 1;
   for (let x = 0; x < W; x += 32) { ax.beginPath(); ax.moveTo(x, 0); ax.lineTo(x, H); ax.stroke(); }
   for (let y = 0; y < H; y += 16) { ax.beginPath(); ax.moveTo(0, y); ax.lineTo(W, y); ax.stroke(); }
   for (let y = 6; y < H; y += 16) for (let x = 3; x < W; x += 8) if (r() < 0.16) {
-    const col = r() < 0.8 ? '#ffcf8a' : '#8ae8ff'; ex.fillStyle = col; ex.fillRect(x, y, 4, 3); ax.fillStyle = col; ax.fillRect(x, y, 4, 3);
+    const col = warm ? (r() < 0.85 ? '#ffd890' : '#ff9a50') : r() < 0.8 ? '#ffcf8a' : '#8ae8ff'; ex.fillStyle = col; ex.fillRect(x, y, 4, 3); ax.fillStyle = col; ax.fillRect(x, y, 4, 3);
   }
   for (let i = 0; i < 6; i++) { const x = r() * W, y = r() * H, g = ax.createRadialGradient(x, y, 0, x, y, 40); g.addColorStop(0, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ax.fillStyle = g; ax.fillRect(x - 40, y - 40, 80, 80); }
   const m = new THREE.CanvasTexture(a), em = new THREE.CanvasTexture(e);
@@ -33,4 +33,12 @@ export function checkerTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 16; const x = c.getContext('2d')!;
   for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#111111'; x.fillRect(i * 8, j * 8, 8, 8); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; return t;
+}
+
+/** Yellow/black hazard stripes (hangar frames, gun deck edges). */
+export function hazardTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d')!;
+  x.fillStyle = '#16140f'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#e0a820';
+  for (let i = -64; i < 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 16, 0); x.lineTo(i + 16 - 64, 64); x.lineTo(i - 64, 64); x.closePath(); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }

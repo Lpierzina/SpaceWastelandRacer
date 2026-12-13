@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultSave } from '../src/core/save';
 import { applyMissions } from '../src/game/missions';
 
-const base = { place: 5, hullFrac: 0.2, salvage: 0, blackBoxes: [] as string[], shortcuts: 0 };
+const base = { trackId: 'track01', place: 5, hullFrac: 0.2, salvage: 0, blackBoxes: [] as string[], shortcuts: 0 };
 
 describe('missions', () => {
   it('black boxes accumulate across races without double counting', () => {
@@ -34,5 +34,22 @@ describe('missions', () => {
     r = applyMissions(r.save, { ...base, shortcuts: 5 });
     expect(r.completed).toHaveLength(0);
     expect(r.save.credits).toBe(credits);
+  });
+
+  it('missions only progress on their own track', () => {
+    const r = applyMissions(defaultSave(), { ...base, trackId: 'track02', salvage: 12, place: 1, hullFrac: 1 });
+    expect(r.save.missions.scavenger.done).toBe(false);
+    expect(r.save.missions.cleanRun.done).toBe(false);
+    expect(r.completed.map(m => m.id)).toContain('titanWin');
+  });
+  it('captain\'s logs and black boxes are kept apart', () => {
+    const r = applyMissions(defaultSave(), { ...base, trackId: 'track02', blackBoxes: ['log1', 'log2', 'bb3'] });
+    expect(r.save.missions.captainsLog.progress).toBe(2);
+    expect(r.save.missions.blackBox.progress).toBe(0);
+  });
+  it('gun runner needs a clean Gun Deck; comet rider needs 12 pads in one race', () => {
+    const t2 = { ...base, trackId: 'track02' };
+    expect(applyMissions(defaultSave(), { ...t2, gunDeckHits: 2, pads: 11 }).completed).toHaveLength(0);
+    expect(applyMissions(defaultSave(), { ...t2, gunDeckHits: 0, pads: 12 }).completed.map(m => m.id).sort()).toEqual(['cometRider', 'gunRunner']);
   });
 });

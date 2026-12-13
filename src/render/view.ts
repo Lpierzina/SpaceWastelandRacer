@@ -12,8 +12,11 @@ import { glowTexture } from './textures';
 import { buildShip, disposeShip, type ShipModel } from './shipMesh';
 import { World } from './world';
 import { Sparks, SpeedLines } from './effects';
+import { Comets, GoldDust } from './comets';
+import { THEMES, type ThemePalette } from './themes';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
+const _veil = new THREE.Color().setRGB(0.45, 0.11, 0.36);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number]; roll: number; pitch: number }
@@ -29,6 +32,11 @@ export class GameView {
   private bloom: UnrealBloomPass | null = null;
   private glow = glowTexture();
   private env: THREE.Texture | null = null;
+  /** sky cube + PMREM environment per backdrop, built on first use and kept (switching tracks is instant after that) */
+  private skies = new Map<number, { sky: THREE.CubeTexture; env: THREE.Texture }>();
+  private hemi: THREE.HemisphereLight; private key: THREE.DirectionalLight; private rim: THREE.DirectionalLight;
+  private fogBase = new THREE.Color();
+  private comets: Comets | null = null; private dust: GoldDust | null = null;
   private world: World | null = null;
   private ships: ShipView[] = [];
   private sparks = new Sparks(this.glow);
@@ -46,13 +54,11 @@ export class GameView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.info.autoReset = false;
-    const sky = makeSky(this.renderer, opts.quality === 'low' ? 512 : 1024);
-    this.scene.background = sky;
-    const pm = new THREE.PMREMGenerator(this.renderer); this.env = pm.fromCubemap(sky).texture; pm.dispose();
     this.scene.fog = this.fog;
-    this.scene.add(new THREE.HemisphereLight(0xffa8e0, 0x1a0830, 1.1));
-    const key = new THREE.DirectionalLight(0xffd0f0, 2.2); key.position.copy(CORE_DIR).multiplyScalar(1000); this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x60e8ff, 1.0); rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000); this.scene.add(rim);
+    this.hemi = new THREE.HemisphereLight(0xffa8e0, 0x1a0830, 1.1); this.scene.add(this.hemi);
+    const key = this.key = new THREE.DirectionalLight(0xffd0f0, 2.2); key.position.copy(CORE_DIR).multiplyScalar(1000); this.scene.add(key);
+    const rim = this.rim = new THREE.DirectionalLight(0x60e8ff, 1.0); rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000); this.scene.add(rim);
+    this.applyTheme(THEMES.nebula);
     this.scene.add(this.sparks.points);
     this.camera.add(this.speed.lines); this.scene.add(this.camera);
     this.applyOptions(opts);
@@ -84,13 +90,37 @@ export class GameView {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
+  /** Backdrop, lighting, fog and sky effects for a track theme. */
+  private applyTheme(pal: ThemePalette) {
+
+    let sk = this.skies.get(pal.sky);
+    if (!sk) {
+      const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, pal.sky);
+      const pm = new THREE.PMREMGenerator(this.renderer); const env = pm.fromCubemap(sky).texture; pm.dispose();
+      sk = { sky, env }; this.skies.set(pal.sky, sk);
+    }
+    this.scene.background = sk.sky; this.env = sk.env;
+    this.hemi.color.setHex(pal.hemiSky); this.hemi.groundColor.setHex(pal.hemiGround); this.hemi.intensity = pal.hemiIntensity;
+    this.key.color.setHex(pal.key); this.key.intensity = pal.keyIntensity;
+    this.rim.color.setHex(pal.rim); this.rim.intensity = pal.rimIntensity;
+    this.fogBase.setHex(pal.fog); this.fog.color.copy(this.fogBase);
+    if (pal.comets && !this.comets) { this.comets = new Comets(this.glow, this.opts.quality === 'low' ? 2 : 4); this.scene.add(this.comets.group); }
+    if (!pal.comets && this.comets) { this.scene.remove(this.comets.group); this.comets.dispose(); this.comets = null; }
+    if (pal.dust && !this.dust) { this.dust = new GoldDust(this.glow, this.opts.quality === 'low' ? 350 : 700); this.scene.add(this.dust.points); }
+    if (!pal.dust && this.dust) { this.scene.remove(this.dust.points); this.dust.dispose(); this.dust = null; }
+  }
+
   setTrack(track: Track) {
     if (this.track === track) return;
-    if (this.world) this.scene.remove(this.world.group);
+    if (this.world) { this.scene.remove(this.world.group); this.world.dispose(); }
     this.track = track;
+    this.applyTheme(THEMES[track.def.theme]);
     this.world = new World(track, this.opts.quality, this.glow, this.env);
     this.scene.add(this.world.group);
+    this.attractS = 0;
   }
+
+  private updateSkyFx(dt: number) { this.comets?.update(dt, this.camera); this.dust?.update(this.camera); }
 
   setShips(ships: Ship[]) {
     for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env]); }
@@ -171,7 +201,8 @@ export class GameView {
     const inVeil = tr.sectionAt(player.progress)?.kind === 'veil' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
     this.fog.density = 0.00045 + this.veilAmount * 0.0045;
-    this.fog.color.setRGB(0.1 + this.veilAmount * 0.35, 0.03 + this.veilAmount * 0.08, 0.16 + this.veilAmount * 0.2);
+    this.fog.color.copy(this.fogBase).lerp(_veil, this.veilAmount);
+    this.updateSkyFx(dt);
     this.sparks.update(dt);
     this.speed.update(dt, player.v, player.boosting);
     this.draw();
@@ -188,7 +219,8 @@ export class GameView {
     tr.toWorld(this.attractS + 90, 0, 0, _b);
     this.camera.position.copy(_a); tr.upAt(this.attractS, this.camera.up); this.camera.lookAt(_b);
     this.setFov(70);
-    this.fog.density = 0.00045; this.fog.color.setRGB(0.1, 0.03, 0.16);
+    this.fog.density = 0.00045; this.fog.color.copy(this.fogBase);
+    this.updateSkyFx(dt);
     this.sparks.update(dt); this.speed.update(dt, 0, false);
     this.draw();
   }

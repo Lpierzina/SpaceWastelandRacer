@@ -1,6 +1,9 @@
 import { RACERS, type RacerDef } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, type PartCategory } from '../data/parts';
-import { MISSIONS, PRIZES, type MissionDef } from '../data/missions';
+import { MISSIONS, PRIZES, missionsFor, type MissionDef } from '../data/missions';
+import { TRACKS } from '../data/tracks';
+import type { TrackDef } from '../data/trackTypes';
+import { sectionColor } from './hud';
 import type { SaveData, Quality } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
@@ -25,6 +28,8 @@ export interface AppApi {
   setTouchSteer(mode: 'tilt' | 'stick', done: () => void): void;
   /** Whether the settings screen should offer touch/tilt options. */
   showTouchOptions(): boolean;
+  /** Menus: fly through this track in the background. */
+  previewTrack(id: string): void;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -37,6 +42,19 @@ export interface ResultData {
   bestLap: number;
   newBestLap: boolean;
   hits: number;
+}
+
+/** Top-down outline of a track with its sections coloured, as an SVG string. */
+function trackMap(def: TrackDef) {
+  const pts = def.points.map(p => [p[0], p[2]]);
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  const minX = Math.min(...xs), minZ = Math.min(...zs), w = Math.max(...xs) - minX, d = Math.max(...zs) - minZ;
+  const k = Math.min(200 / w, 120 / d), ox = (220 - w * k) / 2, oy = (140 - d * k) / 2;
+  const xy = (i: number) => { const p = pts[((i % pts.length) + pts.length) % pts.length]; return `${(ox + (p[0] - minX) * k).toFixed(1)},${(oy + (p[1] - minZ) * k).toFixed(1)}`; };
+  // control points are spaced evenly enough that section "from/to" (in control-point units) map onto them
+  const seg = (a: number, b: number) => { const out: string[] = []; for (let i = Math.floor(a); i <= Math.ceil(b); i++) out.push(xy(i)); return out.join(' '); };
+  return `<svg class="tmap" viewBox="0 0 220 140"><polygon points="${pts.map((_, i) => xy(i)).join(' ')}" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linejoin="round"/>
+    ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
 const STAT_KEYS: [keyof Stats, string][] = [['speed', 'SPEED'], ['armor', 'ARMOR'], ['handling', 'HANDLING'], ['boost', 'BOOST']];
@@ -61,7 +79,7 @@ export class Screens {
     el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
-      button('Race', 'Track 01 · The Veil Graveyard', () => this.racerSelect()),
+      button('Race', `${TRACKS.length} tracks · Lyra Nebula circuit`, () => this.trackSelect()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
       button('Missions', `${MISSIONS.filter(m => this.save.missions[m.id].done).length} / ${MISSIONS.length} complete`, () => this.missions()),
       button('Settings', 'Audio, graphics, controls', () => this.settings(() => this.title())),
@@ -71,6 +89,24 @@ export class Screens {
     el.append(menu);
     const top = h('div', 'topbar'); top.append(h('div', 'tag', 'v0.1 prototype'), h('div', 'credits', credits(this.save.credits))); el.append(top);
     this.app.menu.show({ el, items, prompts: ['confirm'] });
+  }
+
+  trackSelect() {
+    const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR TRACK'));
+    const wrap = h('div', 'cards tracks');
+    const items: Item[] = TRACKS.map(t => {
+      const c = h('div', 'card tcard'); c.style.setProperty('--c', t.theme === 'goldDust' ? '#ffc860' : '#ff6fd0');
+      const best = this.save.bestLaps[t.id];
+      const ms = missionsFor(t.id), done = ms.filter(m => this.save.missions[m.id].done).length;
+      c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
+        <div class="perk">${t.blurb}</div>
+        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>MISSIONS ${done}/${ms.length}</span></div>`;
+      wrap.append(c);
+      return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
+    });
+    el.append(wrap);
+    const focus = Math.max(0, TRACKS.findIndex(t => t.id === this.save.lastTrack));
+    this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.title(), prompts: ['select', 'back'] });
   }
 
   racerSelect() {
@@ -86,7 +122,7 @@ export class Screens {
     });
     el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every racer'));
     const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
-    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.title(), prompts: ['select', 'back'] });
+    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'] });
   }
 
   garage(focus = 0) {
@@ -124,16 +160,21 @@ export class Screens {
   }
 
   missions() {
-    const el = h('div', 'screen solid'); el.append(h('h2', '', 'MISSIONS'), h('div', 'tag', 'TRACK 01 · THE VEIL GRAVEYARD'));
+    const el = h('div', 'screen solid'); el.append(h('h2', '', 'MISSIONS'));
     const rows = h('div', 'rows');
-    const items: Item[] = MISSIONS.map(m => {
+    const items: Item[] = [];
+    const missionRow = (m: MissionDef): Item => {
       const p = this.save.missions[m.id];
       const row = h('div', 'row mrow');
       row.innerHTML = `<div><div class="t">${m.name}</div><div class="d">${m.text}</div></div>
         <div><div class="bar" style="--c:${p.done ? '#8dff9a' : '#3ff0ff'}"><i style="width:${p.progress / m.goal * 100}%"></i></div><div class="d">${p.progress} / ${m.goal}${m.perRace ? ' (in one race)' : ''}</div></div>
         <div class="${p.done ? 'done' : 'price'}">${p.done ? 'COMPLETE' : m.rewardText}</div>`;
       rows.append(row); return { el: row };
-    });
+    };
+    for (const t of TRACKS) {
+      rows.append(h('div', 'tag mhead', `${t.label.toUpperCase()} · ${t.name.toUpperCase()}`));
+      items.push(...missionsFor(t.id).map(m => missionRow(m)));
+    }
     const back = button('Back', '', () => this.title()); items.push(back); rows.append(back.el);
     el.append(rows, h('div', 'tag', `PRIZE PURSE  1st ${credits(PRIZES[0])} · 2nd ${credits(PRIZES[1])} · 3rd ${credits(PRIZES[2])} · 4th ${credits(PRIZES[3])}`));
     this.app.menu.show({ el, items, focus: items.length - 1, onBack: () => this.title(), prompts: ['back'] });

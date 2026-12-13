@@ -37,6 +37,7 @@ export class Hud {
   }
 
   setTrack(track: Track) {
+    this.lastSection = '';
     const p = new Vector3(); const pts: [number, number][] = [];
     for (let s = 0; s < track.length; s += 40) { track.pointAt(s, p); pts.push([p.x, p.z]); }
     const xs = pts.map(q => q[0]), zs = pts.map(q => q[1]);
@@ -92,7 +93,7 @@ export class Hud {
     c.lineWidth = 2; c.strokeStyle = 'rgba(160,250,255,0.8)'; c.stroke();
     const p = new Vector3();
     for (const sec of tr.sections) {
-      c.strokeStyle = sec.kind === 'reactor' ? '#ff7040' : sec.kind === 'veil' ? '#ff6fc4' : sec.kind === 'tunnel' ? '#ff9ad6' : sec.kind === 'ionRail' ? '#9ffcff' : '#ffb05a';
+      c.strokeStyle = sectionColor(sec);
       c.lineWidth = 4; c.beginPath();
       for (let s = sec.s0; s <= sec.s1; s += 40) { tr.pointAt(s, p); const [a, b] = this.mp(p.x, p.z); s === sec.s0 ? c.moveTo(a, b) : c.lineTo(a, b); }
       c.stroke();
@@ -102,5 +103,20 @@ export class Hud {
       c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 6 : 4, 0, 7); c.fill();
       if (sh === player) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
     }
+  }
+}
+
+/** Minimap colour of a track section. */
+export function sectionColor(sec: { kind: string; theme?: string }): string {
+  if (sec.theme === 'driveCore') return '#7cc4ff';
+  if (sec.theme === 'hangar') return '#ffd27a';
+  if (sec.theme === 'comet') return '#cfeaff';
+  switch (sec.kind) {
+    case 'reactor': return '#ff7040';
+    case 'veil': return '#ff6fc4';
+    case 'tunnel': return '#ff9ad6';
+    case 'ionRail': return '#9ffcff';
+    case 'gunDeck': return '#ffc040';
+    default: return '#ffb05a';
   }
 }

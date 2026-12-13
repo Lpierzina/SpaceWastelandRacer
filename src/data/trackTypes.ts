@@ -1,0 +1,54 @@
+/** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
+export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck';
+
+/** Visual style of a section (defaults to the classic look for its kind). */
+export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore';
+
+export interface SectionDef {
+  kind: SectionKind;
+  name: string;
+  /** start/end measured in control-point index space (0..points.length) */
+  from: number;
+  to: number;
+  theme?: SectionTheme;
+}
+
+/** Backdrop and lighting for a whole track. */
+export type TrackTheme = 'nebula' | 'goldDust';
+
+/** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
+export interface TitanDef {
+  /** where along the track, in control-point index space */
+  at: number;
+  kind: 'split' | 'distant';
+  name: string;
+  /** hull length in world units */
+  length: number;
+  /** distant only: sideways distance from the track and side (+1 right, -1 left) */
+  offset?: number; side?: number;
+}
+
+export interface TrackDef {
+  id: string;
+  /** short label, e.g. "Track 01" */
+  label: string;
+  name: string;
+  subtitle: string;
+  blurb: string;
+  laps: number;
+  /** tube radius in world units: ships may fly anywhere inside it */
+  radius: number;
+  gateRadius: number;
+  gateSpacing: number;
+  /** control points [x, y(height), z], closed loop */
+  points: [number, number, number][];
+  sections: SectionDef[];
+  seed: number;
+  theme: TrackTheme;
+  /** tag prefix of the collectible recorders hidden in this track's tunnel (tied to a mission) */
+  recorderTag: string;
+  recorderName: string;
+  /** music chord roots (MIDI notes), one per bar */
+  music: number[];
+  titans?: TitanDef[];
+}

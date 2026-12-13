@@ -1,7 +1,9 @@
 # SpaceWaste Racer
 
 Anti-gravity racing through the wreckage of old space battles. Win races, finish salvage missions, and spend the credits on parts in the garage.
-This is the first playable slice. It has one track: **Track 01: Lyra's Veil**, a 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula. Four racers are playable.
+This is the first playable slice. It has two tracks, and four racers are playable:
+- **Track 01: The Veil Graveyard.** A 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula.
+- **Track 02: Titan's Fall.** A 3-lap circuit through dreadnoughts blown apart in battle, under a gold-dust star field with comets passing overhead.
 
 It runs in the browser for quick testing. It is built to ship on **Steam** (desktop via Electron, controller-first, Steam Deck sized).
 
@@ -94,13 +96,23 @@ Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and la
 | Grokk Mar-Tuul | Hauler | Ram Plow: smashes small debris instead of taking damage |
 | K-7 "Kay" | Drone | Ghost Line: shows the optimal racing line for a few seconds |
 
-**Track sections:**
+**Track 01 sections:**
 - Launch Straight.
 - Shard Rapids: a dense debris field.
 - The Hull Tunnel, through a burning dreadnought. Three black boxes are hidden here.
 - The Veil: the nebula, with low visibility and HUD flicker.
 - Ion Rail: boost pads.
 - Reactor Core. The inner lane is a shortcut, but radiation drains your hull.
+
+**Track 02 sections (Titan's Fall):**
+- Through the *Sovereign*: right after the start, the track flies between the two burning halves of a dreadnought broken in two. A second, the *Unbroken Oath*, comes later in the lap.
+- Hull Shatter: a field of hull plates and girders.
+- Gun Deck: a battleship's flank runs beside the track, and its cannon barrels lie across the tube. Weave over and under them.
+- Hangar Bay, through a carrier's flight deck. Three captain's logs are hidden here.
+- Comet Tail: boost pads inside the icy tail of a passing comet.
+- Drive Core: a breached hyperdrive core. The inner lane is a shortcut, but radiation drains your hull.
+
+Pick a track from **Race → Choose your track**. The background flies through whichever track you have selected.
 
 You must pass through the gates. Each missed gate adds +2s.
 
@@ -114,11 +126,9 @@ You must pass through the gates. Each missed gate adds +2s.
 
 **Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
 
-**Missions:**
-- Black Box Recovery.
-- Scavenger.
-- Clean Run.
-- Hot Laps.
+**Missions.** Progress only counts on the mission's own track.
+- Track 01: Black Box Hunt, Scavenger, Clean Run, Hot Lap.
+- Track 02: Captain's Logs (recover all 3), Gun Runner (finish without a single hit in the Gun Deck), Comet Rider (12 boost pads in one race), Titan Slayer (win on Titan's Fall).
 
 Rewards pay out once.
 
@@ -129,9 +139,9 @@ Rewards pay out once.
 ```
 src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
-  data/      racers, parts, missions, track 01 control points + sections  (pure data)
+  data/      racers, parts, missions, tracks (control points, sections, theme, wrecks)  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, missions  (pure, no DOM/three)
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), nebula sky, effects
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, effects
   ui/        DOM menus / garage / HUD, focus navigation for pad + mouse
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
   main.ts    app state machine and frame loop
@@ -155,7 +165,7 @@ What exists today:
 
 Remaining steps:
 
-1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the six achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `FULL_UPGRADE`).
+1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the eight achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `FULL_UPGRADE`).
 2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
 3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
 4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=perk. The game reads the standard Gamepad API layout, which Steam Input provides.
@@ -169,8 +179,8 @@ Remaining steps:
 ## Status
 
 **Done.** Playable in the browser:
-- Track 01 with all sections, 4 racers with perks, and AI opponents.
-- Garage with persistent upgrades, 4 missions, results and prizes.
+- Two tracks with all sections, a track select screen, 4 racers with perks, and AI opponents.
+- Garage with persistent upgrades, 8 missions (4 per track), results and prizes.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
 - Unit tests.
 
@@ -179,7 +189,7 @@ Remaining steps:
 - Electron packaging.
 
 **Next ideas:**
-- More tracks (other battle sites).
+- More tracks (other battle sites). A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
 - Ghost replays.
 - Split-screen.
 - Cosmetic paint and patina options.

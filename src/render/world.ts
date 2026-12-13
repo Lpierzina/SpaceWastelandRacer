@@ -4,6 +4,9 @@ import type { Race, Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
 import { checkerTexture, windowTexture } from './textures';
+import { THEMES, type ThemePalette } from './themes';
+import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
+import { disposeTree } from './dispose';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
@@ -14,7 +17,6 @@ function frameQuat(track: Track, s: number, out: THREE.Quaternion) {
   _m.makeBasis(_r, _u, _t); return out.setFromRotationMatrix(_m);
 }
 
-const DEBRIS_COLORS = [0x3a2a4a, 0x4a3050, 0x2c2236, 0x5a3a2a, 0x40404a, 0x332a40, 0x6a4030];
 
 interface ObsRef { mesh: THREE.InstancedMesh; index: number; base: THREE.Quaternion; scale: THREE.Vector3; axis: THREE.Vector3 }
 
@@ -30,8 +32,12 @@ export class World {
   private ghost!: THREE.Points;
   private near: Obstacle[] = [];
   private lastGateFlash = new Map<number, number>();
+  private pal: ThemePalette;
+  private env: THREE.Texture | null;
+  private cometDrift: THREE.Points | null = null;
 
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
+    this.pal = THEMES[track.def.theme]; this.env = env;
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
     this.buildGates();
@@ -47,7 +53,7 @@ export class World {
     const tr = this.track, R = tr.def.radius, L = tr.length;
     // dotted light rails along four "corners" of the tube
     const pos: number[] = [], col: number[] = [];
-    const cyan = new THREE.Color(0x5ff4ff), pink = new THREE.Color(0xff6fd0);
+    const cyan = new THREE.Color(this.pal.railB), pink = new THREE.Color(this.pal.railA);
     for (let s = 0; s < L; s += 9) for (let k = 0; k < 4; k++) {
       const a = Math.PI / 4 + k * Math.PI / 2;
       tr.toWorld(s, Math.cos(a) * R, Math.sin(a) * R, _p); pos.push(_p.x, _p.y, _p.z);
@@ -64,7 +70,7 @@ export class World {
       tr.toWorld(s, Math.cos(a1) * R, Math.sin(a1) * R, _p); lp.push(_p.x, _p.y, _p.z);
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-    this.group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x8a5aff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })));
+    this.group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: this.pal.ring, transparent: true, opacity: this.pal.ringOpacity, blending: THREE.AdditiveBlending, depthWrite: false })));
     // start / finish arch
     const tex = checkerTexture(); tex.repeat.set(12, 1);
     const arch = new THREE.Mesh(new THREE.TorusGeometry(R + 1.5, 1.6, 8, 64), new THREE.MeshBasicMaterial({ map: tex }));
@@ -79,7 +85,7 @@ export class World {
       const m = new THREE.Mesh(geo, mat);
       tr.toWorld(g.s, g.cx, g.cy, m.position); frameQuat(tr, g.s, m.quaternion);
       for (let k = 0; k < 4; k++) {
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff70d8, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: this.pal.beacon, blending: THREE.AdditiveBlending, depthWrite: false }));
         const a = Math.PI / 4 + k * Math.PI / 2; sp.position.set(Math.cos(a) * tr.def.gateRadius, Math.sin(a) * tr.def.gateRadius, 0); sp.scale.setScalar(5);
         m.add(sp);
       }
@@ -92,7 +98,7 @@ export class World {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.35 });
     const geos = { chunk: new THREE.DodecahedronGeometry(1, 0), plate: new THREE.BoxGeometry(1, 1, 1), girder: new THREE.BoxGeometry(1, 1, 1) };
     const byKind = { chunk: [] as Obstacle[], plate: [] as Obstacle[], girder: [] as Obstacle[] };
-    for (const o of tr.obstacles) byKind[o.kind].push(o);
+    for (const o of tr.obstacles) if (!o.hidden) byKind[o.kind].push(o); // hidden pieces belong to bigger shapes (barrels)
     const col = new THREE.Color();
     for (const kind of ['chunk', 'plate', 'girder'] as const) {
       const list = byKind[kind]; if (!list.length) continue;
@@ -104,7 +110,7 @@ export class World {
           : kind === 'plate' ? new THREE.Vector3(o.r * 1.8, o.r * 0.25, o.r * 1.3) : new THREE.Vector3(o.r * 2.4, o.r * 0.35, o.r * 0.35);
         const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
         this.obsRefs.set(o.id, { mesh, index: i, base, scale, axis });
-        mesh.setColorAt(i, col.setHex(DEBRIS_COLORS[Math.floor(rand() * DEBRIS_COLORS.length)]).multiplyScalar(1.6));
+        mesh.setColorAt(i, col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.6));
         this.placeObstacle(o, 0, false);
       });
       this.obsMeshes.push(mesh); this.group.add(mesh);
@@ -112,7 +118,7 @@ export class World {
   }
 
   private placeObstacle(o: Obstacle, time: number, smashed: boolean) {
-    const ref = this.obsRefs.get(o.id)!;
+    const ref = this.obsRefs.get(o.id); if (!ref) return;
     const [x, y] = this.track.obstaclePos(o, time);
     this.track.toWorld(o.s, x, y, _p);
     _q.copy(ref.base); if (o.spin) _q.premultiply(_q2.setFromAxisAngle(ref.axis, o.spin * time));
@@ -134,7 +140,7 @@ export class World {
       _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       _s.set(size * (0.7 + rand() * 0.6), size * (0.6 + rand() * 0.5), size * (0.7 + rand() * 0.6));
       mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
-      mesh.setColorAt(i, col.setHex(DEBRIS_COLORS[Math.floor(rand() * DEBRIS_COLORS.length)]).multiplyScalar(1.3));
+      mesh.setColorAt(i, col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.3));
     };
     for (let i = 0; i < chunks.count; i++) place(chunks, i, false);
     for (let i = 0; i < plates.count; i++) place(plates, i, true);
@@ -149,6 +155,14 @@ export class World {
 
   private buildWrecks(rand: () => number) {
     const tr = this.track;
+    if (tr.titans.length) {
+      // Titan's Fall: colossal broken dreadnoughts, some of them split right across the track
+      for (const t of tr.titans) {
+        const mats = wreckMaterials(31 + Math.floor(t.s), this.env);
+        this.group.add(t.def.kind === 'split' ? splitTitan(tr, t, mats, this.glowTex, rand) : distantTitan(tr, t, mats, this.glowTex, rand));
+      }
+      return;
+    }
     for (let i = 0; i < 7; i++) {
       const g = new THREE.Group(); const len = 260 + rand() * 520, th = len * (0.12 + rand() * 0.06);
       const mat = this.hullMaterial(20 + i, [len / 60, th / 40]);
@@ -167,6 +181,12 @@ export class World {
   private buildSections(rand: () => number) {
     const tr = this.track, R = tr.def.radius;
     for (const sec of tr.sections) {
+      if (sec.kind === 'gunDeck') {
+        this.group.add(gunDeck(tr, sec, tr.barrels.filter(b => b.s >= sec.s0 && b.s <= sec.s1), wreckMaterials(61, this.env), this.glowTex, rand));
+        continue;
+      }
+      if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand)); continue; }
+      if (sec.kind === 'ionRail' && sec.theme === 'comet') { this.buildCometTail(sec, rand); continue; }
       if (sec.kind === 'tunnel') {
         // CSV Dauntless: the track runs through the inside of its broken hull
         const step = 22, n = Math.ceil((sec.s1 - sec.s0) / step);
@@ -209,12 +229,17 @@ export class World {
       }
       if (sec.kind === 'reactor') {
         const mid = (sec.s0 + sec.s1) / 2, sign = tr.innerSign(mid);
-        this.reactor = new THREE.Mesh(new THREE.IcosahedronGeometry(34, 2), new THREE.MeshBasicMaterial({ color: 0xffa050 }));
+        const drive = sec.theme === 'driveCore'; // Titan's Fall: a breached hyperdrive core, blue-white plasma
+        this.reactor = new THREE.Mesh(new THREE.IcosahedronGeometry(34, 2), new THREE.MeshBasicMaterial({ color: drive ? 0xbfe4ff : 0xffa050 }));
         tr.toWorld(mid, sign * (R + 95), 0, this.reactor.position); this.group.add(this.reactor);
-        this.reactorGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff5020, blending: THREE.AdditiveBlending, depthWrite: false }));
+        this.reactorGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: drive ? 0x3a8aff : 0xff5020, blending: THREE.AdditiveBlending, depthWrite: false }));
         this.reactorGlow.position.copy(this.reactor.position); this.reactorGlow.scale.setScalar(380); this.group.add(this.reactorGlow);
         const cage = new THREE.Mesh(new THREE.TorusGeometry(52, 2, 6, 40), new THREE.MeshStandardMaterial({ color: 0x3a2a30, metalness: 0.6, roughness: 0.5 }));
         cage.position.copy(this.reactor.position); cage.rotation.set(1, 0.4, 0); this.group.add(cage);
+        if (drive) for (let i = 0; i < 3; i++) { // shattered drive housing around the core
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(64 + i * 14, 5, 6, 30, Math.PI * (1.1 + rand() * 0.6)), new THREE.MeshStandardMaterial({ color: 0x4a4c54, metalness: 0.7, roughness: 0.45 }));
+          ring.position.copy(this.reactor.position); ring.rotation.set(rand() * 3, rand() * 3, rand() * 3); this.group.add(ring);
+        }
         // shortcut lane markers (hazard orange) on the infield side
         const lp: number[] = [];
         for (let s = sec.s0; s < sec.s1; s += 10) { tr.toWorld(s, sign * R * 0.68, 0, _p); lp.push(_p.x, _p.y, _p.z); }
@@ -222,6 +247,29 @@ export class World {
         this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xff7a20, size: 4, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
       }
     }
+  }
+
+  /** Comet Tail: a comet's nucleus off to the side and its glowing tail of ice streaming along the track. */
+  private buildCometTail(sec: { s0: number; s1: number }, rand: () => number) {
+    const tr = this.track, R = tr.def.radius, side = -tr.innerSign(sec.s0);
+    const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(70, 1), new THREE.MeshStandardMaterial({ color: 0xdcecff, emissive: 0x5a8fd0, emissiveIntensity: 0.45, flatShading: true, roughness: 0.35, metalness: 0.1 }));
+    tr.toWorld(sec.s0 - 260, side * (R + 320), 140, nucleus.position); this.group.add(nucleus);
+    const coma = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x9fd0ff, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+    coma.position.copy(nucleus.position); coma.scale.setScalar(900); this.group.add(coma);
+    // the tail: soft glows that start at the nucleus and settle around the tube, so you race inside it
+    const len = sec.s1 - sec.s0 + 260;
+    for (let i = 0; i < 40; i++) {
+      // glows wrap around the tube (never on the racing line, where stacked additive sprites would white out the view)
+      const f = i / 39, s = sec.s0 - 260 + f * len, k = Math.max(0, 1 - f * 1.6), a = rand() * Math.PI * 2, d = R + 70 + rand() * 120;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: rand() < 0.6 ? 0xa8d8ff : 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.05 + rand() * 0.05 }));
+      tr.toWorld(s, side * (R + 320) * k + Math.cos(a) * d * (1 - k), 140 * k + Math.sin(a) * d * (1 - k), sp.position); sp.scale.setScalar(160 + rand() * 200); this.group.add(sp);
+    }
+    // ice crystals streaming through the tube
+    const pos: number[] = [];
+    for (let i = 0; i < 1400; i++) { const s = sec.s0 + rand() * (sec.s1 - sec.s0), a = rand() * 6.28, d = rand() * R * 2.6; tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, _p); pos.push(_p.x, _p.y, _p.z); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.cometDrift = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfe8ff, size: 1.8, map: this.glowTex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.group.add(this.cometDrift);
   }
 
   private buildPickups(env: THREE.Texture | null) {
@@ -286,6 +334,7 @@ export class World {
       b.mesh.visible = !foundBoxes.includes(b.tag) && !(player?.blackBoxes.includes(b.tag));
       b.mesh.rotation.y = time; (b.mesh.children[1] as THREE.Sprite).material.opacity = Math.sin(time * 6) > 0 ? 1 : 0.2;
     }
+    if (this.cometDrift) (this.cometDrift.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(time * 5) * 0.25;
     if (this.reactor) { const k = 1 + Math.sin(time * 3) * 0.06; this.reactor.scale.setScalar(k); this.reactorGlow.material.opacity = 0.7 + Math.sin(time * 3) * 0.25; }
     // ghost line: ideal path through upcoming gate centres
     if (player && player.ghost > 0) {
@@ -305,4 +354,7 @@ export class World {
       (this.ghost.material as THREE.PointsMaterial).opacity = Math.min(1, player.ghost) * (0.7 + Math.sin(time * 8) * 0.3);
     } else this.ghost.visible = false;
   }
+
+  /** Free everything this world built (the shared glow texture and environment map are kept). */
+  dispose() { disposeTree(this.group, [this.glowTex, this.env]); }
 }

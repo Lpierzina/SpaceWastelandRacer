@@ -1,27 +1,5 @@
-export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor';
-
-export interface SectionDef {
-  kind: SectionKind;
-  name: string;
-  /** start/end measured in control-point index space (0..points.length) */
-  from: number;
-  to: number;
-}
-
-export interface TrackDef {
-  id: string;
-  name: string;
-  subtitle: string;
-  laps: number;
-  /** tube radius in world units: ships may fly anywhere inside it */
-  radius: number;
-  gateRadius: number;
-  gateSpacing: number;
-  /** control points [x, y(height), z], closed loop, traced from the concept track map */
-  points: [number, number, number][];
-  sections: SectionDef[];
-  seed: number;
-}
+import type { TrackDef } from './trackTypes';
+export type { SectionKind, SectionDef, TrackDef } from './trackTypes';
 
 // Map coordinates from docs/concept/images/trackmap.png, scaled and centered, with heights added.
 const MAP: [number, number, number][] = [
@@ -33,8 +11,10 @@ const SCALE = 4.5;
 
 export const TRACK01: TrackDef = {
   id: 'track01',
+  label: 'Track 01',
   name: 'The Veil Graveyard',
   subtitle: 'Lyra Nebula · site of the Battle of Lyra\'s Veil',
+  blurb: 'Purple-and-pink nebula, shard fields, a burning dreadnought tunnel and a live reactor shortcut.',
   laps: 3,
   radius: 44,
   gateRadius: 32,
@@ -48,4 +28,7 @@ export const TRACK01: TrackDef = {
     { kind: 'reactor', name: 'Live Reactor', from: 14.2, to: 15.5 },
   ],
   seed: 1977,
+  theme: 'nebula',
+  recorderTag: 'bb', recorderName: 'BLACK BOX',
+  music: [57, 53, 48, 55], // A F C G
 };

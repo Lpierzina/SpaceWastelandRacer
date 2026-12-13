@@ -77,6 +77,8 @@ export class Ship {
   /** seconds of post-hit invulnerability left */
   grace = 0;
   nearMisses = 0;
+  /** boost pads collected this race, hits taken on a Gun Deck (missions) */
+  pads = 0; gunDeckHits = 0;
   readonly nearSeen = new Map<number, number>();
 
   constructor(id: number, racer: RacerDef, st: ShipStats, isPlayer: boolean, gridProgress: number, gridX: number) {
@@ -264,21 +266,23 @@ export class Race {
     const sw = tr.wrap(sh.progress);
     for (const o of near) {
       if (this.smashed.has(o.id)) continue;
-      const until = sh.hitCooldown.get(o.id); if (until !== undefined && until > this.time) continue;
+      const key = o.group ?? o.id; // pieces of one shape (a cannon barrel) count once
+      const until = sh.hitCooldown.get(key); if (until !== undefined && until > this.time) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time);
       const dz = tr.delta(o.s, sw), dx = sh.x - ox, dy = sh.y - oy;
       const reach = Race.reach(o);
       const dl = Math.hypot(dx, dy);
       // near miss: the obstacle passes alongside, inside the margin, without contact
-      if (Math.abs(dz) < 3 && dl >= reach && dl < reach + FLIGHT.nearMissMargin && !sh.nearSeen.has(o.id)) {
-        sh.nearSeen.set(o.id, this.time); sh.nearMisses++;
+      if (Math.abs(dz) < 3 && dl >= reach && dl < reach + FLIGHT.nearMissMargin && !sh.nearSeen.has(key)) {
+        sh.nearSeen.set(key, this.time); sh.nearMisses++;
         sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost);
         this.events.push({ type: 'nearMiss', ship: sh, obstacle: o });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
       if (sh.grace > 0) continue;
-      sh.hitCooldown.set(o.id, this.time + 1);
-      sh.nearSeen.set(o.id, this.time); // a hit is never also a near miss
+      sh.hitCooldown.set(key, this.time + 1);
+      sh.nearSeen.set(key, this.time); // a hit is never also a near miss
+      if (tr.sectionAt(sh.progress)?.kind === 'gunDeck') sh.gunDeckHits++;
       const d = dl || 1;
       if (sh.st.perk === 'ramPlow' && o.small) {
         this.smashed.add(o.id); sh.v *= 0.96;
@@ -336,7 +340,7 @@ export class Race {
       sh.collected.add(key);
       let value = 0;
       if (p.kind === 'salvage') { value = Math.round(SALVAGE_VALUE * (sh.st.perk === 'salvageMagnet' ? 1.25 : 1)); sh.credits += value; sh.salvage++; }
-      else if (p.kind === 'boostPad') { sh.boost = Math.min(1, sh.boost + 0.3); sh.v = Math.min(sh.v + 70, sh.st.maxSpeed * 1.45); }
+      else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + 0.3); sh.v = Math.min(sh.v + 70, sh.st.maxSpeed * 1.45); }
       else if (p.kind === 'blackBox') sh.blackBoxes.push(p.tag!);
       this.events.push({ type: 'pickup', ship: sh, pickup: p, value });
     }

@@ -20,7 +20,7 @@ export type PromptAction = 'confirm' | 'back' | 'adjust' | 'buy' | 'select';
 
 const LABELS: Record<PromptAction, { kbd: string; pad: [string, string]; text: string; touch: string }> = {
   confirm: { kbd: 'Enter', pad: ['A', 'a'], text: 'Select', touch: '' },
-  select: { kbd: 'Enter', pad: ['A', 'a'], text: 'Race', touch: 'Tap the selected racer again to race' },
+  select: { kbd: 'Enter', pad: ['A', 'a'], text: 'Select', touch: 'Tap the selected card again to choose it' },
   buy: { kbd: 'Enter', pad: ['A', 'a'], text: 'Buy', touch: 'Tap a part twice to buy' },
   back: { kbd: 'Esc', pad: ['B', 'b'], text: 'Back', touch: '‹ Back' },
   adjust: { kbd: '← →', pad: ['◀ ▶', ''], text: 'Adjust', touch: 'Tap ◀ ▶ to adjust' },
