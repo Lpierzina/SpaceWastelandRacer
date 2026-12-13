@@ -26,6 +26,9 @@ export class Input {
   readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false };
   /** an ability press since the last sim step: a tap shorter than a frame still counts (cleared by the game loop) */
   perkTap = false;
+  /** set by the game while a race is running: mouse buttons fly the ship (left = boost, right = ability) */
+  inRace = false;
+  private mouseBoost = false; private mousePerk = false;
   readonly tilt = new TiltSteer();
   lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
   onDeviceChange: ((d: Device) => void) | null = null;
@@ -38,7 +41,16 @@ export class Input {
       this.keys.add(e.code);
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => { this.keys.clear(); this.mouseBoost = this.mousePerk = false; });
+    // mouse: hold the left button to boost, right button fires the ability (only while racing; menus keep normal clicks).
+    // Mouse events (not pointer events) so a second button pressed while the first is held still registers.
+    const mouse = (e: MouseEvent) => {
+      if (this.lastDevice === 'touch') return; // compatibility mouse events after a tap
+      this.mouseBoost = (e.buttons & 1) !== 0; this.mousePerk = (e.buttons & 2) !== 0;
+    };
+    addEventListener('mousedown', e => { mouse(e); if (this.inRace && e.button === 2 && this.lastDevice !== 'touch') this.perkTap = true; });
+    addEventListener('mouseup', mouse);
+    addEventListener('contextmenu', e => { if (this.inRace) e.preventDefault(); });
     // pointer events tell mouse and touch apart (touch screens also fire emulated mouse events)
     addEventListener('pointermove', e => { if (e.pointerType === 'mouse') this.setDevice('kbd'); });
     addEventListener('pointerdown', e => this.setDevice(e.pointerType === 'mouse' ? 'kbd' : 'touch'), { capture: true });
@@ -78,8 +90,8 @@ export class Input {
     let sx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     let sy = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     let brake = k.has('Space') ? 1 : 0;
-    let boost = k.has('ShiftLeft') || k.has('ShiftRight');
-    let perk = k.has('KeyE');
+    let boost = k.has('ShiftLeft') || k.has('ShiftRight') || (this.inRace && this.mouseBoost);
+    let perk = k.has('KeyE') || (this.inRace && this.mousePerk);
     const p = this.pad;
     if (p) {
       const dz = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));

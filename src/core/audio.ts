@@ -66,6 +66,8 @@ export class AudioSys {
   wall() { this.noise(0.15, 5000, 0.12, 4); }
   gate() { this.tone(1200, 0.12, 'sine', 0.12, 1700); }
   miss() { this.tone(160, 0.35, 'sawtooth', 0.12, 110); }
+  /** boost pressed with an empty bar */
+  empty() { this.tone(220, 0.09, 'square', 0.06); this.tone(180, 0.09, 'square', 0.05, undefined, 0.1); }
   pickup() { this.tone(880, 0.08, 'square', 0.08); this.tone(1320, 0.12, 'square', 0.08, undefined, 0.07); }
   boostPad() { this.tone(300, 0.4, 'sawtooth', 0.1, 1400); this.noise(0.4, 6000, 0.12); }
   blackBox() { [660, 880, 1100, 1320].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.12, undefined, i * 0.08)); }
@@ -89,6 +91,12 @@ export class AudioSys {
   explode() { this.noise(1.2, 1200, 0.5); this.tone(70, 0.9, 'sine', 0.5, 30); }
   ui(confirm = false) { this.tone(confirm ? 990 : 660, 0.06, 'square', 0.05); }
   buy() { this.tone(523, 0.1, 'square', 0.08); this.tone(1046, 0.25, 'square', 0.08, undefined, 0.09); }
+  /** crossing the finish: a rising run into a held major chord, with a crowd-ish noise swell */
+  finish(win: boolean) {
+    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, 'square', 0.07, undefined, i * 0.08));
+    (win ? [784, 988, 1175, 1568] : [659, 784, 988]).forEach(f => this.tone(f, 1.1, 'triangle', 0.1, undefined, 0.36));
+    this.noise(1.4, 2200, 0.1, 0.8);
+  }
   mission() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.12, undefined, i * 0.12)); }
 
   setMusic(on: boolean) { this.musicOn = on; }

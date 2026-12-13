@@ -17,8 +17,8 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3
 const _cd = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
 
-interface Faction { laser: number; engine: number; hull: number; accent: number; base: string; warm: boolean }
-const FACTIONS: Faction[] = [
+export interface Faction { laser: number; engine: number; hull: number; accent: number; base: string; warm: boolean }
+export const FACTIONS: Faction[] = [
   { laser: 0x8fe8ff, engine: 0x7fc8ff, hull: 0xa4acb4, accent: 0x6fd0ff, base: '#263038', warm: false }, // Coalition
   { laser: 0xff4a3a, engine: 0xff7a40, hull: 0x6a5a5e, accent: 0xff5030, base: '#2a1e22', warm: true },  // Hegemony
 ];
@@ -40,7 +40,7 @@ const pFrag = /* glsl */`
 uniform sampler2D uMap; varying float vA; varying vec3 vC;
 void main() { float a = texture2D(uMap, gl_PointCoord).a * vA; if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }`;
 
-class Particles {
+export class Particles {
   readonly points: THREE.Points;
   private head = 0;
   private pos: Float32Array; private birth: Float32Array; private size: Float32Array; private life: Float32Array; private col: Float32Array;
@@ -70,7 +70,7 @@ class Particles {
 
 // ------------------------------------------------------------------ laser bolts
 interface Bolt { p: THREE.Vector3; d: THREE.Vector3; speed: number; life: number; len: number; w: number; onEnd?: () => void }
-class Bolts {
+export class Bolts {
   readonly mesh: THREE.InstancedMesh;
   private list: Bolt[] = [];
   constructor(private max: number, color: number) {
@@ -100,7 +100,7 @@ class Bolts {
 
 // ------------------------------------------------------------------ explosions
 interface Blast { sp: THREE.Sprite; age: number; life: number; size: number; grow: number; flash: boolean }
-class Blasts {
+export class Blasts {
   readonly group = new THREE.Group();
   private free: THREE.Sprite[] = []; private live: Blast[] = [];
   constructor(glow: THREE.Texture, n: number) {
@@ -135,7 +135,7 @@ class Blasts {
 interface Capital { group: THREE.Group; faction: number; len: number; base: THREE.Vector3; heading: THREE.Vector3; turrets: THREE.Vector3[];
   phase: number; nextShot: number; nextBeam: number; nextSalvo: number }
 
-function shipMaterials(f: Faction, seed: number) {
+export function shipMaterials(f: Faction, seed: number) {
   const { map, emissive } = windowTexture(seed, f.base, f.warm); map.repeat.set(8, 1); emissive.repeat.set(8, 1);
   return {
     hull: new THREE.MeshStandardMaterial({ color: f.hull, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.6, metalness: 0.5, fog: false }),
@@ -146,7 +146,7 @@ function shipMaterials(f: Faction, seed: number) {
 type ShipMats = ReturnType<typeof shipMaterials>;
 
 /** An intact warship. Local frame: bow along +X, Y up. Returns turret positions (local). */
-function warship(len: number, f: Faction, mats: ShipMats, glow: THREE.Texture, rand: () => number) {
+export function warship(len: number, f: Faction, mats: ShipMats, glow: THREE.Texture, rand: () => number) {
   const g = new THREE.Group(), B = len * 0.15, H = len * 0.1, turrets: THREE.Vector3[] = [];
   const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
   box(len, H, B, mats.hull, 0, 0, 0);
@@ -179,7 +179,7 @@ function warship(len: number, f: Faction, mats: ShipMats, glow: THREE.Texture, r
 // ------------------------------------------------------------------ fighters
 interface Pair { anchor: THREE.Vector3; amp: THREE.Vector3; freq: THREE.Vector3; ph: THREE.Vector3; leader: number; burst: number; nextShot: number; dead: number; t0: number }
 
-function fighterGeometry() {
+export function fighterGeometry() {
   const body = new THREE.ConeGeometry(1.1, 7, 5); body.rotateX(Math.PI / 2);                 // nose along +Z
   const wing = new THREE.BoxGeometry(8, 0.3, 2.4); wing.translate(0, 0, -1.2);
   const fin = new THREE.BoxGeometry(0.3, 1.8, 1.6); fin.translate(0, 0.9, -2.2);

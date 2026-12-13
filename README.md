@@ -1,7 +1,7 @@
 # SpaceWaste Racer
 
-Anti-gravity racing through the wreckage of old space battles. Win races, finish salvage missions, and spend the credits on parts in the garage.
-This is the first playable slice. It has three tracks, and four racers are playable:
+Anti-gravity racing through the wreckage of old space battles. Buy your way into the **Veil Championship** one circuit at a time, race wrecks for prize money and parts, and piece together what really happened at the Battle of Lyra's Veil.
+This is the first playable slice. It has a campaign (3 of its 10 circuits are playable), three tracks, and four playable racers:
 - **Track 01: The Veil Graveyard.** A 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula.
 - **Track 02: Titan's Fall.** A 3-lap circuit through dreadnoughts blown apart in battle, under a gold-dust star field with comets passing overhead.
 - **Track 03: Jadeheart Siege.** A 3-lap circuit in orbit of a giant green gas giant, while two fleets fight a live battle all around the race.
@@ -30,7 +30,7 @@ Open the printed URL (default http://localhost:5173).
 | `npm run dev:mobile` | Same, but over https on your local network, so phones can use tilt steering |
 | `npm run build` | Type-check plus production build into `dist/` |
 | `npm run preview` | Serve the production build |
-| `npm test` | Vitest unit tests: economy, missions, save migration, tilt maths, full AI races, and flight-difficulty balance |
+| `npm test` | Vitest unit tests: economy, accomplishments, campaign, save migration, tilt maths, boost, full AI races, and flight-difficulty balance |
 | `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
 
 Dev helpers:
@@ -45,12 +45,14 @@ Throttle is always on. Ships auto-accelerate, and you fly them: the stick turns 
 | --- | --- | --- |
 | Turn the nose (left/right, climb/dive) | WASD / Arrows | Left stick / D-pad |
 | Brake | Space | LT or B |
-| Boost | Shift | A, RB or RT |
-| Racer ability (once per lap) | E | Y or LB |
+| Boost | Shift, or hold the left mouse button | A, RB or RT |
+| Racer ability (once per lap) | E, or the right mouse button | Y or LB |
 | Pause | Esc | Start |
 | Menus | Arrows + Enter / Esc, or mouse | D-pad/stick + A / B |
 
-On-screen button prompts switch to whichever device you used last.
+On-screen button prompts switch to whichever device you used last. The boost meter shows its keys.
+
+**Boost** burns the bar in about 2.5 s. It refills slowly by itself (about 22 s from empty), and faster from gates, boost pads and near misses. It needs a little charge to start (no flickering on an empty bar). Pressing boost when the bar is too low flashes the meter red with **EMPTY** and plays a short buzz, so it's clear why nothing happened.
 
 ### Phones and tablets
 
@@ -87,6 +89,13 @@ How it adapts to the screen:
 Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and iPad (portrait and landscape) at 1280×800. Tilt was tested with simulated orientation events, and the tilt maths has unit tests (`test/tilt.test.ts`).
 
 ## The game
+
+**Campaign: The Veil Championship.** The main mode. The first time you open it, a 36-second cut-scene shows the Battle of Lyra's Veil twelve years ago: the standoff, the volley nobody will own up to, Nyla Vos ejecting without K-7, and the flagship Dauntless breaking in two. Four quick cards then explain wreck racing, the controls for your device, earning, and buying in. Both can be skipped and replayed.
+- **Ten circuits**, each a wreck site with an entry fee paid to the Veil Court (free, ₡4,000, ₡8,000, then rising to ₡45,000 for the final). Circuits 1–3 use the three tracks; 4–10 are planned and show as "coming soon".
+- **Claim race:** finish a circuit's claim race on the podium to claim it and put the next circuit on sale.
+- **Side missions** (3 per circuit), briefed by the racers, Pip (Vex's 14-year-old daughter, on the pit channel) or Veil Court Race Control. Examples: collect 12 salvage pods; finish ahead of Starbreak; fly Grokk's Iron Hauler home with more than half its hull; no ability and hull above 40%. Every campaign race still pays prize money and salvage. A mission's own reward (credits, sometimes a free part upgrade) is paid the first time it's completed.
+- **Wreck Logs:** every mission recovers a story slice: court rulings, flight recorders, captain's logs, a hauler manifest, a sponsor contract, K-7's memory, an unsent letter. Together they build toward who really fired the first shot. Read them in the **Wreck Log** on the campaign map.
+- The full plan for all ten circuits and the story is in [`docs/CAMPAIGN.md`](docs/CAMPAIGN.md).
 
 **Racers.** Each racer has a ship, an always-on perk, and a signature **ability** you fire once per lap:
 
@@ -129,9 +138,11 @@ Abilities recharge at each new lap. Tow Hook and EMP need a rival in range; if t
 - Ring Run: boost pads through the planet's ring of ice and rock.
 - The *Iron Psalm*: just before the line, you fly between the halves of a cruiser that was cut in two.
 
-Pick a track from **Race → Choose your track**. The background flies through whichever track you have selected.
+**Quick Race** lets you pick any track and any racer (**Quick Race → Choose your track**). The background flies through whichever track you have selected.
 
 You must pass through the gates. Each missed gate adds +2s.
+
+**The finish line.** The start/finish is a thick checkered ring with strobing gold pylons, a holo banner across the top (**START · FINISH**, then a gold **FINISH** on the last lap) and a faint checkered curtain you fly through. Three checkered rings lead in to it. Each lap gets a big **LAP 2 / 3** banner, and the last one a gold **FINAL LAP**. On the final lap a **FINISH** bar at the top counts down the distance and seconds to the line and fills toward a checkered flag, glowing gold over the last stretch. Crossing it flashes the screen checkered and shows **FINISH** with your place and a fanfare. The minimap marks the line with a checkered flag.
 
 **Where the others are.** Rivals on screen carry a tag with their place, name and gap in metres; closer tags are bigger. Rivals close by but out of view (beside or behind you) show as arrows on the screen edge. The standings at the top left list every racer with the time gap to you, ⚡ when their ability is ready and **JAM** when they're jammed. The minimap labels each dot with the racer's initial.
 
@@ -150,7 +161,7 @@ You must pass through the gates. Each missed gate adds +2s.
 
 **Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
 
-**Missions.** Progress only counts on the mission's own track.
+**Accomplishments.** Per-track feats, separate from campaign missions. Progress only counts on the accomplishment's own track.
 - Track 01: Black Box Hunt, Scavenger, Clean Run, Hot Lap.
 - Track 02: Captain's Logs (recover all 3), Gun Runner (finish without a single hit in the Gun Deck), Comet Rider (12 boost pads in one race), Titan Slayer (win on Titan's Fall).
 - Track 03: Distress Calls (recover all 3 beacons), Beam Dancer (finish without a hit in the Crossfire), Danger Close (15 near misses in one race), Siege Breaker (win on Jadeheart Siege).
@@ -164,15 +175,16 @@ Rewards pay out once.
 ```
 src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
-  data/      racers, parts, missions, tracks (control points, sections, theme, wrecks)  (pure data)
-  game/      track spline model, race simulation, AI pilots, ship stats, economy, missions  (pure, no DOM/three)
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, the background battle, effects
-  ui/        DOM menus / garage / HUD, focus navigation for pad + mouse
+  data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), tracks  (pure data)
+  game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, the background battle, the campaign cut-scene, effects
+  ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
+  assets/    racer portraits (cropped from the concept sheets)
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
   main.ts    app state machine and frame loop
 electron/    main process, preload bridge, Steamworks stub
 test/        Vitest suites
-docs/        concept art and the original build prompt
+docs/        concept art, the original build prompt, the campaign plan (CAMPAIGN.md)
 ```
 
 Design notes:
@@ -205,7 +217,9 @@ Remaining steps:
 
 **Done.** Playable in the browser:
 - Three tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
-- Garage with persistent upgrades, 12 missions (4 per track), results and prizes.
+- The Veil Championship campaign: opening cut-scene and explainer, entry fees, claim races, 12 missions and 12 Wreck Logs over circuits 1–3, and the plan for circuits 4–10.
+- Garage with persistent upgrades, 12 accomplishments (4 per track), results and prizes.
+- A clear finish line: checkered gate, lap / final-lap / finish banners, and a distance-to-finish bar.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
 - Unit tests.
 
@@ -214,7 +228,7 @@ Remaining steps:
 - Electron packaging.
 
 **Next ideas:**
-- More tracks (other battle sites). A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
+- Campaign circuits 4–10 (Ashfall Belt, Corvane Station, Thrask Minor, Cinder Crown Forge, The Silent Choir, Halcyon Yards, The Veil Heart); see `docs/CAMPAIGN.md`. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
 - Ghost replays.
 - Split-screen.
 - Cosmetic paint and patina options.

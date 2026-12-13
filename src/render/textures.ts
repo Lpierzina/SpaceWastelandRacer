@@ -35,6 +35,26 @@ export function checkerTexture(): THREE.Texture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; return t;
 }
 
+/** Square checkered flag (the finish curtain): white squares on black, meant for additive blending. */
+export function flagTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
+  x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#fff';
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if ((i + j) % 2) x.fillRect(i * 16, j * 16, 16, 16);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 6); t.magFilter = THREE.NearestFilter; return t;
+}
+
+/** Holo sign text on black with checkered end caps (the finish banner), for additive blending. */
+export function bannerTexture(text: string, color: string): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 200; const x = c.getContext('2d')!;
+  x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 200);
+  for (const ox of [0, 944]) for (let i = 0; i < 2; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2) { x.fillStyle = '#fff'; x.fillRect(ox + i * 40, j * 40, 40, 40); }
+  x.strokeStyle = color; x.lineWidth = 6; x.strokeRect(92, 14, 840, 172);
+  x.font = '900 112px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.shadowColor = color; x.shadowBlur = 24; x.fillStyle = color; x.fillText(text, 512, 106, 800);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 /** Yellow/black hazard stripes (hangar frames, gun deck edges). */
 export function hazardTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d')!;

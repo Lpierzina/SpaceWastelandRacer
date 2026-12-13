@@ -1,6 +1,7 @@
 import { RACERS, type RacerDef } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, type PartCategory } from '../data/parts';
-import { MISSIONS, PRIZES, missionsFor, type MissionDef } from '../data/missions';
+import { ACCOMPLISHMENTS, accomplishmentsFor, type AccomplishmentDef } from '../data/accomplishments';
+import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
@@ -12,12 +13,20 @@ import { shipArt } from '../render/shipMesh';
 import { MenuHost, button, h, type Item } from './menu';
 import { fmtTime } from './hud';
 import type { Stats } from '../data/racers';
+import { CAMPAIGN_NAME, CIRCUITS } from '../data/campaign';
+import { campaignReach } from '../game/campaign';
+import { CampaignScreens, campaignResultHtml, type CampaignResult } from './campaignScreens';
 
 export interface AppApi {
   save: SaveData;
   platform: Platform;
   menu: MenuHost;
-  startRace(racerId: string): void;
+  /** Start a race on the current track, or on a campaign mission's track. */
+  startRace(racerId: string, missionId?: string): void;
+  /** The opening cut-scene and the explainer cards, then `done` (marks the intro as seen). */
+  playIntro(done: () => void): void;
+  /** Menu sound cues. */
+  cue(sound: 'buy' | 'locked'): void;
   persist(): void;
   applySettings(): void;
   onBought(cat: PartCategory, tier: number): void;
@@ -40,7 +49,9 @@ export interface ResultData {
   salvageCredits: number;
   /** credits earned by flying well: near-miss combos and perfect gates */
   styleCredits: number; nearMisses: number; bestCombo: number; perfectGates: number;
-  missionsDone: MissionDef[];
+  accomplishmentsDone: AccomplishmentDef[];
+  /** set when the race was a campaign mission */
+  campaign?: CampaignResult;
   bestLap: number;
   newBestLap: boolean;
   hits: number;
@@ -74,7 +85,10 @@ function statBars(s: Stats, next?: Stats) {
 }
 
 export class Screens {
-  constructor(private app: AppApi) {}
+  readonly campaign: CampaignScreens;
+  constructor(private app: AppApi) {
+    this.campaign = new CampaignScreens(app, { title: () => this.title(), racerSelect: o => this.racerSelect(o) });
+  }
   private get save() { return this.app.save; }
 
   title() {
@@ -83,9 +97,10 @@ export class Screens {
     el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
-      button('Race', `${TRACKS.length} tracks · Lyra Nebula circuit`, () => this.trackSelect()),
+      button('Campaign', `${CAMPAIGN_NAME} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
+      button('Quick Race', `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
-      button('Missions', `${MISSIONS.filter(m => this.save.missions[m.id].done).length} / ${MISSIONS.length} complete`, () => this.missions()),
+      button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
       button('Settings', 'Audio, graphics, controls', () => this.settings(() => this.title())),
     ];
     if (this.app.platform.info.canQuit) items.push(button('Quit', '', () => this.app.platform.info.quit()));
@@ -101,10 +116,10 @@ export class Screens {
     const items: Item[] = TRACKS.map(t => {
       const c = h('div', 'card tcard'); c.style.setProperty('--c', THEME_COLORS[t.theme]);
       const best = this.save.bestLaps[t.id];
-      const ms = missionsFor(t.id), done = ms.filter(m => this.save.missions[m.id].done).length;
+      const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
         <div class="perk">${t.blurb}</div>
-        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>MISSIONS ${done}/${ms.length}</span></div>`;
+        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
     });
@@ -113,21 +128,25 @@ export class Screens {
     this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.title(), prompts: ['select', 'back'] });
   }
 
-  racerSelect() {
-    const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
+  /** Pick a racer: for a quick race on the chosen track, or for a campaign mission (rivals named in a duel can't be picked). */
+  racerSelect(opts?: { missionId: string; exclude: string[]; onBack: () => void }) {
+    const el = h('div', 'screen'); el.append(h('h2', '', opts ? 'CHOOSE YOUR PILOT' : 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards');
-    const items: Item[] = RACERS.map(r => {
+    const pool = RACERS.filter(r => !opts?.exclude.includes(r.id));
+    const items: Item[] = pool.map(r => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       c.innerHTML = `<img src="${shipImg(r)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>Once per lap.</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
-      return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
+      return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id, opts?.missionId) };
     });
-    el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every racer'));
-    const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
-    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'] });
+    const excluded = RACERS.filter(r => opts?.exclude.includes(r.id)).map(r => r.nick);
+    el.append(wrap, h('div', 'tag', `Garage upgrades apply to every racer${excluded.length ? ` · ${excluded.join(', ')} is your rival in this mission` : ''}`));
+    const focus = Math.max(0, pool.findIndex(r => r.id === this.save.lastRacer));
+    const back = opts ? opts.onBack : () => this.trackSelect();
+    this.app.menu.show({ el, items, focus, horizontal: true, onBack: back, prompts: ['select', 'back'] });
   }
 
   garage(focus = 0) {
@@ -164,21 +183,21 @@ export class Screens {
     this.app.menu.show({ el, items, focus, onBack: () => this.title(), onFocus: i => renderSide(PART_LINES[i]?.category), prompts: ['buy', 'back'] });
   }
 
-  missions() {
-    const el = h('div', 'screen solid'); el.append(h('h2', '', 'MISSIONS'));
+  accomplishments() {
+    const el = h('div', 'screen solid'); el.append(h('h2', '', 'ACCOMPLISHMENTS'));
     const rows = h('div', 'rows');
     const items: Item[] = [];
-    const missionRow = (m: MissionDef): Item => {
-      const p = this.save.missions[m.id];
-      const row = h('div', 'row mrow');
-      row.innerHTML = `<div><div class="t">${m.name}</div><div class="d">${m.text}</div></div>
+    const row = (m: AccomplishmentDef): Item => {
+      const p = this.save.accomplishments[m.id];
+      const r = h('div', 'row mrow');
+      r.innerHTML = `<div><div class="t">${m.name}</div><div class="d">${m.text}</div></div>
         <div><div class="bar" style="--c:${p.done ? '#8dff9a' : '#3ff0ff'}"><i style="width:${p.progress / m.goal * 100}%"></i></div><div class="d">${p.progress} / ${m.goal}${m.perRace ? ' (in one race)' : ''}</div></div>
-        <div class="${p.done ? 'done' : 'price'}">${p.done ? 'COMPLETE' : m.rewardText}</div>`;
-      rows.append(row); return { el: row };
+        <div class="${p.done ? 'done' : 'price'}">${p.done ? '★ UNLOCKED' : m.rewardText}</div>`;
+      rows.append(r); return { el: r };
     };
     for (const t of TRACKS) {
       rows.append(h('div', 'tag mhead', `${t.label.toUpperCase()} · ${t.name.toUpperCase()}`));
-      items.push(...missionsFor(t.id).map(m => missionRow(m)));
+      items.push(...accomplishmentsFor(t.id).map(m => row(m)));
     }
     const back = button('Back', '', () => this.title()); items.push(back); rows.append(back.el);
     el.append(rows, h('div', 'tag', `PRIZE PURSE  1st ${credits(PRIZES[0])} · 2nd ${credits(PRIZES[1])} · 3rd ${credits(PRIZES[2])} · 4th ${credits(PRIZES[3])}`));
@@ -218,7 +237,7 @@ export class Screens {
       ? (s.touchSteer === 'tilt'
         ? 'Touch: rotate the device like a wheel to steer, pull the top toward you / push it away to climb / dive · dragging on the left half overrides · BOOST / BRAKE / ability on the right'
         : 'Touch: drag on the left half to steer · BOOST / BRAKE / ability buttons on the right · II to pause')
-      : 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · ability E / Y / LB · pause Esc / Start'));
+      : 'Controls: steer WASD / arrows / left stick · boost Shift / left mouse button / A / RT · brake Space / LT · ability E / right mouse button / Y / LB · pause Esc / Start'));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
@@ -242,13 +261,19 @@ export class Screens {
     const earn = h('div', 'panel earn');
     earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b><br>Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
       Flying bonus: <b>${credits(r.styleCredits)}</b> <span class="dim">(${r.nearMisses} near misses · best combo ×${r.bestCombo} · ${r.perfectGates} perfect gates)</span><br>
-      ${r.missionsDone.map(m => `Mission complete: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
+      ${r.accomplishmentsDone.map(m => `★ Accomplishment: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
       Total credits: <b>${credits(this.save.credits)}</b>`;
     const menu = h('div', 'menu menu-row');
-    const items = [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(); }), button('Main menu', '', () => this.app.quitToMenu())];
+    const camp = r.campaign;
+    const items = camp
+      ? [button(camp.met ? 'Fly it again' : 'Retry mission', '', () => this.app.restart()),
+        button('Campaign', '', () => { this.app.quitToMenu(); this.campaign.circuit(camp.mission.circuit); }),
+        button('Garage', '', () => { this.app.quitToMenu(); this.garage(); })]
+      : [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(); }), button('Main menu', '', () => this.app.quitToMenu())];
     items.forEach(i => menu.append(i.el));
-    el.append(t, earn, menu);
+    if (camp) { const cr = h('div', '', campaignResultHtml(camp)).firstElementChild as HTMLElement; el.append(t, cr, earn, menu); }
+    else el.append(t, earn, menu);
     this.app.menu.show({ el, items, horizontal: true, prompts: ['confirm'] });
   }
 }

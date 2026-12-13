@@ -1,5 +1,5 @@
 import type { AbilityId, RacerDef } from '../data/racers';
-import { SALVAGE_VALUE } from '../data/missions';
+import { SALVAGE_VALUE } from '../data/prizes';
 import { Track, type Obstacle, type Pickup } from './track';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
@@ -28,6 +28,8 @@ export const FLIGHT = {
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
   perfectGate: 0.3, perfectGateCredits: 15, perfectGateBoost: 0.03,
+  /** boost bar: passive recharge per second, and the charge needed to start a boost (no flicker on an empty bar) */
+  boostRecharge: 0.045, boostMinStart: 0.12,
 
   // ---- free flight. The ship flies where its nose points; the nose is steered, not the position.
   /** how quickly the turn rate follows the stick (1/s) */
@@ -115,7 +117,7 @@ export class Ship {
   /** seconds of post-hit invulnerability left */
   grace = 0;
   nearMisses = 0;
-  /** boost pads collected this race, hits taken on a Gun Deck (missions) */
+  /** boost pads collected this race, hits taken on a Gun Deck (accomplishments, campaign missions) */
   pads = 0; gunDeckHits = 0;
   /** hits taken in a Crossfire section (Track 03 mission) */
   crossfireHits = 0;
@@ -130,6 +132,8 @@ export class Ship {
   /** knocked by a ram charge recently (one shove per contact) */
   rammedUntil = 0;
   private perkHeld = false;
+  /** boost button held last step (to report a press on an empty bar once) */
+  boostHeld = false;
 
   constructor(id: number, racer: RacerDef, st: ShipStats, isPlayer: boolean, gridProgress: number, gridX: number) {
     this.id = id; this.racer = racer; this.st = st; this.isPlayer = isPlayer;
@@ -179,6 +183,8 @@ export type RaceEvent =
   | { type: 'shortcut'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
   | { type: 'abilityFail'; ship: Ship }
+  /** boost pressed with too little charge to fire */
+  | { type: 'boostEmpty'; ship: Ship }
   | { type: 'hookSling'; ship: Ship; target: Ship }
   | { type: 'rammed'; ship: Ship; victim: Ship }
   | { type: 'go' };
@@ -241,9 +247,13 @@ export class Race {
       if (sh.pressed(c.perk)) this.useAbility(sh);
       this.updateAbility(sh, dt);
       // boost (an EMP jam shuts it off)
-      sh.boosting = c.boost && sh.jammed <= 0 && sh.boost > 0.01 && c.throttle > 0.1;
+      // a boost needs a little charge to start, then runs until the bar is empty or the button is let go
+      const charge = sh.boosting ? sh.boost > 0.005 : sh.boost >= FLIGHT.boostMinStart;
+      if (c.boost && !sh.boostHeld && !charge && sh.jammed <= 0) this.events.push({ type: 'boostEmpty', ship: sh });
+      sh.boostHeld = c.boost;
+      sh.boosting = c.boost && sh.jammed <= 0 && charge && c.throttle > 0.1;
       if (sh.boosting) sh.boost = Math.max(0, sh.boost - dt / sh.st.boostSeconds);
-      else sh.boost = Math.min(1, sh.boost + dt * 0.025);
+      else sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge);
       // speed along the nose
       const [topMul, accelMul] = this.abilityDrive(sh);
       const top = sh.st.maxSpeed * sh.aiSpeed * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul;

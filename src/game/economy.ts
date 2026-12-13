@@ -1,5 +1,5 @@
 import { PART_LINES, type PartCategory, type PartTier } from '../data/parts';
-import { PRIZES } from '../data/missions';
+import { PRIZES } from '../data/prizes';
 import type { SaveData } from '../core/save';
 
 export function nextTier(save: SaveData, cat: PartCategory): PartTier | null {

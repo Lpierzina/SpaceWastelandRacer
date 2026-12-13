@@ -1,8 +1,8 @@
-export type MissionId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
+export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
   | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin';
 
-export interface MissionDef {
-  id: MissionId;
+export interface AccomplishmentDef {
+  id: AccomplishmentId;
   /** the track this mission is flown on (progress only counts there) */
   track: string;
   name: string;
@@ -16,7 +16,7 @@ export interface MissionDef {
   rewardText: string;
 }
 
-export const MISSIONS: MissionDef[] = [
+export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
   { id: 'blackBox', track: 'track01', name: 'Black Box Hunt', text: 'Recover 3 flight recorders hidden inside the Dauntless Tunnel.', goal: 3, perRace: false,
     rewardCredits: 2000, rewardPart: 'shieldMk2', rewardText: '₡2,000 + Shield Mk II' },
   { id: 'scavenger', track: 'track01', name: 'Scavenger', text: 'Grab 10 salvage pods in a single race.', goal: 10, perRace: true,
@@ -46,9 +46,6 @@ export const MISSIONS: MissionDef[] = [
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_MISSIONS: Record<string, MissionId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls' };
 
-export const missionsFor = (track: string) => MISSIONS.filter(m => m.track === track);
-
-export const PRIZES = [5000, 3000, 1500, 250];
-export const SALVAGE_VALUE = 60;
+export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

@@ -42,6 +42,7 @@ export class GameView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(72, 1, 0.5, 9000);
   private composer: EffectComposer | null = null;
+  private renderPass: RenderPass | null = null;
   private bloom: UnrealBloomPass | null = null;
   private glow = glowTexture();
   private env: THREE.Texture | null = null;
@@ -89,10 +90,11 @@ export class GameView {
     this.renderer.setPixelRatio(dpr);
     // free the previous post-processing chain (render targets) before building a new one
     this.bloom?.dispose(); this.composer?.dispose();
-    if (opts.quality === 'low') { this.composer = null; this.bloom = null; }
+    if (opts.quality === 'low') { this.composer = null; this.bloom = null; this.renderPass = null; }
     else {
       this.composer = new EffectComposer(this.renderer);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.renderPass = new RenderPass(this.scene, this.camera);
+      this.composer.addPass(this.renderPass);
       const half = opts.quality === 'medium' ? 0.5 : 1;
       this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72);
       this.composer.addPass(this.bloom);
@@ -111,13 +113,7 @@ export class GameView {
 
   /** Backdrop, lighting, fog and sky effects for a track theme. */
   private applyTheme(pal: ThemePalette) {
-
-    let sk = this.skies.get(pal.sky);
-    if (!sk) {
-      const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, pal.sky);
-      const pm = new THREE.PMREMGenerator(this.renderer); const env = pm.fromCubemap(sky).texture; pm.dispose();
-      sk = { sky, env }; this.skies.set(pal.sky, sk);
-    }
+    const sk = this.backdrop(pal.sky);
     this.scene.background = sk.sky; this.env = sk.env;
     this.hemi.color.setHex(pal.hemiSky); this.hemi.groundColor.setHex(pal.hemiGround); this.hemi.intensity = pal.hemiIntensity;
     this.key.color.setHex(pal.key); this.key.intensity = pal.keyIntensity;
@@ -129,6 +125,32 @@ export class GameView {
     if (!pal.comets && this.comets) { this.scene.remove(this.comets.group); this.comets.dispose(); this.comets = null; }
     if (pal.dust && !this.dust) { this.dust = new GoldDust(this.glow, this.opts.quality === 'low' ? 350 : 700); this.scene.add(this.dust.points); }
     if (!pal.dust && this.dust) { this.scene.remove(this.dust.points); this.dust.dispose(); this.dust = null; }
+  }
+
+  /** Sky cube and environment map for a backdrop (0 nebula, 1 gold dust, 2 gas giant), built on first use and kept. */
+  backdrop(theme: 0 | 1 | 2) {
+    let sk = this.skies.get(theme);
+    if (!sk) {
+      const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);
+      const pm = new THREE.PMREMGenerator(this.renderer); const env = pm.fromCubemap(sky).texture; pm.dispose();
+      sk = { sky, env }; this.skies.set(theme, sk);
+    }
+    return sk;
+  }
+  /** the shared additive glow sprite texture */
+  get glowTexture() { return this.glow; }
+  get quality() { return this.opts.quality; }
+  get viewHeight() { return this.renderer.domElement.height; }
+
+  /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping. */
+  renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    if (Math.abs(camera.aspect - this.camera.aspect) > 1e-3) { camera.aspect = this.camera.aspect; camera.updateProjectionMatrix(); }
+    this.renderer.info.reset();
+    if (this.composer && this.renderPass) {
+      this.renderPass.scene = scene; this.renderPass.camera = camera;
+      this.composer.render();
+      this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
+    } else this.renderer.render(scene, camera);
   }
 
   setTrack(track: Track) {

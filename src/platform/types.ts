@@ -9,10 +9,10 @@ export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   FIRST_WIN: { name: 'Claim Staked', text: 'Win a race.' },
   FIRST_PART: { name: 'Bolted On', text: 'Buy your first part.' },
   CLEAN_RACE: { name: 'Not a Scratch', text: 'Finish a race without hitting debris.' },
-  ALL_MISSIONS: { name: 'Veil Veteran', text: 'Complete every mission on Track 01.' },
+  ALL_MISSIONS: { name: 'Veil Veteran', text: 'Complete every accomplishment on Track 01.' },
   TITAN_SLAYER: { name: 'Titan Slayer', text: "Win on Titan's Fall." },
-  ALL_TITAN_MISSIONS: { name: 'Fleet Breaker', text: 'Complete every mission on Track 02.' },
+  ALL_TITAN_MISSIONS: { name: 'Fleet Breaker', text: 'Complete every accomplishment on Track 02.' },
   SIEGE_BREAKER: { name: 'Siege Breaker', text: 'Win on Jadeheart Siege.' },
-  ALL_SIEGE_MISSIONS: { name: 'War Hero', text: 'Complete every mission on Track 03.' },
+  ALL_SIEGE_MISSIONS: { name: 'War Hero', text: 'Complete every accomplishment on Track 03.' },
   FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a tier III part.' },
 };

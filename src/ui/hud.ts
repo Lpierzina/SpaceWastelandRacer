@@ -39,22 +39,57 @@ export class Hud {
   private lastSection = '';
   private sectionTimer = 0;
   baseCredits = 0;
+  private boostMeter!: HTMLElement; private emptyTimer = 0;
+  /** big centre banner (lap n, final lap, finish), the final-lap distance-to-finish bar, the checkered finish flash */
+  private banner = h('div', 'banner'); private bannerTimer = 0;
+  private finishBar = h('div', 'finishbar'); private finishDist = h('b'); private finishEta = h('i'); private finishFill = h('i', 'fill');
+  private flagFlash = h('div', 'flagflash');
 
   constructor() {
     const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.time, this.best, this.stand);
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
-    br.append(this.ability, meter('BOOST', this.boost, '#3ff0ff'), meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
+    this.boostMeter = meter('BOOST<em class="bk k-key">SHIFT · L-CLICK</em><em class="bk k-pad">A · RT</em>', this.boost, '#3ff0ff');
+    br.append(this.ability, this.boostMeter, meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     const bl = h('div', 'bl'); bl.append(this.map);
     this.map.width = 260; this.map.height = 200;
-    this.el.append(this.vig, this.markersEl, tl, tr, br, bl, this.section, this.center, this.warn, this.toasts, this.combo);
+    const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
+    this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
+    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.section, this.center, this.warn, this.toasts, this.combo, this.banner);
+  }
+
+  /** Crossed the line into lap `lap` (1-based). The last one gets a gold FINAL LAP banner. */
+  lapBanner(lap: number, laps: number) {
+    const final = lap === laps;
+    this.showBanner(final ? 'FINAL LAP' : `LAP ${lap} / ${laps}`, final ? 'next time through the checkered gate is the finish' : '', final ? 'final' : 'lap', 2.6);
+  }
+
+  /** Crossed the finish line: checkered flash and a banner that stays up until the results. */
+  finishBanner(place: number, of: number) {
+    this.showBanner('FINISH', `${ord(place)} of ${of}`, `finish${place === 1 ? ' win' : ''}`, 0);
+    this.flagFlash.classList.remove('go'); void this.flagFlash.offsetWidth; this.flagFlash.classList.add('go');
+    this.bannerTimer = window.setTimeout(() => this.banner.classList.add('small'), 3000); // stay up, out of the way
+  }
+
+  private showBanner(title: string, sub: string, kind: string, secs: number) {
+    clearTimeout(this.bannerTimer);
+    this.banner.className = `banner ${kind}`; this.banner.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`;
+    void this.banner.offsetWidth; this.banner.classList.add('show');
+    if (secs) this.bannerTimer = window.setTimeout(() => this.banner.classList.remove('show'), secs * 1000);
+  }
+
+  /** Boost pressed with an empty bar: flash the meter so it's clear why nothing happened. */
+  boostEmpty() {
+    this.boostMeter.classList.remove('empty'); void this.boostMeter.offsetWidth; this.boostMeter.classList.add('empty');
+    clearTimeout(this.emptyTimer); this.emptyTimer = window.setTimeout(() => this.boostMeter.classList.remove('empty'), 900);
   }
 
   /** One tag per rival (call at race start). */
   setShips(ships: Ship[]) {
     this.markersEl.replaceChildren(); this.markers = [];
+    clearTimeout(this.bannerTimer); this.banner.className = 'banner'; this.flagFlash.classList.remove('go');
     for (const ship of ships) {
       if (ship.isPlayer) continue;
       const el = h('div', 'mk'), name = h('b'), info = h('i');
@@ -155,13 +190,18 @@ export class Hud {
     this.acc += dt; if (this.acc < 0.05) return; this.acc = 0;
     const place = race.placeOf(player);
     this.pos.innerHTML = `${ord(place)}<small> / ${race.ships.length}</small>`;
-    this.lap.textContent = `LAP  ${Math.min(player.lap + 1, race.laps)} / ${race.laps}`;
+    const final = player.lap === race.laps - 1 && !player.finished && race.phase !== 'countdown';
+    this.lap.textContent = final ? `FINAL LAP  ${race.laps} / ${race.laps}` : `LAP  ${Math.min(player.lap + 1, race.laps)} / ${race.laps}`;
+    this.lap.classList.toggle('gold', final);
+    this.updateFinishBar(race, player, final);
     const lapT = player.finished ? player.lapTimes[player.lapTimes.length - 1] ?? 0 : race.time - player.lapStart;
     this.time.textContent = `TIME ${fmtTime(race.time)}  ${player.penalty ? `+${player.penalty}s` : ''}`;
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
     this.cr.textContent = `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
     this.boost.style.width = `${player.boost * 100}%`;
+    this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
+    this.boostMeter.classList.toggle('on', player.boosting);
     this.hull.style.width = `${Math.max(0, player.hullFrac) * 100}%`;
     this.shield.textContent = player.shield > 0 ? `SHIELD ${'◆'.repeat(player.shield)}` : '';
     const pk = player.st.perk;
@@ -178,6 +218,17 @@ export class Hud {
     this.updateAbility(player);
     this.updateStandings(race, player);
     this.drawMap(race, player);
+  }
+
+  /** Final lap only: how far to the line, roughly how long, and a bar filling toward a checkered flag. */
+  private updateFinishBar(race: Race, player: Ship, final: boolean) {
+    this.finishBar.classList.toggle('show', final); this.el.classList.toggle('final', final);
+    if (!final) return;
+    const L = race.track.length, toGo = Math.max(0, race.laps * L - player.progress), m = toGo * M;
+    this.finishDist.textContent = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+    this.finishEta.textContent = `${(toGo / Math.max(60, player.v)).toFixed(1)}s`;
+    this.finishFill.style.width = `${Math.min(100, Math.max(0, (1 - toGo / L) * 100)).toFixed(1)}%`;
+    this.finishBar.classList.toggle('close', toGo < 700);
   }
 
   private updateAbility(p: Ship) {
@@ -221,6 +272,11 @@ export class Hud {
       for (let s = sec.s0; s <= sec.s1; s += 40) { tr.pointAt(s, p); const [a, b] = this.mp(p.x, p.z); s === sec.s0 ? c.moveTo(a, b) : c.lineTo(a, b); }
       c.stroke();
     }
+    // start / finish: a small checkered flag on a pole
+    tr.pointAt(0, p); const [fx, fy] = this.mp(p.x, p.z);
+    c.fillStyle = '#fff'; c.fillRect(fx - 1, fy - 16, 2, 16);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(fx + 1 + i * 3, fy - 16 + j * 3, 3, 3); }
+    c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1; c.strokeRect(fx + 1, fy - 16, 12, 9);
     c.font = 'bold 13px monospace'; c.textBaseline = 'middle';
     for (const sh of [...race.ships].sort((a, b) => (a === player ? 1 : 0) - (b === player ? 1 : 0))) { // player drawn on top
       tr.pointAt(sh.progress, p); const [a, b] = this.mp(p.x, p.z);
