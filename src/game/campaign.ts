@@ -1,5 +1,7 @@
-import { CIRCUITS, MISSIONS, circuitById, logById, missionsIn, type CircuitDef, type LogDef, type MissionDef, type Objective } from '../data/campaign';
-import { RACERS } from '../data/racers';
+import { CIRCUITS, LOGS, MISSIONS, circuitById, logById, missionById, missionsIn, type CircuitDef, type LogDef, type MissionDef, type Objective } from '../data/campaign';
+import { RACERS, type AbilityId, type RacerDef, type ShipKind, type Stats } from '../data/racers';
+import { SHIPS, shipDef, shipOwner } from '../data/ships';
+import { FACTIONS, FACTION_LOGS, factionById, type FactionId, type FactionLog } from '../data/factions';
 import { partLine } from '../data/parts';
 import type { SaveData } from '../core/save';
 
@@ -15,6 +17,13 @@ export interface RunSummary {
   perfectGates: number;
   pads: number;
   abilityUses: number;
+  /** times the ability did its job (mastery), debris smashed, hits in the Crossfire / Gun Deck */
+  abilityHits: number;
+  smashed: number;
+  crossfireHits: number;
+  gunDeckHits: number;
+  /** the ship flown */
+  ship: ShipKind;
   /** racer ids in finishing order */
   order: string[];
   /** the racer the player flew */
@@ -26,8 +35,28 @@ export type CircuitState = 'claimed' | 'entered' | 'forSale' | 'locked' | 'plann
 const nick = (id: string) => RACERS.find(r => r.id === id)?.nick ?? id.toUpperCase();
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 
-export function objectiveText(o: Objective): string {
+/** What mastering an ability means, as a goal. */
+export function masteryText(ability: AbilityId | undefined, n: number): string {
+  switch (ability) {
+    case 'towHook': return `Land ${n} Tow Hook slingshots`;
+    case 'empPulse': return `Jam ${n} rivals with EMP Pulse`;
+    case 'ramCharge': return `Smash or shove ${n} things with Ram Charge`;
+    case 'phaseDash': return `Phase Dash through ${n} obstacles`;
+    default: return `Make your ability count ${n} times`;
+  }
+}
+
+/** the ability a mission's mastery goal is about (its ship's) */
+export const missionAbility = (m: MissionDef): AbilityId | undefined => (m.ship ? shipOwner(m.ship).ability : undefined);
+
+/** Every goal of a mission as text. */
+export const goalTexts = (m: MissionDef): string[] => m.goals.map(o => objectiveText(o, missionAbility(m)));
+
+export function objectiveText(o: Objective, ability?: AbilityId): string {
   switch (o.kind) {
+    case 'mastery': return masteryText(ability, o.min);
+    case 'smashed': return `Smash ${o.min} pieces of debris`;
+    case 'sectionClean': return `Take no hits in the ${o.section === 'crossfire' ? 'Crossfire' : 'Gun Deck'}`;
     case 'place': return o.max === 1 ? 'Win the race' : `Finish in the top ${o.max}`;
     case 'salvage': return `Collect ${o.min} salvage pods`;
     case 'nearMisses': return `Score ${o.min} near misses`;
@@ -46,8 +75,11 @@ export interface Check { text: string; ok: boolean; got: string }
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {
   const checks = m.goals.map((o): Check => {
-    const text = objectiveText(o);
+    const text = objectiveText(o, missionAbility(m));
     switch (o.kind) {
+      case 'mastery': return { text, ok: r.abilityHits >= o.min, got: `${r.abilityHits}` };
+      case 'smashed': return { text, ok: r.smashed >= o.min, got: `${r.smashed}` };
+      case 'sectionClean': { const n = o.section === 'crossfire' ? r.crossfireHits : r.gunDeckHits; return { text, ok: n === 0, got: `${n} hits` }; }
       case 'place': return { text, ok: r.place <= o.max, got: `finished ${r.place}` };
       case 'salvage': return { text, ok: r.salvage >= o.min, got: `${r.salvage}` };
       case 'nearMisses': return { text, ok: r.nearMisses >= o.min, got: `${r.nearMisses}` };
@@ -63,6 +95,7 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
       case 'noAbility': return { text, ok: r.abilityUses === 0, got: `used ${r.abilityUses}×` };
     }
   });
+  if (m.ship) checks.unshift({ text: `Fly the ${shipOwner(m.ship).shipName}`, ok: r.ship === m.ship, got: shipOwner(r.ship).shipName });
   return { met: r.finished && checks.every(c => c.ok), checks };
 }
 
@@ -124,12 +157,24 @@ export interface MissionOutcome {
   /** this run claimed the circuit; `next` is the circuit that is now for sale (or planned) */
   claimed?: CircuitDef;
   next?: CircuitDef;
+  /** claiming a circuit also recovers your people's log for it */
+  factionLog?: FactionLog;
+  /** a passed trial: this ship can now be bought in the Hangar */
+  unlockedShip?: ShipKind;
 }
 
 /** Apply a finished race to a mission. Rewards are paid once, the first time it is completed. Pure. */
 export function applyMission(save: SaveData, m: MissionDef, r: RunSummary): MissionOutcome {
   const { met, checks } = checkMission(m, r);
-  if (!met || save.campaign.done.includes(m.id)) return { save, met, checks, first: false };
+  if (!met) return { save, met, checks, first: false };
+  // a claim race also recovers your people's log for the circuit (again after a change of people, if you win it again)
+  const factionLog = m.claim ? factionById(save.campaign.faction)?.circuits[m.circuit]?.log : undefined;
+  const newFactionLog = factionLog && !save.campaign.logs.includes(factionLog.id) ? factionLog : undefined;
+  if (save.campaign.done.includes(m.id)) {
+    if (!newFactionLog) return { save, met, checks, first: false };
+    const campaign = { ...save.campaign, logs: [...save.campaign.logs, newFactionLog.id], unread: [...save.campaign.unread, newFactionLog.id] };
+    return { save: { ...save, campaign }, met, checks, first: false, factionLog: newFactionLog };
+  }
   let credits = save.credits + m.reward.credits;
   const owned = { ...save.owned };
   let partName: string | undefined;
@@ -138,22 +183,95 @@ export function applyMission(save: SaveData, m: MissionDef, r: RunSummary): Miss
     if (t) { owned[m.reward.part] = t.tier; partName = t.name; } else credits += MAXED_PART_CREDITS;
   }
   const log = logById(m.log);
-  const campaign = {
-    ...save.campaign,
-    done: [...save.campaign.done, m.id],
-    logs: log && !save.campaign.logs.includes(log.id) ? [...save.campaign.logs, log.id] : save.campaign.logs,
-    unread: log && !save.campaign.logs.includes(log.id) ? [...save.campaign.unread, log.id] : save.campaign.unread,
-  };
-  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, log };
+  const logs = [...save.campaign.logs], unread = [...save.campaign.unread];
+  for (const l of [log, newFactionLog]) if (l && !logs.includes(l.id)) { logs.push(l.id); unread.push(l.id); }
+  const campaign = { ...save.campaign, done: [...save.campaign.done, m.id], logs, unread };
+  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, log, factionLog: newFactionLog };
   if (m.claim) {
     const c = circuitById(m.circuit)!;
     out.claimed = c; out.next = CIRCUITS.find(n => n.n === c.n + 1);
   }
+  const trialOf = SHIPS.find(sd => sd.trial === m.id);
+  if (trialOf && !save.campaign.ships.includes(trialOf.kind)) out.unlockedShip = trialOf.kind;
   return out;
 }
+
+/**
+ * Wreck Logs recovered / recoverable: the shared logs, your people's logs, and any other people's logs you already
+ * hold (from before a change of people).
+ */
+export function logTotals(save: SaveData): [number, number] {
+  const mine = factionById(save.campaign.faction), have = save.campaign.logs;
+  const extra = FACTION_LOGS.filter(l => have.includes(l.id) || Object.values(mine?.circuits ?? {}).some(c => c.log.id === l.id));
+  const all = [...LOGS.map(l => l.id), ...extra.map(l => l.id)];
+  return [all.filter(id => have.includes(id)).length, all.length];
+}
+
+/** The faction a Wreck Log belongs to (undefined for the shared logs). */
+export const logFaction = (id: string) => FACTIONS.find(f => Object.values(f.circuits).some(c => c.log.id === id));
 
 /** Missions done / total in a circuit. */
 export function circuitProgress(save: SaveData, circuit: string): [number, number] {
   const ms = missionsIn(circuit);
   return [ms.filter(m => save.campaign.done.includes(m.id)).length, ms.length];
+}
+
+// ---------------------------------------------------------------- factions and ships
+
+export function setFaction(save: SaveData, id: FactionId): SaveData {
+  return { ...save, campaign: { ...save.campaign, faction: id } };
+}
+
+/** owned; for sale (trial passed); trial open (its circuit entered); locked (its circuit not reached yet) */
+export type ShipState = 'owned' | 'forSale' | 'trial' | 'locked';
+
+export function shipState(save: SaveData, kind: ShipKind): ShipState {
+  if (save.campaign.ships.includes(kind)) return 'owned';
+  const d = shipDef(kind);
+  if (save.campaign.done.includes(d.trial)) return 'forSale';
+  const m = missionById(d.trial);
+  return m && missionOpen(save, m) ? 'trial' : 'locked';
+}
+
+export type BuyShipResult = { ok: true; save: SaveData } | { ok: false; reason: 'owned' | 'trial' | 'credits' };
+
+/** Buy a ship whose trial you have passed. Pure. The new ship becomes the one you fly. */
+export function buyShip(save: SaveData, kind: ShipKind): BuyShipResult {
+  const st = shipState(save, kind), price = shipDef(kind).price;
+  if (st === 'owned') return { ok: false, reason: 'owned' };
+  if (st !== 'forSale') return { ok: false, reason: 'trial' };
+  if (save.credits < price) return { ok: false, reason: 'credits' };
+  return { ok: true, save: { ...save, credits: save.credits - price, campaign: { ...save.campaign, ships: [...save.campaign.ships, kind], ship: kind } } };
+}
+
+/** Pick which owned ship to fly. */
+export function selectShip(save: SaveData, kind: ShipKind): SaveData {
+  return save.campaign.ships.includes(kind) ? { ...save, campaign: { ...save.campaign, ship: kind } } : save;
+}
+
+/** The ship a mission is flown in: its loaner or required ship, otherwise the one you picked. */
+export const missionShip = (save: SaveData, m: MissionDef): ShipKind => m.ship ?? save.campaign.ship;
+
+/** Why a mission can't be launched yet: its circuit isn't open, or it needs a ship you don't own. */
+export function missionBlock(save: SaveData, m: MissionDef): null | 'closed' | 'needShip' {
+  if (!missionOpen(save, m)) return 'closed';
+  if (m.ship && !m.loaner && !save.campaign.ships.includes(m.ship)) return 'needShip';
+  return null;
+}
+
+/** Flying your people's own ship: +1 to every stat. */
+export const homeBond = (save: SaveData, kind: ShipKind): boolean => factionById(save.campaign.faction)?.homeShip === kind;
+
+/**
+ * You, as a racer in a campaign race: the ship's stats and ability (its legend's), your people's perk, your colours,
+ * and the home-ship bond (+1 to every stat) when the ship is your people's own.
+ */
+export function campaignRacer(save: SaveData, kind: ShipKind): RacerDef {
+  const owner = shipOwner(kind), f = factionById(save.campaign.faction) ?? FACTIONS[0];
+  const perkOf = RACERS.find(r => r.perk === f.perk) ?? owner;
+  const bond = homeBond(save, kind);
+  const stats = { ...owner.stats };
+  if (bond) for (const k of Object.keys(stats) as (keyof Stats)[]) stats[k] += 1;
+  return { ...owner, id: 'you', name: 'You', nick: f.title.toUpperCase(), role: f.people, color: f.color, stats,
+    perk: f.perk, perkName: perkOf.perkName, perkText: perkOf.perkText, aiSkill: 0.9, aiAggro: 0.6 };
 }

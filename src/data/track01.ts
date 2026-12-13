@@ -20,6 +20,8 @@ export const TRACK01: TrackDef = {
   gateRadius: 32,
   gateSpacing: 460,
   points: MAP.map(([x, y, h]) => [(x - 660) * SCALE, h * 1.6, (y - 490) * SCALE]),
+  affinity: 'empPulse',
+  affinityWhy: 'The pack bunches up in the Dauntless Tunnel: one EMP Pulse catches the lot.',
   sections: [
     { kind: 'shards', name: 'Shard Rapids', from: 1.6, to: 3.3 },
     { kind: 'tunnel', name: 'Dauntless Tunnel', from: 6.3, to: 7.5 },

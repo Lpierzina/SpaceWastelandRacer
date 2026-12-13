@@ -236,8 +236,8 @@ export class Hud {
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
     else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : 'ACTIVE'; cls = 'active'; }
-    else if (p.abilityReady) { state = 'READY'; cls = 'ready'; }
-    else { state = 'RECHARGES NEXT LAP'; cls = ''; }
+    else if (p.abilityReady) { state = p.abilityPerLap > 1 ? 'READY · 2/LAP' : 'READY'; cls = 'ready'; }
+    else { state = p.abilityPerLap > 1 && (p.abilityLap + 1) % p.abilityPerLap ? 'RECHARGES AT HALF LAP' : 'RECHARGES NEXT LAP'; cls = ''; }
     const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';
     if (this.ability.innerHTML !== html) this.ability.innerHTML = html;
     this.ability.className = `ability ${cls}`;

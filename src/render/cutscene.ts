@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry, shipMaterials, warship } from './battle';
+import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry, shipMaterials } from './battle';
+import { capitalMaterials, coalitionCapital, detailTitanHalf, thraskCapital, type CapitalShip } from './capitalShips';
 import { titanHalf, type WreckMaterials } from './titans';
 import { buildShip, type ShipModel } from './shipMesh';
 import { CORE_DIR } from './sky';
@@ -14,29 +15,22 @@ import { disposeTree } from './dispose';
  * Captions and the letterbox are DOM (see ui/cutsceneUi.ts); this class only owns the 3D scene and camera.
  */
 
-export interface Caption { t0: number; t1: number; text: string; big?: boolean }
-
-export const CUTSCENE_LENGTH = 36.5;
-export const CUTSCENE_CAPTIONS: Caption[] = [
-  { t0: 0.8, t1: 4.8, text: 'TWELVE YEARS AGO · THE LYRA NEBULA', big: true },
-  { t0: 5.2, t1: 9.0, text: 'The Coalition 7th Fleet met the Thrask Hegemony at Lyra\'s Veil. They came to talk.' },
-  { t0: 9.6, t1: 13.8, text: 'Nobody agrees on who fired first.' },
-  { t0: 15.0, t1: 19.4, text: 'Lt. Nyla Vos ejected. Her targeting AI, K-7, could not.' },
-  { t0: 22.6, t1: 25.4, text: 'The flagship Dauntless broke in two.' },
-  { t0: 25.7, t1: 28.1, text: 'Both fleets limped home. Neither came back for its dead.' },
-  { t0: 28.4, t1: 31.0, text: 'Salvagers raced for the wreckage. The fleets called them wasters.' },
-  { t0: 31.2, t1: 33.4, text: 'FIRST SHIP TO THE WRECK OWNS IT', big: true },
-  { t0: 33.6, t1: 36.5, text: 'THE VEIL CHAMPIONSHIP', big: true },
-];
+export { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH, type Caption } from '../data/cutsceneScript';
+import { CUTSCENE_LENGTH } from '../data/cutsceneScript';
 
 const T_VOLLEY = 8.8, T_HIT = 16.3, T_EJECT = 17.0, T_BREAK = 22.2;
+/** the Thrask torpedo (the bomb) launches here and detonates against the Dauntless at T_BREAK */
+const T_TORP = 19.7;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const _s = new THREE.Vector3(), _e = new THREE.Euler();
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3) => out.copy(a).lerp(b, k);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-interface Capital { group: THREE.Group; faction: number; len: number; turrets: THREE.Vector3[]; next: number }
+interface Capital { group: THREE.Group; faction: number; len: number; turrets: THREE.Vector3[]; next: number; salvo: number; lights: CapitalShip['lights'] }
+/** a point-defence turret that throws up flak: position local to `obj` */
+interface FlakSource { obj: THREE.Object3D; p: THREE.Vector3; faction: number }
+interface Missile { p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3; k: number; dur: number; cut: number; faction: number }
 interface Fighter { faction: number; slot: THREE.Vector3; c: THREE.Vector3; r: THREE.Vector3; w: THREE.Vector3; ph: THREE.Vector3; next: number; pos: THREE.Vector3; prev: THREE.Vector3 }
 
 export class Cutscene {
@@ -56,10 +50,16 @@ export class Cutscene {
   private nyla: ShipModel; private pod: THREE.Group; private podLight: THREE.Sprite;
   private nylaPos = new THREE.Vector3(); private podPos = new THREE.Vector3();
   private shake = 0; private broke = false; private hit = false;
-  private fx = { nextChain: T_BREAK - 2, smokeT: 0 };
+  private fx = { nextChain: T_BREAK - 2, smokeT: 0, flakT: 0 };
+  private low: boolean;
+  private flak: Particles; private flakSrc: FlakSource[] = []; private missiles: Missile[] = [];
+  /** the bomb: a Thrask heavy torpedo, then a nuclear flash, a plasma bubble and two shockwave rings */
+  private torp = { p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(), pos: new THREE.Vector3(), launched: false };
+  private torpHead: THREE.Sprite;
+  private nuke: { core: THREE.Sprite; bubble: THREE.Mesh; ring: THREE.Mesh; wave: THREE.Mesh; light: THREE.PointLight };
 
   constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high') {
-    const low = quality === 'low', rand = this.rand;
+    const low = quality === 'low', rand = this.rand; this.low = low;
     this.scene.background = sky; this.scene.environment = null;
     this.scene.add(new THREE.HemisphereLight(0xffa8e0, 0x1a0830, 1.1));
     const key = new THREE.DirectionalLight(0xffd0f0, 2.4); key.position.copy(CORE_DIR).multiplyScalar(1000); this.scene.add(key);
@@ -69,26 +69,45 @@ export class Cutscene {
     this.blasts = new Blasts(glow, low ? 60 : 120);
     this.smoke = new Particles(low ? 1500 : 3500, glow, false, 3.5);
     this.fire = new Particles(low ? 600 : 1400, glow, true, -0.4);
+    this.flak = new Particles(low ? 700 : 1800, glow, true, 0.8);
     for (const b of [...this.bolts, ...this.small]) this.scene.add(b.mesh);
-    this.scene.add(this.blasts.group, this.smoke.points, this.fire.points);
+    this.scene.add(this.blasts.group, this.smoke.points, this.fire.points, this.flak.points);
     // two battle lines, broadside to broadside, both steaming along +X
-    const mats = FACTIONS.map((f, i) => shipMaterials(f, 300 + i * 17));
+    const mats = FACTIONS.map((f, i) => capitalMaterials(f, 300 + i * 17));
     for (let f = 0; f < 2; f++) for (let i = 0; i < 5; i++) {
       if (f === 0 && i === 2) continue; // the Dauntless holds the centre of the Coalition line
-      const len = 650 + rand() * 650;
-      const { group, turrets } = warship(len, FACTIONS[f], mats[f], glow, rand);
+      const len = f ? 750 + rand() * 600 : 650 + rand() * 650;
+      const ship = f ? thraskCapital(len, FACTIONS[1], mats[1], glow, rand, low) : coalitionCapital(len, FACTIONS[0], mats[0], glow, rand, low);
+      const group = ship.group;
       group.position.set((i - 2) * 1700 + (rand() - 0.5) * 500, (rand() - 0.5) * 700, f ? 1500 + rand() * 500 : -1600 - rand() * 500);
       group.rotation.x = (rand() - 0.5) * 0.12;
       this.scene.add(group);
-      this.caps.push({ group, faction: f, len, turrets, next: rand() });
+      this.caps.push({ group, faction: f, len, turrets: ship.turrets, next: rand(), salvo: 1 + rand() * 3, lights: ship.lights });
+      for (const p of ship.pd) this.flakSrc.push({ obj: group, p, faction: f });
     }
     // CSV Dauntless: two titan halves back to back; the cut faces and fires inside stay hidden until it breaks
     const dm = shipMaterials(FACTIONS[0], 911);
     const wm: WreckMaterials = { hull: dm.hull, plate: dm.dark, dark: dm.dark, burn: new THREE.MeshBasicMaterial({ color: 0xff7a30 }) };
     this.bow = titanHalf(1100, 300, 'bow', wm, glow, rand); this.stern = titanHalf(1100, 300, 'engines', wm, glow, rand);
     this.stern.rotation.y = Math.PI;
+    const dmc = capitalMaterials(FACTIONS[0], 911);
+    for (const [half, end] of [[this.bow, 'bow'], [this.stern, 'engines']] as const) for (const p of detailTitanHalf(half, 1100, 300, end, dmc, glow, rand, low)) this.flakSrc.push({ obj: half, p, faction: 0 });
     this.dauntless.add(this.bow, this.stern); this.dauntless.position.set(0, -60, -1050); this.scene.add(this.dauntless);
-    this.caps.push({ group: this.dauntless, faction: 0, len: 2200, turrets: [V(500, 220, 0), V(-300, 220, 0), V(900, 200, 0), V(-800, 200, 0)], next: 0.5 });
+    this.caps.push({ group: this.dauntless, faction: 0, len: 2200, turrets: [V(500, 220, 0), V(-300, 220, 0), V(900, 200, 0), V(-800, 200, 0)], next: 0.5, salvo: 99, lights: [] });
+    // the bomb
+    this.torpHead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xd8f0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.torpHead.visible = false; this.scene.add(this.torpHead);
+    const add = (o: THREE.Object3D) => { o.visible = false; this.scene.add(o); return o; };
+    const glowMat = (c: number) => new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.nuke = {
+      core: add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }))) as THREE.Sprite,
+      bubble: add(new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), glowMat(0xfff0e0))) as THREE.Mesh,
+      ring: add(new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 160), glowMat(0xa8e4ff))) as THREE.Mesh,
+      wave: add(new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 128), glowMat(0xffd8b0))) as THREE.Mesh,
+      light: new THREE.PointLight(0xfff2e0, 0, 9000, 1.2),
+    };
+    this.nuke.ring.rotation.set(-Math.PI / 2 + 0.28, 0, 0.12);
+    this.scene.add(this.nuke.light);
     // fighters: in formation in front of their fleets until the volley, then a dogfight between the lines
     const fg = fighterGeometry(), per = low ? 10 : 18;
     this.fighterMeshes = FACTIONS.map(f => {
@@ -136,6 +155,15 @@ export class Cutscene {
     // both battle lines drift along +X; once the guns fall silent they limp away for home
     const leave = t > 25 ? Math.min(1, (t - 25) / 3) * 260 : 0;
     for (const c of this.caps) { if (c.group !== this.dauntless) c.group.position.x += dt * (12 + leave); c.group.updateMatrixWorld(); }
+    // running lights blink
+    for (const c of this.caps) for (const l of c.lights) l.sp.material.opacity = Math.sin(t * l.rate * 6.283 + l.ph) > 0.55 ? 1 : 0.1;
+    // flak: point-defence turrets fill the gap between the lines with bursts (thicker while the torpedo is inbound)
+    if (heat > 0) {
+      this.fx.flakT += dt * (this.low ? 90 : 230) * heat * (t > T_TORP && t < T_BREAK ? 2.2 : 1);
+      while (this.fx.flakT >= 1) { this.fx.flakT--; this.flakBurst(t); }
+    }
+    this.updateMissiles(t, dt, heat);
+    this.updateTorpedo(t, t0);
     // capital ships trade fire
     for (const c of this.caps) {
       if (heat <= 0 || (c.group === this.dauntless && this.broke)) continue;
@@ -156,6 +184,7 @@ export class Cutscene {
     if (!this.broke && t >= T_BREAK) {
       this.broke = true;
       const seam = this.dauntless.position;
+      this.detonate(seam);
       this.blast(seam, 900); this.blasts.flash(seam, 0xffffff, 1600, 0.5);
       for (let i = 0; i < 6; i++) this.blast(_v.set((rand() - 0.5) * 200, (rand() - 0.5) * 200, (rand() - 0.5) * 300).add(seam), 250 + rand() * 250);
       for (let i = 0; i < this.chunks.instanceMatrix.count; i++) {
@@ -188,8 +217,92 @@ export class Cutscene {
     this.updateNyla(t, dt);
     for (const b of [...this.bolts, ...this.small]) b.update(dt);
     this.blasts.update(dt);
-    this.smoke.update(t, viewH); this.fire.update(t, viewH);
+    this.updateNuke(t);
+    this.smoke.update(t, viewH); this.fire.update(t, viewH); this.flak.update(t, viewH);
     this.updateCamera(t, dt);
+  }
+
+  /** one flak burst: a bright pop and a dark puff out in front of a point-defence turret, sometimes with its tracer */
+  private flakBurst(t: number) {
+    const rand = this.rand, src = this.flakSrc[Math.floor(rand() * this.flakSrc.length)];
+    if (!src || (src.faction === 1 && rand() < 0.6)) return; // the Coalition line throws up most of the flak
+    const from = src.p.clone().applyMatrix4(src.obj.matrixWorld), out = src.faction ? -1 : 1;
+    const p = _w.set(from.x + (rand() - 0.5) * 600, from.y + (rand() - 0.2) * 450, from.z + out * (160 + rand() * 700));
+    if (this.torp.launched && rand() < 0.5) p.copy(this.torp.pos).add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(260));
+    this.flak.emit(p, 50 + rand() * 55, src.faction ? FLAK_RED : FLAK, t, 0.25 + rand() * 0.25);
+    this.flak.emit(p, 18 + rand() * 12, FLAK_CORE, t, 0.12);
+    this.smoke.emit(p, 12 + rand() * 10, FLAK_SMOKE, t, 1.3 + rand() * 1.1);
+    if (rand() < 0.3) this.small[src.faction].fire(from, p.clone(), 2600, 12, 0.6, 1);
+  }
+
+  /** Thrask missile salvos on smoke trails; the flak screen kills some of them short of their target */
+  private updateMissiles(t: number, dt: number, heat: number) {
+    const rand = this.rand;
+    if (heat > 0.5) for (const c of this.caps) {
+      if (c.faction !== 1 || (c.salvo -= dt) > 0) continue;
+      c.salvo = 2.2 + rand() * 2.5;
+      const targets = this.caps.filter(o => o.faction === 0 && !(o.group === this.dauntless && this.broke));
+      for (let i = 0, n = 3 + Math.floor(rand() * 3); i < n; i++) {
+        const e = targets[Math.floor(rand() * targets.length)]; if (!e) break;
+        const p0 = c.turrets[Math.floor(rand() * c.turrets.length)].clone().applyMatrix4(c.group.matrixWorld), p2 = this.hullPoint(e, new THREE.Vector3());
+        const p1 = p0.clone().lerp(p2, 0.5).add(_a.set((rand() - 0.5) * 900, 250 + rand() * 500, (rand() - 0.5) * 400));
+        this.missiles.push({ p0, p1, p2, k: -i * 0.06, dur: 1.8 + rand() * 0.9, cut: rand() < 0.4 ? 0.5 + rand() * 0.35 : 2, faction: 1 });
+      }
+    }
+    for (let i = this.missiles.length - 1; i >= 0; i--) {
+      const m = this.missiles[i]; m.k += dt / m.dur;
+      if (m.k < 0) continue;
+      const k = Math.min(1, m.k), u = 1 - k;
+      _v.set(0, 0, 0).addScaledVector(m.p0, u * u).addScaledVector(m.p1, 2 * u * k).addScaledVector(m.p2, k * k);
+      this.smoke.emit(_v, 4 + rand() * 3, TRAIL, t, 1.4 + rand());
+      this.fire.emit(_v, 6, FIRE, t, 0.08);
+      if (m.k >= m.cut) { this.blasts.boom(_v.clone(), 36); this.flak.emit(_v, 30, FLAK, t, 0.3); this.missiles.splice(i, 1); }
+      else if (m.k >= 1) { this.blast(m.p2, 60 + rand() * 60); this.missiles.splice(i, 1); }
+    }
+  }
+
+  /** the bomb: a heavy torpedo off the Thrask flagship, arcing over the Dauntless and diving into its spine */
+  private updateTorpedo(t: number, t0: number) {
+    const T = this.torp, rand = this.rand;
+    if (t0 < T_TORP && t >= T_TORP) {
+      const flag = this.caps.filter(c => c.faction === 1).sort((a, b) => Math.abs(a.group.position.x) - Math.abs(b.group.position.x))[0];
+      flag.group.localToWorld(T.p0.set(flag.len * 0.5, 0, 0));
+      T.p2.copy(this.dauntless.position).add(_a.set(40, 60, 120));
+      T.p1.copy(T.p0).lerp(T.p2, 0.45).add(_a.set(700, 1100, -300));
+      T.launched = true; this.torpHead.visible = true; this.blasts.flash(T.p0, 0xd8f0ff, 160, 0.4);
+    }
+    if (!T.launched) return;
+    const k = Math.min(1, (t - T_TORP) / (T_BREAK - T_TORP)), e = k * k * (0.4 + 0.6 * k), u = 1 - e;
+    T.pos.set(0, 0, 0).addScaledVector(T.p0, u * u).addScaledVector(T.p1, 2 * u * e).addScaledVector(T.p2, e * e);
+    this.torpHead.position.copy(T.pos); this.torpHead.scale.setScalar(150 + Math.sin(t * 40) * 30);
+    for (let i = 0; i < 3; i++) this.smoke.emit(_v.copy(T.pos).add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(18)), 26 + rand() * 14, TRAIL, t, 2.8 + rand());
+    this.fire.emit(T.pos, 60, TORP, t, 0.16); this.flak.emit(T.pos, 40, FLAK_CORE, t, 0.25);
+    if (t >= T_BREAK) { T.launched = false; this.torpHead.visible = false; }
+  }
+
+  /** nuclear detonation against the Dauntless: blinding core, plasma bubble, shockwave rings, a light that floods the fleets */
+  private detonate(at: THREE.Vector3) {
+    const N = this.nuke;
+    for (const o of [N.core, N.bubble, N.ring, N.wave]) { o.visible = true; o.position.copy(at); }
+    N.light.position.copy(at).add(_a.set(0, 120, -200));
+    this.shake = 1.5;
+  }
+
+  private updateNuke(t: number) {
+    const N = this.nuke, k = t - T_BREAK;
+    if (k < 0 || !N.core.visible) return;
+    if (k > 4) { for (const o of [N.core, N.bubble, N.ring, N.wave]) o.visible = false; N.light.intensity = 0; return; }
+    const fade = (x: number) => Math.max(0, Math.min(1, x));
+    N.core.scale.setScalar(2600 * fade(k / 0.12) + 400); N.core.material.opacity = fade(1 - k / 1.4);
+    N.bubble.scale.setScalar(60 + 900 * (1 - Math.exp(-k * 2.4)));
+    (N.bubble.material as THREE.MeshBasicMaterial).opacity = 0.75 * Math.pow(fade(1 - k / 2), 1.6);
+    (N.bubble.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.95 - k * 0.15, 0.85 - k * 0.3);
+    N.ring.scale.setScalar(80 + 4600 * (1 - Math.exp(-k * 1.05)));
+    (N.ring.material as THREE.MeshBasicMaterial).opacity = 0.95 * fade(1 - k / 3.4);
+    N.wave.quaternion.copy(this.camera.quaternion);
+    N.wave.scale.setScalar(50 + 2800 * (1 - Math.exp(-k * 1.7)));
+    (N.wave.material as THREE.MeshBasicMaterial).opacity = 0.6 * fade(1 - k / 1.8);
+    N.light.intensity = k < 0.08 ? (k / 0.08) * 9000 : 9000 * Math.exp(-(k - 0.08) * 2.6);
   }
 
   private updateFighters(t: number, t0: number, dt: number, heat: number) {
@@ -293,3 +406,5 @@ export class Cutscene {
 }
 
 const SMOKE = new THREE.Color(0.4, 0.38, 0.4), FIRE = new THREE.Color(1, 0.55, 0.22);
+const FLAK_CORE = new THREE.Color(1, 1, 0.95), FLAK = new THREE.Color(1, 0.74, 0.42), FLAK_RED = new THREE.Color(1, 0.5, 0.34), FLAK_SMOKE = new THREE.Color(0.16, 0.14, 0.16);
+const TRAIL = new THREE.Color(0.62, 0.6, 0.64), TORP = new THREE.Color(0.75, 0.9, 1);

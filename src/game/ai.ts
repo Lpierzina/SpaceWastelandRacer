@@ -11,7 +11,7 @@ export class AiPilot {
   private rand: () => number;
   private wobble = 0;
   private wobbleT = 0;
-  /** ability planning: the lap share by which to use it anyway, for the lap it was planned on */
+  /** ability planning: the share of the charge (lap, or half lap on a suited track) by which to use it anyway */
   private planLap = -1; private useBy = 0.7; private perkWas = false;
   private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false };
   constructor(readonly ship: Ship, seed: number) { this.rand = rng(seed); }
@@ -66,8 +66,9 @@ export class AiPilot {
     const sh = this.ship, tr = race.track, L = tr.length;
     // nobody fires in the opening seconds (the grid is bunched up; it would just be chaos)
     if (race.phase !== 'racing' || race.time < 8 || !sh.abilityReady) return false;
-    if (this.planLap !== sh.lap) { this.planLap = sh.lap; this.useBy = 0.4 + this.rand() * 0.5; }
-    const late = (sh.progress - sh.lap * L) / L > this.useBy;
+    const slot = sh.abilitySlot, span = L / sh.abilityPerLap;
+    if (this.planLap !== slot) { this.planLap = slot; this.useBy = 0.4 + this.rand() * 0.5; }
+    const late = (sh.progress - slot * span) / span > this.useBy;
     const rivals = race.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
     const gap = (o: Ship) => o.progress - sh.progress;
     switch (sh.ability) {

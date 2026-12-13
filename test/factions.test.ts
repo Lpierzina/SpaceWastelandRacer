@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { FACTIONS, FACTION_LOGS, captionsFor, factionById } from '../src/data/factions';
+import { CUTSCENE_CAPTIONS } from '../src/data/cutsceneScript';
+import { CIRCUITS, LOGS, logById, missionById } from '../src/data/campaign';
+import { SHIPS, shipDef } from '../src/data/ships';
+import { RACERS } from '../src/data/racers';
+import { TRACKS } from '../src/data/tracks';
+import { defaultSave, type SaveData } from '../src/core/save';
+import {
+  applyMission, buyShip, campaignRacer, checkMission, logTotals, missionBlock, missionShip, selectShip, setFaction, shipState, type RunSummary,
+} from '../src/game/campaign';
+import { Track } from '../src/game/track';
+import { Race, idleControls } from '../src/game/race';
+import { shipStats } from '../src/game/stats';
+
+const run = (o: Partial<RunSummary> = {}): RunSummary => ({
+  place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
+  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, ship: 'scrap',
+  order: ['nyla', 'you', 'vex', 'grokk', 'k7'], racerId: 'you', ...o,
+});
+const enter = (s: SaveData, ...ids: string[]): SaveData => ({ ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, ...ids] } });
+
+describe('factions', () => {
+  it('four peoples, each with its mentor\'s ship as home ship and its mentor\'s perk', () => {
+    expect(FACTIONS.map(f => f.id)).toEqual(['belt', 'coalition', 'thrask', 'choir']);
+    for (const f of FACTIONS) {
+      const mentor = RACERS.find(r => r.id === f.mentor)!;
+      expect(mentor.ship).toBe(f.homeShip);
+      expect(mentor.perk).toBe(f.perk);
+      expect(factionById(f.id)).toBe(f);
+    }
+  });
+  it('each people has a mentor line and its own wreck log for every built circuit', () => {
+    const built = CIRCUITS.filter(c => c.track).map(c => c.id);
+    for (const f of FACTIONS) {
+      expect(Object.keys(f.circuits).sort()).toEqual(built);
+      for (const [cid, c] of Object.entries(f.circuits)) { expect(c.line.length).toBeGreaterThan(20); expect(c.log.circuit).toBe(cid); }
+    }
+    const ids = [...LOGS, ...FACTION_LOGS].map(l => l.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const l of FACTION_LOGS) expect(logById(l.id)).toBe(l);
+  });
+  it('tells the opening its own way, keeping the timing', () => {
+    expect(captionsFor(null)).toEqual(CUTSCENE_CAPTIONS);
+    for (const f of FACTIONS) {
+      const caps = captionsFor(f.id);
+      expect(caps).toHaveLength(CUTSCENE_CAPTIONS.length);
+      caps.forEach((c, i) => { expect(c.t0).toBe(CUTSCENE_CAPTIONS[i].t0); expect(c.t1).toBe(CUTSCENE_CAPTIONS[i].t1); });
+      for (const i of Object.keys(f.captions).map(Number)) { expect(i).toBeLessThan(CUTSCENE_CAPTIONS.length); expect(caps[i].text).toBe(f.captions[i]); }
+      expect(caps.some((c, i) => c.text !== CUTSCENE_CAPTIONS[i].text)).toBe(true);
+    }
+  });
+});
+
+describe('campaign ships', () => {
+  it('everyone starts in the Scrapper; the Pink Phantom costs the most', () => {
+    const s = defaultSave();
+    expect(s.campaign.ships).toEqual(['scrap']); expect(s.campaign.ship).toBe('scrap'); expect(s.campaign.faction).toBe(null);
+    expect(shipDef('scrap').price).toBe(0);
+    const phantom = shipDef('phantom');
+    expect(RACERS.find(r => r.ship === 'phantom')!.color).toBe('#ff4fb0');
+    for (const d of SHIPS) if (d.kind !== 'phantom') expect(phantom.price).toBeGreaterThan(d.price);
+  });
+  it('every bought ship has a loaner trial that asks you to master its ability', () => {
+    for (const d of SHIPS.filter(x => x.price > 0)) {
+      const m = missionById(d.trial)!;
+      expect(m.ship).toBe(d.kind); expect(m.loaner).toBe(true);
+      expect(m.goals.some(g => g.kind === 'mastery')).toBe(true);
+    }
+  });
+  it('every built track suits one ability, and a non-starter ship suits each', () => {
+    for (const t of TRACKS) {
+      expect(t.affinity).toBeTruthy(); expect(t.affinityWhy).toBeTruthy();
+      const owner = RACERS.find(r => r.ability === t.affinity)!;
+      expect(owner.ship).not.toBe('scrap');
+    }
+  });
+  it('locked, then trial, then for sale, then owned', () => {
+    let s = defaultSave();
+    expect(shipState(s, 'scrap')).toBe('owned');
+    expect(shipState(s, 'hauler')).toBe('locked');
+    s = enter(s, 'c2');
+    expect(shipState(s, 'hauler')).toBe('trial');
+    expect(buyShip({ ...s, credits: 1e6 }, 'hauler')).toEqual({ ok: false, reason: 'trial' });
+    const trial = missionById('c2-tow')!;
+    // the trial is flown in the loaner, so it counts only in the Hauler
+    expect(checkMission(trial, run({ abilityHits: 6, hullFrac: 0.6, ship: 'scrap' })).met).toBe(false);
+    expect(checkMission(trial, run({ abilityHits: 5, hullFrac: 0.6, ship: 'hauler' })).met).toBe(false);
+    const passed = applyMission(s, trial, run({ abilityHits: 6, hullFrac: 0.6, ship: 'hauler' }));
+    expect(passed.met).toBe(true); expect(passed.unlockedShip).toBe('hauler');
+    s = passed.save;
+    expect(shipState(s, 'hauler')).toBe('forSale');
+    expect(buyShip({ ...s, credits: 5999 }, 'hauler')).toEqual({ ok: false, reason: 'credits' });
+    const b = buyShip({ ...s, credits: 7000 }, 'hauler');
+    expect(b.ok).toBe(true); if (!b.ok) return;
+    expect(b.save.credits).toBe(1000);
+    expect(b.save.campaign.ships).toEqual(['scrap', 'hauler']); expect(b.save.campaign.ship).toBe('hauler');
+    expect(shipState(b.save, 'hauler')).toBe('owned');
+    expect(buyShip(b.save, 'hauler')).toEqual({ ok: false, reason: 'owned' });
+    expect(selectShip(b.save, 'scrap').campaign.ship).toBe('scrap');
+    expect(selectShip(b.save, 'drone').campaign.ship).toBe('hauler');
+  });
+  it('specialist missions need your own ship; loaners and open missions fly what you picked', () => {
+    const s = defaultSave(), jam = missionById('c1-jam')!;
+    expect(missionBlock(s, jam)).toBe('needShip');
+    expect(missionBlock({ ...s, campaign: { ...s.campaign, ships: ['scrap', 'drone'] } }, jam)).toBe(null);
+    expect(missionBlock(s, missionById('c2-tow')!)).toBe('closed');
+    expect(missionBlock(enter(s, 'c2'), missionById('c2-tow')!)).toBe(null);
+    expect(missionShip(s, missionById('c2-tow')!)).toBe('hauler');
+    const picked = { ...s, campaign: { ...s.campaign, ships: ['scrap', 'drone'] as SaveData['campaign']['ships'], ship: 'drone' as const } };
+    expect(missionShip(picked, missionById('c1-pods')!)).toBe('drone');
+  });
+  it('you fly with your people\'s perk; your home ship adds +1 to every stat', () => {
+    const vex = RACERS.find(r => r.id === 'vex')!;
+    const belt = campaignRacer(setFaction(defaultSave(), 'belt'), 'scrap');
+    expect(belt.id).toBe('you');
+    expect(belt.stats).toEqual({ speed: vex.stats.speed + 1, armor: vex.stats.armor + 1, handling: vex.stats.handling + 1, boost: vex.stats.boost + 1 });
+    expect(belt.perk).toBe('salvageMagnet'); expect(belt.ability).toBe('towHook');
+    const coal = campaignRacer(setFaction(defaultSave(), 'coalition'), 'scrap');
+    expect(coal.stats).toEqual(vex.stats);
+    expect(coal.perk).toBe('slipstream'); expect(coal.perkName).toBe('Slipstream'); expect(coal.color).toBe('#7fc8ff');
+    expect(coal.ability).toBe('towHook');
+  });
+});
+
+describe('your side of the story', () => {
+  it('claiming a circuit recovers your people\'s log too; a new people\'s log comes from winning it again', () => {
+    let s = setFaction(defaultSave(), 'thrask');
+    const claim = missionById('c1-claim')!;
+    const a = applyMission(s, claim, run({ place: 1 }));
+    expect(a.first).toBe(true); expect(a.factionLog?.id).toBe('thrask-mourning');
+    expect(a.save.campaign.logs).toEqual(['ruling-1-001', 'thrask-mourning']);
+    s = setFaction(a.save, 'choir');
+    expect(logTotals(s)).toEqual([2, LOGS.length + 4]);
+    const again = applyMission(s, claim, run({ place: 2 }));
+    expect(again.first).toBe(false); expect(again.factionLog?.id).toBe('choir-roll');
+    expect(again.save.credits).toBe(s.credits);
+    expect(again.save.campaign.logs).toContain('choir-roll');
+    expect(applyMission(again.save, claim, run({ place: 1 })).factionLog).toBeUndefined();
+  });
+});
+
+describe('track affinity', () => {
+  it('the suited ability charges twice a lap: at the line and at half distance', () => {
+    const track = new Track(TRACKS[0]);
+    const race = new Race(track, 3);
+    const k7 = RACERS.find(r => r.id === 'k7')!, vex = RACERS.find(r => r.id === 'vex')!;
+    expect(track.def.affinity).toBe(k7.ability);
+    const a = race.addShip(k7, shipStats(k7), true), b = race.addShip(vex, shipStats(vex), false);
+    expect(a.abilityPerLap).toBe(2); expect(b.abilityPerLap).toBe(1);
+    race.countdown = 0.01; race.step(0.02, [idleControls(), idleControls()]);
+    a.progress = 10; expect(a.abilitySlot).toBe(0);
+    a.abilityLap = a.abilitySlot; expect(a.abilityReady).toBe(false);
+    a.progress = track.length * 0.5 + 1; expect(a.abilitySlot).toBe(1); expect(a.abilityReady).toBe(true);
+    a.abilityLap = a.abilitySlot;
+    a.progress = track.length + 1; expect(a.abilitySlot).toBe(2); expect(a.abilityReady).toBe(true);
+  });
+});

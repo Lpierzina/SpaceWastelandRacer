@@ -90,12 +90,14 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 
 ## The game
 
-**Campaign: The Veil Championship.** The main mode. The first time you open it, a 36-second cut-scene shows the Battle of Lyra's Veil twelve years ago: the standoff, the volley nobody will own up to, Nyla Vos ejecting without K-7, and the flagship Dauntless breaking in two. Four quick cards then explain wreck racing, the controls for your device, earning, and buying in. Both can be skipped and replayed.
+**Campaign: The Veil Championship.** The main mode. The first time you open it you **choose your people**: the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir. Your people give you your perk, a mentor (Vex, Nyla, Grokk or K-7), a home ship (+1 to every stat when you fly it) and your side of the story. A 36-second cut-scene then shows the Battle of Lyra's Veil twelve years ago, captioned your people's way: two fleets of detailed capital ships (Coalition carriers with flight pods and point-defence, Thrask bladed warships), a sky full of flak, and the Thrask torpedo whose blast breaks the flagship Dauntless in two. Five quick cards explain wreck racing, the controls for your device, earning, winning ships, and buying in. Both can be skipped and replayed.
 - **Ten circuits**, each a wreck site with an entry fee paid to the Veil Court (free, ₡4,000, ₡8,000, then rising to ₡45,000 for the final). Circuits 1–3 use the three tracks; 4–10 are planned and show as "coming soon".
-- **Claim race:** finish a circuit's claim race on the podium to claim it and put the next circuit on sale.
-- **Side missions** (3 per circuit), briefed by the racers, Pip (Vex's 14-year-old daughter, on the pit channel) or Veil Court Race Control. Examples: collect 12 salvage pods; finish ahead of Starbreak; fly Grokk's Iron Hauler home with more than half its hull; no ability and hull above 40%. Every campaign race still pays prize money and salvage. A mission's own reward (credits, sometimes a free part upgrade) is paid the first time it's completed.
-- **Wreck Logs:** every mission recovers a story slice: court rulings, flight recorders, captain's logs, a hauler manifest, a sponsor contract, K-7's memory, an unsent letter. Together they build toward who really fired the first shot. Read them in the **Wreck Log** on the campaign map.
-- The full plan for all ten circuits and the story is in [`docs/CAMPAIGN.md`](docs/CAMPAIGN.md).
+- **Five on the grid:** every campaign race is you against all four legends.
+- **Claim race:** finish a circuit's claim race on the podium to claim it, put the next circuit on sale, and recover your people's own Wreck Log for it.
+- **Ships:** everyone starts in a **Scrapper** (the Scrap Comet). Each other ship has a **trial**: fly it on loan and master its ability (for example, smash six things with the Iron Hauler's Ram Charge). Pass, and buy it in the **Hangar**: Iron Hauler ₡6,000, Echo Drone ₡10,000, Pink Phantom ₡16,000. Every track suits one ability, which **charges twice a lap** there, and **specialist missions** need your own ship, so new ships send you back to old circuits.
+- **Side missions**, briefed by the racers, Pip (Vex's 14-year-old daughter, on the pit channel) or Veil Court Race Control. Examples: collect 12 salvage pods; finish ahead of Starbreak; jam six rivals with the Echo Drone's EMP and finish on the podium; win Jadeheart without a hit in the Crossfire. Every campaign race still pays prize money and salvage. A mission's own reward (credits, sometimes a free part upgrade) is paid the first time it's completed.
+- **Wreck Logs:** every mission recovers a story slice: court rulings, flight recorders, captain's logs, a hauler manifest, a sponsor contract, K-7's memory, an unsent letter. Your people find their own logs too: a union strike notice, a sealed inquiry annex, an admiral's last order, a decoded song. Every side starts from its own grievance and works toward who really fired the first shot. Read them in the **Wreck Log** on the campaign map.
+- The full plan for all ten circuits, the four peoples, the ships and the story is in [`docs/CAMPAIGN.md`](docs/CAMPAIGN.md).
 
 **Racers.** Each racer has a ship, an always-on perk, and a signature **ability** you fire once per lap:
 
@@ -106,7 +108,7 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 | Grokk Marr "Bulkhead" | Iron Hauler | Ram Plow: smashes small debris without damage | **Ram Charge:** 3 s of shields-up charging that smashes any debris and shoves rivals off their line |
 | K-7 "Whisper" | Echo Drone | Ghost Line: always shows the ideal line through the next gates | **EMP Pulse:** jams every rival close by, with no boost and sluggish engines for 2.6 s |
 
-Abilities recharge at each new lap. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
+Abilities recharge at each new lap. Every track suits one ability, which recharges **twice a lap** there (at the line and at half distance): EMP Pulse on Track 01, Ram Charge on Track 02, Phase Dash on Track 03. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
 
 **Track 01 sections:**
 - Launch Straight.
@@ -138,7 +140,7 @@ Abilities recharge at each new lap. Tow Hook and EMP need a rival in range; if t
 - Ring Run: boost pads through the planet's ring of ice and rock.
 - The *Iron Psalm*: just before the line, you fly between the halves of a cruiser that was cut in two.
 
-**Quick Race** lets you pick any track and any racer (**Quick Race → Choose your track**). The background flies through whichever track you have selected.
+**Quick Race** lets you pick any track and any racer (**Quick Race → Choose your track**). Track cards show which ability charges twice a lap there. The background flies through whichever track you have selected.
 
 You must pass through the gates. Each missed gate adds +2s.
 
@@ -168,16 +170,16 @@ You must pass through the gates. Each missed gate adds +2s.
 
 Rewards pay out once.
 
-**Prizes.** 1st–4th pay ₡5000 / 3000 / 1500 / 250, plus ₡60 per salvage pod.
+**Prizes.** 1st–4th pay ₡5000 / 3000 / 1500 / 250 (5th in a campaign race also pays ₡250), plus ₡60 per salvage pod.
 
 ## Code layout
 
 ```
 src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
-  data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), tracks  (pure data)
+  data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), factions, ships, cut-scene script, tracks  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, the background battle, the campaign cut-scene, effects
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, the background battle, the campaign cut-scene and its capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
   assets/    racer portraits (cropped from the concept sheets)
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)

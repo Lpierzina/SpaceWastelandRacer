@@ -19,6 +19,8 @@ export const TRACK03: TrackDef = {
   gateRadius: 32,
   gateSpacing: 450,
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.6, (y - 480) * SCALE]),
+  affinity: 'phaseDash',
+  affinityWhy: 'Phase Dash slips straight through the Crossfire\'s beams.',
   sections: [
     { kind: 'shards', name: 'Flak Field', from: 1.5, to: 2.8, theme: 'flak' },
     { kind: 'crossfire', name: 'Crossfire', from: 3.2, to: 5.0 },

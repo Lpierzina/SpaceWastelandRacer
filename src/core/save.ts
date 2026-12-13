@@ -1,7 +1,9 @@
 import type { PartCategory } from '../data/parts';
 import type { AccomplishmentId } from '../data/accomplishments';
+import type { ShipKind } from '../data/racers';
+import type { FactionId } from '../data/factions';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -29,7 +31,16 @@ export interface CampaignSave {
   logs: string[];
   /** wreck logs not opened yet */
   unread: string[];
+  /** the people your pilot comes from (chosen before the opening; null until then) */
+  faction: FactionId | null;
+  /** ships you own (everyone starts with the Scrapper) */
+  ships: ShipKind[];
+  /** the ship you fly when a mission doesn't name one */
+  ship: ShipKind;
 }
+
+const SHIP_KINDS: ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone'];
+const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir'];
 
 export interface SaveData {
   version: number;
@@ -73,7 +84,7 @@ export const defaultSave = (): SaveData => ({
     dangerClose: { progress: 0, done: false },
     siegeWin: { progress: 0, done: false },
   },
-  campaign: { introSeen: false, entered: [], done: [], logs: [], unread: [] },
+  campaign: { introSeen: false, entered: [], done: [], logs: [], unread: [], faction: null, ships: ['scrap'], ship: 'scrap' },
   bestLaps: {},
   bestRaces: {},
   lastRacer: 'vex',
@@ -112,13 +123,22 @@ export function migrate(raw: unknown): SaveData {
     owned: { ...base.owned, ...(r.owned ?? {}) },
     specials: Array.isArray(r.specials) ? r.specials.filter((x: unknown) => typeof x === 'string') : [],
     accomplishments: { ...base.accomplishments, ...(r.accomplishments ?? {}) },
-    campaign: { introSeen: c.introSeen === true, entered: strings(c.entered), done: strings(c.done), logs: strings(c.logs), unread: strings(c.unread) },
+    campaign: migrateCampaign(c, strings),
     bestLaps: { ...(r.bestLaps ?? {}) },
     bestRaces: { ...(r.bestRaces ?? {}) },
     stats: { ...base.stats, ...(r.stats ?? {}) },
     settings: { ...base.settings, ...(r.settings ?? {}) },
   };
   return out;
+}
+
+/** v4 added factions and ships; older campaigns pick a faction next time and own just the Scrapper. */
+function migrateCampaign(c: Record<string, unknown>, strings: (v: unknown) => string[]): CampaignSave {
+  const ships = strings(c.ships).filter((k): k is ShipKind => SHIP_KINDS.includes(k as ShipKind));
+  if (!ships.includes('scrap')) ships.unshift('scrap');
+  const ship = ships.includes(c.ship as ShipKind) ? c.ship as ShipKind : 'scrap';
+  const faction = FACTION_IDS.includes(c.faction as FactionId) ? c.faction as FactionId : null;
+  return { introSeen: c.introSeen === true, entered: strings(c.entered), done: strings(c.done), logs: strings(c.logs), unread: strings(c.unread), faction, ships: [...new Set(ships)], ship };
 }
 
 export const serialize = (s: SaveData) => JSON.stringify(s);

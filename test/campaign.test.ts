@@ -7,9 +7,10 @@ import { MAXED_PART_CREDITS, applyMission, campaignReach, checkMission, circuitS
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
   place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
-  order: ['nyla', 'vex', 'grokk', 'k7'], racerId: 'vex', ...o,
+  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, ship: 'scrap',
+  order: ['nyla', 'you', 'vex', 'grokk', 'k7'], racerId: 'you', ...o,
 });
-const claim = (save: SaveData, circuit: string) => applyMission(save, MISSIONS.find(m => m.circuit === circuit && m.claim)!, run({ place: 1, order: ['vex', 'nyla', 'grokk', 'k7'] })).save;
+const claim = (save: SaveData, circuit: string) => applyMission(save, MISSIONS.find(m => m.circuit === circuit && m.claim)!, run({ place: 1, order: ['you', 'vex', 'nyla', 'grokk', 'k7'] })).save;
 
 describe('campaign data', () => {
   it('plans ten circuits with rising entry fees; the first is free', () => {
@@ -28,13 +29,16 @@ describe('campaign data', () => {
     }
     for (const c of CIRCUITS.filter(c => !c.track)) expect(missionsIn(c.id)).toHaveLength(0);
   });
-  it('every mission unlocks its own wreck log and names real racers', () => {
+  it('every mission unlocks its own wreck log and names real racers and ships', () => {
     const ids = new Set(MISSIONS.map(m => m.id)); expect(ids.size).toBe(MISSIONS.length);
     expect(new Set(MISSIONS.map(m => m.log)).size).toBe(MISSIONS.length);
     for (const m of MISSIONS) {
       expect(LOGS.find(l => l.id === m.log)?.circuit).toBe(m.circuit);
-      if (m.pilot) expect(RACERS.some(r => r.id === m.pilot)).toBe(true);
-      for (const g of m.goals) if (g.kind === 'beat') { expect(RACERS.some(r => r.id === g.racer)).toBe(true); expect(m.pilot).not.toBe(g.racer); }
+      if (m.ship) expect(RACERS.some(r => r.ship === m.ship)).toBe(true);
+      if (m.loaner) expect(m.ship).toBeTruthy();
+      for (const g of m.goals) if (g.kind === 'beat') expect(RACERS.some(r => r.id === g.racer)).toBe(true);
+      // mastery is about a ship's ability, so a mastery mission names its ship
+      if (m.goals.some(g => g.kind === 'mastery')) expect(m.ship).toBeTruthy();
     }
     expect(LOGS).toHaveLength(MISSIONS.length);
   });
@@ -84,8 +88,8 @@ describe('missions', () => {
   });
   it('duels compare finishing order with the named rival', () => {
     const duel = missionById('c2-duel')!;
-    expect(checkMission(duel, run({ order: ['grokk', 'vex', 'nyla', 'k7'] })).met).toBe(true);
-    const lost = checkMission(duel, run({ order: ['nyla', 'vex', 'grokk', 'k7'] }));
+    expect(checkMission(duel, run({ order: ['grokk', 'you', 'nyla', 'vex', 'k7'] })).met).toBe(true);
+    const lost = checkMission(duel, run({ order: ['nyla', 'you', 'vex', 'grokk', 'k7'] }));
     expect(lost.met).toBe(false); expect(lost.checks[0].got).toBe('behind');
   });
   it('pays credits, installs the free part and unlocks the wreck log once', () => {

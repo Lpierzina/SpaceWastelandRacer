@@ -182,7 +182,7 @@ export class GameView {
   setShips(ships: Ship[]) {
     for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env]); }
     this.ships = ships.map(ship => {
-      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env);
+      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.id === 'you' ? ship.racer.color : undefined);
       this.scene.add(model.group);
       return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0 };
     });

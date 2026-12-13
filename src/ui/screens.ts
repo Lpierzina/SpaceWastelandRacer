@@ -1,4 +1,4 @@
-import { RACERS, type RacerDef } from '../data/racers';
+import { RACERS } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, type PartCategory } from '../data/parts';
 import { ACCOMPLISHMENTS, accomplishmentsFor, type AccomplishmentDef } from '../data/accomplishments';
 import { PRIZES } from '../data/prizes';
@@ -9,10 +9,12 @@ import type { SaveData, Quality } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { buyNext, nextTier } from '../game/economy';
-import { shipArt } from '../render/shipMesh';
+import { shipImg, statBars } from './shipBits';
 import { MenuHost, button, h, type Item } from './menu';
 import { fmtTime } from './hud';
 import type { Stats } from '../data/racers';
+import { factionById } from '../data/factions';
+import { trackById } from '../data/tracks';
 import { CAMPAIGN_NAME, CIRCUITS } from '../data/campaign';
 import { campaignReach } from '../game/campaign';
 import { CampaignScreens, campaignResultHtml, type CampaignResult } from './campaignScreens';
@@ -72,22 +74,12 @@ function trackMap(def: TrackDef) {
 
 const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a' };
 
-const STAT_KEYS: [keyof Stats, string][] = [['speed', 'SPEED'], ['armor', 'ARMOR'], ['handling', 'HANDLING'], ['boost', 'BOOST']];
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
-const artCache = new Map<string, string>();
-const shipImg = (r: RacerDef) => { let u = artCache.get(r.ship); if (!u) { u = shipArt(r.ship, 384).toDataURL(); artCache.set(r.ship, u); } return u; };
-
-function statBars(s: Stats, next?: Stats) {
-  return STAT_KEYS.map(([k, l]) => {
-    const now = Math.min(13, s[k]), nx = next ? Math.min(13, next[k]) : now;
-    return `<div class="stat"><span>${l} ${now}${nx > now ? ` → ${nx}` : ''}</span><div class="bar">${nx > now ? `<i class="next" style="width:${nx / 13 * 100}%"></i>` : ''}<i style="width:${now / 13 * 100}%"></i></div></div>`;
-  }).join('');
-}
 
 export class Screens {
   readonly campaign: CampaignScreens;
   constructor(private app: AppApi) {
-    this.campaign = new CampaignScreens(app, { title: () => this.title(), racerSelect: o => this.racerSelect(o) });
+    this.campaign = new CampaignScreens(app, { title: () => this.title() });
   }
   private get save() { return this.app.save; }
 
@@ -98,7 +90,7 @@ export class Screens {
     el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
-      button('Campaign', `${CAMPAIGN_NAME} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
+      button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
       button('Quick Race', `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
@@ -119,7 +111,7 @@ export class Screens {
       const best = this.save.bestLaps[t.id];
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
-        <div class="perk">${t.blurb}</div>
+        <div class="perk">${t.blurb}</div>${t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
         <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
@@ -129,25 +121,24 @@ export class Screens {
     this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.title(), prompts: ['select', 'back'] });
   }
 
-  /** Pick a racer: for a quick race on the chosen track, or for a campaign mission (rivals named in a duel can't be picked). */
-  racerSelect(opts?: { missionId: string; exclude: string[]; onBack: () => void }) {
-    const el = h('div', 'screen'); el.append(h('h2', '', opts ? 'CHOOSE YOUR PILOT' : 'CHOOSE YOUR RACER'));
+  /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets two charges a lap. */
+  racerSelect() {
+    const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards');
-    const pool = RACERS.filter(r => !opts?.exclude.includes(r.id));
-    const items: Item[] = pool.map(r => {
+    const track = trackById(this.save.lastTrack);
+    const items: Item[] = RACERS.map(r => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
-      c.innerHTML = `<img src="${shipImg(r)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
+      const suits = r.ability === track.affinity;
+      c.innerHTML = `<img src="${shipImg(r.ship)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
-        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>Once per lap.</em></div>
+        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? 'Twice per lap on this track.' : 'Once per lap.'}</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
-      return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id, opts?.missionId) };
+      return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
-    const excluded = RACERS.filter(r => opts?.exclude.includes(r.id)).map(r => r.nick);
-    el.append(wrap, h('div', 'tag', `Garage upgrades apply to every racer${excluded.length ? ` · ${excluded.join(', ')} is your rival in this mission` : ''}`));
-    const focus = Math.max(0, pool.findIndex(r => r.id === this.save.lastRacer));
-    const back = opts ? opts.onBack : () => this.trackSelect();
-    this.app.menu.show({ el, items, focus, horizontal: true, onBack: back, prompts: ['select', 'back'] });
+    el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every ship'));
+    const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
+    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'] });
   }
 
   garage(focus = 0) {
@@ -161,7 +152,7 @@ export class Screens {
       const now = effectiveStats(racer, this.save.owned);
       let next: Stats | undefined;
       if (cat) { const t = nextTier(this.save, cat); if (t) next = effectiveStats(racer, { ...this.save.owned, [cat]: t.tier }); }
-      side.innerHTML = `<img src="${shipImg(racer)}" alt=""><div class="nm" style="font-weight:900">${racer.shipName}</div>
+      side.innerHTML = `<img src="${shipImg(racer.ship)}" alt=""><div class="nm" style="font-weight:900">${racer.shipName}</div>
         <div class="cl" style="font-family:var(--mono);color:var(--dim);margin-bottom:8px">Preview: ${racer.name}</div>${statBars(now, next)}
         ${this.save.specials.map(s => `<div class="perk">${SPECIAL_PARTS[s]?.name}: ${SPECIAL_PARTS[s]?.text}</div>`).join('')}`;
     };

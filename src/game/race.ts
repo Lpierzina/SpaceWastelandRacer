@@ -124,8 +124,15 @@ export class Ship {
   readonly nearSeen = new Map<number, number>();
   /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
   combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
-  /** ability: lap it was last used on, seconds of effect left, hook target, uses this race */
+  /** ability: charge slot it was last used in, seconds of effect left, hook target, uses this race */
   abilityLap = -1; abilityT = 0; abilityUses = 0;
+  /** charges per lap: 1, or 2 on a track that suits this ability (TrackDef.affinity); set by Race.addShip */
+  abilityPerLap = 1; trackLen = 1;
+  /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
+  abilityHits = 0;
+  /** debris smashed (ram charge or ram plow) */
+  smashCount = 0;
+  readonly phasedSeen = new Set<number>();
   hookTarget: Ship | null = null;
   /** seconds left of being jammed by an EMP pulse */
   jammed = 0;
@@ -155,8 +162,10 @@ export class Ship {
     return counted;
   }
   get ability(): AbilityId { return this.racer.ability; }
-  /** the ability can be fired: once per lap */
-  get abilityReady() { return this.abilityLap !== this.lap && !this.finished && this.respawn <= 0; }
+  /** which charge of the race we are in: the lap, or the half lap when the track suits the ability */
+  get abilitySlot() { return this.abilityPerLap > 1 ? Math.max(0, Math.floor(this.progress * this.abilityPerLap / this.trackLen)) : this.lap; }
+  /** the ability can be fired: once per charge (once per lap, twice on a suited track) */
+  get abilityReady() { return this.abilityLap !== this.abilitySlot && !this.finished && this.respawn <= 0; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
   get ramming() { return this.abilityT > 0 && this.racer.ability === 'ramCharge'; }
   /** sideways speed in the cross-section: where the nose points plus any slide */
@@ -212,6 +221,7 @@ export class Race {
     const i = this.ships.length;
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
+    s.trackLen = this.track.length; s.abilityPerLap = this.track.def.affinity === racer.ability ? 2 : 1;
     this.ships.push(s); this.order.push(s);
     return s;
   }
@@ -395,14 +405,14 @@ export class Race {
         if (!victims.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
         for (const o of victims) {
           if (o.phasing || o.ramming) continue; // out of phase / shields up: immune
-          o.jammed = E.jam; o.boost *= E.boostKeep; o.boosting = false;
+          o.jammed = E.jam; o.boost *= E.boostKeep; o.boosting = false; sh.abilityHits++;
         }
         break;
       }
       case 'phaseDash': sh.abilityT = ABILITY.phaseDash.time; break;
       case 'ramCharge': sh.abilityT = ABILITY.ramCharge.time; sh.grace = 0; break;
     }
-    sh.abilityLap = sh.lap; sh.abilityUses++;
+    sh.abilityLap = sh.abilitySlot; sh.abilityUses++;
     this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims });
     return true;
   }
@@ -416,7 +426,7 @@ export class Race {
       if (t.respawn > 0 || t.finished || gap < H.catchGap || sh.abilityT <= 0) {
         // caught up: slingshot off the cable and pass (off to one side so the ships don't collide)
         if (gap < H.catchGap && gap > -10 && t.respawn <= 0) {
-          sh.v = Math.min(sh.v + H.sling, sh.st.maxSpeed * 1.5);
+          sh.v = Math.min(sh.v + H.sling, sh.st.maxSpeed * 1.5); sh.abilityHits++;
           this.events.push({ type: 'hookSling', ship: sh, target: t });
         }
         sh.hookTarget = null; sh.abilityT = 0;
@@ -445,7 +455,7 @@ export class Race {
   static reach(o: Obstacle) { return o.r * FLIGHT.obstacleHitScale + FLIGHT.shipHitRadius; }
 
   private collideDebris(sh: Ship) {
-    if (sh.phasing) return; // out of phase: nothing to hit
+    if (sh.phasing) { this.phaseThrough(sh); return; } // out of phase: nothing to hit
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
     const sw = tr.wrap(sh.progress);
     for (const o of near) {
@@ -470,7 +480,7 @@ export class Race {
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
       if (sh.ramming) { // shields up: smash debris, shrug off barrels and beams
         sh.hitCooldown.set(key, this.time + 1); sh.nearSeen.set(key, this.time);
-        if (!o.hidden) { this.smashed.add(o.id); sh.v *= 0.985; this.events.push({ type: 'hit', ship: sh, strength: 0.4, smashed: true, obstacle: o }); }
+        if (!o.hidden) { this.smashed.add(o.id); sh.smashCount++; sh.abilityHits++; sh.v *= 0.985; this.events.push({ type: 'hit', ship: sh, strength: 0.4, smashed: true, obstacle: o }); }
         continue;
       }
       if (sh.grace > 0) continue;
@@ -481,7 +491,7 @@ export class Race {
       if (kind === 'crossfire') sh.crossfireHits++;
       const d = dl || 1;
       if (sh.st.perk === 'ramPlow' && o.small) {
-        this.smashed.add(o.id); sh.v *= 0.96;
+        this.smashed.add(o.id); sh.v *= 0.96; sh.smashCount++;
         this.events.push({ type: 'hit', ship: sh, strength: 0.3, smashed: true, obstacle: o });
         continue;
       }
@@ -499,6 +509,18 @@ export class Race {
     }
     // forget near-miss bookkeeping for obstacles well behind
     if (sh.nearSeen.size > 40) for (const [id, t] of sh.nearSeen) if (this.time - t > 3) sh.nearSeen.delete(id);
+  }
+
+  /** Out of phase: count the debris and beams the ship passes straight through (Phase Dash mastery). */
+  private phaseThrough(sh: Ship) {
+    const tr = this.track, sw = tr.wrap(sh.progress);
+    for (const o of tr.obstaclesNear(sh.progress, 14, this.near)) {
+      if (this.smashed.has(o.id) || !Track.solid(o, this.time)) continue;
+      const key = o.group ?? o.id; if (sh.phasedSeen.has(key)) continue;
+      const [ox, oy] = tr.obstaclePos(o, this.time), dz = tr.delta(o.s, sw), reach = Race.reach(o);
+      if (Math.hypot(sh.x - ox, sh.y - oy) ** 2 + dz * dz * 1.6 > reach * reach) continue;
+      sh.phasedSeen.add(key); sh.abilityHits++;
+    }
   }
 
   /** Steering assist: gently push the ship away from debris it is about to clip. Steering into a rock still hits it. */
@@ -555,11 +577,11 @@ export class Race {
       const push = (reach - d) * 0.5, nx = dx / d, ny = dy / d;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       a.vx -= nx * 25; a.vy -= ny * 25; b.vx += nx * 25; b.vy += ny * 25;
-      if (a.racer.perk === 'ramPlow') b.v *= 0.92; if (b.racer.perk === 'ramPlow') a.v *= 0.92;
+      if (a.st.perk === 'ramPlow') b.v *= 0.92; if (b.st.perk === 'ramPlow') a.v *= 0.92;
       // a ram charge shoves the other ship off its line and takes its speed
       const shove = (r: Ship, v: Ship, sx: number, sy: number) => {
         if (!r.ramming || v.ramming || v.rammedUntil > this.time) return;
-        v.rammedUntil = this.time + 1; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
+        v.rammedUntil = this.time + 1; r.abilityHits++; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
         this.events.push({ type: 'rammed', ship: r, victim: v });
       };
       shove(a, b, nx, ny); shove(b, a, -nx, -ny);
