@@ -23,8 +23,15 @@ body.kbd-hidden { cursor: none; }
 .screen > * { flex-shrink: 0; max-width: 100%; }
 .screen.solid { background: rgba(5, 1, 12, .82); }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-h1.logo { margin: 0; font-size: calc(var(--u) * 9); font-weight: 900; letter-spacing: .08em; line-height: 1; text-align: center;
+h1.logo { margin: 0; font-size: min(calc(var(--u) * 10), 7.6vw); font-weight: 900; letter-spacing: .06em; line-height: 1; text-align: center; white-space: nowrap;
   text-shadow: 0 0 calc(var(--u) * 3) var(--pink), 0 0 calc(var(--u) * 8) rgba(255, 79, 176, .5); }
+/* WASTERS in salvage amber: the half of the name the fleets meant as an insult */
+h1.logo span { color: #ffc65a; text-shadow: 0 0 calc(var(--u) * 3) #ff7a2a, 0 0 calc(var(--u) * 8) rgba(255, 122, 42, .5); }
+.brand .sub { display: flex; align-items: center; gap: calc(var(--u) * 1.8); font-weight: 900; letter-spacing: .42em; font-size: min(calc(var(--u) * 2.8), 3.4vw);
+  color: #fff; text-shadow: 0 0 calc(var(--u) * 1.6) var(--cyan); margin-top: calc(var(--u) * -.6); }
+.brand .sub b { margin-right: -.42em; }
+.brand .sub i { width: calc(var(--u) * 8); height: calc(var(--u) * 1.6); opacity: .9;
+  background: repeating-conic-gradient(#fff 0 25%, transparent 0 50%) 0 0 / calc(var(--u) * .8) calc(var(--u) * .8); }
 .tag { font-family: var(--mono); color: var(--pink2); letter-spacing: .2em; font-size: calc(var(--u) * 1.8); text-align: center; }
 h2 { margin: 0; font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing: .06em; text-shadow: 0 0 calc(var(--u) * 2) var(--pink); }
 .menu { display: flex; flex-direction: column; gap: calc(var(--u) * 1.1); min-width: min(calc(var(--u) * 46), 90vw); }
@@ -357,10 +364,10 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .garage-rows, .garage-side, .crows, .cside, .lrows, .lside { width: min(94vw, calc(var(--u) * 92)); }
   .lside { position: static; }
   .garage-side img { max-height: 22vh; margin: 0 auto; width: auto; max-width: 100%; }
-  h1.logo { font-size: calc(var(--u) * 8); }
+  h1.logo { font-size: min(calc(var(--u) * 8), 8.4vw); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  h1.logo { font-size: calc(var(--u) * 7); }
+  h1.logo { font-size: min(calc(var(--u) * 7), 4.4vw); }
   .cutscene .cap.big { --ls: .14em; font-size: calc(var(--u) * 4.6); }
   .btn { padding: calc(var(--u) * .9) calc(var(--u) * 2); }
   .menu { gap: calc(var(--u) * .8); }

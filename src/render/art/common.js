@@ -1,5 +1,5 @@
 // Ported from docs/concept/concept/common.js (procedural 2D helpers used to paint ship textures).
-// Shared procedural helpers for SpaceWaste Racer concept art
+// Shared procedural helpers for SpaceWasters concept art
 const SW = {};
 SW.hash = (x, y, s) => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 144665)) | 0;

@@ -1,7 +1,7 @@
-# SpaceWaste Racer
+# SpaceWasters: Wreck Racing
 
-Anti-gravity racing through the wreckage of old space battles. Buy your way into the **Veil Championship** one circuit at a time, race wrecks for prize money and parts, and piece together what really happened at the Battle of Lyra's Veil.
-This is the first playable slice. It has a campaign (3 of its 10 circuits are playable), three tracks, and four playable racers:
+Anti-gravity racing through the wreckage of old space battles. The fleets that left the wrecks behind call the people who race them **wasters**. The racers took the name. Buy your way into the **Veil Championship** one circuit at a time, race wrecks for prize money and parts, and piece together what really happened at the Battle of Lyra's Veil.
+This is the first playable slice. It has a campaign (3 of its 10 circuits are playable), three tracks, and four playable racers. (The game was called SpaceWaste Racer until December 2026. Saves from that version still load.)
 - **Track 01: The Veil Graveyard.** A 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula.
 - **Track 02: Titan's Fall.** A 3-lap circuit through dreadnoughts blown apart in battle, under a gold-dust star field with comets passing overhead.
 - **Track 03: Jadeheart Siege.** A 3-lap circuit in orbit of a giant green gas giant, while two fleets fight a live battle all around the race.

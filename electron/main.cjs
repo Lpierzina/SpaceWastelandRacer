@@ -10,7 +10,7 @@ let win;
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 960, minHeight: 600,
-    backgroundColor: '#05010c', autoHideMenuBar: true, title: 'SpaceWaste Racer',
+    backgroundColor: '#05010c', autoHideMenuBar: true, title: 'SpaceWasters: Wreck Racing',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));

@@ -1,5 +1,6 @@
 import type { Achievements, Platform, PlatformInfo, SaveStore } from './types';
 
+// Storage keys keep the game's old name (SpaceWaste Racer) so existing saves still load.
 const KEY = 'spacewaste-racer/save';
 
 export class LocalSaveStore implements SaveStore {

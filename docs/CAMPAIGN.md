@@ -4,6 +4,16 @@ The campaign is the main way through the game. You are a new outfit with no flee
 
 Content lives in `src/data/campaign.ts` (circuits, missions, logs, speakers) and the rules in `src/game/campaign.ts` (pure, unit-tested in `test/campaign.test.ts`). The menus are in `src/ui/campaignScreens.ts`. The opener is `src/render/cutscene.ts` with its captions overlay in `src/ui/cutsceneUi.ts`.
 
+## Wasters
+
+The game's name and its running joke. Wreck racers are **wasters**: the Coalition and Thrask fleets' word for the salvagers who strip their dead ships for scrap. The racers wear it. It turns up across the campaign:
+- The cut-scene: "Salvagers raced for the wreckage. The fleets called them wasters."
+- Race Control's welcome: the fleets will call you a waster, as they did everyone in the Championship once.
+- Ruling 1-001: the Court knows what the fleets call claim racers, and has no view on the matter.
+- Vex's union card, stamped WASTER by the Coalition paymaster who denied his claim. He had it laminated. Pip's notebook says he has the word painted down the side of the Scrap Comet.
+
+Keep it affectionate and defiant: outsiders use it as an insult, wasters use it as a name.
+
 ## How it plays
 
 - **Opening.** The first time you open Campaign, a 36-second cut-scene plays (skippable): the standoff at Lyra's Veil, the volley, Nyla Vos ejecting without K-7, the Dauntless breaking in two, and the salvagers who came after. Four short cards follow: wreck racing, controls for your device, earning credits, and buying in. Both can be replayed from the campaign map.
