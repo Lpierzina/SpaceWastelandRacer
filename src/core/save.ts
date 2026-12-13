@@ -1,7 +1,7 @@
 import type { PartCategory } from '../data/parts';
-import type { MissionId } from '../data/missions';
+import type { AccomplishmentId } from '../data/accomplishments';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -15,7 +15,21 @@ export interface Settings {
   steeringAssist: boolean;
 }
 
-export interface MissionProgress { progress: number; done: boolean; found?: string[] }
+export interface AccomplishmentProgress { progress: number; done: boolean; found?: string[] }
+
+/** Campaign progress (the Veil Championship). */
+export interface CampaignSave {
+  /** the opening cut-scene and the explainer have been shown once */
+  introSeen: boolean;
+  /** circuits whose entry fee has been paid */
+  entered: string[];
+  /** completed campaign mission ids */
+  done: string[];
+  /** wreck logs (story slices) unlocked, in the order they were found */
+  logs: string[];
+  /** wreck logs not opened yet */
+  unread: string[];
+}
 
 export interface SaveData {
   version: number;
@@ -23,7 +37,8 @@ export interface SaveData {
   /** highest owned tier per part line (0 = stock) */
   owned: Record<PartCategory, number>;
   specials: string[];
-  missions: Record<MissionId, MissionProgress>;
+  accomplishments: Record<AccomplishmentId, AccomplishmentProgress>;
+  campaign: CampaignSave;
   bestLaps: Record<string, number>;
   bestRaces: Record<string, number>;
   lastRacer: string;
@@ -44,7 +59,7 @@ export const defaultSave = (): SaveData => ({
   credits: 2000,
   owned: { engine: 0, thrusters: 0, armor: 0, boost: 0, nanites: 0 },
   specials: [],
-  missions: {
+  accomplishments: {
     blackBox: { progress: 0, done: false, found: [] },
     scavenger: { progress: 0, done: false },
     cleanRun: { progress: 0, done: false },
@@ -58,6 +73,7 @@ export const defaultSave = (): SaveData => ({
     dangerClose: { progress: 0, done: false },
     siegeWin: { progress: 0, done: false },
   },
+  campaign: { introSeen: false, entered: [], done: [], logs: [], unread: [] },
   bestLaps: {},
   bestRaces: {},
   lastRacer: 'vex',
@@ -84,6 +100,10 @@ export function migrate(raw: unknown): SaveData {
     r.owned = owned;
     delete r.parts;
   }
+  // v2 called accomplishments "missions" (campaign missions are something else since v3)
+  if (r.missions && !r.accomplishments) { r.accomplishments = r.missions; delete r.missions; }
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === 'string') : []);
+  const c = (r.campaign ?? {}) as Record<string, unknown>;
   const out: SaveData = {
     ...base,
     ...r,
@@ -91,7 +111,8 @@ export function migrate(raw: unknown): SaveData {
     credits: Number.isFinite(r.credits) ? Math.max(0, Math.floor(r.credits)) : base.credits,
     owned: { ...base.owned, ...(r.owned ?? {}) },
     specials: Array.isArray(r.specials) ? r.specials.filter((x: unknown) => typeof x === 'string') : [],
-    missions: { ...base.missions, ...(r.missions ?? {}) },
+    accomplishments: { ...base.accomplishments, ...(r.accomplishments ?? {}) },
+    campaign: { introSeen: c.introSeen === true, entered: strings(c.entered), done: strings(c.done), logs: strings(c.logs), unread: strings(c.unread) },
     bestLaps: { ...(r.bestLaps ?? {}) },
     bestRaces: { ...(r.bestRaces ?? {}) },
     stats: { ...base.stats, ...(r.stats ?? {}) },

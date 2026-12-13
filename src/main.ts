@@ -5,9 +5,9 @@ import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './
 import { AiPilot } from './game/ai';
 import { shipStats } from './game/stats';
 import { prizeFor } from './game/economy';
-import { applyMissions } from './game/missions';
+import { applyAccomplishments } from './game/accomplishments';
 import { RACERS, racerById } from './data/racers';
-import { missionsFor, RECORDER_MISSIONS } from './data/missions';
+import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
 import type { PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
@@ -18,14 +18,18 @@ import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
+import { circuitById, missionById, type MissionDef } from './data/campaign';
+import { applyMission } from './game/campaign';
+import { Cutscene } from './render/cutscene';
+import { CutsceneUi } from './ui/cutsceneUi';
 
 const SIM_DT = 1 / 120;
-/** per track: [track id, all-missions achievement, win achievement] */
+/** per track: [track id, all-accomplishments achievement, win achievement] */
 const TRACK_ACHIEVEMENTS: [string, string, string | null][] = [
   ['track01', 'ALL_MISSIONS', null], ['track02', 'ALL_TITAN_MISSIONS', 'TITAN_SLAYER'], ['track03', 'ALL_SIEGE_MISSIONS', 'SIEGE_BREAKER'],
 ];
 
-type Mode = 'menu' | 'race' | 'paused' | 'results';
+type Mode = 'menu' | 'race' | 'paused' | 'results' | 'cutscene';
 
 class App implements AppApi {
   save!: SaveData;
@@ -42,6 +46,11 @@ class App implements AppApi {
   private screens = new Screens(this);
   private mode: Mode = 'menu';
   private race: Race | null = null;
+  /** the campaign mission being flown (null for a quick race) */
+  private mission: MissionDef | null = null;
+  /** the campaign opener while it plays, and what to do once it (and the explainer) is over */
+  private cutscene: Cutscene | null = null; private afterCutscene: (() => void) | null = null;
+  private csUi = new CutsceneUi(() => this.endCutscene());
   private pilots: AiPilot[] = [];
   private controls: Controls[] = [];
   private playerControls = idleControls();
@@ -173,10 +182,12 @@ class App implements AppApi {
     if (tier === 3) this.platform.achievements.unlock('FULL_UPGRADE');
   }
 
-  startRace(racerId: string) {
-    this.save.lastRacer = racerId; this.persist();
+  startRace(racerId: string, missionId?: string) {
+    this.mission = (missionId && missionById(missionId)) || null;
+    if (!this.mission?.pilot) this.save.lastRacer = racerId;
+    this.persist();
     clearTimeout(this.previewTimer);
-    this.useTrack(this.save.lastTrack);
+    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack);
     // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
     this.view.onBlast = v => {
       const now = performance.now();
@@ -211,13 +222,36 @@ class App implements AppApi {
     }
   }
   resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate(); this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
-  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id); }
+  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id); }
+  cue(sound: 'buy' | 'locked') { if (sound === 'buy') this.audio.buy(); else this.audio.miss(); }
+  /** Campaign opener: the Battle of Lyra's Veil cut-scene, then the explainer cards, then `done`. */
+  playIntro(done: () => void) {
+    this.menu.close(); clearTimeout(this.previewTimer);
+    this.audio.unlock();
+    const { sky, env } = this.view.backdrop(0);
+    const cs = new Cutscene(this.view.glowTexture, sky, env, this.view.quality);
+    cs.onBlast = (v, big) => {
+      const now = performance.now();
+      if (big) { this.csUi.flash(); this.audio.explode(); }
+      if (v > 0.03 && now - this.lastBoom > 120) { this.lastBoom = now; this.audio.boom(v); }
+    };
+    this.cutscene = cs; this.mode = 'cutscene';
+    this.csUi.show(this.ui);
+    this.afterCutscene = () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); });
+  }
+  private endCutscene() {
+    if (!this.cutscene) return;
+    this.cutscene.dispose(); this.cutscene = null;
+    this.csUi.hide(); this.mode = 'menu';
+    const next = this.afterCutscene; this.afterCutscene = null; next?.();
+  }
   quitToMenu() { screen.orientation?.unlock?.(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
 
   private pause() { if (this.mode !== 'race') return; this.touch.release(); this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
 
   private onNav(a: NavAction) {
     if (a === 'debug') { this.toggleDebug(); return; }
+    if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') this.endCutscene(); return; }
     if (this.menu.active && this.mode !== 'race') { this.menu.nav(a); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
   }
@@ -238,6 +272,7 @@ class App implements AppApi {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.time += dt;
     this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
     this.input.poll(dt);
+    this.input.inRace = this.mode === 'race';
     this.audio.updateMusic();
     const race = this.race;
     if (race && (this.mode === 'race' || this.mode === 'results')) {
@@ -265,6 +300,11 @@ class App implements AppApi {
       this.hud.updateMarkers(race, player, this.project);
       this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityReady ? 'ready' : 'used');
       if (race.phase === 'done' && this.mode === 'race') this.finishRace(race);
+    } else if (this.mode === 'cutscene' && this.cutscene) {
+      this.cutscene.update(dt, this.view.viewHeight);
+      this.csUi.update(this.cutscene.time);
+      this.view.renderScene(this.cutscene.scene, this.cutscene.camera);
+      if (this.cutscene.done) this.endCutscene();
     } else if (race && this.mode === 'paused') {
       this.view.renderRace(race, race.ships.find(s => s.isPlayer)!, 1, 0, this.time);
     } else {
@@ -311,6 +351,7 @@ class App implements AppApi {
           else if (e.ship.isPlayer) { this.audio.smash(); this.hud.toast(`SHOVED ${e.victim.racer.nick}`, e.ship.racer.color); }
           break;
         case 'wall': if (e.ship.isPlayer) this.audio.wall(); break;
+        case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
         case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE  +${e.credits}₡`, '#9ffcff'); } break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED  +2s', '#ff6070'); } break;
         case 'pickup':
@@ -319,13 +360,13 @@ class App implements AppApi {
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
           else {
             this.audio.blackBox();
-            const def = race.track.def, mission = RECORDER_MISSIONS[def.recorderTag];
-            const found = new Set([...(this.save.missions[mission].found ?? []), ...e.ship.blackBoxes.filter(t => t.startsWith(def.recorderTag))]);
+            const def = race.track.def, mission = RECORDER_ACCOMPLISHMENTS[def.recorderTag];
+            const found = new Set([...(this.save.accomplishments[mission].found ?? []), ...e.ship.blackBoxes.filter(t => t.startsWith(def.recorderTag))]);
             this.hud.toast(`${def.recorderName} ${found.size} / 3`, '#ff5050');
           }
           break;
-        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.toast(e.lap === race.laps - 1 ? 'FINAL LAP' : `LAP ${e.lap + 1}`, '#3ff0ff'); } break;
-        case 'finish': if (e.ship.isPlayer) { this.audio.lap(); this.hud.toast(`FINISHED ${e.place}${['st', 'nd', 'rd'][e.place - 1] ?? 'th'}`, '#ffd04a'); } break;
+        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps); } break;
+        case 'finish': if (e.ship.isPlayer) { this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length); } break;
         case 'destroyed': if (e.ship.isPlayer) this.audio.explode(); break;
         case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
       }
@@ -351,12 +392,23 @@ class App implements AppApi {
     const place = race.placeOf(player);
     const prize = prizeFor(place);
     let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits };
-    const m = applyMissions(save, {
+    const m = applyAccomplishments(save, {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
       crossfireHits: player.crossfireHits, nearMisses: player.nearMisses,
     });
     save = m.save;
+    let campaign: ResultData['campaign'];
+    if (this.mission) {
+      const out = applyMission(save, this.mission, {
+        place, finished: player.finished, hullFrac: player.hullFrac, hits: player.hits, salvage: player.salvage, nearMisses: player.nearMisses,
+        bestCombo: player.bestCombo, perfectGates: player.perfectGates, pads: player.pads, abilityUses: player.abilityUses,
+        order: race.order.map(s => s.racer.id), racerId: player.racer.id,
+      });
+      save = out.save;
+      const { save: _s, ...rest } = out; void _s;
+      campaign = { mission: this.mission, ...rest };
+    }
     const bestLap = player.lapTimes.length ? Math.min(...player.lapTimes) : Infinity;
     const prevBest = save.bestLaps[race.track.def.id] ?? Infinity;
     const newBestLap = bestLap < prevBest;
@@ -368,16 +420,16 @@ class App implements AppApi {
     if (place === 1) ach.unlock('FIRST_WIN');
     if (player.hits === 0) ach.unlock('CLEAN_RACE');
     for (const [track, all, win] of TRACK_ACHIEVEMENTS) {
-      if (missionsFor(track).every(mm => save.missions[mm.id].done)) ach.unlock(all);
+      if (accomplishmentsFor(track).every(mm => save.accomplishments[mm.id].done)) ach.unlock(all);
       if (win && place === 1 && race.track.def.id === track) ach.unlock(win);
     }
-    if (m.completed.length) this.audio.mission();
+    if (m.completed.length || campaign?.first) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
-      place, prize, salvageCredits: player.credits - player.styleCredits, missionsDone: m.completed, bestLap, newBestLap, hits: player.hits,
+      place, prize, salvageCredits: player.credits - player.styleCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
       styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
     };
-    setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 1200);
+    setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 2800);
   }
 }
 

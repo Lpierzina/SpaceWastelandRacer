@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { CIRCUITS, LOGS, MISSIONS, missionById, missionsIn } from '../src/data/campaign';
+import { RACERS } from '../src/data/racers';
+import { TRACKS } from '../src/data/tracks';
+import { defaultSave, type SaveData } from '../src/core/save';
+import { MAXED_PART_CREDITS, applyMission, campaignReach, checkMission, circuitState, enterCircuit, missionOpen, type RunSummary } from '../src/game/campaign';
+
+const run = (o: Partial<RunSummary> = {}): RunSummary => ({
+  place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
+  order: ['nyla', 'vex', 'grokk', 'k7'], racerId: 'vex', ...o,
+});
+const claim = (save: SaveData, circuit: string) => applyMission(save, MISSIONS.find(m => m.circuit === circuit && m.claim)!, run({ place: 1, order: ['vex', 'nyla', 'grokk', 'k7'] })).save;
+
+describe('campaign data', () => {
+  it('plans ten circuits with rising entry fees; the first is free', () => {
+    expect(CIRCUITS).toHaveLength(10);
+    expect(CIRCUITS.map(c => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(CIRCUITS[0].fee).toBe(0);
+    for (let i = 1; i < CIRCUITS.length; i++) expect(CIRCUITS[i].fee).toBeGreaterThan(CIRCUITS[i - 1].fee);
+  });
+  it('built circuits use real tracks and have exactly one claim race plus side missions', () => {
+    const built = CIRCUITS.filter(c => c.track);
+    expect(built.map(c => c.track)).toEqual(TRACKS.map(t => t.id));
+    for (const c of built) {
+      const ms = missionsIn(c.id);
+      expect(ms.filter(m => m.claim)).toHaveLength(1);
+      expect(ms.length).toBeGreaterThanOrEqual(3);
+    }
+    for (const c of CIRCUITS.filter(c => !c.track)) expect(missionsIn(c.id)).toHaveLength(0);
+  });
+  it('every mission unlocks its own wreck log and names real racers', () => {
+    const ids = new Set(MISSIONS.map(m => m.id)); expect(ids.size).toBe(MISSIONS.length);
+    expect(new Set(MISSIONS.map(m => m.log)).size).toBe(MISSIONS.length);
+    for (const m of MISSIONS) {
+      expect(LOGS.find(l => l.id === m.log)?.circuit).toBe(m.circuit);
+      if (m.pilot) expect(RACERS.some(r => r.id === m.pilot)).toBe(true);
+      for (const g of m.goals) if (g.kind === 'beat') { expect(RACERS.some(r => r.id === g.racer)).toBe(true); expect(m.pilot).not.toBe(g.racer); }
+    }
+    expect(LOGS).toHaveLength(MISSIONS.length);
+  });
+});
+
+describe('campaign progress', () => {
+  it('starts in the free qualifier with everything else locked or planned', () => {
+    const s = defaultSave();
+    expect(circuitState(s, CIRCUITS[0])).toBe('entered');
+    expect(circuitState(s, CIRCUITS[1])).toBe('locked');
+    expect(circuitState(s, CIRCUITS[9])).toBe('locked');
+    expect(missionOpen(s, missionById('c1-pods')!)).toBe(true);
+    expect(missionOpen(s, missionById('c2-tow')!)).toBe(false);
+    expect(enterCircuit(s, 'c2')).toEqual({ ok: false, reason: 'locked' });
+    expect(campaignReach(s)).toBe(1);
+  });
+  it('claiming a circuit puts the next one up for sale; buying in costs its fee', () => {
+    let s = claim(defaultSave(), 'c1');
+    expect(circuitState(s, CIRCUITS[0])).toBe('claimed');
+    expect(circuitState(s, CIRCUITS[1])).toBe('forSale');
+    expect(circuitState(s, CIRCUITS[2])).toBe('locked');
+    expect(enterCircuit({ ...s, credits: 3999 }, 'c2')).toEqual({ ok: false, reason: 'credits' });
+    const r = enterCircuit({ ...s, credits: 5000 }, 'c2');
+    expect(r.ok).toBe(true); if (!r.ok) return;
+    s = r.save;
+    expect(s.credits).toBe(1000);
+    expect(circuitState(s, CIRCUITS[1])).toBe('entered');
+    expect(missionOpen(s, missionById('c2-tow')!)).toBe(true);
+    expect(enterCircuit(s, 'c2')).toEqual({ ok: false, reason: 'entered' });
+    expect(campaignReach(s)).toBe(2);
+  });
+  it('the circuit after the last built one is planned, not for sale', () => {
+    let s = defaultSave();
+    for (const c of ['c1', 'c2', 'c3']) { s = { ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, c] } }; s = claim(s, c); }
+    expect(circuitState(s, CIRCUITS[3])).toBe('planned');
+    expect(enterCircuit({ ...s, credits: 1e6 }, 'c4')).toEqual({ ok: false, reason: 'planned' });
+  });
+});
+
+describe('missions', () => {
+  it('checks every goal in one finished race', () => {
+    const psalm = missionById('c3-psalm')!;
+    expect(checkMission(psalm, run({ abilityUses: 0, hullFrac: 0.5 })).met).toBe(true);
+    expect(checkMission(psalm, run({ abilityUses: 1, hullFrac: 0.5 })).met).toBe(false);
+    expect(checkMission(psalm, run({ abilityUses: 0, hullFrac: 0.3 })).met).toBe(false);
+    expect(checkMission(psalm, run({ abilityUses: 0, hullFrac: 0.5, finished: false })).met).toBe(false);
+  });
+  it('duels compare finishing order with the named rival', () => {
+    const duel = missionById('c2-duel')!;
+    expect(checkMission(duel, run({ order: ['grokk', 'vex', 'nyla', 'k7'] })).met).toBe(true);
+    const lost = checkMission(duel, run({ order: ['nyla', 'vex', 'grokk', 'k7'] }));
+    expect(lost.met).toBe(false); expect(lost.checks[0].got).toBe('behind');
+  });
+  it('pays credits, installs the free part and unlocks the wreck log once', () => {
+    const m = missionById('c1-pods')!, s0 = defaultSave();
+    const a = applyMission(s0, m, run({ salvage: 12 }));
+    expect(a.first).toBe(true);
+    expect(a.save.credits).toBe(s0.credits + m.reward.credits);
+    expect(a.save.owned.armor).toBe(1); expect(a.partName).toBeTruthy();
+    expect(a.save.campaign.logs).toEqual([m.log]); expect(a.save.campaign.unread).toEqual([m.log]);
+    const b = applyMission(a.save, m, run({ salvage: 20 }));
+    expect(b.met).toBe(true); expect(b.first).toBe(false); expect(b.save).toBe(a.save);
+    expect(applyMission(s0, m, run({ salvage: 11 })).save).toBe(s0);
+  });
+  it('pays cash instead of a part when that line is maxed', () => {
+    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...defaultSave().owned, thrusters: 3 } };
+    const a = applyMission(s0, m, run({ perfectGates: 10 }));
+    expect(a.save.owned.thrusters).toBe(3);
+    expect(a.save.credits).toBe(s0.credits + m.reward.credits + MAXED_PART_CREDITS);
+  });
+  it('a claim race reports the circuit claimed and the next one', () => {
+    const a = applyMission(defaultSave(), missionById('c1-claim')!, run({ place: 3 }));
+    expect(a.claimed?.id).toBe('c1'); expect(a.next?.id).toBe('c2');
+  });
+});
+
+describe('opening cut-scene captions', async () => {
+  const { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH } = await import('../src/render/cutscene');
+  it('run in order, never overlap and end with the scene', () => {
+    for (let i = 0; i < CUTSCENE_CAPTIONS.length; i++) {
+      const c = CUTSCENE_CAPTIONS[i];
+      expect(c.t1).toBeGreaterThan(c.t0);
+      if (i) expect(c.t0).toBeGreaterThanOrEqual(CUTSCENE_CAPTIONS[i - 1].t1);
+    }
+    expect(CUTSCENE_CAPTIONS[CUTSCENE_CAPTIONS.length - 1].t1).toBeLessThanOrEqual(CUTSCENE_LENGTH);
+  });
+});

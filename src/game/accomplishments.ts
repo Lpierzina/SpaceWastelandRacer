@@ -1,8 +1,8 @@
-import { MISSIONS, RECORDER_MISSIONS, type MissionDef } from '../data/missions';
+import { ACCOMPLISHMENTS, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
 import type { SaveData } from '../core/save';
 
 export interface RaceSummary {
-  /** track the race was flown on: only that track's missions progress */
+  /** track the race was flown on: only that track's accomplishments progress */
   trackId: string;
   place: number;
   hullFrac: number;
@@ -10,29 +10,29 @@ export interface RaceSummary {
   /** recorder tags collected (black boxes on Track 01, captain's logs on Track 02) */
   blackBoxes: string[];
   shortcuts: number;
-  /** boost pads hit and Gun Deck hits taken (Track 02 missions) */
+  /** boost pads hit and Gun Deck hits taken (Track 02 accomplishments) */
   pads?: number;
   gunDeckHits?: number;
   finished?: boolean;
-  /** hits taken in the Crossfire and near misses scored (Track 03 missions) */
+  /** hits taken in the Crossfire and near misses scored (Track 03 accomplishments) */
   crossfireHits?: number;
   nearMisses?: number;
 }
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
 
-/** Apply a finished race to mission progress. Pure: returns a new save and the missions completed this time. */
-export function applyMissions(save: SaveData, r: RaceSummary): { save: SaveData; completed: MissionDef[] } {
-  const missions = structuredClone(save.missions);
+/** Apply a finished race to accomplishment progress. Pure: returns a new save and the accomplishments completed this time. */
+export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: SaveData; completed: AccomplishmentDef[] } {
+  const accomplishments = structuredClone(save.accomplishments);
   let credits = save.credits;
   const specials = [...save.specials];
-  const completed: MissionDef[] = [];
-  for (const m of MISSIONS) {
-    const mp = missions[m.id];
+  const completed: AccomplishmentDef[] = [];
+  for (const m of ACCOMPLISHMENTS) {
+    const mp = accomplishments[m.id];
     if (mp.done || m.track !== r.trackId) continue;
     switch (m.id) {
       case 'blackBox': case 'captainsLog': case 'distressCalls': {
-        const prefix = Object.keys(RECORDER_MISSIONS).find(k => RECORDER_MISSIONS[k] === m.id)!;
+        const prefix = Object.keys(RECORDER_ACCOMPLISHMENTS).find(k => RECORDER_ACCOMPLISHMENTS[k] === m.id)!;
         const found = collect(mp.found, r.blackBoxes, prefix);
         mp.found = [...found];
         mp.progress = found.size;
@@ -55,5 +55,5 @@ export function applyMissions(save: SaveData, r: RaceSummary): { save: SaveData;
       completed.push(m);
     }
   }
-  return { save: { ...save, missions, credits, specials }, completed };
+  return { save: { ...save, accomplishments, credits, specials }, completed };
 }

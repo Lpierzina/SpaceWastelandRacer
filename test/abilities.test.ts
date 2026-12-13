@@ -149,3 +149,35 @@ describe('flying rewards', () => {
     }
   });
 });
+
+describe('boost', () => {
+  it('needs a little charge to start, runs the bar dry once started, and reports a press on an empty bar', () => {
+    const { race, ships: [sh] } = startRace('vex');
+    // held in place between two gates with no debris close by, so only the boost rules change the bar
+    let at = 0;
+    for (let i = 2; i < track.gates.length - 1 && !at; i++) {
+      const m = (track.gates[i].s + track.gates[i + 1].s) / 2;
+      if (!track.obstacles.some(o => Math.abs(o.s - m) < 40) && !track.pickups.some(p => p.kind === 'boostPad' && Math.abs(p.s - m) < 40)) at = m;
+    }
+    expect(at).toBeGreaterThan(0);
+    sh.lap = 0; sh.nextGate = track.gates.findIndex(g => g.s > at);
+    const step = (boost: boolean) => { park(sh, at); race.step(1 / 60, [ctl({ throttle: 1, boost })]); return types(race); };
+    sh.boost = FLIGHT.boostMinStart * 0.5;
+    const ev = [...step(true), ...step(true), ...step(true)];
+    expect(sh.boosting).toBe(false);
+    expect(ev.filter(t => t === 'boostEmpty')).toHaveLength(1); // once per press, not every frame
+    step(false);
+    sh.boost = FLIGHT.boostMinStart + 0.02;
+    step(true);
+    expect(sh.boosting).toBe(true);
+    // once started it keeps going below the start threshold, until the bar is empty
+    let n = 0;
+    while (sh.boosting && n++ < 600) step(true);
+    expect(sh.boost).toBeLessThan(0.01);
+    expect(n).toBeGreaterThan(5);
+    // letting go recharges it
+    for (let i = 0; i < 60; i++) step(false);
+    expect(sh.boost).toBeGreaterThan(FLIGHT.boostRecharge * 0.95);
+    expect(sh.boost).toBeLessThan(FLIGHT.boostRecharge + 0.012);
+  });
+});

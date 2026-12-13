@@ -34,7 +34,7 @@ export const PART_LINES: PartLine[] = [
   ] },
 ];
 
-/** Special parts only earned from missions. */
+/** Special parts: earned from accomplishments and campaign missions, never sold. */
 export const SPECIAL_PARTS: Record<string, { name: string; text: string }> = {
   shieldMk2: { name: 'Shield Mk II', text: 'Absorbs the first 3 debris hits each race.' },
   radPlating: { name: 'Rad Plating', text: 'Reactor shortcut drains 60% less hull.' },

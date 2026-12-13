@@ -3,7 +3,7 @@ import { Track, type Obstacle, type Beam } from '../game/track';
 import { Race, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
-import { checkerTexture, windowTexture } from './textures';
+import { bannerTexture, checkerTexture, flagTexture, windowTexture } from './textures';
 import { THEMES, type ThemePalette } from './themes';
 import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
 import { disposeTree } from './dispose';
@@ -44,6 +44,9 @@ export class World {
   private beamFx: { beams: Beam[]; core: THREE.InstancedMesh; glow: THREE.InstancedMesh; muzzles: THREE.Sprite[]; mats: THREE.Matrix4[]; len: number[] } | null = null;
   /** short flashes that repeat on a timer: cloud lightning, flak bursts */
   private flashers: { sp: THREE.Sprite; period: number; phase: number; dur: number; peak: number; size: number }[] = [];
+  /** start / finish line effects: strobes, curtain flash when the player crosses, banner text for the final lap */
+  private finishFx = { strobes: [] as THREE.Sprite[], curtain: null as THREE.Mesh | null, banner: null as THREE.Mesh | null,
+    textures: [] as THREE.Texture[], halo: null as THREE.MeshBasicMaterial | null, flash: 0, lastProgress: NaN, lastTime: 0 };
 
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
     this.pal = THEMES[track.def.theme]; this.env = env;
@@ -80,10 +83,46 @@ export class World {
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
     this.group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: this.pal.ring, transparent: true, opacity: this.pal.ringOpacity, blending: THREE.AdditiveBlending, depthWrite: false })));
-    // start / finish arch
-    const tex = checkerTexture(); tex.repeat.set(12, 1);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(R + 1.5, 1.6, 8, 64), new THREE.MeshBasicMaterial({ map: tex }));
-    tr.toWorld(0, 0, 0, arch.position); frameQuat(tr, 0, arch.quaternion); this.group.add(arch);
+    this.buildFinish();
+  }
+
+  /**
+   * The start / finish line at s = 0: a thick checkered ring with strobing pylons, a holo banner across the top,
+   * a faint checkered curtain you fly through (it flashes as you cross), and lead-in rings on the approach.
+   */
+  private buildFinish() {
+    const tr = this.track, R = tr.def.radius, L = tr.length;
+    const g = new THREE.Group(); tr.toWorld(0, 0, 0, g.position); frameQuat(tr, 0, g.quaternion); this.group.add(g);
+    const tex = checkerTexture(); tex.repeat.set(24, 1);
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(R + 4, 4, 10, 96), new THREE.MeshBasicMaterial({ map: tex })));
+    const gold = new THREE.MeshBasicMaterial({ color: 0xffd04a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const z of [-6, 6]) { const halo = new THREE.Mesh(new THREE.TorusGeometry(R + 9.5, 0.9, 6, 96), gold); halo.position.z = z; g.add(halo); }
+    this.finishFx.halo = gold;
+    // four pylons out from the ring, each topped by a strobe
+    const pylonMat = new THREE.MeshStandardMaterial({ color: 0x24202c, metalness: 0.7, roughness: 0.4 });
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + k * Math.PI / 2, pylon = new THREE.Mesh(new THREE.BoxGeometry(4, 30, 4), pylonMat);
+      pylon.position.set(Math.cos(a) * (R + 20), Math.sin(a) * (R + 20), 0); pylon.rotation.z = a - Math.PI / 2; g.add(pylon);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffd04a, blending: THREE.AdditiveBlending, depthWrite: false }));
+      sp.position.set(Math.cos(a) * (R + 36), Math.sin(a) * (R + 36), 0); sp.scale.setScalar(26); g.add(sp); this.finishFx.strobes.push(sp);
+    }
+    // the curtain: faint checkers across the whole tube, so the line itself is visible, not just its frame
+    const curtain = new THREE.Mesh(new THREE.CircleGeometry(R + 1, 64), new THREE.MeshBasicMaterial({
+      map: flagTexture(), transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    g.add(curtain); this.finishFx.curtain = curtain;
+    // holo banner across the top of the tube, facing the approach
+    this.finishFx.textures = [bannerTexture('START · FINISH', '#9ff8ff'), bannerTexture('FINISH', '#ffd04a')];
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(76, 15), new THREE.MeshBasicMaterial({
+      map: this.finishFx.textures[0], transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    banner.position.set(0, R - 13, 0); g.add(banner); this.finishFx.banner = banner;
+    // lead-in: three thin checkered rings over the last 300 units, more and more of them gold as the line nears
+    for (let i = 1; i <= 3; i++) {
+      const t = checkerTexture(); t.repeat.set(16, 1);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(R + 1.5, 1.2, 6, 64), new THREE.MeshBasicMaterial({ map: t }));
+      tr.toWorld(L - i * 100, 0, 0, ring.position); frameQuat(tr, L - i * 100, ring.quaternion); this.group.add(ring);
+    }
   }
 
   private buildGates() {
@@ -558,6 +597,7 @@ export class World {
       f.sp.material.opacity = u < 1 ? f.peak * (1 - u) * (Math.sin(u * 30) > -0.3 ? 1 : 0.3) : 0;
       f.sp.scale.setScalar(f.size * (0.7 + Math.min(1, u) * 0.5));
     }
+    this.updateFinish(time, race, player);
     if (this.cometDrift) (this.cometDrift.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(time * 5) * 0.25;
     if (this.reactor) { const k = 1 + Math.sin(time * 3) * 0.06; this.reactor.scale.setScalar(k); this.reactorGlow.material.opacity = 0.7 + Math.sin(time * 3) * 0.25; }
     // ghost line (K-7's passive): the ideal path through the upcoming gate centres
@@ -579,6 +619,39 @@ export class World {
     } else this.ghost.visible = false;
   }
 
+  private updateFinish(time: number, race: Race | null, player: Ship | null) {
+    const f = this.finishFx, dt = Math.min(0.1, Math.max(0, time - f.lastTime)); f.lastTime = time;
+    const L = this.track.length;
+    const finalLap = !!(race && player && !player.finished && player.lap === race.laps - 1 && race.phase !== 'countdown');
+    const done = !!player?.finished;
+    // crossing the line (start, each lap, the finish): flash the curtain
+    if (player) {
+      if (Number.isFinite(f.lastProgress) && Math.floor(f.lastProgress / L) !== Math.floor(player.progress / L)) f.flash = 1;
+      f.lastProgress = player.progress;
+    } else f.lastProgress = NaN;
+    f.flash = Math.max(0, f.flash - dt * 1.4);
+    // the curtain fades out right around the line so it never fills the screen as the camera passes through it
+    const near = player ? Math.abs(this.track.delta(0, this.track.wrap(player.progress))) : 999;
+    const fade = Math.min(1, Math.max(0, (near - 25) / 90));
+    const curtain = f.curtain!.material as THREE.MeshBasicMaterial;
+    curtain.opacity = (0.07 + (finalLap ? 0.09 + Math.sin(time * 7) * 0.05 : 0)) * fade;
+    curtain.color.setHex(finalLap || done ? 0xffe9a8 : 0xffffff);
+    f.halo!.opacity = Math.min(1, 0.55 + (finalLap ? 0.3 + Math.sin(time * 7) * 0.15 : 0) + f.flash);
+    f.halo!.color.setHex(f.flash > 0.05 ? 0xffffff : 0xffd04a);
+    const banner = f.banner!.material as THREE.MeshBasicMaterial, tex = f.textures[finalLap || done ? 1 : 0];
+    if (banner.map !== tex) { banner.map = tex; banner.needsUpdate = true; }
+    banner.opacity = finalLap ? 0.75 + Math.sin(time * 7) * 0.25 : 0.9;
+    const rate = finalLap ? 9 : 3;
+    f.strobes.forEach((sp, k) => {
+      const on = Math.sin(time * rate + k * Math.PI / 2) > 0.2;
+      sp.material.opacity = on ? 1 : 0.25; sp.scale.setScalar((finalLap ? 34 : 24) * (on ? 1 : 0.7) * (1 + f.flash * 0.8));
+    });
+  }
+
   /** Free everything this world built (the shared glow texture and environment map are kept). */
-  dispose() { disposeTree(this.group, [this.glowTex, this.env]); }
+  dispose() {
+    const shown = (this.finishFx.banner?.material as THREE.MeshBasicMaterial | undefined)?.map;
+    for (const t of this.finishFx.textures) if (t !== shown) t.dispose();
+    disposeTree(this.group, [this.glowTex, this.env]);
+  }
 }
