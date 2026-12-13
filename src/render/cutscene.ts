@@ -27,14 +27,31 @@ const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k 
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3) => out.copy(a).lerp(b, k);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
+/** What the app needs from a cut-scene: its scene and camera, a clock, and hooks for sound and the flash. */
+export interface CutscenePlayer {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  /** seconds, for the caption timing and the fades */
+  readonly length: number;
+  readonly time: number;
+  readonly done: boolean;
+  /** an explosion: 0..1 loudness; `big` also flashes the screen */
+  onBlast: ((volume: number, big: boolean) => void) | null;
+  /** a heavy machine slamming (0..1 loudness) */
+  onClang?: ((volume: number) => void) | null;
+  update(dt: number, viewH: number): void;
+  dispose(): void;
+}
+
 interface Capital { group: THREE.Group; faction: number; len: number; turrets: THREE.Vector3[]; next: number; salvo: number; lights: CapitalShip['lights'] }
 /** a point-defence turret that throws up flak: position local to `obj` */
 interface FlakSource { obj: THREE.Object3D; p: THREE.Vector3; faction: number }
 interface Missile { p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3; k: number; dur: number; cut: number; faction: number }
 interface Fighter { faction: number; slot: THREE.Vector3; c: THREE.Vector3; r: THREE.Vector3; w: THREE.Vector3; ph: THREE.Vector3; next: number; pos: THREE.Vector3; prev: THREE.Vector3 }
 
-export class Cutscene {
+export class Cutscene implements CutscenePlayer {
   readonly scene = new THREE.Scene();
+  readonly length = CUTSCENE_LENGTH;
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 30000);
   /** an explosion: 0..1 loudness by size and distance (sound, and the UI flash for the big one) */
   onBlast: ((volume: number, big: boolean) => void) | null = null;

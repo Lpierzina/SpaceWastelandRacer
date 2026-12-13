@@ -17,6 +17,9 @@ export interface RaceSummary {
   /** hits taken in the Crossfire and near misses scored (Track 03 accomplishments) */
   crossfireHits?: number;
   nearMisses?: number;
+  /** hits taken in the Crusher Gates, debris smashed (Track 04 accomplishments) */
+  crusherHits?: number;
+  smashed?: number;
 }
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
@@ -31,7 +34,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
     const mp = accomplishments[m.id];
     if (mp.done || m.track !== r.trackId) continue;
     switch (m.id) {
-      case 'blackBox': case 'captainsLog': case 'distressCalls': {
+      case 'blackBox': case 'captainsLog': case 'distressCalls': case 'coreCrates': {
         const prefix = Object.keys(RECORDER_ACCOMPLISHMENTS).find(k => RECORDER_ACCOMPLISHMENTS[k] === m.id)!;
         const found = collect(mp.found, r.blackBoxes, prefix);
         mp.found = [...found];
@@ -40,9 +43,11 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       }
       case 'gunRunner': mp.progress = r.finished !== false && (r.gunDeckHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'cometRider': mp.progress = Math.max(mp.progress, r.pads ?? 0); break;
-      case 'titanWin': case 'siegeWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'titanWin': case 'siegeWin': case 'beltWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
       case 'beamDancer': mp.progress = r.finished !== false && (r.crossfireHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'dangerClose': mp.progress = Math.max(mp.progress, r.nearMisses ?? 0); break;
+      case 'biteProof': mp.progress = r.finished !== false && (r.crusherHits ?? 1) === 0 ? 1 : mp.progress; break;
+      case 'oreBreaker': mp.progress = Math.max(mp.progress, r.smashed ?? 0); break;
       case 'scavenger': mp.progress = Math.max(mp.progress, r.salvage); break;
       case 'cleanRun': mp.progress = r.place <= 3 && r.hullFrac > 0.5 ? 1 : mp.progress; break;
       case 'hotLap': mp.progress += r.shortcuts; break;

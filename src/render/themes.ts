@@ -2,7 +2,7 @@ import type { TrackTheme } from '../data/trackTypes';
 
 /** Colours and lighting for a track's backdrop. Gameplay colours (gates, boost pads, hazards) stay the same everywhere. */
 export interface ThemePalette {
-  sky: 0 | 1 | 2;
+  sky: 0 | 1 | 2 | 3;
   hemiSky: number; hemiGround: number; hemiIntensity: number;
   key: number; keyIntensity: number; rim: number; rimIntensity: number;
   fog: number; fogDensity: number;
@@ -14,6 +14,8 @@ export interface ThemePalette {
   debris: number[];
   windows: 'warm' | 'cool';
   comets: boolean; dust: boolean;
+  /** colour of the drifting motes when `dust` is on (default gold) */
+  dustColor?: number;
   /** a live space battle in the background (Track 03) */
   battle?: boolean;
 }
@@ -37,5 +39,12 @@ export const THEMES: Record<TrackTheme, ThemePalette> = {
     railA: 0x6dff9a, railB: 0xd0fff0, ring: 0x40c080, ringOpacity: 0.14, beacon: 0x7dffb0,
     debris: [0x5a6068, 0x3c4248, 0x6a4a40, 0x40505a, 0x2c3034, 0x585048, 0x4a5a50],
     windows: 'cool', comets: false, dust: false, battle: true,
+  },
+  ashfall: {
+    sky: 3, hemiSky: 0xffc89a, hemiGround: 0x1c0f08, hemiIntensity: 1.1, key: 0xffcf9a, keyIntensity: 2.4, rim: 0x8fd4ff, rimIntensity: 1.05,
+    fog: 0x24170f, fogDensity: 0.0005, veil: 0x6e5646, rimDir: [-0.5, 0.2, 0.84],
+    railA: 0xff9a3a, railB: 0xffe6c0, ring: 0xd08040, ringOpacity: 0.14, beacon: 0xffa040,
+    debris: [0x5a4434, 0x6e4a30, 0x4a3a30, 0x7a5a3a, 0x3c3430, 0x604a3e, 0x8a6040],
+    windows: 'warm', comets: false, dust: true, dustColor: 0xc8b4a0,
   },
 };

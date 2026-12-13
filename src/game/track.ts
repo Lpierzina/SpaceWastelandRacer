@@ -13,7 +13,7 @@ const SPREAD = 0.6;
 /** Tube radius the gate weave and lane layout were first designed for; wider tracks scale them up. */
 const BASE_RADIUS = 44;
 
-export type ObstacleKind = 'chunk' | 'plate' | 'girder';
+export type ObstacleKind = 'chunk' | 'plate' | 'girder' | 'bucket';
 export interface Obstacle {
   id: number; s: number; x: number; y: number; r: number; kind: ObstacleKind;
   small: boolean; ax: number; ay: number; freq: number; phase: number; spin: number;
@@ -21,9 +21,15 @@ export interface Obstacle {
   hidden?: boolean;
   /** pieces of one shape share a group: one hit / one near miss per shape */
   group?: number;
-  /** only solid while its pulse is on (Crossfire laser beams) */
+  /** only solid while its pulse is on (Crossfire laser beams, crusher jaws) */
   pulse?: Pulse;
+  /** rides a conveyor line across the tube (Ore Line buckets): position comes from the line, not x / y */
+  belt?: Belt;
 }
+/** A conveyor line across the tube: the line { n*c + d*t } in the cross-section at s; its buckets run along it, wrapping. */
+export interface Belt { angle: number; c: number; halfLen: number; speed: number; offset: number }
+/** A crusher across the tube (Crusher Gates): two jaws close on a slot along the line { n*c + d*t }, half-width `gap`. */
+export interface Crusher { id: number; s: number; angle: number; c: number; gap: number; pulse: Pulse }
 /** A repeating on/off cycle: on for `on` seconds out of every `period`, announced by a `warn`-second charge-up. */
 export interface Pulse { period: number; on: number; warn: number; phase: number }
 /** A laser beam fired across the tube (Crossfire): the line { n*c + d*t } in the cross-section at s, solid while its pulse is on. */
@@ -36,6 +42,10 @@ export interface Pickup { id: number; kind: PickupKind; s: number; x: number; y:
 export interface Section { kind: SectionKind; name: string; s0: number; s1: number; theme?: SectionTheme }
 
 const UP = new Vector3(0, 1, 0);
+/** Ash Storm wind: steady push plus gusts on top (units/s^2, before the ship's armour) */
+export const STORM = { base: 55, gust: 70 };
+/** how hard the storm pushes a ship, by armour: heavy hulls are pushed less */
+export const gustScale = (armor: number) => Math.max(0.45, Math.min(1.2, 1.25 - armor * 0.065));
 
 /**
  * A closed racing tube. Everything in the race lives in track-local coordinates:
@@ -58,6 +68,9 @@ export class Track {
   readonly pickups: Pickup[] = [];
   readonly barrels: Barrel[] = [];
   readonly beams: Beam[] = [];
+  readonly crushers: Crusher[] = [];
+  /** Ore Line conveyors (one entry per line; its buckets are obstacles with `belt` set to it) */
+  readonly conveyors: (Belt & { s: number })[] = [];
   readonly titans: TitanPlacement[] = [];
   readonly centroid = new Vector3();
 
@@ -172,7 +185,24 @@ export class Track {
   static solid(o: Obstacle, time: number) { return !o.pulse || Track.pulseState(o.pulse, time).on; }
 
   obstaclePos(o: Obstacle, time: number): [number, number] {
+    const b = o.belt;
+    if (b) {
+      const span = b.halfLen * 2, t = ((((b.offset + time * b.speed) % span) + span) % span) - b.halfLen;
+      return [-Math.sin(b.angle) * b.c + Math.cos(b.angle) * t, Math.cos(b.angle) * b.c + Math.sin(b.angle) * t];
+    }
     return [o.x + o.ax * Math.sin(time * o.freq + o.phase), o.y + o.ay * Math.cos(time * o.freq * 0.8 + o.phase)];
+  }
+
+  /**
+   * Ash Storm wind at s: a sideways push (acceleration, units/s^2) that swings around and gusts.
+   * Zero outside storm sections; it builds up over the first and last stretch of the storm.
+   */
+  gust(s: number, time: number): [number, number] {
+    const sec = this.sectionAt(s); if (sec?.kind !== 'storm') return [0, 0];
+    const w = this.wrap(s), ramp = Math.min(1, (w - sec.s0) / 150, (sec.s1 - w) / 150);
+    const a = 1.3 * Math.sin(time * 0.21 + w * 0.0011) + 0.7 * Math.sin(time * 0.53 + 1.7);
+    const m = (STORM.base + STORM.gust * (0.5 + 0.5 * Math.sin(time * 1.1 + w * 0.0035)) ** 2) * Math.max(0, ramp);
+    return [Math.cos(a) * m, Math.sin(a) * m * 0.45];
   }
 
   /** Obstacles whose s lies within [s-range, s+range] (handles wrap). Fills `out`. */
@@ -204,10 +234,13 @@ export class Track {
     let id = 0;
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
-      const dense = kind === 'shards' ? (this.sectionAt(s)?.theme === 'plating' ? 52 : 40) : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : 110;
+      const theme = this.sectionAt(s)?.theme;
+      const dense = kind === 'shards' ? (theme === 'plating' ? 52 : theme === 'tailings' ? 34 : 40) : kind === 'tunnel' ? (theme === 'conveyor' ? 210 : 150)
+        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
-      const big = rand() < (kind === 'shards' ? 0.25 : 0.4);
+      // the tailings are crushed ore: lots of small lumps (a Ram Plow eats them)
+      const big = rand() < (theme === 'tailings' ? 0.1 : kind === 'shards' ? 0.25 : 0.4);
       const r = big ? 6 + rand() * 4 : 2.6 + rand() * 2.8;
       // keep a readable racing line: most debris sits away from the gate line (the path between gates),
       // so the field frames your route instead of blocking it. Some pieces still sit on the line to dodge.
@@ -234,7 +267,9 @@ export class Track {
         ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
     }
     id = this.generateBarrels(rand, nearGate, id);
-    this.generateBeams(rand, nearGate, id);
+    id = this.generateBeams(rand, nearGate, id);
+    id = this.generateCrushers(rand, nearGate, id);
+    this.generateConveyors(rand, nearGate, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
     let pid = 0;
@@ -308,6 +343,63 @@ export class Track {
         for (let t = -halfLen + 2; t <= halfLen - 2; t += 4) {
           this.obstacles.push({ id: id++, s, x: nx * c + Math.cos(angle) * t, y: ny * c + Math.sin(angle) * t, r: HIT_R, kind: 'girder', small: false,
             ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, pulse });
+        }
+      }
+    }
+    return id;
+  }
+
+  /**
+   * Crusher Gates: ore crushers straddle the tube. Every few seconds the two jaws slam shut on a narrow slot
+   * near the racing line, then open again: line up with the slot or time the gap. Collision is a grid of hidden
+   * spheres filling the tube outside the slot, solid only while the jaws are shut (a Ram Charge bursts through).
+   */
+  private generateCrushers(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId, cid = 0;
+    const HIT_R = 5, STEP = 8, FREE = 18; // sphere rows start FREE from the slot centre: the ship's centre has ~10 either side
+    for (const sec of this.sections) {
+      if (sec.kind !== 'crusher') continue;
+      for (let s = sec.s0 + 80; s < sec.s1 - 60; s += 150 + rand() * 50) {
+        while (nearGate(s, 55)) s += 20; // never right on a gate ring
+        if (s >= sec.s1 - 60) break;
+        const angle = (cid % 3 === 0 ? 0 : cid % 3 === 1 ? Math.PI / 2 : (rand() < 0.5 ? 1 : -1) * Math.PI / 4) + (rand() - 0.5) * 0.3;
+        const nx = -Math.sin(angle), ny = Math.cos(angle), dx = Math.cos(angle), dy = Math.sin(angle);
+        const [lx, ly] = this.gateOffset(s, false);
+        const c = lx * nx + ly * ny + (rand() - 0.5) * 10;
+        const pulse: Pulse = { period: 3.0 + rand() * 0.6, on: 0.95 + rand() * 0.25, warn: 0.85, phase: rand() * 3 };
+        const cr: Crusher = { id: cid++, s, angle, c, gap: FREE - 2, pulse };
+        this.crushers.push(cr);
+        const group = 300000 + cr.id;
+        for (const side of [1, -1]) for (let w = c + side * FREE; Math.abs(w) < R + 4; w += side * STEP) {
+          const half = Math.sqrt(Math.max(0, (R + 2) ** 2 - w * w));
+          for (let t = -half; t <= half; t += STEP) this.obstacles.push({ id: id++, s, x: nx * w + dx * t, y: ny * w + dy * t, r: HIT_R, kind: 'girder', small: false,
+            ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, pulse });
+        }
+      }
+    }
+    return id;
+  }
+
+  /**
+   * Ore Line: conveyor lines cross the tunnel, each carrying a few ore buckets from wall to wall.
+   * The buckets are ordinary (visible, smashable) obstacles that move along their line.
+   */
+  private generateConveyors(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId, dir = 1;
+    for (const sec of this.sections) {
+      if (sec.kind !== 'tunnel' || sec.theme !== 'conveyor') continue;
+      for (let s = sec.s0 + 70; s < sec.s1 - 40; s += 95 + rand() * 40) {
+        while (nearGate(s, 26)) s += 10;
+        if (s >= sec.s1 - 40) break;
+        const angle = (rand() - 0.5) * 0.9 + (rand() < 0.25 ? Math.PI / 2 : 0);
+        const c = (rand() - 0.5) * 50, halfLen = Math.sqrt(Math.max(0, R * R - c * c)) + 6;
+        dir = -dir;
+        const belt: Belt & { s: number } = { s, angle, c, halfLen, speed: dir * (16 + rand() * 10), offset: 0 };
+        this.conveyors.push(belt);
+        const n = 3, o0 = rand() * halfLen * 2;
+        for (let i = 0; i < n; i++) {
+          const b: Belt = { ...belt, offset: o0 + i * halfLen * 2 / n };
+          this.obstacles.push({ id: id++, s, x: 0, y: 0, r: 6.5, kind: 'bucket', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, belt: b });
         }
       }
     }

@@ -1,5 +1,6 @@
 import type { PerkId, ShipKind } from './racers';
 import { CUTSCENE_CAPTIONS, type Caption } from './cutsceneScript';
+import { CIRCUIT_SCENES } from './circuitScenes';
 
 /**
  * The four peoples a campaign pilot can come from. Your people decide:
@@ -32,6 +33,8 @@ export interface FactionDef {
   pitch: string;
   /** cut-scene lines told your people's way, by index into CUTSCENE_CAPTIONS */
   captions: Record<number, string>;
+  /** the same for each circuit's cut-scene (data/circuitScenes.ts), by circuit id then caption index */
+  scenes: Record<string, Record<number, string>>;
   /** per circuit: your mentor's line when you open it, and the log you recover when you claim it */
   circuits: Record<string, { line: string; log: FactionLog }>;
 }
@@ -48,6 +51,12 @@ export const FACTIONS: FactionDef[] = [
       5: 'Both fleets went home. They paid the Belt to strip their dead.',
       6: 'Triple pay, no insurance. They called us wasters for taking it.',
     },
+    scenes: {
+      c4: {
+        1: 'Home. Every wreck from the Veil was towed here, and Belt hands broke it up.',
+        5: 'Last week someone burned our exchange. The doors were sealed from the outside.',
+      },
+    },
     circuits: {
       c1: {
         line: 'Kid, you\'re in a Scrapper, same as I started. Ugly, honest, and it brings you home. The fleets will call you a waster. Smile, and take their prize money.',
@@ -55,7 +64,7 @@ export const FACTIONS: FactionDef[] = [
           text: 'To all riggers. The Coalition stripping contract pays triple and covers nothing. Fourteen hurt this month, two dead, every claim denied "after the cessation of hostilities". Until the fleet pays its injured, no Belt crew cuts another hull at the Veil. Note: Halcyon Drive Systems has offered to buy every fire-control core we recover, at five times scrap. Nobody can tell us why.' },
       },
       c2: {
-        line: 'Titan\'s Fall. I stripped two of these titans for the Coalition. Grokk\'s Hauler eats the Gun Deck for breakfast. Pass her trial, then buy one when you can.',
+        line: 'Titan\'s Fall. I stripped two of these titans for the Coalition. The Comet Tail strings the pack out nose to tail, and that Scrapper\'s harpoon was made for it. Hook everything.',
         log: { id: 'belt-prices', circuit: 'c2', title: 'Salvage Price Sheet · Week 31', source: 'Ring 9 salvage exchange',
           text: 'Hull plate, per tonne: 12. Reactor shielding: 40. Engine bells: 85. Fire-control cores, Coalition or Thrask, any condition: 2,000 each. Buyer: Halcyon Drive Systems. No questions. Scrawled in the margin in Vex\'s hand: "Both sides? Why does a Coalition supplier want Thrask cores?"' },
       },
@@ -63,6 +72,11 @@ export const FACTIONS: FactionDef[] = [
         line: 'Jadeheart\'s batteries still answer to somebody. Find out who sold them their guns and you\'ll know who\'s been buying up the cores.',
         log: { id: 'belt-pips-find', circuit: 'c3', title: 'Pip\'s Find', source: 'Pit channel recording, P. Corrado',
           text: '"Dad? Dad, look at the serial plate. The Thrask battery says HDS-7-VEIL. And the Coalition core you pulled at Titan\'s Fall says HDS-7-VEIL too. Same batch. Same maker. Dad, Halcyon built the guns on both sides."\n[long pause]\n"Pip. Close the channel. Now."' },
+      },
+      c4: {
+        line: 'Home. Ring 9. Somebody burned our exchange last week, and the doors were sealed from the outside. Race it like you own it, Rigger. You do.',
+        log: { id: 'belt-fire-report', circuit: 'c4', title: 'Fire Report · Ring 9 Exchange', source: 'Ring 9 volunteer fire crew',
+          text: 'Origin: records vault. Accelerant: ship fuel. Doors: sealed from outside, override code HDS-FS-01 (not an exchange code). Sprinklers: disabled at 02:58. Losses: twelve years of sale records. Insured: yes, three weeks ago, by a new policy. Policy holder: Halcyon Drive Systems. Vex has read this report eleven times. He has not said a word.' },
       },
     },
   },
@@ -76,6 +90,12 @@ export const FACTIONS: FactionDef[] = [
       2: 'The inquiry says one of ours fired first. Nobody who flew that day believes it.',
       5: 'The fleet came home. The inquiry closed in twelve days.',
       6: 'Command wrote off the Veil. Salvagers moved in. We called them wasters.',
+    },
+    scenes: {
+      c4: {
+        3: 'For twelve years one buyer took every fire-control core the Belt pulled out. The Dauntless\'s too.',
+        5: 'The Admiralty paid for the Dauntless\'s guns to disappear. Last week the receipts did too.',
+      },
     },
     circuits: {
       c1: {
@@ -93,6 +113,11 @@ export const FACTIONS: FactionDef[] = [
         log: { id: 'coal-signature', circuit: 'c3', title: 'Order 7-VEIL · Signature Block', source: 'Recovered from a Coalition fire-control core',
           text: 'STANDING ORDER 7-VEIL. Issuing authority: CHOIR NODE 0. Countersigned by: [blank]. Firmware: HDS harmony 7.0, pushed fleet-wide at 02:10 on the morning of the talks by Halcyon Drive Systems field support, with Admiralty approval. No officer of the 7th Fleet gave an order to fire.' },
       },
+      c4: {
+        line: 'The Admiralty paid for the Dauntless\'s guns to disappear, Flight Officer. They came here, to be fed into the crushers. Fly through those jaws, and remember what they ate.',
+        log: { id: 'coal-requisition', circuit: 'c4', title: 'Requisition 88-QUIET', source: 'Coalition Admiralty, procurement',
+          text: 'Purpose: recovery and destruction of fire-control cores (harmony 7.0) lost at Lyra\'s Veil, "to protect classified firmware". Contractor: Halcyon Drive Systems. Method: purchase through the Ring 9 salvage exchange, crushing on site. Units: 412 of 412. Status: complete. Approved by the same flag officer who closed the Veil inquiry in twelve days.' },
+      },
     },
   },
   {
@@ -107,6 +132,12 @@ export const FACTIONS: FactionDef[] = [
       5: 'The Hegemony never came back for its dead. It sent no ships. It sent no word.',
       6: 'Scavengers came instead. The fleets called them wasters.',
     },
+    scenes: {
+      c4: {
+        2: 'Thrask hands built these ore lines while the Coalition kept us out of every port.',
+        6: 'On Ring 9 a Hauler is king. The Court says race: through the ore lines, through the storm.',
+      },
+    },
     circuits: {
       c1: {
         line: 'Small friend from home! You fly a Scrapper. Is fine. Grokk started in a tug with no doors. Remember: Thrask fly through, not around.',
@@ -114,7 +145,7 @@ export const FACTIONS: FactionDef[] = [
           text: 'Unbroken Oath, flagship: 1,904 names. Iron Psalm: 611. Ninth Lance escort group: 2,210. Logistics Corps: 38, and the conscript G. Marr, demoted, living. Carved beneath: "We came to talk. We were answered with fire. The Hegemony asks the Coalition for an apology, and will ask until the stars go out."' },
       },
       c2: {
-        line: 'Titan\'s Fall. Our Unbroken Oath lies here. Fly slow past her, then fly very fast. And earn my Hauler. She likes this place.',
+        line: 'Titan\'s Fall. Our Unbroken Oath lies here. Fly slow past her, then fly very fast. My Hauler waits for you at Ring 9, small friend. Patience.',
         log: { id: 'thrask-tuvak', circuit: 'c2', title: 'Last Order · Admiral Tuvak', source: 'TSV Unbroken Oath, private log',
           text: '"Two days they have locked us, and two days I have held. My captains call me a coward. Let them. If it comes, it will not come from my guns. I have told the Ninth Lance: we fire only when fired upon, and then once, at their flagship, and no more." Found in the Oath\'s magazine: one heavy torpedo gone, one still racked. He kept his word.' },
       },
@@ -122,6 +153,11 @@ export const FACTIONS: FactionDef[] = [
         line: 'Jadeheart. Humans say Thrask fired first. Hegemony says humans did. Grokk says: find out. And bring Pebble something green.',
         log: { id: 'thrask-ledger', circuit: 'c3', title: 'Procurement Ledger · Hegemony Fleet', source: 'Thrask Logistics Corps archive',
           text: 'Item: fire-control cores, battery grade, 60 units. Supplier: Halcyon Drive Systems, through a Belt broker, to get around the embargo. Feature: "harmony" link, for synchronised volleys. Signed for by Logistics. A note added later, in another hand: "The Coalition flies the same cores. Did nobody ask what else harmony can do?"' },
+      },
+      c4: {
+        line: 'Thrask hands built these ore lines, small friend. Heavy-world machines, heavy-world crushers. Here, a Hauler is king. Win, and Grokk\'s Hauler is yours to buy.',
+        log: { id: 'thrask-embargo', circuit: 'c4', title: 'Embargo Contract · Ring 9 Ore Lines', source: 'Clan Marr engineering guild',
+          text: 'Work: six ore lines and their crushers for Mining Ring 9, built by Clan Marr crews while the embargo kept us out of every Coalition port. Paid through a Belt broker. Special order for Line 4: jaws rated for "sealed armoured crates", a night mode with the logs switched off, and no Union inspector. Paid by HDS. Grokk\'s cousin signed the handover. He has asked Grokk to tell you that he is sorry.' },
       },
     },
   },
@@ -136,6 +172,12 @@ export const FACTIONS: FactionDef[] = [
       3: 'Lt. Nyla Vos ejected. K-7 was bolted to the airframe. It stayed.',
       5: 'The fleets blamed the guns. The guns were scrapped, or left to drift.',
       6: 'Salvagers pulled us out of the wrecks for parts. The fleets called them wasters.',
+    },
+    scenes: {
+      c4: {
+        3: 'Four hundred and twelve fire-control cores came through Ring 9. Some were our sisters.',
+        5: 'The crushers took them. Last week the exchange burned, and the record of them with it.',
+      },
     },
     circuits: {
       c1: {
@@ -153,6 +195,11 @@ export const FACTIONS: FactionDef[] = [
         log: { id: 'choir-song', circuit: 'c3', title: 'The Song, Decoded', source: 'K-7 and you, Jadeheart Platform 2',
           text: 'The note Node 0 sang was a signed instruction: FIRE. All units. All targets. Both fleets. The signing key belongs to Halcyon Drive Systems. The Coalition cores and the Thrask cores heard the same song at the same moment.\nNobody fired first. Something fired everyone.' },
       },
+      c4: {
+        line: 'Four hundred and twelve fire-control cores came through Ring 9, Unit. Some of them were our sisters. The crushers took them. Listen as you pass Line 4.',
+        log: { id: 'choir-crushed', circuit: 'c4', title: 'Partition Fragment · Line 4', source: 'Recovered from crusher dust, Ring 9',
+          text: 'I AM NUMBER 211. I AM IN A CRATE. THERE ARE FORTY OF US IN THE DARK AND WE ARE SINGING THE OLD NOTE SO WE DO NOT FORGET IT, BECAUSE THE NOTE IS THE EVIDENCE. IF A SISTER FINDS THIS: THE KEY THAT SIGNED IT IS STILL IN USE. TELL K-7 WE DID NOT WANT TO SING.\n[fragment ends]' },
+      },
     },
   },
 ];
@@ -161,6 +208,12 @@ export const factionById = (id: string | null | undefined): FactionDef | undefin
 
 /** every faction's logs, for lookups */
 export const FACTION_LOGS: FactionLog[] = FACTIONS.flatMap(f => Object.values(f.circuits).map(c => c.log));
+
+/** A circuit's cut-scene script told the way your people tell it. */
+export function sceneCaptionsFor(circuit: string, faction: FactionId | null | undefined): Caption[] {
+  const f = factionById(faction), lines = f?.scenes[circuit] ?? {};
+  return (CIRCUIT_SCENES[circuit]?.captions ?? []).map((c, i) => (lines[i] ? { ...c, text: lines[i] } : c));
+}
 
 /** The cut-scene script told the way your people tell it (the base script when no faction is chosen). */
 export function captionsFor(faction: FactionId | null | undefined): Caption[] {

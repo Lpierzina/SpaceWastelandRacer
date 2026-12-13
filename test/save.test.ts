@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave, deserialize, migrate, serialize, SAVE_VERSION } from '../src/core/save';
+import { shipState } from '../src/game/campaign';
 
 describe('save', () => {
   it('round-trips', () => {
@@ -25,11 +26,19 @@ describe('save', () => {
     expect(m.accomplishments.titanWin.done).toBe(true);
     expect(m.accomplishments.siegeWin.done).toBe(false);
     expect('missions' in m).toBe(false);
-    expect(m.campaign).toEqual({ introSeen: false, entered: [], done: [], logs: [], unread: [], faction: null, ships: ['scrap'], ship: 'scrap' });
+    expect(m.campaign).toEqual({ introSeen: false, entered: [], done: [], logs: [], unread: [], faction: null, ships: ['scrap'], ship: 'scrap', scenes: [] });
   });
   it('keeps only valid campaign entries', () => {
     const m = migrate({ version: 3, campaign: { introSeen: true, entered: ['c1', 7, null], done: 'x', logs: ['log-a'] } });
-    expect(m.campaign).toEqual({ introSeen: true, entered: ['c1'], done: [], logs: ['log-a'], unread: [], faction: null, ships: ['scrap'], ship: 'scrap' });
+    expect(m.campaign).toEqual({ introSeen: true, entered: ['c1'], done: [], logs: ['log-a'], unread: [], faction: null, ships: ['scrap'], ship: 'scrap', scenes: [] });
+  });
+  it('v4 pilots who passed the old Hauler trial at Titan\'s Fall can still buy her; circuit cut-scenes are remembered', () => {
+    const v4 = migrate({ version: 4, campaign: { done: ['c1-claim', 'c2-tow'], ships: ['scrap'] } });
+    expect(shipState(v4, 'hauler')).toBe('forSale');
+    expect(shipState(migrate({ version: 4, campaign: { done: ['c1-claim'] } }), 'hauler')).not.toBe('forSale');
+    // from v5 on, c2-tow is the Tow Line: passing it does not put the Hauler on sale
+    expect(shipState(migrate({ version: 5, campaign: { done: ['c2-tow'] } }), 'hauler')).not.toBe('forSale');
+    expect(migrate({ version: 5, campaign: { scenes: ['c4', 9] } }).campaign.scenes).toEqual(['c4']);
   });
   it('v3 saves start the campaign in a Scrapper with no people chosen; v4 keeps only valid ships', () => {
     const m = migrate({ version: 4, campaign: { faction: 'thrask', ships: ['hauler', 'bogus', 3], ship: 'phantom' } });

@@ -7,7 +7,7 @@ import { MAXED_PART_CREDITS, applyMission, campaignReach, checkMission, circuitS
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
   place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
-  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, ship: 'scrap',
+  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, crusherHits: 0, stormHits: 0, ship: 'scrap',
   order: ['nyla', 'you', 'vex', 'grokk', 'k7'], racerId: 'you', ...o,
 });
 const claim = (save: SaveData, circuit: string) => applyMission(save, MISSIONS.find(m => m.circuit === circuit && m.claim)!, run({ place: 1, order: ['you', 'vex', 'nyla', 'grokk', 'k7'] })).save;
@@ -72,9 +72,9 @@ describe('campaign progress', () => {
   });
   it('the circuit after the last built one is planned, not for sale', () => {
     let s = defaultSave();
-    for (const c of ['c1', 'c2', 'c3']) { s = { ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, c] } }; s = claim(s, c); }
-    expect(circuitState(s, CIRCUITS[3])).toBe('planned');
-    expect(enterCircuit({ ...s, credits: 1e6 }, 'c4')).toEqual({ ok: false, reason: 'planned' });
+    for (const c of ['c1', 'c2', 'c3', 'c4']) { s = { ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, c] } }; s = claim(s, c); }
+    expect(circuitState(s, CIRCUITS[4])).toBe('planned');
+    expect(enterCircuit({ ...s, credits: 1e6 }, 'c5')).toEqual({ ok: false, reason: 'planned' });
   });
 });
 

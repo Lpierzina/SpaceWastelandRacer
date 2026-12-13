@@ -18,7 +18,7 @@ import { THEMES, type ThemePalette } from './themes';
 import { AbilityFx } from './abilityFx';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
-const _f = new THREE.Vector3(), _w = new THREE.Vector3();
+const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _b2 = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 /** World direction of a nose at (yaw, pitch) relative to the track at s. */
@@ -66,7 +66,12 @@ export class GameView {
   private opts: ViewOptions;
   private track: Track | null = null;
   private attractS = 0;
-  veilAmount = 0;
+  veilAmount = 0; private veilDensity = 0.0045;
+  /** inside the Ash Storm the sky disappears: a fog-coloured shell around the camera fades in over it */
+  private murk = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  private stormAmount = 0;
+  /** a crusher slammed shut nearby: volume 0..1 (for sound) */
+  onSlam: ((volume: number) => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: ViewOptions) {
     this.opts = opts;
@@ -79,6 +84,7 @@ export class GameView {
     const rim = this.rim = new THREE.DirectionalLight(0x60e8ff, 1.0); rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000); this.scene.add(rim);
     this.applyTheme(THEMES.nebula);
     this.scene.add(this.sparks.points);
+    this.murk.scale.setScalar(1400); this.murk.frustumCulled = false; this.murk.visible = false; this.scene.add(this.murk);
     this.fx = new AbilityFx(this.glow); this.scene.add(this.fx.group);
     this.camera.add(this.speed.lines); this.scene.add(this.camera);
     this.applyOptions(opts);
@@ -123,12 +129,13 @@ export class GameView {
     this.fogBase.setHex(pal.fog); this.fog.color.copy(this.fogBase); this.veilCol.setHex(pal.veil); this.fogDensity = pal.fogDensity;
     if (pal.comets && !this.comets) { this.comets = new Comets(this.glow, this.opts.quality === 'low' ? 2 : 4); this.scene.add(this.comets.group); }
     if (!pal.comets && this.comets) { this.scene.remove(this.comets.group); this.comets.dispose(); this.comets = null; }
-    if (pal.dust && !this.dust) { this.dust = new GoldDust(this.glow, this.opts.quality === 'low' ? 350 : 700); this.scene.add(this.dust.points); }
+    if (pal.dust && !this.dust) { this.dust = new GoldDust(this.glow, this.opts.quality === 'low' ? 350 : 700, pal.dustColor); this.scene.add(this.dust.points); }
+    else if (pal.dust && this.dust) ((this.dust.points.material as THREE.PointsMaterial).color.setHex(pal.dustColor ?? 0xffc860));
     if (!pal.dust && this.dust) { this.scene.remove(this.dust.points); this.dust.dispose(); this.dust = null; }
   }
 
-  /** Sky cube and environment map for a backdrop (0 nebula, 1 gold dust, 2 gas giant), built on first use and kept. */
-  backdrop(theme: 0 | 1 | 2) {
+  /** Sky cube and environment map for a backdrop (0 nebula, 1 gold dust, 2 gas giant, 3 ash belt), built on first use and kept. */
+  backdrop(theme: 0 | 1 | 2 | 3) {
     let sk = this.skies.get(theme);
     if (!sk) {
       const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);
@@ -162,6 +169,11 @@ export class GameView {
     this.applyTheme(pal);
     this.world = new World(track, this.opts.quality, this.glow, this.env);
     this.scene.add(this.world.group);
+    this.world.onSlam = (_c, d) => {
+      if (d > 700) return;
+      if (d < 260 && this.opts.cameraShake) this.shake = Math.min(1.2, this.shake + (1 - d / 260) * 0.45);
+      this.onSlam?.(1 - d / 700);
+    };
     if (pal.battle) {
       this.battle = new Battle(track, this.glow, this.opts.quality);
       this.battle.onBlast = (p, size) => {
@@ -292,10 +304,21 @@ export class GameView {
     this.shake *= Math.exp(-5 * dt);
     const fov = 72 + Math.min(14, Math.max(0, (player.v - 200) / 12)) + boostK * 6;
     this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
-    // Pink Veil fog
-    const inVeil = tr.sectionAt(player.progress)?.kind === 'veil' ? 1 : 0;
+    // Pink Veil fog, Ash Storm murk (thicker); in the storm the ash streams past on the wind
+    const fogKind = tr.sectionAt(player.progress)?.kind, inVeil = fogKind === 'veil' || fogKind === 'storm' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
-    this.fog.density = this.fogDensity + this.veilAmount * 0.0045;
+    if (inVeil) this.veilDensity = fogKind === 'storm' ? 0.0058 : 0.0045;
+    this.fog.density = this.fogDensity + this.veilAmount * this.veilDensity;
+    this.stormAmount += ((fogKind === 'storm' ? 1 : 0) - this.stormAmount) * (1 - Math.exp(-1.5 * dt));
+    this.murk.visible = this.stormAmount > 0.01;
+    if (this.murk.visible) {
+      const mm = this.murk.material as THREE.MeshBasicMaterial;
+      this.murk.position.copy(this.camera.position); mm.color.copy(this.fog.color); mm.opacity = this.stormAmount * 0.86;
+    }
+    if (fogKind === 'storm' && this.dust) {
+      tr.rightAt(pp.prog, _a).multiplyScalar(player.gustX * 1.6 * dt); tr.upAt(pp.prog, _b2).multiplyScalar(player.gustY * 1.6 * dt);
+      this.dust.drift(_a.add(_b2));
+    }
     this.fog.color.copy(this.fogBase).lerp(this.veilCol, this.veilAmount);
     this.updateSkyFx(dt, pp.prog);
     this.sparks.update(dt);
@@ -315,6 +338,7 @@ export class GameView {
     this.camera.position.copy(_a); tr.upAt(this.attractS, this.camera.up); this.camera.lookAt(_b);
     this.setFov(70);
     this.fog.density = this.fogDensity; this.fog.color.copy(this.fogBase);
+    this.murk.visible = false; this.stormAmount = this.veilAmount = 0;
     this.updateSkyFx(dt, this.attractS);
     this.sparks.update(dt); this.speed.update(dt, 0, false);
     this.draw();

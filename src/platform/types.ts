@@ -14,5 +14,7 @@ export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   ALL_TITAN_MISSIONS: { name: 'Fleet Breaker', text: 'Complete every accomplishment on Track 02.' },
   SIEGE_BREAKER: { name: 'Siege Breaker', text: 'Win on Jadeheart Siege.' },
   ALL_SIEGE_MISSIONS: { name: 'War Hero', text: 'Complete every accomplishment on Track 03.' },
+  BELT_CHAMPION: { name: 'Belt Champion', text: 'Win on the Ashfall Belt.' },
+  ALL_BELT_MISSIONS: { name: 'Ring Nine Royalty', text: 'Complete every accomplishment on Track 04.' },
   FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a tier III part.' },
 };

@@ -20,14 +20,18 @@ import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
 import { applyMission, campaignRacer, missionShip } from './game/campaign';
-import { captionsFor } from './data/factions';
-import { Cutscene } from './render/cutscene';
+import { captionsFor, sceneCaptionsFor } from './data/factions';
+import type { Caption } from './data/cutsceneScript';
+import { Cutscene, type CutscenePlayer } from './render/cutscene';
+import { BeltCutscene } from './render/beltCutscene';
+import { sceneFor } from './data/circuitScenes';
 import { CutsceneUi } from './ui/cutsceneUi';
 
 const SIM_DT = 1 / 120;
 /** per track: [track id, all-accomplishments achievement, win achievement] */
 const TRACK_ACHIEVEMENTS: [string, string, string | null][] = [
   ['track01', 'ALL_MISSIONS', null], ['track02', 'ALL_TITAN_MISSIONS', 'TITAN_SLAYER'], ['track03', 'ALL_SIEGE_MISSIONS', 'SIEGE_BREAKER'],
+  ['track04', 'ALL_BELT_MISSIONS', 'BELT_CHAMPION'],
 ];
 
 type Mode = 'menu' | 'race' | 'paused' | 'results' | 'cutscene';
@@ -50,7 +54,7 @@ class App implements AppApi {
   /** the campaign mission being flown (null for a quick race) */
   private mission: MissionDef | null = null;
   /** the campaign opener while it plays, and what to do once it (and the explainer) is over */
-  private cutscene: Cutscene | null = null; private afterCutscene: (() => void) | null = null;
+  private cutscene: CutscenePlayer | null = null; private afterCutscene: (() => void) | null = null;
   private csUi = new CutsceneUi(() => this.endCutscene());
   private pilots: AiPilot[] = [];
   private controls: Controls[] = [];
@@ -88,6 +92,8 @@ class App implements AppApi {
       const now = performance.now();
       if (v > 0.04 && now - this.lastBoom > 160) { this.lastBoom = now; this.audio.boom(this.mode === 'race' ? v : v * 0.4); }
     };
+    // Ashfall Belt crushers slamming shut nearby
+    this.view.onSlam = v => { if (this.mode === 'race') this.audio.clang(v); };
     this.applySettings();
     loading.remove();
     addEventListener('resize', () => this.view.resize());
@@ -228,18 +234,33 @@ class App implements AppApi {
   cue(sound: 'buy' | 'locked') { if (sound === 'buy') this.audio.buy(); else this.audio.miss(); }
   /** Campaign opener: the Battle of Lyra's Veil cut-scene, then the explainer cards, then `done`. */
   playIntro(done: () => void) {
+    const { sky, env } = this.view.backdrop(0);
+    this.runScene(new Cutscene(this.view.glowTexture, sky, env, this.view.quality), captionsFor(this.save.campaign.faction),
+      () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); }));
+  }
+  /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
+  playCircuitScene(circuit: string, done: () => void) {
+    if (!sceneFor(circuit)) { done(); return; }
+    const { sky, env } = this.view.backdrop(3);
+    const cs = new BeltCutscene(this.view.glowTexture, sky, env, this.view.quality);
+    const seen = this.save.campaign.scenes;
+    this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
+      if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
+      done();
+    });
+  }
+  private runScene(cs: CutscenePlayer, caps: Caption[], after: () => void) {
     this.menu.close(); clearTimeout(this.previewTimer);
     this.audio.unlock();
-    const { sky, env } = this.view.backdrop(0);
-    const cs = new Cutscene(this.view.glowTexture, sky, env, this.view.quality);
     cs.onBlast = (v, big) => {
       const now = performance.now();
       if (big) { this.csUi.flash(); this.audio.explode(); }
       if (v > 0.03 && now - this.lastBoom > 120) { this.lastBoom = now; this.audio.boom(v); }
     };
+    cs.onClang = v => this.audio.clang(v);
     this.cutscene = cs; this.mode = 'cutscene';
-    this.csUi.show(this.ui, captionsFor(this.save.campaign.faction));
-    this.afterCutscene = () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); });
+    this.csUi.show(this.ui, caps, cs.length);
+    this.afterCutscene = after;
   }
   private endCutscene() {
     if (!this.cutscene) return;
@@ -397,7 +418,7 @@ class App implements AppApi {
     const m = applyAccomplishments(save, {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
-      crossfireHits: player.crossfireHits, nearMisses: player.nearMisses,
+      crossfireHits: player.crossfireHits, nearMisses: player.nearMisses, crusherHits: player.crusherHits, smashed: player.smashCount,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -406,6 +427,7 @@ class App implements AppApi {
         place, finished: player.finished, hullFrac: player.hullFrac, hits: player.hits, salvage: player.salvage, nearMisses: player.nearMisses,
         bestCombo: player.bestCombo, perfectGates: player.perfectGates, pads: player.pads, abilityUses: player.abilityUses,
         abilityHits: player.abilityHits, smashed: player.smashCount, crossfireHits: player.crossfireHits, gunDeckHits: player.gunDeckHits,
+        crusherHits: player.crusherHits, stormHits: player.stormHits,
         ship: player.racer.ship, order: race.order.map(s => s.racer.id), racerId: player.racer.id,
       });
       save = out.save;

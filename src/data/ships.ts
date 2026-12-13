@@ -16,15 +16,17 @@ export interface ShipDef {
   price: number;
   /** mission id of its trial */
   trial: string;
+  /** marker in `done` for a trial passed where it used to be flown (older saves) */
+  legacyTrial?: string;
   /** where it shines (circuits not built yet name it in words) */
   suitedNote: string;
 }
 
 export const SHIPS: ShipDef[] = [
   { kind: 'scrap', owner: 'vex', faction: 'belt', price: 0, trial: 'c1-hook',
-    suitedNote: 'Ashfall Belt (circuit 4): nose-to-tail ore tunnels, always someone to hook.' },
-  { kind: 'hauler', owner: 'grokk', faction: 'thrask', price: 6000, trial: 'c2-tow',
-    suitedNote: 'Titan\'s Fall: the Gun Deck\'s barrels and the Hull Shatter can\'t touch a Ram Charge.' },
+    suitedNote: 'Titan\'s Fall: the Comet Tail strings the pack out nose to tail, always someone to hook.' },
+  { kind: 'hauler', owner: 'grokk', faction: 'thrask', price: 6000, trial: 'c4-hauler', legacyTrial: 'v4:hauler-trial',
+    suitedNote: 'Ashfall Belt: ore buckets, crusher jaws and the ash storm can\'t stop a Ram Charge.' },
   { kind: 'drone', owner: 'k7', faction: 'choir', price: 10000, trial: 'c3-odds',
     suitedNote: 'Veil Graveyard: the pack bunches up in the Dauntless Tunnel, and one EMP catches the lot.' },
   { kind: 'phantom', owner: 'nyla', faction: 'coalition', price: 16000, trial: 'c3-phantom',

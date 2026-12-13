@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_LOGS, captionsFor, factionById } from '../src/data/factions';
+import { FACTIONS, FACTION_LOGS, captionsFor, factionById, sceneCaptionsFor } from '../src/data/factions';
+import { CIRCUIT_SCENES } from '../src/data/circuitScenes';
 import { CUTSCENE_CAPTIONS } from '../src/data/cutsceneScript';
 import { CIRCUITS, LOGS, logById, missionById } from '../src/data/campaign';
 import { SHIPS, shipDef } from '../src/data/ships';
 import { RACERS } from '../src/data/racers';
-import { TRACKS } from '../src/data/tracks';
+import { TRACKS, trackById } from '../src/data/tracks';
 import { defaultSave, type SaveData } from '../src/core/save';
 import {
   applyMission, buyShip, campaignRacer, checkMission, logTotals, missionBlock, missionShip, selectShip, setFaction, shipState, type RunSummary,
@@ -15,7 +16,7 @@ import { shipStats } from '../src/game/stats';
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
   place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
-  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, ship: 'scrap',
+  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, crusherHits: 0, stormHits: 0, ship: 'scrap',
   order: ['nyla', 'you', 'vex', 'grokk', 'k7'], racerId: 'you', ...o,
 });
 const enter = (s: SaveData, ...ids: string[]): SaveData => ({ ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, ...ids] } });
@@ -50,6 +51,25 @@ describe('factions', () => {
       expect(caps.some((c, i) => c.text !== CUTSCENE_CAPTIONS[i].text)).toBe(true);
     }
   });
+
+  it('circuit cut-scenes: built circuits only, captions in order inside the scene, each people\'s own lines', () => {
+    expect(Object.keys(CIRCUIT_SCENES)).toContain('c4');
+    for (const sc of Object.values(CIRCUIT_SCENES)) {
+      expect(CIRCUITS.find(c => c.id === sc.circuit)?.track).toBeTruthy();
+      sc.captions.forEach((c, i) => {
+        expect(c.t1).toBeGreaterThan(c.t0); expect(c.t1).toBeLessThanOrEqual(sc.length);
+        if (i) expect(c.t0).toBeGreaterThanOrEqual(sc.captions[i - 1].t1);
+      });
+      expect(sceneCaptionsFor(sc.circuit, null)).toEqual(sc.captions);
+      for (const f of FACTIONS) {
+        const caps = sceneCaptionsFor(sc.circuit, f.id), lines = f.scenes[sc.circuit] ?? {};
+        caps.forEach((c, i) => { expect(c.t0).toBe(sc.captions[i].t0); expect(c.text).toBe(lines[i] ?? sc.captions[i].text); });
+        expect(Object.keys(lines).length).toBeGreaterThan(0);
+        for (const i of Object.keys(lines).map(Number)) expect(i).toBeLessThan(sc.captions.length);
+      }
+    }
+    expect(sceneCaptionsFor('c9', 'belt')).toEqual([]);
+  });
 });
 
 describe('campaign ships', () => {
@@ -68,25 +88,29 @@ describe('campaign ships', () => {
       expect(m.goals.some(g => g.kind === 'mastery')).toBe(true);
     }
   });
-  it('every built track suits one ability, and a non-starter ship suits each', () => {
-    for (const t of TRACKS) {
-      expect(t.affinity).toBeTruthy(); expect(t.affinityWhy).toBeTruthy();
-      const owner = RACERS.find(r => r.ability === t.affinity)!;
-      expect(owner.ship).not.toBe('scrap');
-    }
+  it('every built track suits one ability, a different one each, so every ship has its track', () => {
+    for (const t of TRACKS) { expect(t.affinity).toBeTruthy(); expect(t.affinityWhy).toBeTruthy(); }
+    expect(new Set(TRACKS.map(t => t.affinity)).size).toBe(TRACKS.length);
+    for (const r of RACERS) expect(TRACKS.some(t => t.affinity === r.ability)).toBe(true);
+    // the Ashfall Belt is the Thrask's ground: it suits the Iron Hauler, and winning there is the Hauler's trial
+    expect(trackById('track04').affinity).toBe('ramCharge');
+    expect(missionById(shipDef('hauler').trial)!.circuit).toBe('c4');
   });
   it('locked, then trial, then for sale, then owned', () => {
     let s = defaultSave();
     expect(shipState(s, 'scrap')).toBe('owned');
     expect(shipState(s, 'hauler')).toBe('locked');
-    s = enter(s, 'c2');
+    s = enter(s, 'c2', 'c3');
+    expect(shipState(s, 'hauler')).toBe('locked');
+    s = enter(s, 'c4');
     expect(shipState(s, 'hauler')).toBe('trial');
     expect(buyShip({ ...s, credits: 1e6 }, 'hauler')).toEqual({ ok: false, reason: 'trial' });
-    const trial = missionById('c2-tow')!;
-    // the trial is flown in the loaner, so it counts only in the Hauler
-    expect(checkMission(trial, run({ abilityHits: 6, hullFrac: 0.6, ship: 'scrap' })).met).toBe(false);
-    expect(checkMission(trial, run({ abilityHits: 5, hullFrac: 0.6, ship: 'hauler' })).met).toBe(false);
-    const passed = applyMission(s, trial, run({ abilityHits: 6, hullFrac: 0.6, ship: 'hauler' }));
+    const trial = missionById('c4-hauler')!, won = ['you', 'nyla', 'vex', 'grokk', 'k7'];
+    // the trial is flown in the loaner, so it counts only in the Hauler; and it has to be won
+    expect(checkMission(trial, run({ abilityHits: 6, place: 1, order: won, ship: 'scrap' })).met).toBe(false);
+    expect(checkMission(trial, run({ abilityHits: 6, place: 2, ship: 'hauler' })).met).toBe(false);
+    expect(checkMission(trial, run({ abilityHits: 4, place: 1, order: won, ship: 'hauler' })).met).toBe(false);
+    const passed = applyMission(s, trial, run({ abilityHits: 5, place: 1, order: won, ship: 'hauler' }));
     expect(passed.met).toBe(true); expect(passed.unlockedShip).toBe('hauler');
     s = passed.save;
     expect(shipState(s, 'hauler')).toBe('forSale');
@@ -104,9 +128,10 @@ describe('campaign ships', () => {
     const s = defaultSave(), jam = missionById('c1-jam')!;
     expect(missionBlock(s, jam)).toBe('needShip');
     expect(missionBlock({ ...s, campaign: { ...s.campaign, ships: ['scrap', 'drone'] } }, jam)).toBe(null);
-    expect(missionBlock(s, missionById('c2-tow')!)).toBe('closed');
-    expect(missionBlock(enter(s, 'c2'), missionById('c2-tow')!)).toBe(null);
-    expect(missionShip(s, missionById('c2-tow')!)).toBe('hauler');
+    expect(missionBlock(s, missionById('c4-hauler')!)).toBe('closed');
+    expect(missionBlock(enter(s, 'c4'), missionById('c4-hauler')!)).toBe(null);
+    expect(missionShip(s, missionById('c4-hauler')!)).toBe('hauler');
+    expect(missionBlock(enter(s, 'c4'), missionById('c4-demo')!)).toBe('needShip');
     const picked = { ...s, campaign: { ...s.campaign, ships: ['scrap', 'drone'] as SaveData['campaign']['ships'], ship: 'drone' as const } };
     expect(missionShip(picked, missionById('c1-pods')!)).toBe('drone');
   });
@@ -131,7 +156,8 @@ describe('your side of the story', () => {
     expect(a.first).toBe(true); expect(a.factionLog?.id).toBe('thrask-mourning');
     expect(a.save.campaign.logs).toEqual(['ruling-1-001', 'thrask-mourning']);
     s = setFaction(a.save, 'choir');
-    expect(logTotals(s)).toEqual([2, LOGS.length + 4]);
+    // shared logs + the Thrask log already held + the Choir's own, one per built circuit
+    expect(logTotals(s)).toEqual([2, LOGS.length + 1 + Object.keys(factionById('choir')!.circuits).length]);
     const again = applyMission(s, claim, run({ place: 2 }));
     expect(again.first).toBe(false); expect(again.factionLog?.id).toBe('choir-roll');
     expect(again.save.credits).toBe(s.credits);

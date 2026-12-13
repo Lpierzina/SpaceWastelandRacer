@@ -87,11 +87,11 @@ export class GoldDust {
   readonly points: THREE.Points;
   private pos: Float32Array;
   private readonly box = 260;
-  constructor(glow: THREE.Texture, count = 700) {
+  constructor(glow: THREE.Texture, count = 700, color = 0xffc860) {
     this.pos = new Float32Array(count * 3);
     for (let i = 0; i < this.pos.length; i++) this.pos[i] = (Math.random() - 0.5) * this.box * 2;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.points = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc860, size: 1.6, map: glow, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 1.6, map: glow, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.points.frustumCulled = false;
   }
   /** keep every mote inside a box around the camera (wrapping), so the field is endless */
@@ -105,6 +105,11 @@ export class GoldDust {
       }
     }
     this.points.geometry.attributes.position.needsUpdate = true;
+  }
+  /** push every mote along by a world-space offset (the Ash Storm's wind) */
+  drift(d: THREE.Vector3) {
+    const p = this.pos;
+    for (let i = 0; i < p.length; i += 3) { p[i] += d.x; p[i + 1] += d.y; p[i + 2] += d.z; }
   }
   dispose() { this.points.geometry.dispose(); (this.points.material as THREE.Material).dispose(); }
 }

@@ -27,6 +27,8 @@ export interface AppApi {
   startRace(racerId: string, missionId?: string): void;
   /** The opening cut-scene and the explainer cards, then `done` (marks the intro as seen). */
   playIntro(done: () => void): void;
+  /** A circuit's cut-scene, if it has one (marked seen when it ends), then `done`. */
+  playCircuitScene(circuit: string, done: () => void): void;
   /** Menu sound cues. */
   cue(sound: 'buy' | 'locked'): void;
   persist(): void;
@@ -72,7 +74,7 @@ function trackMap(def: TrackDef) {
     ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
-const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a' };
+const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40' };
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 

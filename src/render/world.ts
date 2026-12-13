@@ -7,6 +7,9 @@ import { bannerTexture, checkerTexture, flagTexture, windowTexture } from './tex
 import { THEMES, type ThemePalette } from './themes';
 import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
 import { disposeTree } from './dispose';
+import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
+import type { Crusher } from '../game/track';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
@@ -19,6 +22,14 @@ function frameQuat(track: Track, s: number, out: THREE.Quaternion) {
 
 
 interface ObsRef { mesh: THREE.InstancedMesh; index: number; base: THREE.Quaternion; scale: THREE.Vector3; axis: THREE.Vector3; danger: THREE.InstancedBufferAttribute }
+
+/** An ore bucket: a squat open bin (a four-sided frustum) heaped with ore, about 2 x 2 x 2 at scale 1. */
+function oreBucketGeometry() {
+  const bin = new THREE.CylinderGeometry(1, 0.72, 1.3, 4, 1, false).rotateY(Math.PI / 4).toNonIndexed();
+  const ore = new THREE.DodecahedronGeometry(0.62, 0).scale(1.15, 0.55, 1.15).translate(0, 0.62, 0).toNonIndexed();
+  for (const g of [bin, ore]) g.deleteAttribute('uv');
+  const out = mergeGeometries([bin, ore]); out.computeVertexNormals(); return out;
+}
 
 /** Debris danger glow: pulses hot orange-red on pieces in the player's path */
 const DANGER_COLOR = 0xff4a1a;
@@ -42,6 +53,12 @@ export class World {
   private cometDrift: THREE.Points | null = null;
   /** Crossfire beams: instanced cores + glows, one instance per beam, and the battery muzzles that fire them */
   private beamFx: { beams: Beam[]; core: THREE.InstancedMesh; glow: THREE.InstancedMesh; muzzles: THREE.Sprite[]; mats: THREE.Matrix4[]; len: number[] } | null = null;
+  /** moving set pieces (Ashfall Belt): updated every frame with race time */
+  private animators: Animator[] = [];
+  private beltMats: BeltMaterials | null = null;
+  /** a crusher's jaws just slammed shut (for sound and camera shake) */
+  onSlam: ((c: Crusher, distance: number) => void) | null = null;
+  private slamFrom = { s: 0 };
   /** short flashes that repeat on a timer: cloud lightning, flak bursts */
   private flashers: { sp: THREE.Sprite; period: number; phase: number; dur: number; peak: number; size: number }[] = [];
   /** start / finish line effects: strobes, curtain flash when the player crosses, banner text for the final lap */
@@ -50,6 +67,7 @@ export class World {
 
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
     this.pal = THEMES[track.def.theme]; this.env = env;
+    if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
     this.buildGates();
@@ -145,23 +163,25 @@ export class World {
     const tr = this.track;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.45 });
     this.readableDebris(mat); this.outlineMat = this.makeOutlineMaterial();
-    const geos = { chunk: new THREE.DodecahedronGeometry(1, 0), plate: new THREE.BoxGeometry(1, 1, 1), girder: new THREE.BoxGeometry(1, 1, 1) };
-    const byKind = { chunk: [] as Obstacle[], plate: [] as Obstacle[], girder: [] as Obstacle[] };
+    const geos = { chunk: new THREE.DodecahedronGeometry(1, 0), plate: new THREE.BoxGeometry(1, 1, 1), girder: new THREE.BoxGeometry(1, 1, 1), bucket: oreBucketGeometry() };
+    const byKind = { chunk: [] as Obstacle[], plate: [] as Obstacle[], girder: [] as Obstacle[], bucket: [] as Obstacle[] };
     for (const o of tr.obstacles) if (!o.hidden) byKind[o.kind].push(o); // hidden pieces belong to bigger shapes (barrels)
     const col = new THREE.Color();
-    for (const kind of ['chunk', 'plate', 'girder'] as const) {
+    for (const kind of ['chunk', 'plate', 'girder', 'bucket'] as const) {
       const list = byKind[kind]; if (!list.length) continue;
       const danger = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1); danger.setUsage(THREE.DynamicDrawUsage);
       geos[kind].setAttribute('aDanger', danger);
       const mesh = new THREE.InstancedMesh(geos[kind], mat, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       list.forEach((o, i) => {
-        const base = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
-        const scale = kind === 'chunk' ? new THREE.Vector3(o.r * (0.85 + rand() * 0.3), o.r * (0.7 + rand() * 0.3), o.r * (0.85 + rand() * 0.3))
+        // ore buckets hang square to their conveyor line; loose debris tumbles at any angle
+        const base = o.belt ? frameQuat(tr, o.s, new THREE.Quaternion()).multiply(_q2.setFromAxisAngle(_axis.set(0, 0, 1), o.belt.angle))
+          : new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
+        const scale = kind === 'bucket' ? new THREE.Vector3(o.r * 1.25, o.r * 1.1, o.r * 1.25) : kind === 'chunk' ? new THREE.Vector3(o.r * (0.85 + rand() * 0.3), o.r * (0.7 + rand() * 0.3), o.r * (0.85 + rand() * 0.3))
           : kind === 'plate' ? new THREE.Vector3(o.r * 1.8, o.r * 0.25, o.r * 1.3) : new THREE.Vector3(o.r * 2.4, o.r * 0.35, o.r * 0.35);
         const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
         this.obsRefs.set(o.id, { mesh, index: i, base, scale, axis, danger });
-        mesh.setColorAt(i, col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.6));
+        mesh.setColorAt(i, kind === 'bucket' ? col.setHex(rand() < 0.5 ? 0xc89030 : 0xb06a28) : col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.6));
         this.placeObstacle(o, 0, false);
       });
       this.obsMeshes.push(mesh); this.group.add(mesh);
@@ -297,6 +317,15 @@ export class World {
       }
       return;
     }
+    const ash = this.beltMats;
+    if (ash) {
+      // the Ashfall Belt: its rocks, Mining Ring 9 (the track threads it), and wrecks being cut up for scrap
+      this.group.add(beltRocks(tr, 70, this.glowTex, rand, this.env));
+      if (tr.def.station) {
+        const st = ring9(tr, tr.def.station.at / tr.def.points.length * tr.length, ash, this.glowTex, rand);
+        this.group.add(st.group); this.animators.push(st.update);
+      }
+    }
     for (let i = 0; i < 7; i++) {
       const g = new THREE.Group(); const len = 260 + rand() * 520, th = len * (0.12 + rand() * 0.06);
       const mat = this.hullMaterial(20 + i, [len / 60, th / 40]);
@@ -309,6 +338,8 @@ export class World {
       tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d * 0.6 + 120, g.position);
       g.rotation.set(rand() - 0.5, rand() * 6, rand() - 0.5);
       this.group.add(g);
+      // Ashfall: breakers' cutting torches spark along the hull
+      if (ash) for (let k = 0; k < 3; k++) this.addFlasher(g.localToWorld(new THREE.Vector3((rand() - 0.5) * len * 0.8, th * 0.55, (rand() - 0.5) * th)), 0xfff0c0, 30 + rand() * 30, 0.4 + rand() * 0.6, 0.25, rand);
     }
   }
 
@@ -320,6 +351,16 @@ export class World {
         continue;
       }
       if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand)); continue; }
+      const ash = this.beltMats ?? (this.beltMats = beltMaterials(this.env));
+      if (sec.kind === 'tunnel' && sec.theme === 'conveyor') { this.addPiece(oreLine(tr, sec, tr.conveyors.filter(b => b.s >= sec.s0 && b.s <= sec.s1), ash, this.glowTex, rand)); continue; }
+      if (sec.kind === 'crusher') {
+        const cg = crusherGates(tr, tr.crushers.filter(c => c.s >= sec.s0 && c.s <= sec.s1), ash, this.glowTex);
+        cg.onSlam = c => this.onSlam?.(c, Math.abs(tr.delta(this.slamFrom.s, c.s)));
+        this.addPiece(cg); continue;
+      }
+      if (sec.kind === 'storm') { this.group.add(ashStorm(tr, sec, this.glowTex, rand, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand))); continue; }
+      if (sec.kind === 'shards' && sec.theme === 'tailings') this.group.add(tailings(tr, sec, this.glowTex, rand));
+      if (sec.kind === 'ionRail' && sec.theme === 'massDriver') { this.addPiece(massDriver(tr, sec, ash, this.glowTex)); continue; }
       if (sec.kind === 'ionRail' && sec.theme === 'comet') { this.buildCometTail(sec, rand); continue; }
       if (sec.kind === 'crossfire') { this.buildCrossfire(sec, rand); continue; }
       if (sec.kind === 'ionRail' && sec.theme === 'ring') this.buildRingRun(sec, rand);
@@ -382,12 +423,27 @@ export class World {
       if (sec.kind === 'reactor') {
         const mid = (sec.s0 + sec.s1) / 2, sign = tr.innerSign(mid);
         const drive = sec.theme === 'driveCore'; // Titan's Fall: a breached hyperdrive core, blue-white plasma
-        this.reactor = new THREE.Mesh(new THREE.IcosahedronGeometry(34, 2), new THREE.MeshBasicMaterial({ color: drive ? 0xbfe4ff : 0xffa050 }));
+        const smelter = sec.theme === 'smelter';  // Ashfall Belt: a smelter's crucible of molten metal, pouring
+        this.reactor = new THREE.Mesh(new THREE.IcosahedronGeometry(34, 2), new THREE.MeshBasicMaterial({ color: drive ? 0xbfe4ff : smelter ? 0xffc050 : 0xffa050 }));
         tr.toWorld(mid, sign * (R + 95), 0, this.reactor.position); this.group.add(this.reactor);
-        this.reactorGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: drive ? 0x3a8aff : 0xff5020, blending: THREE.AdditiveBlending, depthWrite: false }));
+        this.reactorGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: drive ? 0x3a8aff : smelter ? 0xff6a10 : 0xff5020, blending: THREE.AdditiveBlending, depthWrite: false }));
         this.reactorGlow.position.copy(this.reactor.position); this.reactorGlow.scale.setScalar(380); this.group.add(this.reactorGlow);
-        const cage = new THREE.Mesh(new THREE.TorusGeometry(52, 2, 6, 40), new THREE.MeshStandardMaterial({ color: 0x3a2a30, metalness: 0.6, roughness: 0.5 }));
-        cage.position.copy(this.reactor.position); cage.rotation.set(1, 0.4, 0); this.group.add(cage);
+        if (smelter) {
+          // the crucible cradles the melt; ladles above pour bright streams into it
+          const iron = new THREE.MeshStandardMaterial({ color: 0x6a5a50, emissive: 0x3a1406, metalness: 0.55, roughness: 0.5, side: THREE.DoubleSide });
+          const crucible = new THREE.Mesh(new THREE.CylinderGeometry(58, 40, 70, 24, 1, true), iron), q = new THREE.Group();
+          q.position.copy(this.reactor.position); frameQuat(tr, mid, q.quaternion); crucible.position.y = -14; q.add(crucible);
+          const stream = new THREE.MeshBasicMaterial({ color: 0xffb040 });
+          for (const x of [-30, 26]) {
+            const ladle = new THREE.Mesh(new THREE.CylinderGeometry(14, 10, 16, 12), iron); ladle.position.set(x, 120, 0); ladle.rotation.z = x > 0 ? 0.5 : -0.5; q.add(ladle);
+            const pour = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 90, 8), stream); pour.position.set(x * 0.8, 68, 0); q.add(pour);
+          }
+          for (let i = 0; i < 6; i++) { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff7a20, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 })); h.position.set((rand() - 0.5) * 120, 40 + rand() * 120, (rand() - 0.5) * 120); h.scale.setScalar(60 + rand() * 80); q.add(h); }
+          this.group.add(q);
+        } else {
+          const cage = new THREE.Mesh(new THREE.TorusGeometry(52, 2, 6, 40), new THREE.MeshStandardMaterial({ color: 0x3a2a30, metalness: 0.6, roughness: 0.5 }));
+          cage.position.copy(this.reactor.position); cage.rotation.set(1, 0.4, 0); this.group.add(cage);
+        }
         if (drive) for (let i = 0; i < 3; i++) { // shattered drive housing around the core
           const ring = new THREE.Mesh(new THREE.TorusGeometry(64 + i * 14, 5, 6, 30, Math.PI * (1.1 + rand() * 0.6)), new THREE.MeshStandardMaterial({ color: 0x4a4c54, metalness: 0.7, roughness: 0.45 }));
           ring.position.copy(this.reactor.position); ring.rotation.set(rand() * 3, rand() * 3, rand() * 3); this.group.add(ring);
@@ -400,6 +456,8 @@ export class World {
       }
     }
   }
+
+  private addPiece(p: { group: THREE.Group; update: Animator }) { this.group.add(p.group); this.animators.push(p.update); }
 
   private addFlasher(p: THREE.Vector3, color: number, size: number, period: number, dur: number, rand: () => number) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
@@ -449,6 +507,7 @@ export class World {
   }
 
   private beamCol = new THREE.Color();
+  private animT = 0;
   private updateBeams(time: number) {
     const fx = this.beamFx; if (!fx) return;
     fx.beams.forEach((bm, i) => {
@@ -592,6 +651,11 @@ export class World {
       b.mesh.rotation.y = time; (b.mesh.children[1] as THREE.Sprite).material.opacity = Math.sin(time * 6) > 0 ? 1 : 0.2;
     }
     this.updateBeams(race ? race.time : time);
+    if (this.animators.length) {
+      const t = race ? race.time : time, dt = Math.min(0.1, Math.max(0, t - this.animT)); this.animT = t;
+      this.slamFrom.s = player ? player.progress : 0;
+      for (const a of this.animators) a(t, dt);
+    }
     for (const f of this.flashers) {
       const u = ((time + f.phase) % f.period) / f.dur;
       f.sp.material.opacity = u < 1 ? f.peak * (1 - u) * (Math.sin(u * 30) > -0.3 ? 1 : 0.3) : 0;
