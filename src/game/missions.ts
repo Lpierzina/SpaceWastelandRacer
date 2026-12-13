@@ -1,4 +1,4 @@
-import { MISSIONS, type MissionDef } from '../data/missions';
+import { MISSIONS, RECORDER_MISSIONS, type MissionDef } from '../data/missions';
 import type { SaveData } from '../core/save';
 
 export interface RaceSummary {
@@ -14,6 +14,9 @@ export interface RaceSummary {
   pads?: number;
   gunDeckHits?: number;
   finished?: boolean;
+  /** hits taken in the Crossfire and near misses scored (Track 03 missions) */
+  crossfireHits?: number;
+  nearMisses?: number;
 }
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
@@ -28,15 +31,18 @@ export function applyMissions(save: SaveData, r: RaceSummary): { save: SaveData;
     const mp = missions[m.id];
     if (mp.done || m.track !== r.trackId) continue;
     switch (m.id) {
-      case 'blackBox': case 'captainsLog': {
-        const found = collect(mp.found, r.blackBoxes, m.id === 'blackBox' ? 'bb' : 'log');
+      case 'blackBox': case 'captainsLog': case 'distressCalls': {
+        const prefix = Object.keys(RECORDER_MISSIONS).find(k => RECORDER_MISSIONS[k] === m.id)!;
+        const found = collect(mp.found, r.blackBoxes, prefix);
         mp.found = [...found];
         mp.progress = found.size;
         break;
       }
       case 'gunRunner': mp.progress = r.finished !== false && (r.gunDeckHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'cometRider': mp.progress = Math.max(mp.progress, r.pads ?? 0); break;
-      case 'titanWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'titanWin': case 'siegeWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'beamDancer': mp.progress = r.finished !== false && (r.crossfireHits ?? 1) === 0 ? 1 : mp.progress; break;
+      case 'dangerClose': mp.progress = Math.max(mp.progress, r.nearMisses ?? 0); break;
       case 'scavenger': mp.progress = Math.max(mp.progress, r.salvage); break;
       case 'cleanRun': mp.progress = r.place <= 3 && r.hullFrac > 0.5 ? 1 : mp.progress; break;
       case 'hotLap': mp.progress += r.shortcuts; break;

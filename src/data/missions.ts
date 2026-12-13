@@ -1,4 +1,5 @@
-export type MissionId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin';
+export type MissionId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
+  | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin';
 
 export interface MissionDef {
   id: MissionId;
@@ -33,7 +34,19 @@ export const MISSIONS: MissionDef[] = [
     rewardCredits: 1500, rewardText: '₡1,500' },
   { id: 'titanWin', track: 'track02', name: 'Titan Slayer', text: 'Win a race on Titan\'s Fall.', goal: 1, perRace: true,
     rewardCredits: 4000, rewardText: '₡4,000' },
+  // Track 03: Jadeheart Siege
+  { id: 'distressCalls', track: 'track03', name: 'Distress Calls', text: 'Recover 3 distress beacons from the crippled frigate in Frigate Breach.', goal: 3, perRace: false,
+    rewardCredits: 2500, rewardText: '₡2,500' },
+  { id: 'beamDancer', track: 'track03', name: 'Beam Dancer', text: 'Finish a race without taking a single hit in the Crossfire.', goal: 1, perRace: true,
+    rewardCredits: 1800, rewardText: '₡1,800' },
+  { id: 'dangerClose', track: 'track03', name: 'Danger Close', text: 'Score 15 near misses in a single race.', goal: 15, perRace: true,
+    rewardCredits: 1500, rewardText: '₡1,500' },
+  { id: 'siegeWin', track: 'track03', name: 'Siege Breaker', text: 'Win a race on Jadeheart Siege.', goal: 1, perRace: true,
+    rewardCredits: 4000, rewardText: '₡4,000' },
 ];
+
+/** Recorder collectibles: tag prefix → the mission that collects them. */
+export const RECORDER_MISSIONS: Record<string, MissionId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls' };
 
 export const missionsFor = (track: string) => MISSIONS.filter(m => m.track === track);
 

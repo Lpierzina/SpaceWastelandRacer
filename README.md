@@ -1,9 +1,10 @@
 # SpaceWaste Racer
 
 Anti-gravity racing through the wreckage of old space battles. Win races, finish salvage missions, and spend the credits on parts in the garage.
-This is the first playable slice. It has two tracks, and four racers are playable:
+This is the first playable slice. It has three tracks, and four racers are playable:
 - **Track 01: The Veil Graveyard.** A 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula.
 - **Track 02: Titan's Fall.** A 3-lap circuit through dreadnoughts blown apart in battle, under a gold-dust star field with comets passing overhead.
+- **Track 03: Jadeheart Siege.** A 3-lap circuit in orbit of a giant green gas giant, while two fleets fight a live battle all around the race.
 
 It runs in the browser for quick testing. It is built to ship on **Steam** (desktop via Electron, controller-first, Steam Deck sized).
 
@@ -112,6 +113,20 @@ Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and la
 - Comet Tail: boost pads inside the icy tail of a passing comet.
 - Drive Core: a breached hyperdrive core. The inner lane is a shortcut, but radiation drains your hull.
 
+**Track 03 sections (Jadeheart Siege):**
+- The battle never stops:
+  - Two fleets of capital ships trade turbolaser fire, beams and missile salvos overhead.
+  - Fighters dogfight beside the track.
+  - Stray shots streak across the course.
+  - Explosions close to you shake the camera.
+  - Lightning flickers on the planet.
+- Flak Field: fresh wreckage with flak bursting around it.
+- Crossfire: laser batteries fire beams straight across the track. A beam glows thin while it charges, then fires for about a second. It only hurts while it's firing, so time it or dodge it.
+- Cloud Skim: a dive into the planet's green cloud tops, with low visibility and lightning.
+- Frigate Breach, through a frigate being shot apart. Three distress beacons are hidden here.
+- Ring Run: boost pads through the planet's ring of ice and rock.
+- The *Iron Psalm*: just before the line, you fly between the halves of a cruiser that was cut in two.
+
 Pick a track from **Race → Choose your track**. The background flies through whichever track you have selected.
 
 You must pass through the gates. Each missed gate adds +2s.
@@ -129,6 +144,7 @@ You must pass through the gates. Each missed gate adds +2s.
 **Missions.** Progress only counts on the mission's own track.
 - Track 01: Black Box Hunt, Scavenger, Clean Run, Hot Lap.
 - Track 02: Captain's Logs (recover all 3), Gun Runner (finish without a single hit in the Gun Deck), Comet Rider (12 boost pads in one race), Titan Slayer (win on Titan's Fall).
+- Track 03: Distress Calls (recover all 3 beacons), Beam Dancer (finish without a hit in the Crossfire), Danger Close (15 near misses in one race), Siege Breaker (win on Jadeheart Siege).
 
 Rewards pay out once.
 
@@ -141,7 +157,7 @@ src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
   data/      racers, parts, missions, tracks (control points, sections, theme, wrecks)  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, missions  (pure, no DOM/three)
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, effects
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, comets, the background battle, effects
   ui/        DOM menus / garage / HUD, focus navigation for pad + mouse
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
   main.ts    app state machine and frame loop
@@ -165,7 +181,7 @@ What exists today:
 
 Remaining steps:
 
-1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the eight achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `FULL_UPGRADE`).
+1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the ten achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `SIEGE_BREAKER`, `ALL_SIEGE_MISSIONS`, `FULL_UPGRADE`).
 2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
 3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
 4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=perk. The game reads the standard Gamepad API layout, which Steam Input provides.
@@ -179,8 +195,8 @@ Remaining steps:
 ## Status
 
 **Done.** Playable in the browser:
-- Two tracks with all sections, a track select screen, 4 racers with perks, and AI opponents.
-- Garage with persistent upgrades, 8 missions (4 per track), results and prizes.
+- Three tracks with all sections, a track select screen, 4 racers with perks, and AI opponents.
+- Garage with persistent upgrades, 12 missions (4 per track), results and prizes.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
 - Unit tests.
 

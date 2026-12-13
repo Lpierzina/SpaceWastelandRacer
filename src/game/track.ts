@@ -16,7 +16,13 @@ export interface Obstacle {
   hidden?: boolean;
   /** pieces of one shape share a group: one hit / one near miss per shape */
   group?: number;
+  /** only solid while its pulse is on (Crossfire laser beams) */
+  pulse?: Pulse;
 }
+/** A repeating on/off cycle: on for `on` seconds out of every `period`, announced by a `warn`-second charge-up. */
+export interface Pulse { period: number; on: number; warn: number; phase: number }
+/** A laser beam fired across the tube (Crossfire): the line { n*c + d*t } in the cross-section at s, solid while its pulse is on. */
+export interface Beam { id: number; s: number; angle: number; c: number; halfLen: number; radius: number; pulse: Pulse }
 /** A cannon barrel lying across the tube: the straight line { n*c + d*t } in the (x, y) cross-section at distance s. */
 export interface Barrel { id: number; s: number; angle: number; c: number; halfLen: number; radius: number }
 export interface TitanPlacement { def: TitanDef; s: number }
@@ -43,6 +49,7 @@ export class Track {
   readonly obstacles: Obstacle[] = [];
   readonly pickups: Pickup[] = [];
   readonly barrels: Barrel[] = [];
+  readonly beams: Beam[] = [];
   readonly titans: TitanPlacement[] = [];
   readonly centroid = new Vector3();
 
@@ -129,6 +136,13 @@ export class Track {
     return [Math.sin(s * 0.0021) * 13 + Math.sin(s * 0.0007) * 6, Math.cos(s * 0.0016) * 9];
   }
 
+  /** where a pulse is in its cycle: on = solid now; charge 0..1 while it powers up for the next shot */
+  static pulseState(p: Pulse, time: number): { on: boolean; charge: number; u: number } {
+    const u = (((time + p.phase) % p.period) + p.period) % p.period;
+    return { on: u < p.on, charge: u > p.period - p.warn ? (u - (p.period - p.warn)) / p.warn : 0, u };
+  }
+  static solid(o: Obstacle, time: number) { return !o.pulse || Track.pulseState(o.pulse, time).on; }
+
   obstaclePos(o: Obstacle, time: number): [number, number] {
     return [o.x + o.ax * Math.sin(time * o.freq + o.phase), o.y + o.ay * Math.cos(time * o.freq * 0.8 + o.phase)];
   }
@@ -162,7 +176,7 @@ export class Track {
     let id = 0;
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
-      const dense = kind === 'shards' ? (this.sectionAt(s)?.theme === 'plating' ? 52 : 40) : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : kind === 'gunDeck' ? 320 : 110;
+      const dense = kind === 'shards' ? (this.sectionAt(s)?.theme === 'plating' ? 52 : 40) : kind === 'tunnel' ? 150 : kind === 'ionRail' ? 260 : kind === 'veil' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : 110;
       s += dense * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       const big = rand() < (kind === 'shards' ? 0.25 : 0.4);
@@ -186,12 +200,13 @@ export class Track {
       const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
       const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
       const drift = rand() < 0.25;
-      const kr = rand(), plating = this.sectionAt(s)?.theme === 'plating';
+      const kr = rand(), plating = this.sectionAt(s)?.theme === 'plating' || this.sectionAt(s)?.theme === 'flak';
       this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
         kind: plating ? (kr < 0.3 ? 'chunk' : kr < 0.75 ? 'plate' : 'girder') : kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
         ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
     }
-    this.generateBarrels(rand, nearGate, id);
+    id = this.generateBarrels(rand, nearGate, id);
+    this.generateBeams(rand, nearGate, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
     let pid = 0;
@@ -240,5 +255,35 @@ export class Track {
         }
       }
     }
+    return id;
+  }
+
+  /**
+   * Crossfire: turbolaser beams from the battle cut across the tube. Each one charges up (glows) for a moment,
+   * then fires for about a second, on its own rhythm. They cross the racing line, so you time it or dodge.
+   * Collision is a row of hidden spheres that only count while the beam is on.
+   */
+  private generateBeams(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId, bid = 0;
+    const BEAM_R = 2.6, HIT_R = BEAM_R / 0.8;
+    for (const sec of this.sections) {
+      if (sec.kind !== 'crossfire') continue;
+      for (let s = sec.s0 + 70; s < sec.s1 - 50; s += 165 + rand() * 70) {
+        if (nearGate(s, 26)) continue;
+        const angle = rand() * Math.PI, nx = -Math.sin(angle), ny = Math.cos(angle);
+        const [lx, ly] = this.gateOffset(s, false);
+        const c = lx * nx + ly * ny + (rand() - 0.5) * 16; // right across the racing line
+        const halfLen = Math.sqrt(Math.max(0, R * R - c * c));
+        const pulse: Pulse = { period: 2.3 + rand() * 0.8, on: 0.85 + rand() * 0.3, warn: 0.75, phase: rand() * 3 };
+        const b: Beam = { id: bid++, s, angle, c, halfLen, radius: BEAM_R, pulse };
+        this.beams.push(b);
+        const group = 200000 + b.id;
+        for (let t = -halfLen + 2; t <= halfLen - 2; t += 4) {
+          this.obstacles.push({ id: id++, s, x: nx * c + Math.cos(angle) * t, y: ny * c + Math.sin(angle) * t, r: HIT_R, kind: 'girder', small: false,
+            ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, pulse });
+        }
+      }
+    }
+    return id;
   }
 }

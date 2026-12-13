@@ -43,8 +43,81 @@ vec3 goldSky(vec3 d) {
   col += vec3(1.0, 0.85, 0.6) * star(d, 1400.0, 0.992 - band * 0.03) * 0.35;
   return col;
 }
+// Jadeheart: a giant green gas giant with storm bands, a great storm, rings and a glowing atmosphere,
+// lit from the side by the distant sun, over a dark teal starfield.
+uniform vec3 uPlanet;
+const float PR = 0.45;               // sin of the planet's angular radius (~28 degrees): it fills the sky
+vec3 bandCol(float w, float k) {
+  vec3 a = vec3(0.02, 0.11, 0.07), b = vec3(0.16, 0.48, 0.28), c = vec3(0.70, 0.93, 0.66), e = vec3(0.40, 0.44, 0.14);
+  float t = 0.5 + 0.5 * sin(w);
+  vec3 col = mix(a, b, smoothstep(0.0, 0.5, t));
+  col = mix(col, c, smoothstep(0.62, 1.0, t) * (0.6 + 0.4 * k));
+  return mix(col, e, smoothstep(0.55, 0.8, k) * 0.45);
+}
+vec3 gasSky(vec3 d) {
+  vec3 col = vec3(0.004, 0.012, 0.012);
+  col += vec3(0.02, 0.07, 0.06) * smoothstep(0.45, 0.85, fbm(d * 1.8 + 40.0));
+  col += vec3(0.85, 0.95, 1.0) * star(d, 320.0, 0.996);
+  col += vec3(0.7, 1.0, 0.85) * star(d, 800.0, 0.992) * 0.4;
+  vec3 S = normalize(uCore);
+  float sd = max(0.0, dot(d, S));
+  col += vec3(1.0, 0.95, 0.85) * pow(sd, 600.0) * 2.2 + vec3(1.0, 0.9, 0.7) * pow(sd, 60.0) * 0.25;
+  vec3 C = normalize(uPlanet);
+  vec3 A = normalize(vec3(0.12, 1.0, 0.11));                  // pole / ring-plane normal (rings seen nearly edge-on)
+  vec3 E1 = normalize(cross(A, vec3(0.0, 0.0, 1.0))), E2 = cross(A, E1);
+  // planet hit
+  float b = dot(d, C), disc = PR * PR - (1.0 - b * b);
+  float tP = disc > 0.0 && b > 0.0 ? b - sqrt(disc) : 1e9;   // only in front of the viewer
+  // ring hit (plane through the planet centre)
+  float dn = dot(d, A), tR = abs(dn) > 1e-4 ? dot(C, A) / dn : -1.0;
+  vec3 Y = d * tR; float rr = length(Y - C) / PR;
+  vec4 ring = vec4(0.0);
+  if (tR > 0.0 && rr > 1.22 && rr < 1.72) {
+    float r1 = fbm(vec3(rr * 26.0, 0.0, 1.0)), r2 = n(vec3(rr * 140.0, 2.0, 0.0));
+    float a = smoothstep(1.22, 1.3, rr) * smoothstep(1.72, 1.64, rr) * (0.2 + 0.8 * r1) * (0.7 + 0.3 * r2) * 0.65;
+    a *= 1.0 - 0.85 * smoothstep(1.47, 1.49, rr) * smoothstep(1.54, 1.52, rr);   // a dark gap
+    vec3 rc = mix(vec3(0.15, 0.2, 0.17), vec3(0.36, 0.43, 0.37), r1);
+    // planet shadow on the ring
+    float sb = dot(C - Y, S), sdist = length((C - Y) - S * sb);
+    float shadow = sb > 0.0 && sdist < PR ? 0.15 : 1.0;
+    ring = vec4(rc * (0.25 + 0.75 * shadow), clamp(a, 0.0, 0.9));
+  }
+  if (tP < 1e8) {
+    vec3 X = d * tP, N = normalize(X - C);
+    float lat = dot(N, A), lon = atan(dot(N, E2), dot(N, E1));
+    float warp = fbm(N * 5.0) * 0.9 + fbm(N * 13.0 + 7.0) * 0.18;
+    float k = fbm(vec3(lat * 22.0, lon * 1.5, 3.0) + warp);
+    float w = asin(clamp(lat, -1.0, 1.0)) * 15.0 + warp * 2.4 + k * 1.3;
+    vec3 pc = bandCol(w, k);
+    // the great storm: a pale oval with a dark core
+    vec2 st = vec2((lon - 0.7) * 1.1, (lat + 0.28) * 3.4); float sr = length(st);
+    float swirl = fbm(vec3(st * 4.0 + vec2(sin(sr * 9.0), cos(sr * 9.0)) * 0.4, 5.0));
+    pc = mix(pc, mix(vec3(0.78, 0.92, 0.6), vec3(0.12, 0.3, 0.22), smoothstep(0.35, 0.0, sr)) * (0.8 + swirl * 0.4), smoothstep(0.75, 0.45, sr));
+    float lam = dot(N, S);
+    float day = smoothstep(-0.12, 0.45, lam);
+    float mu = max(0.0, dot(N, -d));
+    vec3 lit = pc * (0.06 + 1.25 * day) * (0.45 + 0.55 * pow(mu, 0.35));
+    lit += vec3(0.25, 0.9, 0.55) * pow(1.0 - mu, 3.0) * (0.15 + 0.85 * day) * 0.8;   // atmosphere at the limb
+    lit += vec3(0.02, 0.07, 0.05) * (1.0 - day);                                   // faint night glow
+    // ring shadow on the planet
+    vec3 Z = X + S * (dot(C - X, A) / max(1e-4, dot(S, A))); float zr = length(Z - C) / PR;
+    if (abs(dot(S, A)) > 1e-3 && zr > 1.22 && zr < 1.72 && dot(Z - X, S) > 0.0) lit *= 0.55;
+    col = lit;
+    if (ring.a > 0.0 && tR < tP) col = mix(col, ring.rgb, ring.a);
+  } else {
+    // atmosphere halo outside the disc
+    float ang = acos(clamp(b, -1.0, 1.0)), edge = asin(PR);
+    float halo = exp(-max(0.0, ang - edge) * 22.0) * step(edge, ang) * step(0.0, b);
+    vec3 dirToEdge = normalize(d - C * b);
+    float litSide = 0.25 + 0.75 * smoothstep(-0.4, 0.6, dot(dirToEdge, S));
+    col += vec3(0.3, 1.0, 0.6) * halo * 0.55 * litSide;
+    if (ring.a > 0.0) col = mix(col, ring.rgb, ring.a);
+  }
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 1.5) { gl_FragColor = vec4(gasSky(d), 1.0); return; }
   if (uTheme > 0.5) { gl_FragColor = vec4(goldSky(d), 1.0); return; }
   vec3 q = vec3(fbm(d * 2.2), fbm(d * 2.2 + 5.2), fbm(d * 2.2 + 9.7));
   float dens = fbm(d * 2.6 + q * 2.6);
@@ -68,11 +141,13 @@ void main() {
 }`;
 
 export const CORE_DIR = new THREE.Vector3(0.6, 0.35, -0.7).normalize();
+/** Jadeheart, the gas giant of Track 03 (sky direction) */
+export const PLANET_DIR = new THREE.Vector3(-0.2, 0.08, -0.98).normalize();
 
-/** Render a sky (0 = Lyra nebula, 1 = Aurum gold dust) into a cubemap once; returns it for scene.background and lighting. */
-export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: 0 | 1 = 0): THREE.CubeTexture {
+/** Render a sky (0 = Lyra nebula, 1 = Aurum gold dust, 2 = Jadeheart gas giant) into a cubemap once; returns it for scene.background and lighting. */
+export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: 0 | 1 | 2 = 0): THREE.CubeTexture {
   const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme } } });
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR } } });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));
   const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.1, 100, rt);
