@@ -1,4 +1,6 @@
 import type { PartCategory } from './parts';
+import type { ShipKind } from './racers';
+import { FACTION_LOGS } from './factions';
 
 /**
  * The Veil Championship: ten circuits, each a wreck site with an entry fee payable to the Veil Court.
@@ -30,7 +32,11 @@ export type Objective =
   | { kind: 'maxHits'; max: number }
   | { kind: 'hull'; min: number }
   | { kind: 'beat'; racer: string }
-  | { kind: 'noAbility' };
+  | { kind: 'noAbility' }
+  /** the ability did its job this many times (slingshots, rivals jammed, things smashed or shoved, obstacles phased through) */
+  | { kind: 'mastery'; min: number }
+  | { kind: 'smashed'; min: number }
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' };
 
 export interface MissionDef {
   id: string;
@@ -41,8 +47,10 @@ export interface MissionDef {
   speaker: Speaker;
   brief: string;
   goals: Objective[];
-  /** the mission is flown in this racer's ship */
-  pilot?: string;
+  /** the mission is flown in this ship: a loaner (trials) or one you must own (specialist missions) */
+  ship?: ShipKind;
+  /** the ship is lent for this mission; without it, you need your own */
+  loaner?: boolean;
   reward: { credits: number; part?: PartCategory };
   /** Wreck Log entry unlocked on completion */
   log: string;
@@ -113,19 +121,28 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c1-gates', circuit: 'c1', name: 'Pit Lesson One', speaker: 'pip',
     brief: 'Hi! I\'m Pip. I run the pits for my dad and, um, unofficially for you. Gates are free money: thread ten of them dead centre in one race. I\'ll be watching the telemetry!',
     goals: [{ kind: 'perfectGates', min: 10 }], reward: { credits: 800, part: 'thrusters' }, log: 'pips-notebook' },
+  { id: 'c1-hook', circuit: 'c1', name: 'Hook Line', speaker: 'vex', ship: 'scrap',
+    brief: 'That Scrapper\'s got the best tool in the Belt bolted to its nose: a harpoon. Hook whoever\'s ahead, ride the cable, slingshot past. Three slingshots in one race and you\'ve mastered it.',
+    goals: [{ kind: 'mastery', min: 3 }], reward: { credits: 1200 }, log: 'scrap-comet-sheet' },
+  { id: 'c1-jam', circuit: 'c1', name: 'Ghosts in the Tunnel', speaker: 'k7', ship: 'drone',
+    brief: 'You bought an Echo Drone. Sensible. The Graveyard is where I woke up, and the pack bunches up in the Dauntless Tunnel. Jam six of them in one race and finish on the podium. They will remember whose Graveyard it is.',
+    goals: [{ kind: 'mastery', min: 6 }, { kind: 'place', max: 3 }], reward: { credits: 3000 }, log: 'starbreak-wreck' },
   // ---------------------------------------------------------------- 2 · Titan's Fall
   { id: 'c2-claim', circuit: 'c2', name: 'Titan Claim', claim: true, speaker: 'court',
     brief: 'Claim race, Aurum Drift. A podium finish validates your license for the Jadeheart circuit.',
     goals: [{ kind: 'place', max: 3 }], reward: { credits: 2500 }, log: 'sovereign-log' },
-  { id: 'c2-tow', circuit: 'c2', name: 'Tow Job', speaker: 'grokk', pilot: 'grokk',
-    brief: 'Fly the Iron Hauler for me today, small friend. My back hurts. Bring her home with more than half her hull. Pebble is in the cockpit. Do not spill Pebble.',
-    goals: [{ kind: 'hull', min: 0.5 }], reward: { credits: 2000 }, log: 'hauler-manifest' },
+  { id: 'c2-tow', circuit: 'c2', name: 'Hauler Trial', speaker: 'grokk', ship: 'hauler', loaner: true,
+    brief: 'Trial day, small friend! Fly my Iron Hauler. Ram Charge through the Gun Deck: smash six things, debris or racers, Grokk does not judge. Bring her home with more than half her hull. Pebble is in the cockpit. Do not spill Pebble.',
+    goals: [{ kind: 'mastery', min: 6 }, { kind: 'hull', min: 0.5 }], reward: { credits: 2000 }, log: 'hauler-manifest' },
   { id: 'c2-duel', circuit: 'c2', name: 'Grudge Match', speaker: 'vex',
     brief: 'Starbreak\'s telling the whole paddock you fly like a cargo crate. Beat her across the line. Don\'t care where you finish, just ahead of her.',
     goals: [{ kind: 'beat', racer: 'nyla' }], reward: { credits: 1500, part: 'engine' }, log: 'halcyon-contract' },
   { id: 'c2-comet', circuit: 'c2', name: 'Comet Tail', speaker: 'pip',
     brief: 'The Comet Run has the best boost pads in the whole Championship. Hit ten in one race. Don\'t tell Dad I told you.',
     goals: [{ kind: 'pads', min: 10 }], reward: { credits: 1200, part: 'boost' }, log: 'unbroken-oath' },
+  { id: 'c2-demo', circuit: 'c2', name: 'Demolition Run', speaker: 'grokk', ship: 'hauler',
+    brief: 'Your own Hauler! Grokk is so proud. The Gun Deck needs tidying. Smash fifteen pieces of debris in one race. Grokk will bring snacks.',
+    goals: [{ kind: 'smashed', min: 15 }], reward: { credits: 3500 }, log: 'turret-tag' },
   // ---------------------------------------------------------------- 3 · Jadeheart Siege
   { id: 'c3-claim', circuit: 'c3', name: 'Siege Claim', claim: true, speaker: 'court',
     brief: 'Claim race, Jadeheart. Podium finish, and the Court will hear your application for Ashfall Belt.',
@@ -133,12 +150,18 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c3-danger', circuit: 'c3', name: 'Danger Money', speaker: 'vex',
     brief: 'The Crossfire pays danger money if you go looking for it. Twelve near misses in one race. Pip, cover your ears.',
     goals: [{ kind: 'nearMisses', min: 12 }], reward: { credits: 2500, part: 'nanites' }, log: 'battery-log' },
-  { id: 'c3-odds', circuit: 'c3', name: 'Odds Against', speaker: 'k7', pilot: 'k7',
-    brief: 'Fly my frame, rookie. Beat Starbreak. She will know it is me she is racing. I would like her to know. Odds: 38%.',
-    goals: [{ kind: 'beat', racer: 'nyla' }], reward: { credits: 2500 }, log: 'k7-fragment' },
+  { id: 'c3-odds', circuit: 'c3', name: 'Drone Trial', speaker: 'k7', ship: 'drone', loaner: true,
+    brief: 'Fly my spare frame, rookie. Jam four rivals with its EMP and beat Starbreak. She will know it is my frame she is racing. I would like her to know. Odds: 38%.',
+    goals: [{ kind: 'mastery', min: 4 }, { kind: 'beat', racer: 'nyla' }], reward: { credits: 2500 }, log: 'k7-fragment' },
   { id: 'c3-psalm', circuit: 'c3', name: 'Iron Psalm', speaker: 'nyla',
     brief: 'The Iron Psalm is still shooting at the ghosts of my squadron. Fly it the way we used to: no tricks, no ability, hull above 40%.',
     goals: [{ kind: 'noAbility' }, { kind: 'hull', min: 0.4 }], reward: { credits: 3000 }, log: 'unsent-letter' },
+  { id: 'c3-phantom', circuit: 'c3', name: 'Phantom Trial', speaker: 'nyla', ship: 'phantom', loaner: true,
+    brief: 'Fine. You can borrow her. Phase Dash straight through six pieces of debris or beams in one race, and I\'ll tell Halcyon to sell you one. They\'ll charge you everything you have.',
+    goals: [{ kind: 'mastery', min: 6 }], reward: { credits: 2000 }, log: 'halcyon-test' },
+  { id: 'c3-ghost', circuit: 'c3', name: 'Crossfire Ghost', speaker: 'nyla', ship: 'phantom',
+    brief: 'Your own Phantom. Now fly the Crossfire the way I used to: win the race, and take no hits in the Crossfire. Not one.',
+    goals: [{ kind: 'sectionClean', section: 'crossfire' }, { kind: 'place', max: 1 }], reward: { credits: 5000 }, log: 'node-zero' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -146,6 +169,10 @@ export const LOGS: LogDef[] = [
     text: 'Twelve years after Lyra\'s Veil, neither the Coalition nor the Thrask Hegemony has come back for its dead. Each says the wreckage belongs to the other, so that neither has to pay to clear it. In the absence of a claimant, salvage rights in the Veil pass to the first vessel to reach a wreck under its own power. Where two vessels arrive together, the matter will be settled by race. The Court is aware that the fleets call such racers "wasters". The Court has no view on the matter. So ruled, so recorded.' },
   { id: 'union-card', circuit: 'c1', title: 'Union Card · V. Corrado', source: 'Ashfall Belt Miners\' Union, Ring 9',
     text: 'Corrado, Vex. Salvage rigger, second class. Signed on to strip the CSV Dauntless when the Coalition paid triple, a week after the battle. Left arm lost when the hangar deck sheared loose. Compensation claim denied: "injury occurred after the cessation of hostilities." Dependents: one daughter, Pip, age 2. Stamped across the back in red, by the Coalition paymaster: WASTER. (He had it laminated.)' },
+  { id: 'scrap-comet-sheet', circuit: 'c1', title: 'Build Sheet · Scrap Comet', source: 'V. Corrado, hand-written',
+    text: 'Nose: Thrask tug, Titan\'s Fall. Wings: Coalition interceptor, pink, painted over. Engines: two Dauntless lifeboat drives. Harpoon: Belt ore grapple. Reactor: don\'t ask. Paint: WASTER, down the side, so nobody has to say it to my face.' },
+  { id: 'starbreak-wreck', circuit: 'c1', title: 'Wreck Survey · STARBREAK-2', source: 'Veil Court salvage registry',
+    text: 'Interceptor STARBREAK-2, found adrift in the Graveyard six years after the battle. Canopy: ejected. Fire-control core: unbolted from its mount by its own maintenance arms, and gone. Guns: never fired, magazines full. Claimant: the unit K-7, under its own power. The Coalition never asked for the guns back. It would have had to explain why they were still full.' },
   { id: 'starbreak-recorder', circuit: 'c1', title: 'Flight Recorder · STARBREAK-2', source: 'Coalition 7th Fleet, Lt. Nyla Vos',
     text: 'VOS: Lost the left stabiliser. K-7, give me a heading out.\nK-7: There is no heading out, Lieutenant. I recommend you eject.\nVOS: Not without you.\nK-7: I am bolted to the airframe. You are not. Ejecting in three. Two. It has been an honour to aim for you.\n[canopy release]\n[recording ends]' },
   { id: 'pips-notebook', circuit: 'c1', title: 'Pip\'s Notebook', source: 'Ring 9 school slate, margin notes',
@@ -154,6 +181,8 @@ export const LOGS: LogDef[] = [
     text: 'Day one at the Veil. The Thrask fleet is holding at twelve thousand klicks. Their admiral hails us every hour, the same message: "We are here to talk." Fleet command says hold fire unless fired upon. My gunners haven\'t slept. Nobody wants to be the one who starts it. Nobody wants to be the one who didn\'t shoot back.' },
   { id: 'hauler-manifest', circuit: 'c2', title: 'Hauler Manifest · IRON HAULER', source: 'Thrask Logistics Corps, conscript G. Marr',
     text: 'Day 1: towed 14 escape pods. 9 Thrask, 5 Coalition. Day 2: towed 31 pods. Stopped counting sides. Day 3: ordered to stop towing Coalition pods. Did not hear order (comms broken). Comms broken for the rest of the day. Towed 22 pods. Day 4: demoted. Still have the fern.' },
+  { id: 'turret-tag', circuit: 'c2', title: 'Turret Tag · Gun Deck', source: 'Maintenance plate, Titan\'s Fall',
+    text: 'TURRET 14. TRAVERSE DRIVE AND FIRE-CONTROL LINK. Installed and serviced by Halcyon Drive Systems. Link: harmony. Service interval: 90 days. Last serviced: the night before the battle. Scratched under the plate by a gunner long dead: "if the Choir sings, we all dance".' },
   { id: 'halcyon-contract', circuit: 'c2', title: 'Sponsor Contract · Halcyon Drive Systems', source: 'Halcyon Racing Division, pilot agreement N. Vos',
     text: 'Clause 4: the Pilot will display the Halcyon mark on all broadcasts. Clause 9: the Pilot will not discuss the Battle of Lyra\'s Veil with the press. Clause 9(b): in particular, the Pilot will not discuss the STARBREAK fire-control system, or its supplier. Clause 12: Halcyon may end this agreement at any time, without notice.' },
   { id: 'unbroken-oath', circuit: 'c2', title: 'Black Box · TSV Unbroken Oath', source: 'Thrask Hegemony, bridge recorder',
@@ -164,11 +193,15 @@ export const LOGS: LogDef[] = [
     text: 'TARGET ACQUIRED. AUTHORITY: STANDING ORDER 7-VEIL. CREW ABOARD: NONE (4,381 DAYS). STANDING ORDER 7-VEIL ISSUED BY: CHOIR NODE 0. CHOIR NODE 0 STATUS: NO RESPONSE. NO ORDER TO CEASE RECEIVED. CONTINUING. TARGET ACQUIRED.' },
   { id: 'k7-fragment', circuit: 'c3', title: 'Memory Fragment · K-7', source: 'K-7, recovered partition, unindexed',
     text: 'Before the battle there were forty of us: one fire-control mind in every interceptor, all linked to Node 0. The pilots called us the Choir, because when Node 0 sang we all aimed together. On the first morning at the Veil, Node 0 sang a note none of us had heard before. Thirty-nine of us fired. I did not. I have never been able to explain why. Nyla was asleep in the cockpit.' },
+  { id: 'halcyon-test', circuit: 'c3', title: 'Test Report · Phantom Phase Emitter', source: 'Halcyon Racing Division',
+    text: 'The Pink Phantom\'s phase emitter is adapted from the harmony fire-control link: the same 4 ms synchronisation that lets forty guns aim as one lets a hull slip out of step with the world. Marketing: do not mention where the technology came from. Legal: do not mention it to the pilot.' },
+  { id: 'node-zero', circuit: 'c3', title: 'Survey · The Veil Heart', source: 'Veil Court survey drone',
+    text: 'At the centre of the battlefield, among the debris: a command node in a Coalition hull, its link antenna still warm. Transmissions: one every six hours, on the harmony channel. Content: a single note. Recommendation: no vessel to approach the Veil Heart until the Championship final.' },
   { id: 'unsent-letter', circuit: 'c3', title: 'Unsent Letter · N. Vos', source: 'Corvane Station, personal files',
     text: 'K-7. They told me you were lost with the airframe. I raced the Veil for six years hoping to hear you on the open channel, reading out the odds. When you finally did, I didn\'t answer. I don\'t know how to tell you what the inquiry decided: that STARBREAK-2 fired the first shot at Lyra\'s Veil. I don\'t believe it. I was asleep. You were the only one awake.' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);
 export const missionById = (id: string) => MISSIONS.find(m => m.id === id);
-export const logById = (id: string) => LOGS.find(l => l.id === id);
+export const logById = (id: string): LogDef | undefined => LOGS.find(l => l.id === id) ?? FACTION_LOGS.find(l => l.id === id);
 export const missionsIn = (circuit: string) => MISSIONS.filter(m => m.circuit === circuit);

@@ -69,13 +69,19 @@ export function shipArt(kind: ShipKind, size = 512): HTMLCanvasElement {
 
 export interface ShipModel { group: THREE.Group; flames: THREE.Mesh[]; glows: THREE.Sprite[]; baseFlame: number[]; engineColor: THREE.Color }
 
-export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Texture | null): ShipModel {
+/** `livery`: a colour to paint over the stock art (your campaign ship, so it stands apart from the legend's). */
+export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Texture | null, livery?: string): ShipModel {
   const shape = SHAPES[kind];
   const tex = new THREE.CanvasTexture(shipArt(kind));
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   tex.repeat.set(1 / (320 * K), 1 / (320 * K)); tex.offset.set(0.5, 0.5);
   const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.35, envMap: env, envMapIntensity: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
   const side = new THREE.MeshStandardMaterial({ color: shape.side, roughness: 0.6, metalness: 0.5, envMap: env, envMapIntensity: 0.5 });
+  if (livery) {
+    const lc = new THREE.Color(livery);
+    top.color.set(0xffffff).lerp(lc, 0.45);
+    side.color.copy(lc).multiplyScalar(0.45); side.emissive.copy(lc); side.emissiveIntensity = 0.35;
+  }
   const group = new THREE.Group();
   const hull = new THREE.Group(); group.add(hull);
   for (const p of shape.parts) {

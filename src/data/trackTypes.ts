@@ -1,3 +1,4 @@
+import type { AbilityId } from './racers';
 /** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
 export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire';
 
@@ -53,4 +54,8 @@ export interface TrackDef {
   /** music tempo (beats per minute), default 112 */
   tempo?: number;
   titans?: TitanDef[];
+  /** the ability this track suits: it charges twice per lap here, for anyone flying it */
+  affinity?: AbilityId;
+  /** why, in one line */
+  affinityWhy?: string;
 }

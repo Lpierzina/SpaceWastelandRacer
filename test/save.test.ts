@@ -25,11 +25,20 @@ describe('save', () => {
     expect(m.accomplishments.titanWin.done).toBe(true);
     expect(m.accomplishments.siegeWin.done).toBe(false);
     expect('missions' in m).toBe(false);
-    expect(m.campaign).toEqual({ introSeen: false, entered: [], done: [], logs: [], unread: [] });
+    expect(m.campaign).toEqual({ introSeen: false, entered: [], done: [], logs: [], unread: [], faction: null, ships: ['scrap'], ship: 'scrap' });
   });
   it('keeps only valid campaign entries', () => {
     const m = migrate({ version: 3, campaign: { introSeen: true, entered: ['c1', 7, null], done: 'x', logs: ['log-a'] } });
-    expect(m.campaign).toEqual({ introSeen: true, entered: ['c1'], done: [], logs: ['log-a'], unread: [] });
+    expect(m.campaign).toEqual({ introSeen: true, entered: ['c1'], done: [], logs: ['log-a'], unread: [], faction: null, ships: ['scrap'], ship: 'scrap' });
+  });
+  it('v3 saves start the campaign in a Scrapper with no people chosen; v4 keeps only valid ships', () => {
+    const m = migrate({ version: 4, campaign: { faction: 'thrask', ships: ['hauler', 'bogus', 3], ship: 'phantom' } });
+    expect(m.campaign.faction).toBe('thrask');
+    expect(m.campaign.ships).toEqual(['scrap', 'hauler']);
+    expect(m.campaign.ship).toBe('scrap');
+    const n = migrate({ version: 4, campaign: { faction: 'pirates', ships: ['scrap', 'drone'], ship: 'drone' } });
+    expect(n.campaign.faction).toBe(null);
+    expect(n.campaign.ship).toBe('drone');
   });
   it('fills new settings fields for old saves', () => {
     const m = migrate({ version: 2, settings: { master: 0.3 } });

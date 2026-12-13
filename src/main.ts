@@ -19,7 +19,8 @@ import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission } from './game/campaign';
+import { applyMission, campaignRacer, missionShip } from './game/campaign';
+import { captionsFor } from './data/factions';
 import { Cutscene } from './render/cutscene';
 import { CutsceneUi } from './ui/cutsceneUi';
 
@@ -184,7 +185,7 @@ class App implements AppApi {
 
   startRace(racerId: string, missionId?: string) {
     this.mission = (missionId && missionById(missionId)) || null;
-    if (!this.mission?.pilot) this.save.lastRacer = racerId;
+    if (!this.mission) this.save.lastRacer = racerId;
     this.persist();
     clearTimeout(this.previewTimer);
     this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack);
@@ -199,7 +200,8 @@ class App implements AppApi {
     this.input.tilt.calibrate();
     const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut
     const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
-    const me = racerById(racerId);
+    // campaign: you fly your own ship (your colours, your people's perk) against all four legends
+    const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : racerById(racerId);
     // AI rivals on the grid first, player starts at the back
     const rivals = RACERS.filter(r => r.id !== me.id);
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
@@ -236,7 +238,7 @@ class App implements AppApi {
       if (v > 0.03 && now - this.lastBoom > 120) { this.lastBoom = now; this.audio.boom(v); }
     };
     this.cutscene = cs; this.mode = 'cutscene';
-    this.csUi.show(this.ui);
+    this.csUi.show(this.ui, captionsFor(this.save.campaign.faction));
     this.afterCutscene = () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); });
   }
   private endCutscene() {
@@ -403,7 +405,8 @@ class App implements AppApi {
       const out = applyMission(save, this.mission, {
         place, finished: player.finished, hullFrac: player.hullFrac, hits: player.hits, salvage: player.salvage, nearMisses: player.nearMisses,
         bestCombo: player.bestCombo, perfectGates: player.perfectGates, pads: player.pads, abilityUses: player.abilityUses,
-        order: race.order.map(s => s.racer.id), racerId: player.racer.id,
+        abilityHits: player.abilityHits, smashed: player.smashCount, crossfireHits: player.crossfireHits, gunDeckHits: player.gunDeckHits,
+        ship: player.racer.ship, order: race.order.map(s => s.racer.id), racerId: player.racer.id,
       });
       save = out.save;
       const { save: _s, ...rest } = out; void _s;

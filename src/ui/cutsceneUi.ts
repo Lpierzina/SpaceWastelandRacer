@@ -1,25 +1,26 @@
-import { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH } from '../render/cutscene';
+import { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH, type Caption } from '../data/cutsceneScript';
 import { h } from './menu';
 
 /** Letterbox bars, captions, a skip hint and fades over the campaign cut-scene. */
 export class CutsceneUi {
   readonly el = h('div', 'cutscene');
   private caption = h('div', 'cap'); private flashEl = h('div', 'cflash'); private fade = h('div', 'cfade');
-  private shown = -1;
+  private shown = -1; private caps: Caption[] = CUTSCENE_CAPTIONS;
   constructor(onSkip: () => void) {
     const skip = h('div', 'cskip', '<span class="k-key"><b class="key">Enter</b> skip</span><span class="k-pad"><b class="key a">A</b> skip</span><span class="k-touch">Tap to skip</span>');
     this.el.append(h('div', 'lb top'), h('div', 'lb bot'), this.caption, this.flashEl, this.fade, skip);
     this.el.addEventListener('click', onSkip);
   }
-  show(root: HTMLElement) { this.shown = -1; this.caption.className = 'cap'; root.append(this.el); }
+  /** `caps`: the captions told from the player's people's side (see captionsFor) */
+  show(root: HTMLElement, caps: Caption[] = CUTSCENE_CAPTIONS) { this.caps = caps; this.shown = -1; this.caption.className = 'cap'; root.append(this.el); }
   hide() { this.el.remove(); }
   /** a white flash (the Dauntless breaking) */
   flash() { this.flashEl.classList.remove('go'); void this.flashEl.offsetWidth; this.flashEl.classList.add('go'); }
   update(t: number) {
-    const i = CUTSCENE_CAPTIONS.findIndex(c => t >= c.t0 && t < c.t1);
+    const i = this.caps.findIndex(c => t >= c.t0 && t < c.t1);
     if (i !== this.shown) {
       this.shown = i;
-      const c = CUTSCENE_CAPTIONS[i];
+      const c = this.caps[i];
       this.caption.className = 'cap';
       if (c) { this.caption.textContent = c.text; void this.caption.offsetWidth; this.caption.className = `cap show${c.big ? ' big' : ''}`; }
     }

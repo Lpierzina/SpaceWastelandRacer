@@ -78,6 +78,7 @@ describe('abilities', () => {
     expect(a.boost).toBeCloseTo(ABILITY.empPulse.boostKeep);
     expect(b.jammed).toBe(0);
     expect(far.jammed).toBe(0);
+    expect(k7.abilityHits).toBe(1); // mastery counts each rival jammed
     race.step(1 / 60, [ctl(), ctl({ throttle: 1, boost: true }), ctl(), ctl()]);
     expect(a.boosting).toBe(false);
     // the jam wears off
@@ -98,8 +99,9 @@ describe('abilities', () => {
       race.step(1 / 60, [ctl()]);
       const ev = race.drainEvents().filter(e => e.type === 'hit');
       expect(sh.hits > 0).toBe(expectHit);
-      if (id === 'nyla') expect(ev).toHaveLength(0);
-      if (id === 'grokk') { expect(ev.some(e => e.type === 'hit' && e.smashed)).toBe(true); expect(sh.hull).toBe(hullBefore); }
+      if (id === 'nyla') { expect(ev).toHaveLength(0); expect(sh.abilityHits).toBe(1); } // phased through: counts for mastery
+      if (id === 'grokk') { expect(ev.some(e => e.type === 'hit' && e.smashed)).toBe(true); expect(sh.hull).toBe(hullBefore); expect(sh.abilityHits).toBe(1); expect(sh.smashCount).toBe(1); }
+      if (id === 'vex') expect(sh.abilityHits).toBe(0);
     }
   });
 });
