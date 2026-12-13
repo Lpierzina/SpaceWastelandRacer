@@ -1,0 +1,210 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import type { Track } from '../game/track';
+import type { Race, RaceEvent, Ship } from '../game/race';
+import type { Quality } from '../core/save';
+import type { ShipKind } from '../data/racers';
+import { makeSky, CORE_DIR } from './sky';
+import { glowTexture } from './textures';
+import { buildShip, disposeShip, type ShipModel } from './shipMesh';
+import { World } from './world';
+import { Sparks, SpeedLines } from './effects';
+
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+
+interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number]; roll: number; pitch: number }
+
+export interface ViewOptions { quality: Quality; resolutionScale: number; cameraShake: boolean }
+
+/** Owns the WebGL renderer, the scene graph and the chase camera. */
+export class GameView {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(72, 1, 0.5, 9000);
+  private composer: EffectComposer | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private glow = glowTexture();
+  private env: THREE.Texture | null = null;
+  private world: World | null = null;
+  private ships: ShipView[] = [];
+  private sparks = new Sparks(this.glow);
+  private speed = new SpeedLines();
+  private fog = new THREE.FogExp2(0x1a0828, 0.00045);
+  private shake = 0;
+  private camLat = new THREE.Vector2(); private camBack = 24; private camInit = false;
+  private opts: ViewOptions;
+  private track: Track | null = null;
+  private attractS = 0;
+  veilAmount = 0;
+
+  constructor(canvas: HTMLCanvasElement, opts: ViewOptions) {
+    this.opts = opts;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.quality !== 'low', powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.info.autoReset = false;
+    const sky = makeSky(this.renderer, opts.quality === 'low' ? 512 : 1024);
+    this.scene.background = sky;
+    const pm = new THREE.PMREMGenerator(this.renderer); this.env = pm.fromCubemap(sky).texture; pm.dispose();
+    this.scene.fog = this.fog;
+    this.scene.add(new THREE.HemisphereLight(0xffa8e0, 0x1a0830, 1.1));
+    const key = new THREE.DirectionalLight(0xffd0f0, 2.2); key.position.copy(CORE_DIR).multiplyScalar(1000); this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x60e8ff, 1.0); rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000); this.scene.add(rim);
+    this.scene.add(this.sparks.points);
+    this.camera.add(this.speed.lines); this.scene.add(this.camera);
+    this.applyOptions(opts);
+  }
+
+  applyOptions(opts: ViewOptions) {
+    this.opts = opts;
+    const dpr = Math.min(window.devicePixelRatio || 1, opts.quality === 'high' ? 2 : 1.25) * opts.resolutionScale;
+    this.renderer.setPixelRatio(dpr);
+    // free the previous post-processing chain (render targets) before building a new one
+    this.bloom?.dispose(); this.composer?.dispose();
+    if (opts.quality === 'low') { this.composer = null; this.bloom = null; }
+    else {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      const half = opts.quality === 'medium' ? 0.5 : 1;
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72);
+      this.composer.addPass(this.bloom);
+      this.composer.addPass(new OutputPass());
+    }
+    this.resize();
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+
+  setTrack(track: Track) {
+    if (this.track === track) return;
+    if (this.world) this.scene.remove(this.world.group);
+    this.track = track;
+    this.world = new World(track, this.opts.quality, this.glow, this.env);
+    this.scene.add(this.world.group);
+  }
+
+  setShips(ships: Ship[]) {
+    for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env]); }
+    this.ships = ships.map(ship => {
+      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env);
+      this.scene.add(model.group);
+      return { ship, model, prev: [ship.progress, ship.x, ship.y], roll: 0, pitch: 0 };
+    });
+    this.camInit = false;
+  }
+
+  /** remember positions before a sim step, for interpolation */
+  snapshot() { for (const v of this.ships) v.prev = [v.ship.progress, v.ship.x, v.ship.y]; }
+
+  onEvents(events: RaceEvent[], race: Race) {
+    const tr = race.track;
+    for (const e of events) {
+      if (e.type === 'hit') {
+        const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a);
+        this.sparks.burst(p, e.smashed ? 26 : 40, new THREE.Color(e.smashed ? 0xc080ff : 0xffa040), e.smashed ? 30 : 45);
+        if (e.ship.isPlayer) this.shake = Math.min(1.4, this.shake + 0.5 + e.strength * 0.6);
+      } else if (e.type === 'wall' && e.ship.isPlayer) {
+        const p = tr.toWorld(e.ship.progress, e.ship.x * 1.1, e.ship.y * 1.1, _a); this.sparks.burst(p, 10, new THREE.Color(0x80f0ff), 25); this.shake = Math.min(1, this.shake + 0.15);
+      } else if (e.type === 'destroyed') {
+        const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a); this.sparks.burst(p, 120, new THREE.Color(0xff8030), 70);
+        if (e.ship.isPlayer) this.shake = 1.6;
+      } else if (e.type === 'pickup') {
+        const p = tr.toWorld(e.pickup.s, e.pickup.x, e.pickup.y, _a);
+        const col = e.pickup.kind === 'salvage' ? 0xffd040 : e.pickup.kind === 'boostPad' ? 0x80ffff : 0xff3030;
+        if (e.ship.isPlayer) this.sparks.burst(p, 18, new THREE.Color(col), 20);
+      } else if ((e.type === 'gate' || e.type === 'missGate') && e.ship.isPlayer) this.world?.flashGate(e.index, e.type === 'missGate', performance.now() / 1000);
+    }
+  }
+
+  private placeShip(v: ShipView, alpha: number, dt: number) {
+    const tr = this.track!, sh = v.ship;
+    const prog = v.prev[0] + (sh.progress - v.prev[0]) * alpha;
+    const x = v.prev[1] + (sh.x - v.prev[1]) * alpha, y = v.prev[2] + (sh.y - v.prev[2]) * alpha;
+    const g = v.model.group;
+    tr.toWorld(prog, x, y, g.position);
+    tr.rightAt(prog, _r); tr.upAt(prog, _u); tr.tangentAt(prog, _t).negate();
+    _m.makeBasis(_r, _u, _t); g.quaternion.setFromRotationMatrix(_m);
+    const k = 1 - Math.exp(-8 * dt);
+    v.roll += (-sh.vx * 0.012 - v.roll) * k; v.pitch += (sh.vy * 0.006 - v.pitch) * k;
+    _q.setFromEuler(_e.set(v.pitch, 0, v.roll)); g.quaternion.multiply(_q);
+    g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6;
+    const thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting ? 1.9 : 1);
+    v.model.flames.forEach((f, i) => { const b = v.model.baseFlame[i]; f.scale.set(b * (sh.boosting ? 1.3 : 1), b * (sh.boosting ? 1.3 : 1), b * (2 + thrust * 7) * (0.9 + Math.random() * 0.2)); });
+    v.model.glows.forEach((gl, i) => gl.scale.setScalar(v.model.baseFlame[i] * (3 + thrust * 3)));
+    return { prog, x, y };
+  }
+
+  /** Render a race frame. alpha = interpolation between the last two sim steps. */
+  renderRace(race: Race, player: Ship, alpha: number, dt: number, time: number) {
+    const tr = race.track;
+    let pp = { prog: player.progress, x: player.x, y: player.y };
+    for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }
+    this.world?.update(time, race, player, []);
+    // chase camera: locked to the ship along the track, smoothed sideways (no lag at high speed)
+    const boostK = player.boosting ? 1 : 0;
+    if (!this.camInit) { this.camLat.set(pp.x * 0.7, pp.y * 0.7 + 7.5); this.camInit = true; }
+    const k = 1 - Math.exp(-7 * dt);
+    this.camLat.x += (pp.x * 0.7 - this.camLat.x) * k; this.camLat.y += (pp.y * 0.7 + 7.5 - this.camLat.y) * k;
+    this.camBack += (24 + boostK * 5 - this.camBack) * (1 - Math.exp(-3 * dt));
+    tr.toWorld(pp.prog - this.camBack, this.camLat.x, this.camLat.y, this.camera.position);
+    tr.toWorld(pp.prog + 40, pp.x * 0.85, pp.y * 0.85 + 2, _b);
+    tr.upAt(pp.prog - this.camBack, _c); this.camera.up.copy(_c);
+    this.camera.lookAt(_b);
+    if (this.opts.cameraShake && this.shake > 0.01) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake * 1.6; this.camera.position.y += (Math.random() - 0.5) * this.shake * 1.6;
+    }
+    this.shake *= Math.exp(-5 * dt);
+    const fov = 72 + Math.min(14, Math.max(0, (player.v - 200) / 12)) + boostK * 6;
+    this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
+    // Pink Veil fog
+    const inVeil = tr.sectionAt(player.progress)?.kind === 'veil' ? 1 : 0;
+    this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
+    this.fog.density = 0.00045 + this.veilAmount * 0.0045;
+    this.fog.color.setRGB(0.1 + this.veilAmount * 0.35, 0.03 + this.veilAmount * 0.08, 0.16 + this.veilAmount * 0.2);
+    this.sparks.update(dt);
+    this.speed.update(dt, player.v, player.boosting);
+    this.draw();
+  }
+
+  /** Slow fly-through of the track for menus. */
+  renderAttract(dt: number, time: number) {
+    if (!this.track) return;
+    const tr = this.track;
+    this.attractS += dt * 70;
+    for (const v of this.ships) v.model.group.visible = false;
+    this.world?.update(time, null, null, []);
+    tr.toWorld(this.attractS, Math.sin(time * 0.2) * 20, 14 + Math.sin(time * 0.13) * 8, _a);
+    tr.toWorld(this.attractS + 90, 0, 0, _b);
+    this.camera.position.copy(_a); tr.upAt(this.attractS, this.camera.up); this.camera.lookAt(_b);
+    this.setFov(70);
+    this.fog.density = 0.00045; this.fog.color.setRGB(0.1, 0.03, 0.16);
+    this.sparks.update(dt); this.speed.update(dt, 0, false);
+    this.draw();
+  }
+
+  private baseFov = 72;
+  /** `fov` is tuned for a landscape 16:10 view. On tall or narrow screens (phones held upright, tablets in
+   *  portrait) widen the vertical FOV so the horizontal view stays close to what it is on a wide screen. */
+  private setFov(fov: number) {
+    const a = this.camera.aspect, ref = 1.45;
+    let f = fov;
+    if (a < ref) f = Math.min(108, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * ref / a) * 180 / Math.PI);
+    if (Math.abs(this.camera.fov - f) > 1e-3) { this.camera.fov = f; this.camera.updateProjectionMatrix(); }
+  }
+
+  private draw() {
+    this.renderer.info.reset();
+    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+  }
+
+  info() { return { ...this.renderer.info.render, ...this.renderer.info.memory }; }
+}

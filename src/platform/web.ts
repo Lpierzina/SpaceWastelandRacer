@@ -1,0 +1,31 @@
+import type { Achievements, Platform, PlatformInfo, SaveStore } from './types';
+
+const KEY = 'spacewaste-racer/save';
+
+export class LocalSaveStore implements SaveStore {
+  async load() { try { return localStorage.getItem(KEY); } catch { return null; } }
+  async save(data: string) { try { localStorage.setItem(KEY, data); } catch { /* storage full or blocked */ } }
+}
+
+/** Browser stand-in for Steam achievements: remembered locally, announced through a callback. */
+export class LocalAchievements implements Achievements {
+  private got: Set<string>;
+  constructor(private onUnlock: (id: string) => void, private key = 'spacewaste-racer/achievements') {
+    let ids: string[] = []; try { ids = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { /* ignore */ }
+    this.got = new Set(ids);
+  }
+  isUnlocked(id: string) { return this.got.has(id); }
+  unlock(id: string) {
+    if (this.got.has(id)) return; this.got.add(id);
+    try { localStorage.setItem(this.key, JSON.stringify([...this.got])); } catch { /* ignore */ }
+    this.onUnlock(id);
+  }
+}
+
+export function webPlatform(onUnlock: (id: string) => void): Platform {
+  const info: PlatformInfo = {
+    kind: 'web', canQuit: false, steam: false, quit() { /* browsers cannot quit */ },
+    setFullscreen(on) { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.(); },
+  };
+  return { save: new LocalSaveStore(), achievements: new LocalAchievements(onUnlock), info };
+}

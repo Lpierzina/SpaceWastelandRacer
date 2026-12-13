@@ -1,0 +1,112 @@
+/** Procedural Web Audio: engine hum, effects and a looping synth track. No audio files. */
+export class AudioSys {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode; private music!: GainNode; private sfx!: GainNode;
+  private engOsc: OscillatorNode[] = []; private engFilter!: BiquadFilterNode; private engGain!: GainNode;
+  private boostGain!: GainNode;
+  private noiseBuf!: AudioBuffer;
+  private seqTime = 0; private step = 0; private musicOn = false;
+  private vol = { master: 0.8, music: 0.6, sfx: 0.8 };
+
+  /** Must be called from a user gesture (browser autoplay rules). */
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const C = window.AudioContext ?? (window as any).webkitAudioContext; if (!C) return;
+    const ctx = this.ctx = new C();
+    this.master = ctx.createGain(); this.master.connect(ctx.destination);
+    this.music = ctx.createGain(); this.music.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.connect(this.master);
+    this.setVolumes(this.vol.master, this.vol.music, this.vol.sfx);
+    const len = ctx.sampleRate; this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    // engine
+    this.engFilter = ctx.createBiquadFilter(); this.engFilter.type = 'lowpass'; this.engFilter.frequency.value = 400;
+    this.engGain = ctx.createGain(); this.engGain.gain.value = 0; this.engFilter.connect(this.engGain); this.engGain.connect(this.sfx);
+    for (const [type, det] of [['sawtooth', 0], ['square', 7]] as const) { const o = ctx.createOscillator(); o.type = type; o.detune.value = det * 100 / 12; o.frequency.value = 60; o.connect(this.engFilter); o.start(); this.engOsc.push(o); }
+    const bn = ctx.createBufferSource(); bn.buffer = this.noiseBuf; bn.loop = true;
+    const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 1800; bf.Q.value = 0.8;
+    this.boostGain = ctx.createGain(); this.boostGain.gain.value = 0; bn.connect(bf); bf.connect(this.boostGain); this.boostGain.connect(this.sfx); bn.start();
+    this.seqTime = ctx.currentTime + 0.1;
+  }
+
+  setVolumes(master: number, music: number, sfx: number) {
+    this.vol = { master, music, sfx };
+    if (!this.ctx) return;
+    this.master.gain.value = master; this.music.gain.value = music * 0.5; this.sfx.gain.value = sfx;
+  }
+
+  engine(speed: number, boosting: boolean, on: boolean) {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    const f = 45 + speed * 0.22;
+    for (const o of this.engOsc) o.frequency.setTargetAtTime(f, t, 0.05);
+    this.engFilter.frequency.setTargetAtTime(250 + speed * 5, t, 0.05);
+    this.engGain.gain.setTargetAtTime(on ? 0.07 + Math.min(0.05, speed / 6000) : 0, t, 0.1);
+    this.boostGain.gain.setTargetAtTime(on && boosting ? 0.12 : 0, t, 0.08);
+  }
+
+  private tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.2, slideTo?: number, delay = 0) {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + dur + 0.02);
+  }
+  private noise(dur: number, freq: number, vol = 0.3, q = 0.7, out?: GainNode) {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(80, t + dur); f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out ?? this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+
+  hit(strength: number) { this.noise(0.35 + strength * 0.2, 1800, 0.35 + strength * 0.2); this.tone(90, 0.3, 'sine', 0.4, 40); }
+  smash() { this.noise(0.25, 3000, 0.25); this.tone(220, 0.15, 'square', 0.08, 80); }
+  wall() { this.noise(0.15, 5000, 0.12, 4); }
+  gate() { this.tone(1200, 0.12, 'sine', 0.12, 1700); }
+  miss() { this.tone(160, 0.35, 'sawtooth', 0.12, 110); }
+  pickup() { this.tone(880, 0.08, 'square', 0.08); this.tone(1320, 0.12, 'square', 0.08, undefined, 0.07); }
+  boostPad() { this.tone(300, 0.4, 'sawtooth', 0.1, 1400); this.noise(0.4, 6000, 0.12); }
+  blackBox() { [660, 880, 1100, 1320].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.12, undefined, i * 0.08)); }
+  countdown(go: boolean) { this.tone(go ? 880 : 440, go ? 0.6 : 0.25, 'square', 0.12); }
+  lap() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.12, undefined, i * 0.1)); }
+  explode() { this.noise(1.2, 1200, 0.5); this.tone(70, 0.9, 'sine', 0.5, 30); }
+  ui(confirm = false) { this.tone(confirm ? 990 : 660, 0.06, 'square', 0.05); }
+  buy() { this.tone(523, 0.1, 'square', 0.08); this.tone(1046, 0.25, 'square', 0.08, undefined, 0.09); }
+  mission() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.12, undefined, i * 0.12)); }
+
+  setMusic(on: boolean) { this.musicOn = on; }
+
+  /** Lookahead sequencer: call every frame. 8-bar loop, A minor-ish synthwave. */
+  updateMusic() {
+    const ctx = this.ctx; if (!ctx || !this.musicOn) { if (ctx) this.seqTime = ctx.currentTime + 0.05; return; }
+    const spb = 60 / 112 / 4; // sixteenth notes
+    const roots = [57, 53, 48, 55]; // A F C G
+    const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+    while (this.seqTime < ctx.currentTime + 0.15) {
+      const t = this.seqTime, s = this.step % 128, bar = Math.floor(s / 16) % 4, beat = s % 16;
+      const root = roots[bar];
+      if (beat % 4 === 0) this.drum(t, 'kick');
+      if (beat % 8 === 4) this.drum(t, 'snare');
+      if (beat % 2 === 1) this.drum(t, 'hat');
+      if (beat % 2 === 0) this.synth(t, mtof(root - 24), 'sawtooth', 0.09, spb * 1.8, 500);
+      const arp = [0, 3, 7, 10, 12, 10, 7, 3][beat % 8] + (bar === 1 || bar === 2 ? (arpMajor(beat) ? 1 : 0) : 0);
+      this.synth(t, mtof(root + arp), 'square', 0.035, spb * 0.9, 2400);
+      if (beat === 0 && this.step % 64 < 32) this.synth(t, mtof(root + 12), 'triangle', 0.05, spb * 14, 3000);
+      this.seqTime += spb; this.step++;
+    }
+  }
+  private synth(t: number, f: number, type: OscillatorType, vol: number, dur: number, cutoff: number) {
+    const ctx = this.ctx!; const o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cutoff;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(fl); fl.connect(g); g.connect(this.music); o.start(t); o.stop(t + dur + 0.05);
+  }
+  private drum(t: number, kind: 'kick' | 'snare' | 'hat') {
+    const ctx = this.ctx!;
+    if (kind === 'kick') { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g); g.connect(this.music); o.start(t); o.stop(t + 0.3); return; }
+    const s = ctx.createBufferSource(); s.buffer = this.noiseBuf; const f = ctx.createBiquadFilter(); f.type = kind === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'hat' ? 7000 : 1500;
+    const g = ctx.createGain(), d = kind === 'hat' ? 0.04 : 0.18; g.gain.setValueAtTime(kind === 'hat' ? 0.08 : 0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f); f.connect(g); g.connect(this.music); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02);
+  }
+}
+const arpMajor = (beat: number) => beat % 8 === 1 || beat % 8 === 7;

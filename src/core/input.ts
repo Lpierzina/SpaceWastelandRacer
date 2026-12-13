@@ -1,0 +1,101 @@
+import type { Controls } from '../game/race';
+import { TiltSteer } from './tilt';
+
+export type Device = 'kbd' | 'pad' | 'touch';
+
+/** Written by the on-screen touch controls (src/ui/touch.ts). */
+export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean }
+export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'debug';
+
+const KEY_NAV: Record<string, NavAction> = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  Enter: 'confirm', Space: 'confirm', Escape: 'back', Backspace: 'back', F3: 'debug',
+};
+// Standard gamepad mapping indices
+const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const DEAD = 0.18;
+
+/** Keyboard + Gamepad API. Produces race controls and UI navigation events; tracks the last used device for button prompts. */
+export class Input {
+  private keys = new Set<string>();
+  private listeners: ((a: NavAction) => void)[] = [];
+  private prevButtons: boolean[] = [];
+  private stickHeld: NavAction | null = null;
+  private stickTimer = 0;
+  private pad: Gamepad | null = null;
+  readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false };
+  readonly tilt = new TiltSteer();
+  lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
+  onDeviceChange: ((d: Device) => void) | null = null;
+
+  constructor() {
+    addEventListener('keydown', e => {
+      if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      this.setDevice('kbd');
+      if (!e.repeat) { const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause'); }
+      this.keys.add(e.code);
+    });
+    addEventListener('keyup', e => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+    // pointer events tell mouse and touch apart (touch screens also fire emulated mouse events)
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse') this.setDevice('kbd'); });
+    addEventListener('pointerdown', e => this.setDevice(e.pointerType === 'mouse' ? 'kbd' : 'touch'), { capture: true });
+  }
+
+  /** Raise a navigation action from an on-screen control. */
+  trigger(a: NavAction) { this.emit(a); }
+  onNav(fn: (a: NavAction) => void) { this.listeners.push(fn); }
+  private emit(a: NavAction) { for (const l of this.listeners) l(a); }
+  private setDevice(d: Device) { if (d !== this.lastDevice) { this.lastDevice = d; this.onDeviceChange?.(d); } }
+
+  /** Call once per frame. */
+  poll(dt: number) {
+    const pads = navigator.getGamepads?.() ?? [];
+    this.pad = null;
+    for (const p of pads) if (p && p.connected) { this.pad = p; break; }
+    const p = this.pad; if (!p) return;
+    const b = p.buttons.map(x => x.pressed);
+    const pressed = (i: number) => b[i] && !this.prevButtons[i];
+    if (b.some(Boolean) || p.axes.some(a => Math.abs(a) > 0.5)) this.setDevice('pad');
+    if (pressed(PAD.A)) this.emit('confirm');
+    if (pressed(PAD.B)) this.emit('back');
+    if (pressed(PAD.START)) this.emit('pause');
+    if (pressed(PAD.BACK)) this.emit('debug');
+    if (pressed(PAD.UP)) this.emit('up'); if (pressed(PAD.DOWN)) this.emit('down');
+    if (pressed(PAD.LEFT)) this.emit('left'); if (pressed(PAD.RIGHT)) this.emit('right');
+    // left stick acts like a d-pad with key repeat
+    const ax = p.axes[0] ?? 0, ay = p.axes[1] ?? 0;
+    const dir: NavAction | null = Math.abs(ax) > 0.6 ? (ax > 0 ? 'right' : 'left') : Math.abs(ay) > 0.6 ? (ay > 0 ? 'down' : 'up') : null;
+    if (dir !== this.stickHeld) { this.stickHeld = dir; this.stickTimer = 0.38; if (dir) this.emit(dir); }
+    else if (dir) { this.stickTimer -= dt; if (this.stickTimer <= 0) { this.stickTimer = 0.13; this.emit(dir); } }
+    this.prevButtons = b;
+  }
+
+  raceControls(invertY: boolean, out: Controls): Controls {
+    const k = this.keys;
+    let sx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    let sy = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    let brake = k.has('Space') ? 1 : 0;
+    let boost = k.has('ShiftLeft') || k.has('ShiftRight');
+    let perk = k.has('KeyE');
+    const p = this.pad;
+    if (p) {
+      const dz = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
+      const ax = dz(p.axes[0] ?? 0), ay = dz(p.axes[1] ?? 0);
+      if (ax) sx = ax;
+      if (ay) sy = -ay;
+      const bt = (i: number) => p.buttons[i]?.value ?? 0;
+      brake = Math.max(brake, bt(PAD.LT), bt(PAD.B));
+      boost = boost || bt(PAD.A) > 0.5 || bt(PAD.RB) > 0.5 || bt(PAD.RT) > 0.5;
+      perk = perk || bt(PAD.Y) > 0.5 || bt(PAD.LB) > 0.5;
+    }
+    const t = this.touch;
+    if (t.sx || t.sy) { sx = t.sx; sy = t.sy; } // thumb stick, when touched, always wins
+    else if (this.tilt.enabled && this.lastDevice === 'touch') { sx = this.tilt.sx; sy = this.tilt.sy; }
+    brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk;
+    if (invertY) sy = -sy;
+    out.steerX = Math.max(-1, Math.min(1, sx)); out.steerY = Math.max(-1, Math.min(1, sy));
+    out.brake = brake; out.throttle = 1 - brake * 0.8; out.boost = boost; out.perk = perk;
+    return out;
+  }
+}

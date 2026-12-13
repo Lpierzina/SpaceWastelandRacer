@@ -1,0 +1,287 @@
+import './ui/styles.css';
+import { Track } from './game/track';
+import { TRACK01 } from './data/track01';
+import { Race, idleControls, type Controls, type RaceEvent } from './game/race';
+import { AiPilot } from './game/ai';
+import { shipStats } from './game/stats';
+import { prizeFor } from './game/economy';
+import { applyMissions } from './game/missions';
+import { RACERS, racerById } from './data/racers';
+import { MISSIONS } from './data/missions';
+import type { PartCategory } from './data/parts';
+import { deserialize, serialize, type SaveData } from './core/save';
+import { Input, type NavAction } from './core/input';
+import { AudioSys } from './core/audio';
+import { createPlatform, ACHIEVEMENTS, type Platform } from './platform';
+import { GameView } from './render/view';
+import { Hud } from './ui/hud';
+import { TouchControls } from './ui/touch';
+import { MenuHost, h } from './ui/menu';
+import { Screens, type AppApi, type ResultData } from './ui/screens';
+
+const SIM_DT = 1 / 120;
+
+type Mode = 'menu' | 'race' | 'paused' | 'results';
+
+class App implements AppApi {
+  save!: SaveData;
+  platform: Platform;
+  menu: MenuHost;
+  private ui = document.getElementById('ui')!;
+  private input = new Input();
+  private audio = new AudioSys();
+  private view!: GameView;
+  private track = new Track(TRACK01);
+  private hud = new Hud();
+  private touch = new TouchControls(this.input, () => this.pause());
+  private screens = new Screens(this);
+  private mode: Mode = 'menu';
+  private race: Race | null = null;
+  private pilots: AiPilot[] = [];
+  private controls: Controls[] = [];
+  private playerControls = idleControls();
+  private acc = 0;
+  private last = performance.now();
+  private time = 0;
+  private lastCount = 4;
+  private debug: HTMLElement | null = null;
+  private fps = 60;
+  private tiltWarned = false;
+
+  constructor() {
+    this.platform = createPlatform(id => this.announceAchievement(id));
+    this.menu = new MenuHost(this.ui, this.audio);
+  }
+
+  async boot() {
+    const loading = h('div', 'loading', 'LOADING THE VEIL…'); this.ui.append(loading);
+    const raw = await this.platform.save.load();
+    this.save = deserialize(raw);
+    // first launch on a phone or tablet: start on the light graphics preset
+    if (raw === null && this.input.lastDevice === 'touch') {
+      this.save.settings.quality = 'low';
+      this.save.settings.resolutionScale = Math.min(window.devicePixelRatio || 1, 2) > 1.5 ? 0.8 : 1;
+    }
+    this.hud.el.append(this.touch.el);
+    await new Promise(r => setTimeout(r, 30));
+    const s = this.save.settings;
+    this.view = new GameView(document.getElementById('game') as HTMLCanvasElement, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
+    this.view.setTrack(this.track);
+    this.hud.setTrack(this.track);
+    this.applySettings();
+    loading.remove();
+    addEventListener('resize', () => this.view.resize());
+    // pause when the window loses focus (also covers the Steam overlay)
+    addEventListener('blur', () => { if (this.mode === 'race') this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'race') this.pause(); });
+    this.input.onNav(a => this.onNav(a));
+    const onDevice = (d: typeof this.input.lastDevice) => {
+      this.menu.setDevice(d);
+      document.body.classList.toggle('kbd-hidden', d === 'pad');
+      document.body.classList.toggle('touch', d === 'touch');
+    };
+    this.input.onDeviceChange = d => { onDevice(d); this.updateTiltMode(); }; onDevice(this.input.lastDevice);
+    // tilt: show the live tilt on the stick knob; switch tilt mode on as soon as the sensor starts reporting
+    this.input.tilt.onUpdate = (sx, sy) => {
+      if (!document.body.classList.contains('tilt') && this.wantsTilt()) this.updateTiltMode();
+      if (this.input.tilt.enabled && this.mode === 'race') this.touch.showTilt(sx, sy);
+    };
+    const unlock = () => { this.audio.unlock(); this.audio.setMusic(true); };
+    addEventListener('pointerdown', unlock); addEventListener('touchend', unlock); addEventListener('keydown', unlock); addEventListener('gamepadconnected', unlock);
+    this.screens.title();
+    requestAnimationFrame(t => this.frame(t));
+  }
+
+  // ---------------------------------------------------------------- AppApi
+  persist() { void this.platform.save.save(serialize(this.save)); }
+  applySettings() {
+    const s = this.save.settings;
+    this.audio.setVolumes(s.master, s.music, s.sfx);
+    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
+    this.platform.info.setFullscreen(s.fullscreen);
+    this.input.tilt.sensitivity = s.tiltSensitivity;
+    this.updateTiltMode();
+  }
+
+  // ---------------------------------------------------------------- tilt steering (phones / tablets)
+  private wantsTilt() { return this.save.settings.touchSteer === 'tilt' && this.input.lastDevice === 'touch'; }
+  private updateTiltMode() {
+    const on = this.wantsTilt() && this.input.tilt.available;
+    this.input.tilt.enabled = on;
+    document.body.classList.toggle('tilt', on);
+    if (!on) this.touch.showTilt(0, 0);
+  }
+  /** Ask for motion access if needed. Must run inside a tap handler (iOS shows its permission prompt then). */
+  private ensureTilt(): Promise<boolean> {
+    if (this.input.tilt.available) return Promise.resolve(true);
+    return this.input.tilt.request().then(ok => {
+      this.updateTiltMode();
+      if (!ok && !this.tiltWarned) {
+        this.tiltWarned = true;
+        this.notify('Tilt steering unavailable', 'Using the thumb stick. Motion sensors need permission and an https:// page.');
+      }
+      return ok;
+    });
+  }
+  showTouchOptions() { return this.input.lastDevice === 'touch' || this.input.tilt.available; }
+  setTouchSteer(mode: 'tilt' | 'stick', done: () => void) {
+    const s = this.save.settings;
+    s.touchSteer = mode;
+    const finish = () => { this.applySettings(); this.persist(); done(); };
+    if (mode === 'tilt') this.ensureTilt().then(ok => { if (!ok) s.touchSteer = 'stick'; finish(); });
+    else finish();
+  }
+  private notify(title: string, text: string) {
+    const el = h('div', 'ach', `<b>${title}</b>${text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200);
+  }
+  onBought(_cat: PartCategory, tier: number) {
+    this.audio.buy();
+    this.platform.achievements.unlock('FIRST_PART');
+    if (tier === 3) this.platform.achievements.unlock('FULL_UPGRADE');
+  }
+
+  startRace(racerId: string) {
+    this.save.lastRacer = racerId; this.persist();
+    this.audio.unlock();
+    // called from the tap that starts the race, so iOS can show its motion-permission prompt here
+    if (this.wantsTilt()) void this.ensureTilt();
+    this.input.tilt.calibrate();
+    const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut
+    const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
+    const me = racerById(racerId);
+    // AI rivals on the grid first, player starts at the back
+    const rivals = RACERS.filter(r => r.id !== me.id);
+    this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
+    race.addShip(me, shipStats(me, this.save), true);
+    this.race = race;
+    this.controls = race.ships.map(() => idleControls());
+    this.view.setShips(race.ships);
+    this.hud.baseCredits = this.save.credits;
+    this.ui.querySelector('.hud')?.remove();
+    this.hud.el.style.display = '';
+    this.ui.prepend(this.hud.el);
+    this.menu.close();
+    this.mode = 'race'; this.acc = 0; this.lastCount = 4;
+    if (this.wantsTilt()) this.hud.toast('HOLD STEADY · CENTRING TILT', '#ffd04a');
+    // keep the OS from flipping landscape/portrait while the player turns the device (works where supported, e.g. Android fullscreen)
+    if (this.wantsTilt()) {
+      const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
+      o?.lock?.(o.type).catch(() => { /* not supported (iOS, desktop) */ });
+    }
+  }
+  resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate(); this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
+  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id); }
+  quitToMenu() { screen.orientation?.unlock?.(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
+
+  private pause() { if (this.mode !== 'race') return; this.touch.release(); this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
+
+  private onNav(a: NavAction) {
+    if (a === 'debug') { this.toggleDebug(); return; }
+    if (this.menu.active && this.mode !== 'race') { this.menu.nav(a); return; }
+    if (this.mode === 'race' && (a === 'pause')) this.pause();
+  }
+
+  private announceAchievement(id: string) {
+    const a = ACHIEVEMENTS[id]; if (!a) return;
+    const el = h('div', 'ach', `<b>🏆 ${a.name}</b>${a.text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200);
+  }
+
+  private toggleDebug() {
+    if (this.debug) { this.debug.remove(); this.debug = null; return; }
+    this.debug = h('div', 'debug'); this.ui.append(this.debug);
+  }
+
+  // ---------------------------------------------------------------- loop
+  private frame(now: number) {
+    requestAnimationFrame(t => this.frame(t));
+    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.time += dt;
+    this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
+    this.input.poll(dt);
+    this.audio.updateMusic();
+    const race = this.race;
+    if (race && (this.mode === 'race' || this.mode === 'results')) {
+      const player = race.ships.find(s => s.isPlayer)!;
+      this.input.raceControls(this.save.settings.invertY, this.playerControls);
+      this.acc += dt;
+      while (this.acc >= SIM_DT) {
+        this.acc -= SIM_DT;
+        this.view.snapshot();
+        for (const p of this.pilots) this.controls[p.ship.id] = p.update(race, SIM_DT);
+        this.controls[player.id] = this.mode === 'race' ? this.playerControls : idleControls();
+        race.step(SIM_DT, this.controls);
+        this.handleEvents(race.drainEvents(), race);
+      }
+      if (race.phase === 'countdown') {
+        const n = Math.ceil(race.countdown);
+        // re-centre tilt on every count so the neutral pose is how the player holds the device at GO
+        if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); this.input.tilt.calibrate(); }
+      }
+      this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
+      this.view.renderRace(race, player, this.acc / SIM_DT, dt, this.time);
+      this.hud.update(race, player, dt);
+      if (race.phase === 'done' && this.mode === 'race') this.finishRace(race);
+    } else if (race && this.mode === 'paused') {
+      this.view.renderRace(race, race.ships.find(s => s.isPlayer)!, 1, 0, this.time);
+    } else {
+      this.view.renderAttract(dt, this.time);
+    }
+    if (this.debug) {
+      const i = this.view.info();
+      this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`;
+    }
+  }
+
+  private handleEvents(events: RaceEvent[], race: Race) {
+    if (!events.length) return;
+    this.view.onEvents(events, race);
+    for (const e of events) {
+      switch (e.type) {
+        case 'go': this.audio.countdown(true); break;
+        case 'hit': if (e.ship.isPlayer) { if (e.smashed) this.audio.smash(); else this.audio.hit(e.strength); } break;
+        case 'wall': if (e.ship.isPlayer) this.audio.wall(); break;
+        case 'gate': if (e.ship.isPlayer) this.audio.gate(); break;
+        case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED  +2s', '#ff6070'); } break;
+        case 'pickup':
+          if (!e.ship.isPlayer) break;
+          if (e.pickup.kind === 'salvage') this.audio.pickup();
+          else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
+          else { this.audio.blackBox(); const found = new Set([...(this.save.missions.blackBox.found ?? []), ...e.ship.blackBoxes]); this.hud.toast(`BLACK BOX ${found.size} / 3`, '#ff5050'); }
+          break;
+        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.toast(e.lap === race.laps - 1 ? 'FINAL LAP' : `LAP ${e.lap + 1}`, '#3ff0ff'); } break;
+        case 'finish': if (e.ship.isPlayer) { this.audio.lap(); this.hud.toast(`FINISHED ${e.place}${['st', 'nd', 'rd'][e.place - 1] ?? 'th'}`, '#ffd04a'); } break;
+        case 'destroyed': if (e.ship.isPlayer) this.audio.explode(); break;
+        case 'shortcut': if (e.ship.isPlayer) this.hud.toast('REACTOR SHORTCUT', '#ff8040'); break;
+        case 'ghost': if (e.ship.isPlayer) this.hud.toast('GHOST LINE', '#7ff8ff'); break;
+      }
+    }
+  }
+
+  private finishRace(race: Race) {
+    this.mode = 'results'; this.touch.release();
+    const player = race.ships.find(s => s.isPlayer)!;
+    const place = race.placeOf(player);
+    const prize = prizeFor(place);
+    let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits };
+    const m = applyMissions(save, { place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes, shortcuts: player.shortcuts });
+    save = m.save;
+    const bestLap = player.lapTimes.length ? Math.min(...player.lapTimes) : Infinity;
+    const prevBest = save.bestLaps[this.track.def.id] ?? Infinity;
+    const newBestLap = bestLap < prevBest;
+    if (newBestLap) save.bestLaps = { ...save.bestLaps, [this.track.def.id]: bestLap };
+    save.stats = { races: save.stats.races + 1, wins: save.stats.wins + (place === 1 ? 1 : 0), podiums: save.stats.podiums + (place <= 3 ? 1 : 0), debrisHits: save.stats.debrisHits + player.hits };
+    this.save = save; this.persist();
+    const ach = this.platform.achievements;
+    ach.unlock('FIRST_FINISH');
+    if (place === 1) ach.unlock('FIRST_WIN');
+    if (player.hits === 0) ach.unlock('CLEAN_RACE');
+    if (MISSIONS.every(mm => save.missions[mm.id].done)) ach.unlock('ALL_MISSIONS');
+    if (m.completed.length) this.audio.mission();
+    const data: ResultData = {
+      rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
+      place, prize, salvageCredits: player.credits, missionsDone: m.completed, bestLap, newBestLap, hits: player.hits,
+    };
+    setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 1200);
+  }
+}
+
+new App().boot();

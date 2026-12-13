@@ -1,0 +1,206 @@
+import { RACERS, type RacerDef } from '../data/racers';
+import { PART_LINES, SPECIAL_PARTS, type PartCategory } from '../data/parts';
+import { MISSIONS, PRIZES, type MissionDef } from '../data/missions';
+import type { SaveData, Quality } from '../core/save';
+import type { Platform } from '../platform/types';
+import { effectiveStats } from '../game/stats';
+import { buyNext, nextTier } from '../game/economy';
+import { shipArt } from '../render/shipMesh';
+import { MenuHost, button, h, type Item } from './menu';
+import { fmtTime } from './hud';
+import type { Stats } from '../data/racers';
+
+export interface AppApi {
+  save: SaveData;
+  platform: Platform;
+  menu: MenuHost;
+  startRace(racerId: string): void;
+  persist(): void;
+  applySettings(): void;
+  onBought(cat: PartCategory, tier: number): void;
+  resume(): void;
+  restart(): void;
+  quitToMenu(): void;
+  /** Phones/tablets: switch steering between tilt and thumb stick (asks for motion permission where needed). */
+  setTouchSteer(mode: 'tilt' | 'stick', done: () => void): void;
+  /** Whether the settings screen should offer touch/tilt options. */
+  showTouchOptions(): boolean;
+}
+
+export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
+export interface ResultData {
+  rows: ResultRow[];
+  place: number;
+  prize: number;
+  salvageCredits: number;
+  missionsDone: MissionDef[];
+  bestLap: number;
+  newBestLap: boolean;
+  hits: number;
+}
+
+const STAT_KEYS: [keyof Stats, string][] = [['speed', 'SPEED'], ['armor', 'ARMOR'], ['handling', 'HANDLING'], ['boost', 'BOOST']];
+const credits = (n: number) => `₡ ${n.toLocaleString()}`;
+const artCache = new Map<string, string>();
+const shipImg = (r: RacerDef) => { let u = artCache.get(r.ship); if (!u) { u = shipArt(r.ship, 384).toDataURL(); artCache.set(r.ship, u); } return u; };
+
+function statBars(s: Stats, next?: Stats) {
+  return STAT_KEYS.map(([k, l]) => {
+    const now = Math.min(13, s[k]), nx = next ? Math.min(13, next[k]) : now;
+    return `<div class="stat"><span>${l} ${now}${nx > now ? ` → ${nx}` : ''}</span><div class="bar">${nx > now ? `<i class="next" style="width:${nx / 13 * 100}%"></i>` : ''}<i style="width:${now / 13 * 100}%"></i></div></div>`;
+  }).join('');
+}
+
+export class Screens {
+  constructor(private app: AppApi) {}
+  private get save() { return this.app.save; }
+
+  title() {
+    const el = h('div', 'screen title');
+    const brand = h('div', 'brand'); brand.append(h('h1', 'logo', 'SPACEWASTE<br>RACER'), h('div', 'tag', 'WRECK RACING · LYRA NEBULA CIRCUIT'));
+    el.append(brand);
+    const menu = h('div', 'menu');
+    const items: Item[] = [
+      button('Race', 'Track 01 · The Veil Graveyard', () => this.racerSelect()),
+      button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
+      button('Missions', `${MISSIONS.filter(m => this.save.missions[m.id].done).length} / ${MISSIONS.length} complete`, () => this.missions()),
+      button('Settings', 'Audio, graphics, controls', () => this.settings(() => this.title())),
+    ];
+    if (this.app.platform.info.canQuit) items.push(button('Quit', '', () => this.app.platform.info.quit()));
+    items.forEach(i => menu.append(i.el));
+    el.append(menu);
+    const top = h('div', 'topbar'); top.append(h('div', 'tag', 'v0.1 prototype'), h('div', 'credits', credits(this.save.credits))); el.append(top);
+    this.app.menu.show({ el, items, prompts: ['confirm'] });
+  }
+
+  racerSelect() {
+    const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
+    const wrap = h('div', 'cards');
+    const items: Item[] = RACERS.map(r => {
+      const c = h('div', 'card'); c.style.setProperty('--c', r.color);
+      c.innerHTML = `<img src="${shipImg(r)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
+        <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
+        <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
+      wrap.append(c);
+      return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
+    });
+    el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every racer'));
+    const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
+    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.title(), prompts: ['select', 'back'] });
+  }
+
+  garage(focus = 0) {
+    const el = h('div', 'screen solid');
+    const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'credits', credits(this.save.credits))); el.append(top);
+    const racer = RACERS.find(r => r.id === this.save.lastRacer) ?? RACERS[0];
+    const split = h('div', 'split');
+    const rows = h('div', 'rows garage-rows');
+    const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);
+    const renderSide = (cat?: PartCategory) => {
+      const now = effectiveStats(racer, this.save.owned);
+      let next: Stats | undefined;
+      if (cat) { const t = nextTier(this.save, cat); if (t) next = effectiveStats(racer, { ...this.save.owned, [cat]: t.tier }); }
+      side.innerHTML = `<img src="${shipImg(racer)}" alt=""><div class="nm" style="font-weight:900">${racer.shipName}</div>
+        <div class="cl" style="font-family:var(--mono);color:var(--dim);margin-bottom:8px">Preview: ${racer.name}</div>${statBars(now, next)}
+        ${this.save.specials.map(s => `<div class="perk">${SPECIAL_PARTS[s]?.name}: ${SPECIAL_PARTS[s]?.text}</div>`).join('')}`;
+    };
+    const items: Item[] = PART_LINES.map(line => {
+      const owned = this.save.owned[line.category]; const t = nextTier(this.save, line.category);
+      const row = h('div', 'row');
+      row.innerHTML = `<div><div class="t">${line.label}</div><div class="d">${line.blurb}</div></div>
+        <div class="pips">${[1, 2, 3].map(i => `<b class="${i <= owned ? 'on' : ''}"></b>`).join('')}</div>
+        <div class="d">${t ? `Next: ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${line.tiers[owned - 1].name}` : ''}</div>
+        <div class="price ${t && t.price > this.save.credits ? 'no' : ''}">${t ? credits(t.price) : 'MAX'}</div>`;
+      rows.append(row);
+      return { el: row, twoTap: true, onConfirm: () => {
+        const r = buyNext(this.save, line.category);
+        if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(PART_LINES.indexOf(line)); }
+      } };
+    });
+    const back = button('Back', '', () => this.title()); items.push(back); rows.append(back.el);
+    split.append(rows, side); el.append(split);
+    renderSide(PART_LINES[focus]?.category);
+    this.app.menu.show({ el, items, focus, onBack: () => this.title(), onFocus: i => renderSide(PART_LINES[i]?.category), prompts: ['buy', 'back'] });
+  }
+
+  missions() {
+    const el = h('div', 'screen solid'); el.append(h('h2', '', 'MISSIONS'), h('div', 'tag', 'TRACK 01 · THE VEIL GRAVEYARD'));
+    const rows = h('div', 'rows');
+    const items: Item[] = MISSIONS.map(m => {
+      const p = this.save.missions[m.id];
+      const row = h('div', 'row mrow');
+      row.innerHTML = `<div><div class="t">${m.name}</div><div class="d">${m.text}</div></div>
+        <div><div class="bar" style="--c:${p.done ? '#8dff9a' : '#3ff0ff'}"><i style="width:${p.progress / m.goal * 100}%"></i></div><div class="d">${p.progress} / ${m.goal}${m.perRace ? ' (in one race)' : ''}</div></div>
+        <div class="${p.done ? 'done' : 'price'}">${p.done ? 'COMPLETE' : m.rewardText}</div>`;
+      rows.append(row); return { el: row };
+    });
+    const back = button('Back', '', () => this.title()); items.push(back); rows.append(back.el);
+    el.append(rows, h('div', 'tag', `PRIZE PURSE  1st ${credits(PRIZES[0])} · 2nd ${credits(PRIZES[1])} · 3rd ${credits(PRIZES[2])} · 4th ${credits(PRIZES[3])}`));
+    this.app.menu.show({ el, items, focus: items.length - 1, onBack: () => this.title(), prompts: ['back'] });
+  }
+
+  settings(onBack: () => void, focus = 0) {
+    const el = h('div', 'screen solid'); el.append(h('h2', '', 'SETTINGS'));
+    const s = this.save.settings; const box = h('div', 'menu');
+    const redraw = (i: number) => this.settings(onBack, i);
+    const apply = (i: number) => { this.app.applySettings(); this.app.persist(); redraw(i); };
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const row = (label: string, val: string, left: () => void, right: () => void, confirm?: () => void): Item => {
+      const e = h('div', 'btn set', `<span>${label}</span><span class="val"><b class="arr" data-dir="-1">◀</b><span>${val}</span><b class="arr" data-dir="1">▶</b></span>`); return { el: e, onLeft: left, onRight: right, onConfirm: confirm ?? right };
+    };
+    const vol = (k: 'master' | 'music' | 'sfx', i: number) => row(k === 'sfx' ? 'Effects volume' : k === 'music' ? 'Music volume' : 'Master volume', pct(s[k]),
+      () => { s[k] = Math.max(0, Math.round((s[k] - 0.1) * 10) / 10); apply(i); }, () => { s[k] = Math.min(1, Math.round((s[k] + 0.1) * 10) / 10); apply(i); });
+    const qs: Quality[] = ['low', 'medium', 'high'];
+    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
+    const items: Item[] = [
+      vol('master', 0), vol('music', 1), vol('sfx', 2),
+      row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(2, qs.indexOf(s.quality) + 1)]; apply(3); }),
+      row('Resolution scale', pct(s.resolutionScale), () => { s.resolutionScale = Math.max(0.5, Math.round((s.resolutionScale - 0.1) * 10) / 10); apply(4); }, () => { s.resolutionScale = Math.min(1, Math.round((s.resolutionScale + 0.1) * 10) / 10); apply(4); }),
+      tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
+    ];
+    if (this.app.showTouchOptions()) {
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(8));
+      items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
+      items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(9); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(9); }));
+    }
+    items.push(button('Back', '', onBack));
+    items.forEach(i => box.append(i.el)); box.classList.add('settings');
+    el.append(box, h('div', 'tag controls-help', this.app.menu.device === 'touch'
+      ? (s.touchSteer === 'tilt'
+        ? 'Touch: rotate the device like a wheel to steer, pull the top toward you / push it away to climb / dive · dragging on the left half overrides · BOOST / BRAKE / PERK on the right'
+        : 'Touch: drag on the left half to steer · BOOST / BRAKE / PERK buttons on the right · II to pause')
+      : 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · perk E / Y · pause Esc / Start'));
+    this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
+  }
+
+  pause() {
+    const el = h('div', 'screen'); el.append(h('h2', '', 'PAUSED'));
+    const menu = h('div', 'menu');
+    const items = [
+      button('Resume', '', () => this.app.resume()),
+      button('Restart race', '', () => this.app.restart()),
+      button('Settings', '', () => this.settings(() => this.pause())),
+      button('Quit to menu', 'Race progress is lost', () => this.app.quitToMenu()),
+    ];
+    items.forEach(i => menu.append(i.el)); el.append(menu);
+    this.app.menu.show({ el, items, onBack: () => this.app.resume() });
+  }
+
+  results(r: ResultData) {
+    const el = h('div', 'screen'); el.append(h('h2', '', r.place === 1 ? 'VICTORY' : `FINISHED ${r.place}${['st', 'nd', 'rd'][r.place - 1] ?? 'th'}`));
+    const t = h('table', 'res');
+    t.innerHTML = r.rows.map((row, i) => `<tr class="${row.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td style="color:${row.color}">●</td><td>${row.name}</td><td class="n">${fmtTime(row.time)}</td></tr>`).join('');
+    const earn = h('div', 'panel earn');
+    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b><br>Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
+      ${r.missionsDone.map(m => `Mission complete: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
+      Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
+      Total credits: <b>${credits(this.save.credits)}</b>`;
+    const menu = h('div', 'menu menu-row');
+    const items = [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(); }), button('Main menu', '', () => this.app.quitToMenu())];
+    items.forEach(i => menu.append(i.el));
+    el.append(t, earn, menu);
+    this.app.menu.show({ el, items, horizontal: true, prompts: ['confirm'] });
+  }
+}
