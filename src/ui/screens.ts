@@ -38,6 +38,8 @@ export interface ResultData {
   place: number;
   prize: number;
   salvageCredits: number;
+  /** credits earned by flying well: near-miss combos and perfect gates */
+  styleCredits: number; nearMisses: number; bestCombo: number; perfectGates: number;
   missionsDone: MissionDef[];
   bestLap: number;
   newBestLap: boolean;
@@ -118,6 +120,7 @@ export class Screens {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       c.innerHTML = `<img src="${shipImg(r)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
+        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>Once per lap.</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
@@ -213,9 +216,9 @@ export class Screens {
     items.forEach(i => box.append(i.el)); box.classList.add('settings');
     el.append(box, h('div', 'tag controls-help', this.app.menu.device === 'touch'
       ? (s.touchSteer === 'tilt'
-        ? 'Touch: rotate the device like a wheel to steer, pull the top toward you / push it away to climb / dive · dragging on the left half overrides · BOOST / BRAKE / PERK on the right'
-        : 'Touch: drag on the left half to steer · BOOST / BRAKE / PERK buttons on the right · II to pause')
-      : 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · perk E / Y · pause Esc / Start'));
+        ? 'Touch: rotate the device like a wheel to steer, pull the top toward you / push it away to climb / dive · dragging on the left half overrides · BOOST / BRAKE / ability on the right'
+        : 'Touch: drag on the left half to steer · BOOST / BRAKE / ability buttons on the right · II to pause')
+      : 'Controls: steer WASD / arrows / left stick · boost Shift / A / RT · brake Space / LT · ability E / Y / LB · pause Esc / Start'));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
@@ -238,6 +241,7 @@ export class Screens {
     t.innerHTML = r.rows.map((row, i) => `<tr class="${row.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td style="color:${row.color}">●</td><td>${row.name}</td><td class="n">${fmtTime(row.time)}</td></tr>`).join('');
     const earn = h('div', 'panel earn');
     earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b><br>Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
+      Flying bonus: <b>${credits(r.styleCredits)}</b> <span class="dim">(${r.nearMisses} near misses · best combo ×${r.bestCombo} · ${r.perfectGates} perfect gates)</span><br>
       ${r.missionsDone.map(m => `Mission complete: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
       Total credits: <b>${credits(this.save.credits)}</b>`;

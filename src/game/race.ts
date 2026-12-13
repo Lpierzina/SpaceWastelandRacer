@@ -1,4 +1,4 @@
-import type { RacerDef } from '../data/racers';
+import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/missions';
 import { Track, type Obstacle, type Pickup } from './track';
 import type { ShipStats } from './stats';
@@ -24,10 +24,43 @@ export const FLIGHT = {
   scrapeSpeedKeep: 0.94, scrapeKnock: 22, scrapeDamage: 0.3,
   /** passing this close (beyond contact distance) without touching counts as a near miss */
   nearMissMargin: 6, nearMissBoost: 0.07,
-  /** steering: how fast lateral speed builds and settles (same top lateral speed, snappier response) */
-  lateralAccelMul: 1.3, lateralDamping: 4.2,
-  /** steering assist: look-ahead time and strength of the nudge away from debris about to be clipped */
-  assistLookahead: 0.5, assistStrength: 0.6,
+  /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
+  comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
+  /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
+  perfectGate: 0.3, perfectGateCredits: 15, perfectGateBoost: 0.03,
+
+  // ---- free flight. The ship flies where its nose points; the nose is steered, not the position.
+  /** how quickly the turn rate follows the stick (1/s) */
+  turnResponse: 8,
+  /** furthest the nose may point away from the track direction, rad (no flying backwards) */
+  maxYaw: 1.05, maxPitch: 0.8,
+  /** climbing / diving turns a little slower than turning left / right */
+  pitchRate: 0.85,
+  /** with the stick centred the nose swings back to the track direction (1/s); holding the stick weakens that */
+  alignFree: 3, alignHeld: 1.5,
+  /** share of the track's own bends that the ship follows by itself; the rest you steer (more with assist on) */
+  curveCarry: 0.55, curveCarryAssist: 0.75,
+  /** cap on the bend left for you to steer, rad per unit travelled (hairpins stay flyable) */
+  maxCurveDrift: 0.0028,
+  /** knock-backs and bumps push the ship sideways; that slide fades at this rate (1/s) */
+  slideDamping: 3.5,
+  /** soft edge of the flight zone: over this band the nose is turned back toward the middle */
+  edgeBand: 16, edgeTurn: 2.6, edgeDamp: 10,
+
+  /** steering assist: look-ahead time, sideways push and strength of the nudge away from debris about to be clipped */
+  assistLookahead: 0.5, assistAccel: 1.3, assistStrength: 0.6,
+};
+
+/** Signature abilities: one use per lap each (see Race.useAbility). */
+export const ABILITY = {
+  /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
+  towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75 },
+  /** Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you */
+  phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5 },
+  /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line */
+  ramCharge: { time: 3, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70 },
+  /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment */
+  empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5 },
 };
 const RESPAWN_TIME = 3;
 const GATE_PENALTY = 2;
@@ -39,7 +72,14 @@ export class Ship {
   readonly isPlayer: boolean;
   /** unwrapped distance travelled since the start line (negative on the grid) */
   progress: number;
-  x = 0; y = 0; v = 0; vx = 0; vy = 0;
+  /** position in the cross-section (track-local) and forward speed along the nose */
+  x = 0; y = 0; v = 0;
+  /** sideways slide from knocks and bumps (fades out) */
+  vx = 0; vy = 0;
+  /** free flight: where the nose points relative to the track direction (rad, + = right / up) and how fast it turns */
+  yaw = 0; pitch = 0; yawRate = 0; pitchRate = 0;
+  /** 0..1: how deep the ship is in the soft edge of the flight zone */
+  edge = 0;
   hull: number;
   boost = 1;
   boosting = false;
@@ -62,8 +102,6 @@ export class Ship {
   missedGates = 0;
   blackBoxes: string[] = [];
   shortcuts = 0;
-  ghost = 0;
-  private ghostLap = -1;
   drafting = false;
   /** AI: speed multiplier from skill and rubber-banding */
   aiSpeed = 1;
@@ -82,6 +120,16 @@ export class Ship {
   /** hits taken in a Crossfire section (Track 03 mission) */
   crossfireHits = 0;
   readonly nearSeen = new Map<number, number>();
+  /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
+  combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
+  /** ability: lap it was last used on, seconds of effect left, hook target, uses this race */
+  abilityLap = -1; abilityT = 0; abilityUses = 0;
+  hookTarget: Ship | null = null;
+  /** seconds left of being jammed by an EMP pulse */
+  jammed = 0;
+  /** knocked by a ram charge recently (one shove per contact) */
+  rammedUntil = 0;
+  private perkHeld = false;
 
   constructor(id: number, racer: RacerDef, st: ShipStats, isPlayer: boolean, gridProgress: number, gridX: number) {
     this.id = id; this.racer = racer; this.st = st; this.isPlayer = isPlayer;
@@ -102,15 +150,26 @@ export class Ship {
     }
     return counted;
   }
-  tryGhost(): boolean { if (this.ghostLap === this.lap) return false; this.ghostLap = this.lap; this.ghost = 5; return true; }
+  get ability(): AbilityId { return this.racer.ability; }
+  /** the ability can be fired: once per lap */
+  get abilityReady() { return this.abilityLap !== this.lap && !this.finished && this.respawn <= 0; }
+  get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
+  get ramming() { return this.abilityT > 0 && this.racer.ability === 'ramCharge'; }
+  /** sideways speed in the cross-section: where the nose points plus any slide */
+  get latVx() { return this.v * Math.sin(this.yaw) * Math.cos(this.pitch) + this.vx; }
+  get latVy() { return this.v * Math.sin(this.pitch) + this.vy; }
+  /** true on the step the ability button goes down */
+  pressed(button: boolean) { const p = button && !this.perkHeld; this.perkHeld = button; return p; }
+  /** forget any steering / heading (respawn, teleports in tests) */
+  resetHeading() { this.yaw = this.pitch = this.yawRate = this.pitchRate = 0; this.vx = this.vy = 0; }
 }
 
 export type RaceEvent =
   | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean }
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
-  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle }
-  | { type: 'gate'; ship: Ship; index: number }
+  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number }
+  | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number }
   | { type: 'lap'; ship: Ship; lap: number; time: number }
@@ -118,7 +177,10 @@ export type RaceEvent =
   | { type: 'destroyed'; ship: Ship }
   | { type: 'respawned'; ship: Ship }
   | { type: 'shortcut'; ship: Ship }
-  | { type: 'ghost'; ship: Ship }
+  | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
+  | { type: 'abilityFail'; ship: Ship }
+  | { type: 'hookSling'; ship: Ship; target: Ship }
+  | { type: 'rammed'; ship: Ship; victim: Ship }
   | { type: 'go' };
 
 export type RacePhase = 'countdown' | 'racing' | 'done';
@@ -164,45 +226,36 @@ export class Race {
     this.time += dt;
     const tr = this.track, L = tr.length, R = tr.def.radius;
     for (const sh of this.ships) {
-      const c = sh.finished && sh.isPlayer ? autoPilot(sh) : controls[sh.id] ?? idleControls();
-      if (sh.ghost > 0) sh.ghost -= dt;
+      const c = sh.finished && sh.isPlayer ? autoPilot(tr, sh) : controls[sh.id] ?? idleControls();
       if (sh.grace > 0) sh.grace -= dt;
+      if (sh.jammed > 0) sh.jammed -= dt;
       if (sh.respawn > 0) {
-        sh.respawn -= dt;
+        sh.respawn -= dt; sh.abilityT = 0; sh.hookTarget = null;
         if (sh.respawn <= 0) {
-          sh.progress = sh.lastGateProgress; sh.x = sh.lastGateX; sh.y = sh.lastGateY; sh.vx = sh.vy = 0;
+          sh.progress = sh.lastGateProgress; sh.x = sh.lastGateX; sh.y = sh.lastGateY; sh.resetHeading();
           sh.v = sh.st.maxSpeed * 0.35; sh.hull = sh.st.maxHull; sh.boost = Math.max(sh.boost, 0.3);
           this.events.push({ type: 'respawned', ship: sh });
         }
         continue;
       }
-      if (c.perk && sh.st.perk === 'ghostLine' && sh.tryGhost()) this.events.push({ type: 'ghost', ship: sh });
-      // boost
-      sh.boosting = c.boost && sh.boost > 0.01 && c.throttle > 0.1;
+      if (sh.pressed(c.perk)) this.useAbility(sh);
+      this.updateAbility(sh, dt);
+      // boost (an EMP jam shuts it off)
+      sh.boosting = c.boost && sh.jammed <= 0 && sh.boost > 0.01 && c.throttle > 0.1;
       if (sh.boosting) sh.boost = Math.max(0, sh.boost - dt / sh.st.boostSeconds);
       else sh.boost = Math.min(1, sh.boost + dt * 0.025);
-      // longitudinal
-      const top = sh.st.maxSpeed * sh.aiSpeed * (sh.boosting ? 1 + sh.st.boostPower : 1);
-      if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * (1 - 0.6 * sh.v / top) * dt;
+      // speed along the nose
+      const [topMul, accelMul] = this.abilityDrive(sh);
+      const top = sh.st.maxSpeed * sh.aiSpeed * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul;
+      if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * accelMul * (1 - 0.6 * sh.v / top) * dt;
       else sh.v -= (sh.v - top) * 1.2 * dt;
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
       if (sh.v < 0) sh.v = 0;
-      // lateral
-      const lat = sh.st.lateral * FLIGHT.lateralAccelMul * (0.75 + 0.25 * Math.min(1, sh.v / 120));
-      sh.vx += c.steerX * lat * dt; sh.vy += c.steerY * lat * dt;
-      if (sh.assist) this.steerAssist(sh, lat, dt);
-      const damp = Math.exp(-FLIGHT.lateralDamping * dt); sh.vx *= damp; sh.vy *= damp;
-      sh.x += sh.vx * dt; sh.y += sh.vy * dt;
-      // tube wall
-      const rr = Math.hypot(sh.x, sh.y), maxR = R - SHIP_RADIUS;
-      if (rr > maxR) {
-        const nx = sh.x / rr, ny = sh.y / rr; sh.x = nx * maxR; sh.y = ny * maxR;
-        const vr = sh.vx * nx + sh.vy * ny; if (vr > 0) { sh.vx -= vr * nx * 1.4; sh.vy -= vr * ny * 1.4; }
-        sh.v -= 30 * dt; sh.hull -= 3 * dt * sh.st.damageMult;
-        if (this.time - sh.wallTime > 0.4) { sh.wallTime = this.time; this.events.push({ type: 'wall', ship: sh }); }
-      }
-      // forward motion (+ reactor shortcut bonus)
-      let ds = sh.v * dt;
+      // steering, sideways motion and the edge of the flight zone
+      this.fly(sh, c, dt);
+      // forward motion: the part of the speed that points down the track (+ reactor shortcut bonus)
+      const fwd = sh.v * Math.cos(sh.yaw) * Math.cos(sh.pitch) * dt;
+      let ds = fwd;
       const sec = tr.sectionAt(sh.progress);
       const inReactor = sec?.kind === 'reactor';
       let inLane = false;
@@ -210,15 +263,20 @@ export class Race {
         inLane = sh.x * tr.innerSign(sh.progress) > R * 0.42;
         if (inLane) { ds *= 1.45; sh.hull -= sh.st.reactorDrain * dt; }
       }
-      if (sh.trackReactor(inReactor, inLane, sh.v * dt, sec ? sec.s1 - sec.s0 : 1)) this.events.push({ type: 'shortcut', ship: sh });
+      if (sh.trackReactor(inReactor, inLane, fwd, sec ? sec.s1 - sec.s0 : 1)) this.events.push({ type: 'shortcut', ship: sh });
       sh.progress += ds;
-      // gates
+      // gates: through the middle is a perfect gate
       while (!sh.finished) {
         const g = tr.gates[sh.nextGate];
         const gp = sh.gateLap * L + g.s;
         if (sh.progress < gp) break;
-        if (Math.hypot(sh.x - g.cx, sh.y - g.cy) <= tr.def.gateRadius) {
-          sh.boost = Math.min(1, sh.boost + 0.07); this.events.push({ type: 'gate', ship: sh, index: g.index });
+        const off = Math.hypot(sh.x - g.cx, sh.y - g.cy);
+        if (off <= tr.def.gateRadius) {
+          const perfect = off <= tr.def.gateRadius * FLIGHT.perfectGate;
+          const credits = perfect ? FLIGHT.perfectGateCredits : 0;
+          if (perfect) { sh.perfectGates++; sh.credits += credits; sh.styleCredits += credits; }
+          sh.boost = Math.min(1, sh.boost + 0.07 + (perfect ? FLIGHT.perfectGateBoost : 0));
+          this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits });
         } else { sh.penalty += GATE_PENALTY; sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
         sh.lastGateProgress = gp; sh.lastGateX = g.cx; sh.lastGateY = g.cy;
         sh.nextGate++;
@@ -230,7 +288,7 @@ export class Race {
         const lt = this.time - sh.lapStart; sh.lapTimes.push(lt); sh.lapStart = this.time;
         this.events.push({ type: 'lap', ship: sh, lap: sh.lap, time: lt });
         if (sh.lap >= this.laps) {
-          sh.finished = true; sh.finishTime = this.time; this.finishedCount++;
+          sh.finished = true; sh.finishTime = this.time; this.finishedCount++; sh.abilityT = 0; sh.hookTarget = null;
           this.updateOrder();
           this.events.push({ type: 'finish', ship: sh, place: this.placeOf(sh) });
         }
@@ -260,10 +318,124 @@ export class Race {
     }
   }
 
+  /**
+   * Free flight. The stick turns the nose (yaw / pitch relative to the track); the ship moves where the nose points.
+   * The track bending under the ship swings the nose relative to it, so bends must be steered through (partly
+   * carried by the ship itself, see FLIGHT.curveCarry). Centring the stick lets the nose settle back along the track.
+   */
+  private fly(sh: Ship, c: Controls, dt: number) {
+    const F = FLIGHT, sx = clamp(c.steerX, -1, 1), sy = clamp(c.steerY, -1, 1);
+    const resp = 1 - Math.exp(-F.turnResponse * dt);
+    sh.yawRate += (sx * sh.st.turn - sh.yawRate) * resp;
+    sh.pitchRate += (sy * sh.st.turn * F.pitchRate - sh.pitchRate) * resp;
+    const alignY = F.alignHeld + (F.alignFree - F.alignHeld) * (1 - Math.abs(sx));
+    const alignP = F.alignHeld + (F.alignFree - F.alignHeld) * (1 - Math.abs(sy));
+    const [dX, dY] = curveDrift(this.track, sh);
+    sh.yaw = clamp(sh.yaw + (sh.yawRate - alignY * sh.yaw - dX) * dt, -F.maxYaw, F.maxYaw);
+    sh.pitch = clamp(sh.pitch + (sh.pitchRate - alignP * sh.pitch - dY) * dt, -F.maxPitch, F.maxPitch);
+    if (sh.assist) this.steerAssist(sh, dt);
+    sh.x += (sh.v * Math.sin(sh.yaw) * Math.cos(sh.pitch) + sh.vx) * dt;
+    sh.y += (sh.v * Math.sin(sh.pitch) + sh.vy) * dt;
+    const damp = Math.exp(-F.slideDamping * dt); sh.vx *= damp; sh.vy *= damp;
+    this.flightEdge(sh, dt);
+  }
+
+  /** Soft edge of the flight zone: the nose is turned back toward the middle; flying into the hard edge scrubs speed. */
+  private flightEdge(sh: Ship, dt: number) {
+    const F = FLIGHT, R = this.track.def.radius, rr = Math.hypot(sh.x, sh.y), soft = R - F.edgeBand, hard = R - SHIP_RADIUS;
+    sh.edge = 0;
+    if (rr <= soft) return;
+    const nx = sh.x / rr, ny = sh.y / rr, pen = Math.min(1, (rr - soft) / (hard - soft));
+    sh.edge = pen;
+    let out = sh.yaw * nx + sh.pitch * ny; // outward part of the nose direction (rad)
+    const turn = F.edgeTurn * pen * pen * dt + Math.max(0, out) * Math.min(1, F.edgeDamp * pen * dt);
+    sh.yaw -= nx * turn; sh.pitch -= ny * turn;
+    let vr = sh.vx * nx + sh.vy * ny;
+    if (vr > 0) { const k = Math.min(1, 8 * pen * dt); sh.vx -= vr * nx * k; sh.vy -= vr * ny * k; }
+    if (rr < hard) return;
+    sh.x = nx * hard; sh.y = ny * hard;
+    out = sh.yaw * nx + sh.pitch * ny;
+    if (out > 0) {
+      sh.yaw -= nx * out; sh.pitch -= ny * out;
+      sh.v *= 1 - Math.min(0.3, out * 0.35);
+      if (out > 0.12) sh.hull -= (1 + out * 8) * sh.st.damageMult;
+    }
+    vr = sh.vx * nx + sh.vy * ny; if (vr > 0) { sh.vx -= vr * nx; sh.vy -= vr * ny; }
+    sh.v -= 15 * dt;
+    if (this.time - sh.wallTime > 0.5) { sh.wallTime = this.time; this.events.push({ type: 'wall', ship: sh }); }
+  }
+
+  /** Fire a ship's ability. Tow Hook and EMP need a rival in range: with none, nothing is used up. */
+  useAbility(sh: Ship): boolean {
+    if (!sh.abilityReady || this.phase !== 'racing') return false;
+    const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
+    let target: Ship | undefined, victims: Ship[] | undefined;
+    switch (sh.ability) {
+      case 'towHook': {
+        const H = ABILITY.towHook;
+        let best = Infinity;
+        for (const o of rivals) { const d = o.progress - sh.progress; if (d > H.minRange && d < H.range && d < best) { best = d; target = o; } }
+        if (!target) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
+        sh.hookTarget = target; sh.abilityT = H.time;
+        break;
+      }
+      case 'empPulse': {
+        const E = ABILITY.empPulse;
+        victims = rivals.filter(o => Math.abs(o.progress - sh.progress) < E.range);
+        if (!victims.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
+        for (const o of victims) {
+          if (o.phasing || o.ramming) continue; // out of phase / shields up: immune
+          o.jammed = E.jam; o.boost *= E.boostKeep; o.boosting = false;
+        }
+        break;
+      }
+      case 'phaseDash': sh.abilityT = ABILITY.phaseDash.time; break;
+      case 'ramCharge': sh.abilityT = ABILITY.ramCharge.time; sh.grace = 0; break;
+    }
+    sh.abilityLap = sh.lap; sh.abilityUses++;
+    this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims });
+    return true;
+  }
+
+  private updateAbility(sh: Ship, dt: number) {
+    if (sh.abilityT <= 0) return;
+    sh.abilityT -= dt;
+    const t = sh.hookTarget;
+    if (t) {
+      const H = ABILITY.towHook, gap = t.progress - sh.progress;
+      if (t.respawn > 0 || t.finished || gap < H.catchGap || sh.abilityT <= 0) {
+        // caught up: slingshot off the cable and pass (off to one side so the ships don't collide)
+        if (gap < H.catchGap && gap > -10 && t.respawn <= 0) {
+          sh.v = Math.min(sh.v + H.sling, sh.st.maxSpeed * 1.5);
+          this.events.push({ type: 'hookSling', ship: sh, target: t });
+        }
+        sh.hookTarget = null; sh.abilityT = 0;
+      } else {
+        const side = sh.x >= t.x ? 1 : -1;
+        sh.vx += (t.x + side * 13 - sh.x) * H.pull * dt; sh.vy += (t.y - sh.y) * H.pull * dt;
+        t.v -= t.v * 0.06 * dt; // towing a passenger costs a little speed
+      }
+    }
+    if (sh.abilityT < 0) sh.abilityT = 0;
+  }
+
+  /** top-speed and acceleration multipliers from abilities (and from being jammed) */
+  private abilityDrive(sh: Ship): [number, number] {
+    let top = 1, acc = 1;
+    if (sh.abilityT > 0) {
+      if (sh.ability === 'towHook' && sh.hookTarget) { top = ABILITY.towHook.topMul; acc = ABILITY.towHook.accelMul; }
+      else if (sh.ability === 'phaseDash') { top = ABILITY.phaseDash.topMul; acc = ABILITY.phaseDash.accelMul; }
+      else if (sh.ability === 'ramCharge') { top = ABILITY.ramCharge.topMul; acc = ABILITY.ramCharge.accelMul; }
+    }
+    if (sh.jammed > 0) top *= ABILITY.empPulse.slow;
+    return [top, acc];
+  }
+
   /** contact distance between a ship and an obstacle */
   static reach(o: Obstacle) { return o.r * FLIGHT.obstacleHitScale + FLIGHT.shipHitRadius; }
 
   private collideDebris(sh: Ship) {
+    if (sh.phasing) return; // out of phase: nothing to hit
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
     const sw = tr.wrap(sh.progress);
     for (const o of near) {
@@ -277,10 +449,20 @@ export class Race {
       // near miss: the obstacle passes alongside, inside the margin, without contact
       if (Math.abs(dz) < 3 && dl >= reach && dl < reach + FLIGHT.nearMissMargin && !sh.nearSeen.has(key)) {
         sh.nearSeen.set(key, this.time); sh.nearMisses++;
-        sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost);
-        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o });
+        // chain near misses into a combo: each one pays more credits and a little more boost
+        sh.combo = this.time - sh.comboTime < FLIGHT.comboWindow ? Math.min(FLIGHT.maxCombo, sh.combo + 1) : 1;
+        sh.comboTime = this.time; sh.bestCombo = Math.max(sh.bestCombo, sh.combo);
+        const credits = FLIGHT.nearMissCredits * sh.combo;
+        sh.credits += credits; sh.styleCredits += credits;
+        sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost * (1 + 0.15 * (sh.combo - 1)));
+        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
+      if (sh.ramming) { // shields up: smash debris, shrug off barrels and beams
+        sh.hitCooldown.set(key, this.time + 1); sh.nearSeen.set(key, this.time);
+        if (!o.hidden) { this.smashed.add(o.id); sh.v *= 0.985; this.events.push({ type: 'hit', ship: sh, strength: 0.4, smashed: true, obstacle: o }); }
+        continue;
+      }
       if (sh.grace > 0) continue;
       sh.hitCooldown.set(key, this.time + 1);
       sh.nearSeen.set(key, this.time); // a hit is never also a near miss
@@ -298,7 +480,7 @@ export class Race {
       const strength = clamp(sh.v / 260, 0.2, 1.4) * (o.r / 7) * (scrape ? 0.4 : 1);
       let dmg = (6 + sh.v * 0.075) * sh.st.damageMult * (0.55 + o.r / 12) * (scrape ? FLIGHT.scrapeDamage : 1);
       if (sh.shield > 0 && !scrape) { sh.shield--; dmg = 0; }
-      sh.hull -= dmg; sh.hits++;
+      sh.hull -= dmg; sh.hits++; sh.combo = 0;
       sh.v *= scrape ? FLIGHT.scrapeSpeedKeep : FLIGHT.crashSpeedKeep;
       const knock = scrape ? FLIGHT.scrapeKnock : FLIGHT.crashKnock;
       sh.vx += (dx / d) * knock; sh.vy += (dy / d) * knock;
@@ -310,16 +492,17 @@ export class Race {
   }
 
   /** Steering assist: gently push the ship away from debris it is about to clip. Steering into a rock still hits it. */
-  private steerAssist(sh: Ship, lat: number, dt: number) {
+  private steerAssist(sh: Ship, dt: number) {
+    const lat = sh.st.lateral * FLIGHT.assistAccel;
     const tr = this.track, look = Math.max(40, sh.v * FLIGHT.assistLookahead), sw = tr.wrap(sh.progress);
     let ax = 0, ay = 0;
     for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, this.near)) {
       if (this.smashed.has(o.id) || (sh.st.perk === 'ramPlow' && o.small)) continue;
       const ahead = tr.delta(sw, o.s); if (ahead <= 0) continue;
-      const t = ahead / Math.max(sh.v, 60);
+      const t = ahead / Math.max(sh.v * Math.cos(sh.yaw), 60);
       if (!Track.solid(o, this.time + t)) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time + t);
-      const px = sh.x + sh.vx * t * 0.5, py = sh.y + sh.vy * t * 0.5; // where we are heading
+      const px = sh.x + sh.latVx * t * 0.5, py = sh.y + sh.latVy * t * 0.5; // where we are heading
       const dx = px - ox, dy = py - oy, d = Math.hypot(dx, dy), zone = Race.reach(o) + 3;
       if (d >= zone) continue;
       const urgency = (1 - d / zone) * (1 - ahead / look * 0.5);
@@ -352,16 +535,24 @@ export class Race {
   }
 
   private shipContacts() {
-    const S = this.ships;
+    const S = this.ships, RAM = ABILITY.ramCharge;
     for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) {
-      const a = S[i], b = S[j]; if (a.respawn > 0 || b.respawn > 0) continue;
-      const dz = b.progress - a.progress; if (Math.abs(dz) > 10) continue;
+      const a = S[i], b = S[j]; if (a.respawn > 0 || b.respawn > 0 || a.phasing || b.phasing) continue;
+      const reach = a.ramming || b.ramming ? RAM.reach : 11;
+      const dz = b.progress - a.progress; if (Math.abs(dz) > reach - 1) continue;
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-      if (d > 11 || d === 0) continue;
-      const push = (11 - d) * 0.5, nx = dx / d, ny = dy / d;
+      if (d > reach || d === 0) continue;
+      const push = (reach - d) * 0.5, nx = dx / d, ny = dy / d;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       a.vx -= nx * 25; a.vy -= ny * 25; b.vx += nx * 25; b.vy += ny * 25;
       if (a.racer.perk === 'ramPlow') b.v *= 0.92; if (b.racer.perk === 'ramPlow') a.v *= 0.92;
+      // a ram charge shoves the other ship off its line and takes its speed
+      const shove = (r: Ship, v: Ship, sx: number, sy: number) => {
+        if (!r.ramming || v.ramming || v.rammedUntil > this.time) return;
+        v.rammedUntil = this.time + 1; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
+        this.events.push({ type: 'rammed', ship: r, victim: v });
+      };
+      shove(a, b, nx, ny); shove(b, a, -nx, -ny);
       this.events.push({ type: 'shipBump', a, b });
     }
   }
@@ -388,6 +579,35 @@ export class Race {
 }
 
 /** Gentle autopilot used for the player's ship after crossing the finish line. */
-function autoPilot(sh: Ship): Controls {
-  return { steerX: clamp(-sh.x * 0.04, -1, 1), steerY: clamp(-sh.y * 0.04, -1, 1), throttle: 0.5, brake: 0, boost: false, perk: false };
+function autoPilot(tr: Track, sh: Ship): Controls {
+  const [sx, sy] = steerToward(tr, sh, 0, 0, 0.9);
+  return { steerX: sx, steerY: sy, throttle: 0.5, brake: 0, boost: false, perk: false };
+}
+
+/** How fast the track bending under a ship swings its nose (rad/s, yaw and pitch), after what the ship carries itself. */
+export function curveDrift(tr: Track, sh: Ship): [number, number] {
+  const F = FLIGHT, [kx, ky] = tr.curveAt(sh.progress);
+  const keep = 1 - (sh.assist ? F.curveCarryAssist : F.curveCarry), m = F.maxCurveDrift;
+  const fwd = sh.v * Math.cos(sh.yaw) * Math.cos(sh.pitch);
+  return [clamp(kx * keep, -m, m) * fwd, clamp(ky * keep, -m, m) * fwd];
+}
+
+/**
+ * Stick input that flies a ship toward the point (tx, ty) of the cross-section under the free-flight model:
+ * pick the nose angle that closes the gap in about `react` seconds, then steer the nose onto it.
+ * `lead`: plan from where the ship will be that many seconds from now (a pilot whose inputs land late anticipates).
+ * `gain`: how hard the nose angle is corrected on top of the hold input (lower is calmer with slow reactions).
+ * Used by the AI pilots, the post-race autopilot and the test pilots.
+ */
+export function steerToward(tr: Track, sh: Ship, tx: number, ty: number, react = 0.5, lead = 0, gain = 2.5): [number, number] {
+  const F = FLIGHT, v = Math.max(sh.v, 60);
+  const px = sh.x + sh.latVx * lead, py = sh.y + sh.latVy * lead;
+  const wx = (tx - px) / react - sh.vx, wy = (ty - py) / react - sh.vy;
+  const yawT = Math.asin(clamp(wx / v, -0.82, 0.82)), pitchT = Math.asin(clamp(wy / v, -0.7, 0.7));
+  const [dX, dY] = curveDrift(tr, sh);
+  // stick that would hold the target angle against the nose settling back and the bend, plus a correction term
+  const hold = (a: number, drift: number, turn: number) => (F.alignFree * a + drift) / (turn + (F.alignFree - F.alignHeld) * Math.abs(a));
+  const sx = hold(yawT, dX, sh.st.turn) + (yawT - sh.yaw) * gain;
+  const sy = hold(pitchT, dY, sh.st.turn * F.pitchRate) + (pitchT - sh.pitch) * gain;
+  return [clamp(sx, -1, 1), clamp(sy, -1, 1)];
 }

@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { Track, type Obstacle } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
 import type { TrackDef } from '../src/data/trackTypes';
-import { Race, idleControls, type Controls } from '../src/game/race';
+import { Race, idleControls, steerToward, type Controls } from '../src/game/race';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
 import { clamp, rng } from '../src/core/rng';
 
 /**
  * Guards the "fun to fly" balance. A simulated pilot with human limits (sees debris only `horizon` seconds ahead,
- * reacts after `delay` seconds, imprecise aim) races Track 01. Before the flight-feel pass, such a pilot hit
- * 10-17 pieces of debris per lap, every one a half-speed crash.
+ * reacts after `delay` seconds, imprecise aim) races each track in free flight. Before the flight-feel pass, such
+ * a pilot hit 10-17 pieces of debris per lap, every one a half-speed crash.
  */
 function humanBot(race: Race, horizon: number, delay: number, seed: number) {
   const sh = race.ships[0], tr = race.track, R = tr.def.radius, rand = rng(seed);
@@ -28,7 +28,9 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
     }
     const lim = R - 9, t2 = Math.hypot(tx, ty); if (t2 > lim) { tx *= lim / t2; ty *= lim / t2; }
     noiseT -= dt; if (noiseT <= 0) { noiseT = 0.5 + rand(); noise = (rand() - 0.5) * 8; }
-    queue.push({ ...idleControls(), throttle: 1, steerX: clamp((tx + noise - sh.x) * 0.09 - sh.vx * 0.06, -1, 1), steerY: clamp((ty - sh.y) * 0.09 - sh.vy * 0.06, -1, 1) });
+    // a human holds the stick where the nose should point (no twitchy corrections) and anticipates their own lag
+    const [sx, sy] = steerToward(tr, sh, tx + noise, ty, 0.45, delay, 0);
+    queue.push({ ...idleControls(), throttle: 1, steerX: clamp(sx, -1, 1), steerY: clamp(sy, -1, 1) });
     return queue.length > lag ? queue.shift()! : idleControls();
   };
 }

@@ -24,6 +24,8 @@ export class Input {
   private stickTimer = 0;
   private pad: Gamepad | null = null;
   readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false };
+  /** an ability press since the last sim step: a tap shorter than a frame still counts (cleared by the game loop) */
+  perkTap = false;
   readonly tilt = new TiltSteer();
   lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
   onDeviceChange: ((d: Device) => void) | null = null;
@@ -32,7 +34,7 @@ export class Input {
     addEventListener('keydown', e => {
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       this.setDevice('kbd');
-      if (!e.repeat) { const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause'); }
+      if (!e.repeat) { const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause'); if (e.code === 'KeyE') this.perkTap = true; }
       this.keys.add(e.code);
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
@@ -92,7 +94,7 @@ export class Input {
     const t = this.touch;
     if (t.sx || t.sy) { sx = t.sx; sy = t.sy; } // thumb stick, when touched, always wins
     else if (this.tilt.enabled && this.lastDevice === 'touch') { sx = this.tilt.sx; sy = this.tilt.sy; }
-    brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk;
+    brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk || this.perkTap;
     if (invertY) sy = -sy;
     out.steerX = Math.max(-1, Math.min(1, sx)); out.steerY = Math.max(-1, Math.min(1, sy));
     out.brake = brake; out.throttle = 1 - brake * 0.8; out.boost = boost; out.perk = perk;

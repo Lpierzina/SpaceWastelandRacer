@@ -1,5 +1,7 @@
 export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone';
 export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine';
+/** Each racer's signature move: fired with the ability button, once per lap (see Race.useAbility). */
+export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse';
 
 export interface Stats { speed: number; armor: number; handling: number; boost: number }
 
@@ -16,6 +18,11 @@ export interface RacerDef {
   perk: PerkId;
   perkName: string;
   perkText: string;
+  ability: AbilityId;
+  abilityName: string;
+  /** short label for buttons and the HUD */
+  abilityShort: string;
+  abilityText: string;
   quote: string;
   /** AI driving skill, 0..1 */
   aiSkill: number;
@@ -29,6 +36,8 @@ export const RACERS: RacerDef[] = [
     ship: 'scrap', shipName: 'Scrap Comet', shipClass: 'Junker · balanced all-rounder',
     stats: { speed: 6, armor: 6, handling: 6, boost: 7 },
     perk: 'salvageMagnet', perkName: 'Salvage Magnet', perkText: '+25% credits from salvage pods, and a wider pickup radius.',
+    ability: 'towHook', abilityName: 'Tow Hook', abilityShort: 'HOOK',
+    abilityText: 'Harpoon the racer ahead (in range), reel in on the cable and slingshot past.',
     quote: 'Every wreck out there is free parts if you\'re brave enough to grab them mid-race.',
     aiSkill: 0.84, aiAggro: 0.6,
   },
@@ -37,6 +46,8 @@ export const RACERS: RacerDef[] = [
     ship: 'phantom', shipName: 'Pink Phantom', shipClass: 'Needle · top speed, paper armor',
     stats: { speed: 10, armor: 3, handling: 7, boost: 8 },
     perk: 'slipstream', perkName: 'Slipstream', perkText: 'Boost recharges while drafting close behind another ship.',
+    ability: 'phaseDash', abilityName: 'Phase Dash', abilityShort: 'DASH',
+    abilityText: 'Shift out of phase for 1.6s: a burst of speed straight through debris, lasers and ships.',
     quote: 'I flew these skies when the Dauntless was still in one piece. I know every gap.',
     aiSkill: 0.9, aiAggro: 0.85,
   },
@@ -45,6 +56,8 @@ export const RACERS: RacerDef[] = [
     ship: 'hauler', shipName: 'Iron Hauler', shipClass: 'Bruiser · ram plow, heavy armor',
     stats: { speed: 5, armor: 10, handling: 3, boost: 5 },
     perk: 'ramPlow', perkName: 'Ram Plow', perkText: 'Smashes small debris with no hull damage and barely slows down.',
+    ability: 'ramCharge', abilityName: 'Ram Charge', abilityShort: 'RAM',
+    abilityText: '3s of shields-up charging: smash any debris in the way and shove rivals off their line.',
     quote: 'Debris goes around Grokk? No. Grokk goes THROUGH debris.',
     aiSkill: 0.8, aiAggro: 0.5,
   },
@@ -52,7 +65,9 @@ export const RACERS: RacerDef[] = [
     id: 'k7', name: 'K-7', nick: 'WHISPER', role: 'Rogue targeting AI', color: '#3ff0ff',
     ship: 'drone', shipName: 'Echo Drone', shipClass: 'Delta · precision handling',
     stats: { speed: 7, armor: 4, handling: 10, boost: 6 },
-    perk: 'ghostLine', perkName: 'Ghost Line', perkText: 'Press the perk button to show the ideal racing line for 5s (once per lap).',
+    perk: 'ghostLine', perkName: 'Ghost Line', perkText: 'Always sees the ideal racing line through the next gates.',
+    ability: 'empPulse', abilityName: 'EMP Pulse', abilityShort: 'EMP',
+    abilityText: 'Jam every rival close by: no boost and sluggish engines for 2.6s.',
     quote: 'Optimal line calculated. Probability you keep up: 3.2%.',
     aiSkill: 0.94, aiAggro: 0.7,
   },

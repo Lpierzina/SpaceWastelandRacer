@@ -39,14 +39,14 @@ Dev helpers:
 
 ## Controls
 
-Throttle is always on. Ships auto-accelerate, and you control steering, braking, boost and your perk.
+Throttle is always on. Ships auto-accelerate, and you fly them: the stick turns the nose (yaw and pitch) and the ship goes where it points. You also control braking, boost and your racer's ability.
 
 | Action | Keyboard | Gamepad (standard / Steam Deck) |
 | --- | --- | --- |
-| Steer (left/right, up/down in the tube) | WASD / Arrows | Left stick / D-pad |
+| Turn the nose (left/right, climb/dive) | WASD / Arrows | Left stick / D-pad |
 | Brake | Space | LT or B |
 | Boost | Shift | A, RB or RT |
-| Racer perk | E | Y or LB |
+| Racer ability (once per lap) | E | Y or LB |
 | Pause | Esc | Start |
 | Menus | Arrows + Enter / Esc, or mouse | D-pad/stick + A / B |
 
@@ -61,7 +61,7 @@ The game runs in mobile browsers. Touch controls appear automatically when you t
 | Steer left / right | **Rotate the device like a steering wheel** |
 | Climb / dive | **Pull the top edge toward you / push it away**, like a flight stick. *Invert Y* swaps this. |
 | Steer with your thumb (optional) | Drag on the left half of the screen. While your thumb is down it overrides tilt. |
-| Boost / Brake / Perk | The round buttons at the bottom right |
+| Boost / Brake / Ability | The round buttons at the bottom right. The ability button shows your ability, pulses when it's ready and dims once used this lap. |
 | Pause | **II** at the top centre |
 | Menus | Tap. Racer cards and garage parts need two taps (select, then confirm). **‹ Back** goes back. |
 
@@ -84,18 +84,20 @@ How it adapts to the screen:
 - Layouts adapt from small phones (about 360 px wide) up to tablets and desktop, and avoid notches and safe areas.
 - On a phone or tablet's first launch, graphics start on **Low**.
 
-Checked in emulated iPhone 13 (portrait and landscape) and iPad (portrait and landscape) at 1280×800. Tilt was tested with simulated orientation events, and the tilt maths has unit tests (`test/tilt.test.ts`).
+Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and iPad (portrait and landscape) at 1280×800. Tilt was tested with simulated orientation events, and the tilt maths has unit tests (`test/tilt.test.ts`).
 
 ## The game
 
-**Racers.** Each racer has a ship class and a perk:
+**Racers.** Each racer has a ship, an always-on perk, and a signature **ability** you fire once per lap:
 
-| Racer | Ship | Perk |
-| --- | --- | --- |
-| Vex "Rustbucket" Okoro | Scrapper | Salvage Magnet: pulls in salvage pods and adds bonus credits |
-| Nyla Sorn | Phantom | Slipstream: drafting behind a rival charges boost fast |
-| Grokk Mar-Tuul | Hauler | Ram Plow: smashes small debris instead of taking damage |
-| K-7 "Kay" | Drone | Ghost Line: shows the optimal racing line for a few seconds |
+| Racer | Ship | Perk (always on) | Ability (once per lap) |
+| --- | --- | --- | --- |
+| Vex Corrado "Scrapper" | Scrap Comet | Salvage Magnet: +25% salvage credits, wider pickup | **Tow Hook:** harpoon the racer ahead (within about 1.7 km), reel in on the cable and slingshot past |
+| Nyla Vos "Starbreak" | Pink Phantom | Slipstream: boost recharges while drafting | **Phase Dash:** 1.6 s out of phase, a burst of speed straight through debris, lasers and ships |
+| Grokk Marr "Bulkhead" | Iron Hauler | Ram Plow: smashes small debris without damage | **Ram Charge:** 3 s of shields-up charging that smashes any debris and shoves rivals off their line |
+| K-7 "Whisper" | Echo Drone | Ghost Line: always shows the ideal line through the next gates | **EMP Pulse:** jams every rival close by, with no boost and sluggish engines for 2.6 s |
+
+Abilities recharge at each new lap. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
 
 **Track 01 sections:**
 - Launch Straight.
@@ -131,13 +133,20 @@ Pick a track from **Race → Choose your track**. The background flies through w
 
 You must pass through the gates. Each missed gate adds +2s.
 
+**Where the others are.** Rivals on screen carry a tag with their place, name and gap in metres; closer tags are bigger. Rivals close by but out of view (beside or behind you) show as arrows on the screen edge. The standings at the top left list every racer with the time gap to you, ⚡ when their ability is ready and **JAM** when they're jammed. The minimap labels each dot with the racer's initial.
+
+**Free flight.** The ship flies where its nose points. Hold the stick to swing wide, cut a corner or climb over a wreck; let go and the nose eases back along the track. Bends only partly carry you around: take a corner without turning and you drift to its outside (steering assist carries you a bit more). The flight corridor is wide (radius 70), and its edge is soft: the HUD glows cyan, the nose is nudged back inward, and only the hard wall costs speed and hull. The camera follows your heading.
+
 **Flying through debris.** The game aims for arcade flow, so crashes should feel like your own mistake:
+- **Readable debris:** every piece has a glowing outline in the section's rim colour and stays visible through fog. Pieces on your predicted path over the next ~1.4 s pulse **hot orange**, so you know what to dodge.
 - **Racing line:** most debris frames the path between gates. Some pieces sit in the lane to weave around, and Shard Rapids is the dense one.
 - **Scrapes vs crashes:** hit boxes are a little smaller than the rocks look. Clipping the edge of a rock is a *scrape*: small damage, and you keep most of your speed. Only a solid hit slows you hard.
 - **Grace period:** after any hit your ship blinks and can't be hit again for 0.8 s, so you can't chain-crash.
-- **Near misses:** passing close without touching gives a **NEAR MISS** and boost charge. Chains add up to a ×combo.
+- **Near misses pay:** passing close without touching gives a **NEAR MISS**: credits and boost charge. Near misses within 2.5 s of each other chain into a combo (up to ×6), and each one pays ₡10 × combo. A hit breaks the chain. The combo meter shows the chain and the time left to extend it.
+- **Perfect gates:** threading the centre of a gate pays ₡15 and a little boost.
+- The results screen shows your **flying bonus**: credits from near misses and perfect gates, best combo and perfect gates.
 - **Steering assist** (Settings, on by default): a gentle nudge away from debris you're about to clip. You can still hit things if you steer into them.
-- **Tuning:** all values live in `FLIGHT` in `src/game/race.ts`. `test/difficulty.test.ts` races simulated human-like pilots to keep the balance fair.
+- **Tuning:** flight values live in `FLIGHT` and ability values in `ABILITY`, both in `src/game/race.ts`. `test/difficulty.test.ts` races simulated human-like pilots to keep the balance fair; `test/abilities.test.ts` covers abilities, combos and free flight.
 
 **Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
 
@@ -184,7 +193,7 @@ Remaining steps:
 1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the ten achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `SIEGE_BREAKER`, `ALL_SIEGE_MISSIONS`, `FULL_UPGRADE`).
 2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
 3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
-4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=perk. The game reads the standard Gamepad API layout, which Steam Input provides.
+4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=ability. The game reads the standard Gamepad API layout, which Steam Input provides.
 5. **Steam Deck verification:**
    - It starts at 1280×800, all UI is navigable with the pad, and text is at least 9px at 800p.
    - Prompts show pad glyphs.
@@ -195,7 +204,7 @@ Remaining steps:
 ## Status
 
 **Done.** Playable in the browser:
-- Three tracks with all sections, a track select screen, 4 racers with perks, and AI opponents.
+- Three tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
 - Garage with persistent upgrades, 12 missions (4 per track), results and prizes.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
 - Unit tests.

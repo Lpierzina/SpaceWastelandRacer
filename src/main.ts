@@ -13,7 +13,7 @@ import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
 import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, type Platform } from './platform';
-import { GameView } from './render/view';
+import { GameView, type ScreenPos } from './render/view';
 import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
@@ -52,7 +52,6 @@ class App implements AppApi {
   private debug: HTMLElement | null = null;
   private fps = 60;
   private tiltWarned = false;
-  private nearCombo = 0; private nearLast = -10;
   private beamOn = new Set<number>(); private lastBoom = 0;
 
   constructor() {
@@ -183,7 +182,6 @@ class App implements AppApi {
       const now = performance.now();
       if (v > 0.04 && now - this.lastBoom > 160) { this.lastBoom = now; this.audio.boom(this.mode === 'race' ? v : v * 0.4); }
     };
-    this.nearCombo = 0; this.nearLast = -10;
     this.audio.unlock();
     // called from the tap that starts the race, so iOS can show its motion-permission prompt here
     if (this.wantsTilt()) void this.ensureTilt();
@@ -198,6 +196,7 @@ class App implements AppApi {
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);
+    this.hud.setShips(race.ships);
     this.hud.baseCredits = this.save.credits;
     this.ui.querySelector('.hud')?.remove();
     this.hud.el.style.display = '';
@@ -245,6 +244,7 @@ class App implements AppApi {
       const player = race.ships.find(s => s.isPlayer)!;
       this.input.raceControls(this.save.settings.invertY, this.playerControls);
       this.acc += dt;
+      if (this.acc >= SIM_DT) this.input.perkTap = false; // this frame's steps see the press
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;
         this.view.snapshot();
@@ -262,6 +262,8 @@ class App implements AppApi {
       if (this.mode === 'race') this.beamSounds(race, player);
       this.view.renderRace(race, player, this.acc / SIM_DT, dt, this.time);
       this.hud.update(race, player, dt);
+      this.hud.updateMarkers(race, player, this.project);
+      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityReady ? 'ready' : 'used');
       if (race.phase === 'done' && this.mode === 'race') this.finishRace(race);
     } else if (race && this.mode === 'paused') {
       this.view.renderRace(race, race.ships.find(s => s.isPlayer)!, 1, 0, this.time);
@@ -273,6 +275,8 @@ class App implements AppApi {
       this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`;
     }
   }
+
+  private project = (s: Ship, out: ScreenPos) => this.view.screenPos(s, out);
 
   /** Crossfire: a zap whenever a beam just ahead of the player fires */
   private beamSounds(race: Race, player: Ship) {
@@ -290,16 +294,24 @@ class App implements AppApi {
     for (const e of events) {
       switch (e.type) {
         case 'go': this.audio.countdown(true); break;
-        case 'hit': if (e.ship.isPlayer) { if (e.obstacle.pulse) this.hud.toast('LASER HIT', '#ff4060'); if (e.smashed) this.audio.smash(); else if (e.scrape) this.audio.scrape(); else this.audio.hit(e.strength); this.nearCombo = 0; } break;
+        case 'hit': if (e.ship.isPlayer) { if (e.obstacle.pulse) this.hud.toast('LASER HIT', '#ff4060'); if (e.smashed) this.audio.smash(); else if (e.scrape) this.audio.scrape(); else this.audio.hit(e.strength); } break;
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
-          // chain near misses within 2.5 s into a combo
-          this.nearCombo = race.time - this.nearLast < 2.5 ? this.nearCombo + 1 : 1; this.nearLast = race.time;
-          this.audio.nearMiss(this.nearCombo);
-          this.hud.toast(this.nearCombo > 1 ? `NEAR MISS ×${this.nearCombo}` : 'NEAR MISS', '#7dffb0');
+          this.audio.nearMiss(e.combo);
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}  +${e.credits}₡`, '#7dffb0');
+          break;
+        case 'ability': this.onAbility(e, race); break;
+        case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(`${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        case 'hookSling':
+          if (e.ship.isPlayer) { this.audio.sling(); this.hud.toast(`SLINGSHOT PAST ${e.target.racer.nick}!`, e.ship.racer.color); }
+          else if (e.target.isPlayer) this.hud.toast(`${e.ship.racer.nick} SLINGSHOTS PAST`, e.ship.racer.color);
+          break;
+        case 'rammed':
+          if (e.victim.isPlayer) { this.audio.hit(1); this.hud.toast(`RAMMED BY ${e.ship.racer.nick}`, e.ship.racer.color); }
+          else if (e.ship.isPlayer) { this.audio.smash(); this.hud.toast(`SHOVED ${e.victim.racer.nick}`, e.ship.racer.color); }
           break;
         case 'wall': if (e.ship.isPlayer) this.audio.wall(); break;
-        case 'gate': if (e.ship.isPlayer) this.audio.gate(); break;
+        case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE  +${e.credits}₡`, '#9ffcff'); } break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED  +2s', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;
@@ -316,9 +328,21 @@ class App implements AppApi {
         case 'finish': if (e.ship.isPlayer) { this.audio.lap(); this.hud.toast(`FINISHED ${e.place}${['st', 'nd', 'rd'][e.place - 1] ?? 'th'}`, '#ffd04a'); } break;
         case 'destroyed': if (e.ship.isPlayer) this.audio.explode(); break;
         case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
-        case 'ghost': if (e.ship.isPlayer) this.hud.toast('GHOST LINE', '#7ff8ff'); break;
       }
     }
+  }
+
+  /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
+  private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {
+    const player = race.ships.find(s => s.isPlayer)!, r = e.ship.racer;
+    if (e.ship.isPlayer) {
+      this.audio.ability(e.ability);
+      this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED` : r.abilityName.toUpperCase(), r.color);
+      return;
+    }
+    if (e.victims?.includes(player) && !player.phasing && !player.ramming) { this.audio.jammed(); this.hud.toast(`JAMMED BY ${r.nick}`, '#6ad8ff'); return; }
+    if (e.target === player) { this.audio.ability('towHook'); this.hud.toast(`${r.nick} HOOKED YOU`, r.color); return; }
+    if (Math.abs(e.ship.progress - player.progress) < 500) { this.audio.ability(e.ability); this.hud.toast(`${r.nick}: ${r.abilityName.toUpperCase()}`, r.color); }
   }
 
   private finishRace(race: Race) {
@@ -350,7 +374,8 @@ class App implements AppApi {
     if (m.completed.length) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
-      place, prize, salvageCredits: player.credits, missionsDone: m.completed, bestLap, newBestLap, hits: player.hits,
+      place, prize, salvageCredits: player.credits - player.styleCredits, missionsDone: m.completed, bestLap, newBestLap, hits: player.hits,
+      styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
     };
     setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 1200);
   }

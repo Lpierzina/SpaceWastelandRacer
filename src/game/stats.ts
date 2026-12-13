@@ -7,6 +7,8 @@ export interface ShipStats {
   maxSpeed: number;
   accel: number;
   lateral: number;
+  /** free flight: how fast the nose turns at full stick, rad/s */
+  turn: number;
   maxHull: number;
   damageMult: number;
   boostSeconds: number;
@@ -36,6 +38,7 @@ export function shipStats(racer: RacerDef, save?: Pick<SaveData, 'owned' | 'spec
     maxSpeed: 205 + s.speed * 11,
     accel: 70 + s.speed * 6,
     lateral: 95 + s.handling * 16,
+    turn: 0.95 + s.handling * 0.085,
     maxHull: 60 + s.armor * 8,
     damageMult: Math.max(0.45, 1.3 - s.armor * 0.06),
     boostSeconds: 2.2 + s.boost * 0.25,

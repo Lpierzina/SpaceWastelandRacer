@@ -16,7 +16,7 @@ export const TRACK01: TrackDef = {
   subtitle: 'Lyra Nebula · site of the Battle of Lyra\'s Veil',
   blurb: 'Purple-and-pink nebula, shard fields, a burning dreadnought tunnel and a live reactor shortcut.',
   laps: 3,
-  radius: 44,
+  radius: 70,
   gateRadius: 32,
   gateSpacing: 460,
   points: MAP.map(([x, y, h]) => [(x - 660) * SCALE, h * 1.6, (y - 490) * SCALE]),

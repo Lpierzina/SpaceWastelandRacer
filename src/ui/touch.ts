@@ -6,7 +6,7 @@ import { h } from './menu';
  * Steering is by tilting the device (src/core/tilt.ts) unless the player picks the thumb stick in Settings.
  * Left half of the screen: a floating stick that appears under your thumb (steer left/right and up/down in the tube).
  * In tilt mode the stick stays usable as an override, and its knob shows the current tilt.
- * Right side: BOOST, BRAKE and PERK buttons. Top centre: pause.
+ * Right side: BOOST, BRAKE and ABILITY buttons (the ability button is labelled with the racer's ability). Top centre: pause.
  * Multi-touch: each pointer is tracked on its own, so you can steer and boost at once.
  */
 export class TouchControls {
@@ -16,6 +16,7 @@ export class TouchControls {
   private knob = h('i');
   private stickId: number | null = null;
   private ox = 0; private oy = 0;
+  private perkBtn: HTMLElement | null = null; private perkKey = '';
 
   constructor(private input: Input, onPause: () => void) {
     this.base.append(this.knob);
@@ -28,11 +29,11 @@ export class TouchControls {
       const up = () => { b.classList.remove('on'); set(false); };
       b.addEventListener('pointerdown', down);
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
-      pad.append(b);
+      pad.append(b); return b;
     };
     btn('boost', 'BOOST', on => { t.boost = on; });
     btn('brake', 'BRAKE', on => { t.brake = on ? 1 : 0; });
-    btn('perk', 'PERK', on => { t.perk = on; });
+    this.perkBtn = btn('perk', 'ABILITY', on => { t.perk = on; if (on) this.input.perkTap = true; });
     const pause = h('div', 'tpause', '<span>II</span>');
     pause.addEventListener('pointerdown', e => { e.preventDefault(); onPause(); });
     this.el.append(this.zone, pad, pause);
@@ -70,6 +71,14 @@ export class TouchControls {
     if (this.stickId !== null) return;
     const R = Math.max(30, this.base.offsetWidth * 0.4);
     this.knob.style.transform = `translate(${sx * R}px, ${-sy * R}px)`;
+  }
+
+  /** The ability button shows the racer's ability and whether it can be used this lap. */
+  setAbility(label: string, state: 'ready' | 'active' | 'used') {
+    const key = label + state; if (!this.perkBtn || key === this.perkKey) return;
+    this.perkKey = key;
+    this.perkBtn.querySelector('span')!.textContent = label;
+    this.perkBtn.classList.toggle('ready', state === 'ready'); this.perkBtn.classList.toggle('used', state === 'used');
   }
 
   /** Clear all touch input, e.g. when the race is paused or ends. */

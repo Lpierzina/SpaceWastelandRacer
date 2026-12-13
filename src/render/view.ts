@@ -15,11 +15,24 @@ import { Sparks, SpeedLines } from './effects';
 import { Comets, GoldDust } from './comets';
 import { Battle } from './battle';
 import { THEMES, type ThemePalette } from './themes';
+import { AbilityFx } from './abilityFx';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
+const _f = new THREE.Vector3(), _w = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
-interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number]; roll: number; pitch: number }
+/** World direction of a nose at (yaw, pitch) relative to the track at s. */
+function headingDir(tr: Track, s: number, yaw: number, pitch: number, out: THREE.Vector3) {
+  tr.tangentAt(s, _t); tr.rightAt(s, _r); tr.upAt(s, _u);
+  const cp = Math.cos(pitch);
+  return out.copy(_t).multiplyScalar(Math.cos(yaw) * cp).addScaledVector(_r, Math.sin(yaw) * cp).addScaledVector(_u, Math.sin(pitch)).normalize();
+}
+
+/** prev: progress, x, y, yaw, pitch before the last sim step (for interpolation) */
+interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number, number, number]; roll: number; pitch: number }
+
+/** Where a ship is on screen: CSS pixels, whether it is in front of the camera, camera-space direction and distance. */
+export interface ScreenPos { x: number; y: number; front: boolean; cx: number; cy: number; dist: number }
 
 export interface ViewOptions { quality: Quality; resolutionScale: number; cameraShake: boolean }
 
@@ -47,6 +60,8 @@ export class GameView {
   private fog = new THREE.FogExp2(0x1a0828, 0.00045);
   private shake = 0;
   private camLat = new THREE.Vector2(); private camBack = 24; private camInit = false;
+  private camYaw = 0; private camPitch = 0; private camRoll = 0;
+  private fx: AbilityFx;
   private opts: ViewOptions;
   private track: Track | null = null;
   private attractS = 0;
@@ -63,6 +78,7 @@ export class GameView {
     const rim = this.rim = new THREE.DirectionalLight(0x60e8ff, 1.0); rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000); this.scene.add(rim);
     this.applyTheme(THEMES.nebula);
     this.scene.add(this.sparks.points);
+    this.fx = new AbilityFx(this.glow); this.scene.add(this.fx.group);
     this.camera.add(this.speed.lines); this.scene.add(this.camera);
     this.applyOptions(opts);
   }
@@ -146,13 +162,27 @@ export class GameView {
     this.ships = ships.map(ship => {
       const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env);
       this.scene.add(model.group);
-      return { ship, model, prev: [ship.progress, ship.x, ship.y], roll: 0, pitch: 0 };
+      return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0 };
     });
+    this.fx.setShips(ships);
     this.camInit = false;
   }
 
   /** remember positions before a sim step, for interpolation */
-  snapshot() { for (const v of this.ships) v.prev = [v.ship.progress, v.ship.x, v.ship.y]; }
+  snapshot() { for (const v of this.ships) { const p = v.prev, s = v.ship; p[0] = s.progress; p[1] = s.x; p[2] = s.y; p[3] = s.yaw; p[4] = s.pitch; } }
+
+  private posOf = (s: Ship) => this.ships.find(v => v.ship === s)?.model.group.position ?? null;
+
+  /** Project a ship's rendered position to the screen (for HUD markers). */
+  screenPos(ship: Ship, out: ScreenPos): ScreenPos {
+    const p = this.posOf(ship);
+    if (!p) { out.front = false; out.dist = Infinity; return out; }
+    _w.copy(p).applyMatrix4(this.camera.matrixWorldInverse);
+    out.front = _w.z < -1; out.cx = _w.x; out.cy = _w.y; out.dist = _w.length();
+    _w.copy(p).project(this.camera);
+    out.x = (_w.x + 1) / 2 * innerWidth; out.y = (1 - _w.y) / 2 * innerHeight;
+    return out;
+  }
 
   onEvents(events: RaceEvent[], race: Race) {
     const tr = race.track;
@@ -171,44 +201,68 @@ export class GameView {
         const col = e.pickup.kind === 'salvage' ? 0xffd040 : e.pickup.kind === 'boostPad' ? 0x80ffff : 0xff3030;
         if (e.ship.isPlayer) this.sparks.burst(p, 18, new THREE.Color(col), 20);
       } else if ((e.type === 'gate' || e.type === 'missGate') && e.ship.isPlayer) this.world?.flashGate(e.index, e.type === 'missGate', performance.now() / 1000);
+      else if (e.type === 'ability') {
+        const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), col = new THREE.Color(e.ship.racer.color);
+        this.sparks.burst(p, 30, col, 40);
+        if (e.ability === 'empPulse') {
+          this.fx.emp(p);
+          for (const o of e.victims ?? []) this.sparks.burst(tr.toWorld(o.progress, o.x, o.y, _b), 24, new THREE.Color(0x6ad8ff), 30);
+          if (e.victims?.some(o => o.isPlayer)) this.shake = Math.min(1.2, this.shake + 0.5);
+        }
+      } else if (e.type === 'hookSling') this.sparks.burst(tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), 30, new THREE.Color(0xffb060), 50);
+      else if (e.type === 'rammed') {
+        this.sparks.burst(tr.toWorld(e.victim.progress, e.victim.x, e.victim.y, _a), 40, new THREE.Color(0xd8ff7a), 50);
+        if (e.victim.isPlayer || e.ship.isPlayer) this.shake = Math.min(1.4, this.shake + 0.7);
+      }
     }
   }
 
   private placeShip(v: ShipView, alpha: number, dt: number) {
-    const tr = this.track!, sh = v.ship;
-    const prog = v.prev[0] + (sh.progress - v.prev[0]) * alpha;
-    const x = v.prev[1] + (sh.x - v.prev[1]) * alpha, y = v.prev[2] + (sh.y - v.prev[2]) * alpha;
+    const tr = this.track!, sh = v.ship, p = v.prev;
+    const prog = p[0] + (sh.progress - p[0]) * alpha;
+    const x = p[1] + (sh.x - p[1]) * alpha, y = p[2] + (sh.y - p[2]) * alpha;
+    const yaw = p[3] + (sh.yaw - p[3]) * alpha, pitch = p[4] + (sh.pitch - p[4]) * alpha;
     const g = v.model.group;
     tr.toWorld(prog, x, y, g.position);
-    tr.rightAt(prog, _r); tr.upAt(prog, _u); tr.tangentAt(prog, _t).negate();
-    _m.makeBasis(_r, _u, _t); g.quaternion.setFromRotationMatrix(_m);
+    // nose along the heading, wings level with the track
+    headingDir(tr, prog, yaw, pitch, _f); tr.upAt(prog, _u);
+    _r.crossVectors(_f, _u).normalize(); _u.crossVectors(_r, _f);
+    _m.makeBasis(_r, _u, _t.copy(_f).negate()); g.quaternion.setFromRotationMatrix(_m);
+    // bank into turns, a little extra tilt from knock-back slides
     const k = 1 - Math.exp(-8 * dt);
-    v.roll += (-sh.vx * 0.012 - v.roll) * k; v.pitch += (sh.vy * 0.006 - v.pitch) * k;
+    v.roll += (Math.max(-0.95, Math.min(0.95, -sh.yawRate * 0.45 - sh.vx * 0.008)) - v.roll) * k; v.pitch += (sh.vy * 0.004 - v.pitch) * k;
     _q.setFromEuler(_e.set(v.pitch, 0, v.roll)); g.quaternion.multiply(_q);
     g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6
       && !(sh.grace > 0 && Math.floor(sh.grace * 14) % 2 === 0); // blink while hit-immune
-    const thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting ? 1.9 : 1);
+    const thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting || sh.abilityT > 0 ? 1.9 : 1);
     v.model.flames.forEach((f, i) => { const b = v.model.baseFlame[i]; f.scale.set(b * (sh.boosting ? 1.3 : 1), b * (sh.boosting ? 1.3 : 1), b * (2 + thrust * 7) * (0.9 + Math.random() * 0.2)); });
     v.model.glows.forEach((gl, i) => gl.scale.setScalar(v.model.baseFlame[i] * (3 + thrust * 3)));
-    return { prog, x, y };
+    return { prog, x, y, yaw, pitch };
   }
 
   /** Render a race frame. alpha = interpolation between the last two sim steps. */
   renderRace(race: Race, player: Ship, alpha: number, dt: number, time: number) {
     const tr = race.track;
-    let pp = { prog: player.progress, x: player.x, y: player.y };
+    let pp = { prog: player.progress, x: player.x, y: player.y, yaw: player.yaw, pitch: player.pitch };
     for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }
+    this.fx.update(dt, time, this.posOf);
     this.world?.update(time, race, player, []);
-    // chase camera: locked to the ship along the track, smoothed sideways (no lag at high speed)
-    const boostK = player.boosting ? 1 : 0;
+    // chase camera: behind the ship along where it is flying (heading smoothed, so turns swing the view),
+    // lagging a touch sideways, banking slightly into turns
+    const boostK = player.boosting || player.abilityT > 0 ? 1 : 0;
     const CAM_UP = 10; // ship sits low in the frame so it hides less of the debris ahead
-    if (!this.camInit) { this.camLat.set(pp.x * 0.7, pp.y * 0.7 + CAM_UP); this.camInit = true; }
-    const k = 1 - Math.exp(-7 * dt);
-    this.camLat.x += (pp.x * 0.7 - this.camLat.x) * k; this.camLat.y += (pp.y * 0.7 + CAM_UP - this.camLat.y) * k;
+    if (!this.camInit) { this.camLat.set(pp.x, pp.y); this.camYaw = pp.yaw; this.camPitch = pp.pitch; this.camRoll = 0; this.camInit = true; }
+    const k = 1 - Math.exp(-5 * dt), kl = 1 - Math.exp(-9 * dt);
+    this.camYaw += (pp.yaw - this.camYaw) * k; this.camPitch += (pp.pitch * 0.85 - this.camPitch) * k;
+    this.camLat.x += (pp.x - this.camLat.x) * kl; this.camLat.y += (pp.y - this.camLat.y) * kl;
+    this.camRoll += (Math.max(-0.12, Math.min(0.12, -player.yawRate * 0.06)) - this.camRoll) * k;
     this.camBack += (24 + boostK * 5 - this.camBack) * (1 - Math.exp(-3 * dt));
-    tr.toWorld(pp.prog - this.camBack, this.camLat.x, this.camLat.y, this.camera.position);
-    tr.toWorld(pp.prog + 85, pp.x * 0.85, pp.y * 0.85 + 3, _b);
-    tr.upAt(pp.prog - this.camBack, _c); this.camera.up.copy(_c);
+    headingDir(tr, pp.prog, this.camYaw, this.camPitch, _f); tr.upAt(pp.prog, _c);
+    tr.toWorld(pp.prog, this.camLat.x, this.camLat.y, this.camera.position);
+    this.camera.position.addScaledVector(_f, -this.camBack).addScaledVector(_c, CAM_UP);
+    tr.toWorld(pp.prog, pp.x, pp.y, _b); _b.addScaledVector(_f, 85).addScaledVector(_c, 3);
+    _r.crossVectors(_f, _c).normalize();
+    this.camera.up.copy(_c).multiplyScalar(Math.cos(this.camRoll)).addScaledVector(_r, Math.sin(this.camRoll));
     this.camera.lookAt(_b);
     if (this.opts.cameraShake && this.shake > 0.01) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 1.6; this.camera.position.y += (Math.random() - 0.5) * this.shake * 1.6;
