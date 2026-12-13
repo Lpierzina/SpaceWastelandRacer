@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { Track, type Obstacle } from '../src/game/track';
+import { TRACK01 } from '../src/data/track01';
+import { Race, idleControls, type Controls } from '../src/game/race';
+import { RACERS } from '../src/data/racers';
+import { shipStats } from '../src/game/stats';
+import { clamp, rng } from '../src/core/rng';
+
+/**
+ * Guards the "fun to fly" balance. A simulated pilot with human limits (sees debris only `horizon` seconds ahead,
+ * reacts after `delay` seconds, imprecise aim) races Track 01. Before the flight-feel pass, such a pilot hit
+ * 10-17 pieces of debris per lap, every one a half-speed crash.
+ */
+function humanBot(race: Race, horizon: number, delay: number, seed: number) {
+  const sh = race.ships[0], tr = race.track, R = tr.def.radius, rand = rng(seed);
+  const near: Obstacle[] = [], queue: Controls[] = [], lag = Math.round(delay * 120);
+  let noise = 0, noiseT = 0;
+  return (dt: number): Controls => {
+    const g = tr.gates[sh.nextGate];
+    let tx = g.cx, ty = g.cy;
+    const look = sh.v * horizon, sw = tr.wrap(sh.progress);
+    if (look > 0) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, near)) {
+      if (race.smashed.has(o.id) || tr.delta(sw, o.s) < 0) continue;
+      const [ox, oy] = tr.obstaclePos(o, race.time);
+      const clear = o.r + 8, dx = tx - ox, dy = ty - oy, d = Math.hypot(dx, dy);
+      if (d < clear) { const k = (clear - d) / Math.max(d, 0.5); tx += (d > 0.5 ? dx : (sh.x >= ox ? 1 : -1)) * k * 1.2; ty += (d > 0.5 ? dy : 0) * k * 1.2; }
+    }
+    const lim = R - 9, t2 = Math.hypot(tx, ty); if (t2 > lim) { tx *= lim / t2; ty *= lim / t2; }
+    noiseT -= dt; if (noiseT <= 0) { noiseT = 0.5 + rand(); noise = (rand() - 0.5) * 8; }
+    queue.push({ ...idleControls(), throttle: 1, steerX: clamp((tx + noise - sh.x) * 0.09 - sh.vx * 0.06, -1, 1), steerY: clamp((ty - sh.y) * 0.09 - sh.vy * 0.06, -1, 1) });
+    return queue.length > lag ? queue.shift()! : idleControls();
+  };
+}
+
+function fly(horizon: number, delay: number, assist: boolean) {
+  const track = new Track(TRACK01);
+  let crashes = 0, hits = 0, near = 0, laps = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const race = new Race(track, 2);
+    const sh = race.addShip(RACERS[0], shipStats(RACERS[0]), true);
+    sh.assist = assist; race.countdown = 0;
+    const bot = humanBot(race, horizon, delay, seed);
+    for (let i = 0; i < 120 * 300 && !sh.finished; i++) {
+      race.step(1 / 120, [bot(1 / 120)]);
+      for (const e of race.drainEvents()) if (e.type === 'hit' && !e.scrape && !e.smashed) crashes++;
+    }
+    expect(sh.finished).toBe(true);
+    hits += sh.hits; near += sh.nearMisses; laps += 2;
+  }
+  return { crashes: crashes / laps, hits: hits / laps, near: near / laps };
+}
+
+describe('flight feel', () => {
+  const average = fly(0.7, 0.25, true);
+  const newcomer = fly(0.5, 0.32, true);
+  const noDodge = fly(0, 0.25, false);
+
+  it('an average pilot rarely crashes hard; most contact is scrapes', () => {
+    expect(average.crashes).toBeLessThan(1.5);
+    expect(average.hits).toBeLessThan(7);
+  });
+  it('a new player is not punished every few seconds', () => {
+    expect(newcomer.crashes).toBeLessThan(3);
+  });
+  it('dodging still matters: not steering around debris costs more crashes', () => {
+    expect(noDodge.crashes).toBeGreaterThan(average.crashes + 1);
+  });
+  it('threading debris is rewarded with regular near misses', () => {
+    expect(average.near).toBeGreaterThan(3);
+  });
+});

@@ -151,19 +151,20 @@ export class Screens {
     const vol = (k: 'master' | 'music' | 'sfx', i: number) => row(k === 'sfx' ? 'Effects volume' : k === 'music' ? 'Music volume' : 'Master volume', pct(s[k]),
       () => { s[k] = Math.max(0, Math.round((s[k] - 0.1) * 10) / 10); apply(i); }, () => { s[k] = Math.min(1, Math.round((s[k] + 0.1) * 10) / 10); apply(i); });
     const qs: Quality[] = ['low', 'medium', 'high'];
-    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
+    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
     const items: Item[] = [
       vol('master', 0), vol('music', 1), vol('sfx', 2),
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(2, qs.indexOf(s.quality) + 1)]; apply(3); }),
       row('Resolution scale', pct(s.resolutionScale), () => { s.resolutionScale = Math.max(0.5, Math.round((s.resolutionScale - 0.1) * 10) / 10); apply(4); }, () => { s.resolutionScale = Math.min(1, Math.round((s.resolutionScale + 0.1) * 10) / 10); apply(4); }),
       tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
+      tog('Steering assist', 'steeringAssist', 8),
     ];
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(8));
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(9));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(9); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(9); }));
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(10); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(10); }));
     }
     items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');

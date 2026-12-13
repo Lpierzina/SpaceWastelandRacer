@@ -60,6 +60,9 @@ export class AudioSys {
 
   hit(strength: number) { this.noise(0.35 + strength * 0.2, 1800, 0.35 + strength * 0.2); this.tone(90, 0.3, 'sine', 0.4, 40); }
   smash() { this.noise(0.25, 3000, 0.25); this.tone(220, 0.15, 'square', 0.08, 80); }
+  scrape() { this.noise(0.22, 4200, 0.16, 3); this.tone(180, 0.12, 'sawtooth', 0.05, 120); }
+  /** whoosh with a rising chirp: rewarding, not alarming */
+  nearMiss(combo: number) { this.noise(0.28, 2600 + combo * 300, 0.12, 2); this.tone(700 + Math.min(combo, 6) * 90, 0.1, 'triangle', 0.07, 1400 + Math.min(combo, 6) * 120, 0.05); }
   wall() { this.noise(0.15, 5000, 0.12, 4); }
   gate() { this.tone(1200, 0.12, 'sine', 0.12, 1700); }
   miss() { this.tone(160, 0.35, 'sawtooth', 0.12, 110); }

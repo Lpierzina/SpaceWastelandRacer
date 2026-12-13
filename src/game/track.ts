@@ -3,6 +3,11 @@ import type { SectionKind, TrackDef } from '../data/track01';
 import { rng } from '../core/rng';
 
 export interface Gate { index: number; s: number; cx: number; cy: number }
+/** half-width of the mostly-clear lane around the racing line */
+const CORRIDOR = 13;
+/** share of debris placed in the racing lane (the rest frames it) */
+const ON_LINE = 0.14, ON_LINE_SHARDS = 0.22;
+
 export type ObstacleKind = 'chunk' | 'plate' | 'girder';
 export interface Obstacle {
   id: number; s: number; x: number; y: number; r: number; kind: ObstacleKind;
@@ -152,12 +157,29 @@ export class Track {
       if (nearGate(s, 30)) continue;
       const big = rand() < (kind === 'shards' ? 0.25 : 0.4);
       const r = big ? 6 + rand() * 4 : 2.6 + rand() * 2.8;
-      const ang = rand() * Math.PI * 2, rad = Math.sqrt(rand()) * (R - r - 4);
-      const drift = rand() < 0.35;
+      // keep a readable racing line: most debris sits away from the gate line (the path between gates),
+      // so the field frames your route instead of blocking it. Some pieces still sit on the line to dodge.
+      const [lx, ly] = this.gateOffset(s, kind === 'tunnel');
+      const onLine = rand() < (kind === 'shards' ? ON_LINE_SHARDS : ON_LINE);
+      let px = 0, py = 0;
+      if (onLine) {
+        // deliberately in the lane, offset to one side so there is always a way past
+        const a = rand() * Math.PI * 2, d = (0.35 + rand() * 0.6) * CORRIDOR;
+        px = lx + Math.cos(a) * d; py = ly + Math.sin(a) * d;
+      } else {
+        for (let tries = 0; tries < 6; tries++) {
+          const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * (R - r - 4);
+          px = Math.cos(a) * d; py = Math.sin(a) * d;
+          if (Math.hypot(px - lx, py - ly) > CORRIDOR + r) break;
+        }
+      }
+      const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
+      const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
+      const drift = rand() < 0.25;
       const kr = rand();
       this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
         kind: kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
-        ax: drift ? 5 + rand() * 9 : 0, ay: drift ? 3 + rand() * 6 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
+        ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
     }
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups

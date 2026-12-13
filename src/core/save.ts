@@ -11,6 +11,8 @@ export interface Settings {
   fullscreen: boolean; cameraShake: boolean; invertY: boolean;
   /** phones/tablets: steer by tilting the device, or with the on-screen thumb stick */
   touchSteer: 'tilt' | 'stick'; tiltSensitivity: number;
+  /** gentle nudge away from debris you are about to clip */
+  steeringAssist: boolean;
 }
 
 export interface MissionProgress { progress: number; done: boolean; found?: string[] }
@@ -33,6 +35,7 @@ export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.6, sfx: 0.8, quality: 'medium', resolutionScale: 1,
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
+  steeringAssist: true,
 });
 
 export const defaultSave = (): SaveData => ({
