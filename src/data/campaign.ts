@@ -68,6 +68,8 @@ export interface CircuitDef {
   blurb: string;
   /** the briefing when you buy in */
   intro: { speaker: Speaker; text: string };
+  /** racer ids on the grid with you (legends and rivals; see data/rivals.ts). Missing: the four legends. */
+  field?: string[];
 }
 
 export interface LogDef { id: string; circuit: string; title: string; source: string; text: string }
@@ -75,16 +77,16 @@ export interface LogDef { id: string; circuit: string; title: string; source: st
 export const CAMPAIGN_NAME = 'The Veil Championship';
 
 export const CIRCUITS: CircuitDef[] = [
-  { id: 'c1', n: 1, name: 'The Open Qualifier', place: 'Veil Graveyard · Lyra Nebula', color: '#ff6fd0', track: 'track01', fee: 0,
+  { id: 'c1', n: 1, name: 'The Open Qualifier', place: 'Veil Graveyard · Lyra Nebula', color: '#ff6fd0', track: 'track01', fee: 0, field: ['vex', 'nyla', 'grokk', 'k7', 'moth', 'jackal'],
     blurb: 'Free entry. Three laps through the broken CSV Dauntless. Podium and the Court sells you a seat.',
     intro: { speaker: 'court', text: 'This is Veil Court Race Control. You have filed for a claim license with no fleet, no sponsor and no money. The fleets will call you a waster. So was everyone in this Championship, once. The Championship is ten circuits, and every one costs an entry fee. The Open Qualifier is free. Finish on the podium and the Court will sell you a seat in the next one.' } },
-  { id: 'c2', n: 2, name: 'Titan\'s Fall', place: 'Aurum Drift', color: '#ffc860', track: 'track02', fee: 4000,
+  { id: 'c2', n: 2, name: 'Titan\'s Fall', place: 'Aurum Drift', color: '#ffc860', track: 'track02', fee: 4000, field: ['vex', 'nyla', 'grokk', 'lancer', 'ironjaw', 'moth'],
     blurb: 'Where the capital ships went down. The Sovereign, the Unbroken Oath, and titans in the gold dust.',
     intro: { speaker: 'grokk', text: 'Small friend! You bought in. Good. Titan\'s Fall is where the big ships died. My cousins and I towed pods out of here for three days. Some wrecks still have names painted on them. You fly around those ones. Respect.' } },
-  { id: 'c3', n: 3, name: 'Jadeheart Siege', place: 'Jadeheart, gas giant orbit', color: '#6dff9a', track: 'track03', fee: 8000,
+  { id: 'c3', n: 3, name: 'Jadeheart Siege', place: 'Jadeheart, gas giant orbit', color: '#6dff9a', track: 'track03', fee: 8000, field: ['nyla', 'k7', 'grokk', 'picket', 'ironjaw', 'nine', 'aurelian'],
     blurb: 'The battle never stopped here. Automated batteries still fire on anything that moves.',
     intro: { speaker: 'k7', text: 'Rookie. I calculate a 31% probability that you finish this circuit and a 4% probability that you enjoy it. The Jadeheart batteries are still fighting a war their crews abandoned. They fire on anything that moves. I find that relatable.' } },
-  { id: 'c4', n: 4, name: 'Ashfall Belt', place: 'Mining Ring 9', color: '#ff9a5a', track: 'track04', fee: 12000,
+  { id: 'c4', n: 4, name: 'Ashfall Belt', place: 'Mining Ring 9', color: '#ff9a5a', track: 'track04', fee: 12000, field: ['vex', 'grokk', 'anvil', 'rivet', 'jackal', 'aurelian', 'twelve'],
     blurb: 'Vex\'s home ring: ore-conveyor tunnels, crusher gates and an ash storm that eats your sensors. Win here and Grokk\'s Iron Hauler is yours to buy.',
     intro: { speaker: 'vex', text: 'Welcome to Ring 9. My ring. Every wreck the Veil ever coughed up came through here to be broken: ore lines, crushers, smelters, and an ash storm that eats your sensors for breakfast. Last week somebody burned our salvage exchange, and twelve years of sale records with it. The Court says the race goes ahead. So: mind the crushers, mind the ash, and if anyone asks, Pip is not entered in this race.' } },
   { id: 'c5', n: 5, name: 'Corvane Station', place: 'Coalition naval anchorage', color: '#ff7fb8', fee: 16000,

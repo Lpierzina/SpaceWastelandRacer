@@ -61,6 +61,8 @@ export class World {
   private slamFrom = { s: 0 };
   /** short flashes that repeat on a timer: cloud lightning, flak bursts */
   private flashers: { sp: THREE.Sprite; period: number; phase: number; dur: number; peak: number; size: number }[] = [];
+  /** chevron boards on the outside of medium and hard bends; they flash in sequence toward the turn */
+  private boards: { mesh: THREE.InstancedMesh; seq: number[]; color: THREE.Color[] } | null = null;
   /** start / finish line effects: strobes, curtain flash when the player crosses, banner text for the final lap */
   private finishFx = { strobes: [] as THREE.Sprite[], curtain: null as THREE.Mesh | null, banner: null as THREE.Mesh | null,
     textures: [] as THREE.Texture[], halo: null as THREE.MeshBasicMaterial | null, flash: 0, lastProgress: NaN, lastTime: 0 };
@@ -70,6 +72,7 @@ export class World {
     if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
+    this.buildBendBoards();
     this.buildGates();
     this.buildObstacles(env, rand);
     this.buildDecor(quality, env, rand);
@@ -102,6 +105,53 @@ export class World {
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
     this.group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: this.pal.ring, transparent: true, opacity: this.pal.ringOpacity, blending: THREE.AdditiveBlending, depthWrite: false })));
     this.buildFinish();
+  }
+
+  /**
+   * Chevron boards for the medium (amber) and hard (red) bends: a row along the outside of the turn, starting a little
+   * before it, arrows pointing the way it goes, so you can read a corner long before the HUD callout does.
+   */
+  private buildBendBoards() {
+    const tr = this.track, R = tr.def.radius;
+    const spots: { s: number; dx: number; dy: number; level: number; seq: number }[] = [];
+    for (const b of tr.bends) {
+      if (b.level < 2) continue;
+      const len = tr.delta(b.s0, b.s1), step = b.level === 3 ? 42 : 52;
+      let seq = 0;
+      for (let d = -130; d <= len * 0.7; d += step) spots.push({ s: tr.wrap(b.s0 + d), dx: b.dx, dy: b.dy, level: b.level, seq: seq++ });
+    }
+    if (!spots.length) return;
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = 'rgba(14, 6, 24, 0.72)'; g.beginPath(); g.roundRect(4, 4, 248, 120, 14); g.fill();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.stroke();
+    g.lineWidth = 18; g.lineJoin = 'miter'; g.lineCap = 'butt';
+    for (let i = 0; i < 3; i++) { const x = 52 + i * 64; g.beginPath(); g.moveTo(x, 26); g.lineTo(x + 38, 64); g.lineTo(x, 102); g.stroke(); }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false });
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 15), mat, spots.length);
+    const amber = new THREE.Color(0xffc23a), red = new THREE.Color(0xff3a3a);
+    spots.forEach((p, i) => {
+      // on the outside wall, facing back up the track, local X turned to point the way the bend goes
+      tr.toWorld(p.s, -p.dx * (R + 3), -p.dy * (R + 3), _p);
+      frameQuat(tr, p.s, _q).multiply(_q2.setFromAxisAngle(_axis.set(0, 0, 1), Math.atan2(p.dy, p.dx)));
+      mesh.setMatrixAt(i, _m.compose(_p, _q, _s.setScalar(1)));
+      mesh.setColorAt(i, p.level === 3 ? red : amber);
+    });
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    this.boards = { mesh, seq: spots.map(p => p.seq), color: spots.map(p => (p.level === 3 ? red : amber).clone()) };
+  }
+
+  /** a light chase along each row of chevron boards, running toward the turn */
+  private updateBoards(time: number) {
+    const b = this.boards; if (!b) return;
+    const c = new THREE.Color();
+    for (let i = 0; i < b.seq.length; i++) {
+      const k = 0.45 + 0.55 * Math.max(0, Math.cos((time * 9 - b.seq[i] * 0.85) % (Math.PI * 2)));
+      b.mesh.setColorAt(i, c.copy(b.color[i]).multiplyScalar(k));
+    }
+    if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true;
   }
 
   /**
@@ -256,7 +306,7 @@ export class World {
     this.dangerPulse.value = 0.7 + 0.3 * Math.sin(time * 14);
     if (player.finished || player.respawn > 0 || player.phasing || player.ramming) return;
     const tr = this.track, sw = tr.wrap(player.progress), fwd = Math.max(60, player.v * Math.cos(player.yaw) * Math.cos(player.pitch));
-    const look = Math.max(110, fwd * 1.4), noseX = player.v * Math.sin(player.yaw) * Math.cos(player.pitch), noseY = player.v * Math.sin(player.pitch);
+    const look = Math.max(110, fwd * 1.8), noseX = player.v * Math.sin(player.yaw) * Math.cos(player.pitch), noseY = player.v * Math.sin(player.pitch);
     for (const o of tr.obstaclesNear(player.progress + look / 2, look / 2 + 6, this.nearPath)) {
       if (o.hidden || race.smashed.has(o.id) || (player.st.perk === 'ramPlow' && o.small)) continue;
       const ahead = tr.delta(sw, o.s); if (ahead < -4) continue;
@@ -634,6 +684,7 @@ export class World {
     for (const o of tr.obstaclesNear(centre, 900, this.near)) this.placeObstacle(o, race ? race.time : time, race ? race.smashed.has(o.id) : false);
     for (const m of this.obsMeshes) m.instanceMatrix.needsUpdate = true;
     if (race && player) this.updateDanger(race, player, time);
+    this.updateBoards(time);
     // salvage pods spin; hide the ones the player already took this lap
     const lap = player?.lap ?? 0;
     const P = tr.pickups;

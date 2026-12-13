@@ -15,7 +15,14 @@ export interface Settings {
   touchSteer: 'tilt' | 'stick'; tiltSensitivity: number;
   /** gentle nudge away from debris you are about to clip */
   steeringAssist: boolean;
+  /** every racer's top speed and acceleration are scaled by this: 0.8 relaxed, 0.9 standard, 1 full */
+  raceSpeed: number;
+  /** HUD pace notes for the bends ahead and heads-ups before hazard sections */
+  cornerCalls: boolean;
 }
+
+/** the race speed settings, slowest first */
+export const RACE_SPEEDS = [{ value: 0.8, label: 'RELAXED' }, { value: 0.9, label: 'STANDARD' }, { value: 1, label: 'FULL' }] as const;
 
 export interface AccomplishmentProgress { progress: number; done: boolean; found?: string[] }
 
@@ -67,6 +74,7 @@ export const defaultSettings = (): Settings => ({
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
+  raceSpeed: 0.9, cornerCalls: true,
 });
 
 export const defaultSave = (): SaveData => ({
@@ -137,6 +145,9 @@ export function migrate(raw: unknown): SaveData {
     stats: { ...base.stats, ...(r.stats ?? {}) },
     settings: { ...base.settings, ...(r.settings ?? {}) },
   };
+  // saves from before race speed existed fly at the new default (standard); anything unknown does too
+  if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
+  out.settings.cornerCalls = out.settings.cornerCalls !== false;
   return out;
 }
 

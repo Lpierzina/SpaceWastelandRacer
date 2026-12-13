@@ -3,10 +3,10 @@ import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
-import { shipStats } from './game/stats';
+import { shipStats, type ShipStats } from './game/stats';
 import { prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
-import { RACERS, racerById } from './data/racers';
+import { racerById } from './data/racers';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
 import type { PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
@@ -19,7 +19,7 @@ import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, missionShip } from './game/campaign';
+import { applyMission, campaignRacer, gridFor, missionShip } from './game/campaign';
 import { captionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
@@ -149,6 +149,7 @@ class App implements AppApi {
     this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
     this.platform.info.setFullscreen(s.fullscreen);
     this.input.tilt.sensitivity = s.tiltSensitivity;
+    this.hud.calls = s.cornerCalls;
     this.updateTiltMode();
   }
 
@@ -206,12 +207,15 @@ class App implements AppApi {
     this.input.tilt.calibrate();
     const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut
     const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
-    // campaign: you fly your own ship (your colours, your people's perk) against all four legends
+    // campaign: you fly your own ship (your colours, your people's perk); the grid is whoever races this circuit
     const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : racerById(racerId);
+    // race speed (Settings): every ship's top speed and acceleration scaled alike, so the racing stays fair
+    const pace = this.save.settings.raceSpeed || 1;
+    const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
     // AI rivals on the grid first, player starts at the back
-    const rivals = RACERS.filter(r => r.id !== me.id);
-    this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
-    race.addShip(me, shipStats(me, this.save), true).assist = this.save.settings.steeringAssist;
+    const rivals = gridFor(this.track.def.id, me.id);
+    this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(shipStats(r)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
+    race.addShip(me, paced(shipStats(me, this.save)), true).assist = this.save.settings.steeringAssist;
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);

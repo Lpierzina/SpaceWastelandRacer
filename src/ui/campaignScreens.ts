@@ -2,7 +2,8 @@ import { CAMPAIGN_NAME, CIRCUITS, SPEAKERS, circuitById, logById, missionById, m
 import { FACTIONS, factionById } from '../data/factions';
 import { sceneFor } from '../data/circuitScenes';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
-import { RACERS, type ShipKind } from '../data/racers';
+import { RACERS, type RacerDef, type ShipKind } from '../data/racers';
+import { anyRacer, rivalById, type RivalDef } from '../data/rivals';
 import { trackById } from '../data/tracks';
 import {
   buyShip, campaignRacer, circuitProgress, circuitState, enterCircuit, goalTexts, homeBond, logFaction, logTotals, missionBlock, missionShip,
@@ -16,6 +17,14 @@ import type { AppApi } from './screens';
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 const two = (n: number) => String(n).padStart(2, '0');
+/** who races this circuit with you: a row of coloured call-signs; `who` adds a line for each rival who isn't a legend */
+function gridStrip(c: CircuitDef, who = false): string {
+  const field = (c.field ?? RACERS.map(r => r.id)).map(id => anyRacer(id)).filter((r): r is RacerDef => !!r);
+  const chips = field.map(r => `<b style="--c:${r.color}" title="${r.name} · ${r.role}">${r.nick}</b>`).join('');
+  const rivals = who ? field.map(r => rivalById(r.id)).filter((r): r is RivalDef => !!r) : [];
+  const lines = rivals.map(r => `<div><b style="--c:${r.color}">${r.nick}</b> ${r.name} · ${r.role}</div>`).join('');
+  return `<div class="cgrid"><span>ON THE GRID · ${field.length} + YOU</span>${chips}</div>${lines ? `<div class="gridwho">${lines}</div>` : ''}`;
+}
 const nl = (t: string) => t.replace(/\n/g, '<br>');
 
 /** What the campaign results block needs (the mission and how the race went against it). */
@@ -83,11 +92,11 @@ export class CampaignScreens {
         ? [['Steer', 'left stick'], ['Boost', 'A or RT'], ['Brake', 'LT'], ['Ability', 'Y or LB, once per lap'], ['Pause', 'Start']]
         : [['Steer', 'W A S D or arrow keys'], ['Boost', 'Shift or left mouse button'], ['Brake', 'Space'], ['Ability', 'E or right mouse button, once per lap'], ['Pause', 'Esc']];
     const cards: { title: string; color: string; html: string }[] = [
-      { title: 'WRECK RACING', color: '#ff6fd0', html: '<p>The fleets call wreck racers <b>wasters</b>. Wear it.</p><p>Every race is three laps through a battlefield. Fly through the gates, keep clear of debris that glows orange in your path, and cross the <b>checkered gate</b> first.</p><p>On the final lap a FINISH bar at the top counts down the distance to the line.</p>' },
+      { title: 'WRECK RACING', color: '#ff6fd0', html: '<p>The fleets call wreck racers <b>wasters</b>. Wear it.</p><p>Every race is three laps through a battlefield. Fly through the gates, keep clear of debris that glows orange in your path, and cross the <b>checkered gate</b> first.</p><p>Amber and red <b>chevrons</b> mark the bends, and the call on your HUD says which way and how far. On the final lap a FINISH bar at the top counts down the distance to the line.</p>' },
       { title: 'CONTROLS', color: '#3ff0ff', html: `<p>Boost burns the bar and refills slowly. Gates and boost pads top it up.</p><div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` },
       { title: 'EARN CREDITS', color: '#ffd04a', html: '<p>You get prize money for where you finish, plus credits for salvage pods, near misses and gates flown dead centre.</p><p>Spend it in the <b>Garage</b> on engines, thrusters, armor, boost and nanites. Upgrades fit every ship.</p>' },
       { title: 'WIN YOUR SHIPS', color: '#7fc8ff', html: '<p>Everyone starts in a <b>Scrapper</b>. Each legend\'s ship has a <b>trial</b>: fly it on loan and master its ability. Pass, and it is for sale in the <b>Hangar</b>. The Pink Phantom costs the most.</p><p>Every track suits one ability: there it charges <b>twice a lap</b>, and some missions need that ship. Your people\'s own ship gives <b>+1 to every stat</b>.</p>' },
-      { title: 'BUY YOUR WAY IN', color: '#8dff9a', html: '<p>Each of the ten circuits costs an <b>entry fee</b>, paid to the Veil Court. Finish a circuit\'s claim race on the podium to open the next one.</p><p>Side missions pay credits and free parts, and recover <b>Wreck Logs</b>: pieces of what really happened at Lyra\'s Veil, some of them only your people would find.</p>' },
+      { title: 'BUY YOUR WAY IN', color: '#8dff9a', html: '<p>Each of the ten circuits costs an <b>entry fee</b>, paid to the Veil Court. Finish a circuit\'s claim race on the podium to open the next one. Each circuit has its own grid: some legends, and the crews who race there.</p><p>Side missions pay credits and free parts, and recover <b>Wreck Logs</b>: pieces of what really happened at Lyra\'s Veil, some of them only your people would find.</p>' },
     ];
     const c = cards[step], last = step === cards.length - 1;
     const el = h('div', 'screen solid camp');
@@ -116,7 +125,7 @@ export class CampaignScreens {
         : `Planned for a later update · fee ${credits(c.fee)}`;
       side.style.setProperty('--c', c.color);
       side.innerHTML = `<div class="cnum">CIRCUIT ${two(c.n)}</div><div class="cname">${c.name}</div><div class="cplace">${c.place}</div>
-        <p class="cblurb">${c.blurb}</p><div class="cstat ${st}">${status}</div>
+        <p class="cblurb">${c.blurb}</p><div class="cstat ${st}">${status}</div>${c.track ? gridStrip(c) : ''}
         ${st === 'entered' || st === 'claimed' ? speakerCard(c.intro.speaker, c.intro.text, 'small') : ''}`;
     };
     const items: Item[] = CIRCUITS.map((c, i) => {
@@ -157,7 +166,7 @@ export class CampaignScreens {
       const box = h('div', 'buyin');
       const short = c.fee - this.save.credits;
       box.innerHTML = `<div class="cplace">${c.place} · ${trackById(c.track!).name}</div><p class="cblurb">${c.blurb}</p>${speakerCard(c.intro.speaker, c.intro.text)}
-        <div class="fee">ENTRY FEE <b>${credits(c.fee)}</b></div>
+        ${gridStrip(c, true)}<div class="fee">ENTRY FEE <b>${credits(c.fee)}</b></div>
         ${short > 0 ? `<div class="tag warn">You need ${credits(short)} more. Race earlier circuits or Quick Race for prize money, or finish side missions.</div>` : ''}`;
       const menu = h('div', 'menu');
       const pay = button(short > 0 ? 'Not enough credits' : `Pay entry fee · ${credits(c.fee)}`, 'The Veil Court takes its cut up front', () => {
@@ -176,7 +185,7 @@ export class CampaignScreens {
     const tr = trackById(c.track!), suited = SHIPS.find(sd => shipOwner(sd.kind).ability === tr.affinity);
     const head = h('div', 'chead');
     head.innerHTML = `${line ? speakerCard(f!.mentor, line, 'small') : ''}
-      ${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges twice a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
+      ${gridStrip(c)}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges twice a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
     el.append(head);
     const rows = h('div', 'rows mlist');
     const items: Item[] = missionsIn(c.id).map(m => {
