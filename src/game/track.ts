@@ -40,6 +40,15 @@ export interface TitanPlacement { def: TitanDef; s: number }
 export type PickupKind = 'salvage' | 'boostPad' | 'blackBox';
 export interface Pickup { id: number; kind: PickupKind; s: number; x: number; y: number; tag?: string }
 export interface Section { kind: SectionKind; name: string; s0: number; s1: number; theme?: SectionTheme }
+/**
+ * A bend worth calling out, for the HUD's corner callouts and the chevron boards on the outside wall.
+ * `dx, dy`: which way it turns in the cross-section (unit vector, +x right, +y up). `turn`: total turn, radians.
+ * `level`: 1 easy, 2 medium, 3 hard.
+ */
+export interface Bend { s0: number; s1: number; dx: number; dy: number; turn: number; peak: number; level: 1 | 2 | 3 }
+
+/** How bends are graded: curvature that starts a bend, and the total turn / peak curvature for each level. */
+export const BENDS = { start: 0.0011, minTurn: 0.2, mediumTurn: 0.48, hardTurn: 0.95, mediumPeak: 0.0026, hardPeak: 0.004 };
 
 const UP = new Vector3(0, 1, 0);
 /** Ash Storm wind: steady push plus gusts on top (units/s^2, before the ship's armour) */
@@ -69,6 +78,8 @@ export class Track {
   readonly barrels: Barrel[] = [];
   readonly beams: Beam[] = [];
   readonly crushers: Crusher[] = [];
+  /** bends to call out, in order along the lap */
+  readonly bends: Bend[] = [];
   /** Ore Line conveyors (one entry per line; its buckets are obstacles with `belt` set to it) */
   readonly conveyors: (Belt & { s: number })[] = [];
   readonly titans: TitanPlacement[] = [];
@@ -109,6 +120,7 @@ export class Track {
     const pts = def.points.length;
     for (const sd of def.sections) this.sections.push({ kind: sd.kind, name: sd.name, theme: sd.theme, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) });
     for (const t of def.titans ?? []) this.titans.push({ def: t, s: this.distAtIndex(t.at, pts) });
+    this.findBends();
     this.generate();
   }
 
@@ -154,6 +166,54 @@ export class Track {
     const w = this.wrap(s);
     for (const sec of this.sections) if (w >= sec.s0 && w <= sec.s1) return sec;
     return null;
+  }
+
+  /**
+   * Walk the lap and collect the bends: runs where the curvature is above BENDS.start, split where the direction
+   * flips (an S-bend is two bends), graded by how far they turn and how sharp they get. Gentle ones are dropped.
+   */
+  private findBends() {
+    const ds = 10, n = Math.ceil(this.length / ds);
+    type Run = { s0: number; s1: number; sx: number; sy: number; turn: number; peak: number };
+    const runs: Run[] = [];
+    let cur: Run | null = null;
+    const close = () => { if (cur) runs.push(cur); cur = null; };
+    for (let i = 0; i <= n; i++) {
+      const s = i * ds, [kx, ky] = this.curveAt(s), k = Math.hypot(kx, ky);
+      if (k < BENDS.start) { close(); continue; }
+      const c = cur as Run | null;
+      if (c && (c.sx * kx + c.sy * ky) < 0) close(); // the direction flipped: a new bend
+      if (!cur) cur = { s0: s, s1: s, sx: 0, sy: 0, turn: 0, peak: 0 };
+      const r = cur as Run; r.s1 = s; r.sx += kx * ds; r.sy += ky * ds; r.turn += k * ds; r.peak = Math.max(r.peak, k);
+    }
+    close();
+    // a bend that runs over the start line is one bend
+    if (runs.length > 1 && runs[0].s0 === 0 && runs[runs.length - 1].s1 >= n * ds - ds) {
+      const a = runs.pop()!, b = runs[0];
+      if (a.sx * b.sx + a.sy * b.sy > 0) { b.s0 = a.s0 - this.length; b.sx += a.sx; b.sy += a.sy; b.turn += a.turn; b.peak = Math.max(a.peak, b.peak); }
+      else runs.push(a);
+    }
+    for (const r of runs) {
+      if (r.turn < BENDS.minTurn && r.peak < BENDS.mediumPeak) continue;
+      const len = Math.hypot(r.sx, r.sy) || 1;
+      const level = r.turn >= BENDS.hardTurn || r.peak >= BENDS.hardPeak ? 3 : r.turn >= BENDS.mediumTurn || r.peak >= BENDS.mediumPeak ? 2 : 1;
+      this.bends.push({ s0: this.wrap(r.s0), s1: this.wrap(r.s1), dx: r.sx / len, dy: r.sy / len, turn: r.turn, peak: r.peak, level });
+    }
+    this.bends.sort((a, b) => a.s0 - b.s0);
+  }
+
+  /**
+   * The next bend from s (one you are in counts, until you are past its middle), with how far away it starts
+   * (negative: you are in it). Null if none starts within `range`.
+   */
+  nextBend(s: number, range: number): { bend: Bend; dist: number } | null {
+    let best: { bend: Bend; dist: number } | null = null;
+    for (const b of this.bends) {
+      const len = this.delta(b.s0, b.s1), d = this.delta(s, b.s0);
+      if (d < -len * 0.5 || d > range) continue;
+      if (!best || d < best.dist) best = { bend: b, dist: d };
+    }
+    return best;
   }
 
   /** turning amount ahead (0 = straight, ~1 = hairpin) */

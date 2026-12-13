@@ -94,7 +94,7 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 **Campaign: The Veil Championship.** The main mode. The first time you open it you **choose your people**: the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir. Your people give you your perk, a mentor (Vex, Nyla, Grokk or K-7), a home ship (+1 to every stat when you fly it) and your side of the story. A 36-second cut-scene then shows the Battle of Lyra's Veil twelve years ago, captioned your people's way: two fleets of detailed capital ships (Coalition carriers with flight pods and point-defence, Thrask bladed warships), a sky full of flak, and the Thrask torpedo whose blast breaks the flagship Dauntless in two. Five quick cards explain wreck racing, the controls for your device, earning, winning ships, and buying in. Both can be skipped and replayed.
 - **Circuit cut-scenes.** Circuit 4 opens with its own cut-scene, *Ring Nine* (about 36 seconds), the first time you enter it: the ring turning in the ash, wreck salvage riding Line 4 into a Thrask crusher, a dock stacked with humming fire-control core crates, a white-and-gold Halcyon courier taking them away, the salvage exchange going up in flames as the ash storm rolls in, and the race gates lighting up into the ring. It's captioned your people's way, too. Replay it from the circuit screen.
 - **Ten circuits**, each a wreck site with an entry fee paid to the Veil Court (free, ₡4,000, ₡8,000, then rising to ₡45,000 for the final). Circuits 1–4 use the four tracks; 5–10 are planned and show as "coming soon".
-- **Five on the grid:** every campaign race is you against all four legends.
+- **A different grid on every circuit:** 6 or 7 rivals plus you. Some legends race, and so do the crews who live there: Ring 9 riggers on the Ashfall Belt, Coalition patrol pilots at Jadeheart, and a Halcyon works driver from circuit 3. Each circuit screen shows who's **on the grid**, and the buy-in screen says who the new faces are. Quick Race uses the same grid for each track. The standings compact on phones (the top two, then you and whoever is either side of you).
 - **Claim race:** finish a circuit's claim race on the podium to claim it, put the next circuit on sale, and recover your people's own Wreck Log for it.
 - **Ships:** everyone starts in a **Scrapper** (the Scrap Comet). Each other ship has a **trial**: fly it on loan and master its ability (for example, the Iron Hauler's trial on the Ashfall Belt: smash or shove five things with its Ram Charge and win the race). Pass, and buy it in the **Hangar**: Iron Hauler ₡6,000, Echo Drone ₡10,000, Pink Phantom ₡16,000. Every track suits one ability, which **charges twice a lap** there, and **specialist missions** need your own ship, so new ships send you back to old circuits.
 - **Side missions**, briefed by the racers, Pip (Vex's daughter, about to turn 14, on the pit channel) or Veil Court Race Control. Examples: collect 12 salvage pods; finish ahead of Starbreak; jam six rivals with the Echo Drone's EMP and finish on the podium; win Jadeheart without a hit in the Crossfire; cross the Ash Storm without a hit; get through the Crusher Gates clean and beat Grokk. Every campaign race still pays prize money and salvage. A mission's own reward (credits, sometimes a free part upgrade) is paid the first time it's completed.
@@ -159,10 +159,35 @@ You must pass through the gates. Each missed gate adds +2s.
 
 **Where the others are.** Rivals on screen carry a tag with their place, name and gap in metres; closer tags are bigger. Rivals close by but out of view (beside or behind you) show as arrows on the screen edge. The standings at the top left list every racer with the time gap to you, ⚡ when their ability is ready and **JAM** when they're jammed. The minimap labels each dot with the racer's initial.
 
+**Rivals.** Ten pilots race beside the legends. Each flies one of the four hulls with that hull's ability and perk, in their own paint, with stats nudged to suit them:
+
+| Rival | Hull | Side | Circuits |
+| --- | --- | --- | --- |
+| Moth Okafor "Moth": Belt rookie, Vex's apprentice | Scrap Comet | Ashfall Belt Union | 1, 2 |
+| Juno Pell "Jackal": claim-jumper who races dirty | Scrap Comet | Independent | 1, 4 |
+| Dessa Kain "Rivet": Ring 9 rigging crew boss | Scrap Comet | Ashfall Belt Union | 4 |
+| Arlo Hale "Lancer": Coalition academy washout | Pink Phantom | Coalition | 2 |
+| Imani Rook "Picket": Coalition patrol ace | Pink Phantom | Coalition | 3 |
+| Cade Sterling "Aurelian": Halcyon works pilot, the fastest rival | Halcyon Aurelian (Phantom hull) | Halcyon Drive Systems | 3, 4 |
+| Varga Marr "Anvil": Grokk's cousin | Iron Hauler | Thrask Hegemony | 4 |
+| Tesk Ruul "Ironjaw": retired fleet tug pilot | Iron Hauler | Thrask Hegemony | 2, 3 |
+| Unit Nine "Nine": Choir mind from the Dauntless's guns | Echo Drone | The Choir | 3 |
+| Sister Twelve "Twelve": Choir mind from the Unbroken Oath | Echo Drone | The Choir | 4 |
+
+Rivals live in `src/data/rivals.ts`, and each circuit's grid is `field` on its `CircuitDef` (`src/data/campaign.ts`).
+
+**Reading the track at speed.**
+- **Corner calls:** the HUD calls the next bend about 2.5 s ahead, on the side it turns: chevrons (one for easy, two for medium, three for hard; cyan, amber, red), a call like **EASY LEFT**, **RIGHT**, **HARD RIGHT** or **HAIRPIN LEFT**, and the distance, then **NOW** while you're in it. A bend that follows close behind adds "then ‹". Bends are found from the track's curvature (`Track.bends`, `src/game/track.ts`).
+- **Chevron boards:** medium (amber) and hard (red) bends have a row of chevron boards on the outside wall, starting before the turn and pointing the way it goes, with a light chasing along them.
+- **Hazard heads-up:** about 2.4 s before a hazard section (debris field, Gun Deck, Crossfire, reactor lane, Crusher Gates, Ash Storm), an amber banner names it, gives the distance and a short hint ("time the jaws").
+- **Camera:** the chase camera looks partly into the corner, toward where the track goes, not only where the nose points. Speed widens the view less than before, so things ahead stay larger.
+- **Debris warning:** debris on your predicted path glows orange about 1.8 s ahead (it was 1.4 s).
+- **Race speed** (Settings): **Relaxed** 80%, **Standard** 90% (the default) or **Full** 100%. It scales every racer's top speed and acceleration alike, so the racing stays fair; it applies from the next race. **Corner calls** can be switched off in Settings.
+
 **Free flight.** The ship flies where its nose points. Hold the stick to swing wide, cut a corner or climb over a wreck; let go and the nose eases back along the track. Bends only partly carry you around: take a corner without turning and you drift to its outside (steering assist carries you a bit more). The flight corridor is wide (radius 70), and its edge is soft: the HUD glows cyan, the nose is nudged back inward, and only the hard wall costs speed and hull. The camera follows your heading.
 
 **Flying through debris.** The game aims for arcade flow, so crashes should feel like your own mistake:
-- **Readable debris:** every piece has a glowing outline in the section's rim colour and stays visible through fog. Pieces on your predicted path over the next ~1.4 s pulse **hot orange**, so you know what to dodge.
+- **Readable debris:** every piece has a glowing outline in the section's rim colour and stays visible through fog. Pieces on your predicted path over the next ~1.8 s pulse **hot orange**, so you know what to dodge.
 - **Racing line:** most debris frames the path between gates. Some pieces sit in the lane to weave around, and Shard Rapids is the dense one.
 - **Scrapes vs crashes:** hit boxes are a little smaller than the rocks look. Clipping the edge of a rock is a *scrape*: small damage, and you keep most of your speed. Only a solid hit slows you hard.
 - **Grace period:** after any hit your ship blinks and can't be hit again for 0.8 s, so you can't chain-crash.

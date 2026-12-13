@@ -5,7 +5,7 @@ import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
-import type { SaveData, Quality } from '../core/save';
+import { RACE_SPEEDS, type SaveData, type Quality } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { buyNext, nextTier } from '../game/economy';
@@ -210,20 +210,25 @@ export class Screens {
     const vol = (k: 'master' | 'music' | 'sfx', i: number) => row(k === 'sfx' ? 'Effects volume' : k === 'music' ? 'Music volume' : 'Master volume', pct(s[k]),
       () => { s[k] = Math.max(0, Math.round((s[k] - 0.1) * 10) / 10); apply(i); }, () => { s[k] = Math.min(1, Math.round((s[k] + 0.1) * 10) / 10); apply(i); });
     const qs: Quality[] = ['low', 'medium', 'high'];
-    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
+    const sp = () => Math.max(0, RACE_SPEEDS.findIndex(r => Math.abs(r.value - s.raceSpeed) < 0.01));
+    const speedLabel = () => `${RACE_SPEEDS[sp()].label} ${pct(RACE_SPEEDS[sp()].value)}`;
+    const stepSpeed = (d: number) => { s.raceSpeed = RACE_SPEEDS[Math.min(RACE_SPEEDS.length - 1, Math.max(0, sp() + d))].value; apply(9); };
+    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist' | 'cornerCalls', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
     const items: Item[] = [
       vol('master', 0), vol('music', 1), vol('sfx', 2),
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(2, qs.indexOf(s.quality) + 1)]; apply(3); }),
       row('Resolution scale', pct(s.resolutionScale), () => { s.resolutionScale = Math.max(0.5, Math.round((s.resolutionScale - 0.1) * 10) / 10); apply(4); }, () => { s.resolutionScale = Math.min(1, Math.round((s.resolutionScale + 0.1) * 10) / 10); apply(4); }),
       tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
       tog('Steering assist', 'steeringAssist', 8),
+      row('Race speed', speedLabel(), () => stepSpeed(-1), () => stepSpeed(1)),
+      tog('Corner calls', 'cornerCalls', 10),
     ];
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(9));
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(11));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(10); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(10); }));
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(12); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(12); }));
     }
     items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');

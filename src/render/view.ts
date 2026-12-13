@@ -18,7 +18,9 @@ import { THEMES, type ThemePalette } from './themes';
 import { AbilityFx } from './abilityFx';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
-const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _b2 = new THREE.Vector3();
+const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _b2 = new THREE.Vector3(), _la = new THREE.Vector3();
+/** how far the chase camera aims toward the track ahead rather than along the nose (0..1) */
+const LOOK_INTO_TURN = 0.32;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 /** World direction of a nose at (yaw, pitch) relative to the track at s. */
@@ -194,7 +196,7 @@ export class GameView {
   setShips(ships: Ship[]) {
     for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env]); }
     this.ships = ships.map(ship => {
-      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.id === 'you' ? ship.racer.color : undefined);
+      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.livery ? ship.racer.color : undefined);
       this.scene.add(model.group);
       return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0 };
     });
@@ -295,6 +297,8 @@ export class GameView {
     tr.toWorld(pp.prog, this.camLat.x, this.camLat.y, this.camera.position);
     this.camera.position.addScaledVector(_f, -this.camBack).addScaledVector(_c, CAM_UP);
     tr.toWorld(pp.prog, pp.x, pp.y, _b); _b.addScaledVector(_f, 85).addScaledVector(_c, 3);
+    // look a third of the way into the corner: toward where the track goes a beat ahead, not only where the nose points
+    tr.toWorld(pp.prog + 90 + player.v * 0.35, pp.x * 0.6, pp.y * 0.6, _la); _b.lerp(_la, LOOK_INTO_TURN);
     _r.crossVectors(_f, _c).normalize();
     this.camera.up.copy(_c).multiplyScalar(Math.cos(this.camRoll)).addScaledVector(_r, Math.sin(this.camRoll));
     this.camera.lookAt(_b);
@@ -302,7 +306,7 @@ export class GameView {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 1.6; this.camera.position.y += (Math.random() - 0.5) * this.shake * 1.6;
     }
     this.shake *= Math.exp(-5 * dt);
-    const fov = 72 + Math.min(14, Math.max(0, (player.v - 200) / 12)) + boostK * 6;
+    const fov = 70 + Math.min(8, Math.max(0, (player.v - 200) / 16)) + boostK * 4; // less fish-eye at speed: easier to judge what is coming
     this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
     // Pink Veil fog, Ash Storm murk (thicker); in the storm the ash streams past on the wind
     const fogKind = tr.sectionAt(player.progress)?.kind, inVeil = fogKind === 'veil' || fogKind === 'storm' ? 1 : 0;

@@ -3,6 +3,7 @@ import { RACERS, type AbilityId, type RacerDef, type ShipKind, type Stats } from
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
 import { FACTIONS, FACTION_LOGS, factionById, type FactionId, type FactionLog } from '../data/factions';
 import { partLine } from '../data/parts';
+import { anyRacer } from '../data/rivals';
 import type { SaveData } from '../core/save';
 
 /** Everything the campaign needs to know about one finished race. */
@@ -35,7 +36,7 @@ export interface RunSummary {
 
 export type CircuitState = 'claimed' | 'entered' | 'forSale' | 'locked' | 'planned';
 
-const nick = (id: string) => RACERS.find(r => r.id === id)?.nick ?? id.toUpperCase();
+const nick = (id: string) => anyRacer(id)?.nick ?? id.toUpperCase();
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 
 /** What mastering an ability means, as a goal. */
@@ -281,5 +282,18 @@ export function campaignRacer(save: SaveData, kind: ShipKind): RacerDef {
   const stats = { ...owner.stats };
   if (bond) for (const k of Object.keys(stats) as (keyof Stats)[]) stats[k] += 1;
   return { ...owner, id: 'you', name: 'You', nick: f.title.toUpperCase(), role: f.people, color: f.color, stats,
-    perk: f.perk, perkName: perkOf.perkName, perkText: perkOf.perkText, aiSkill: 0.9, aiAggro: 0.6 };
+    perk: f.perk, perkName: perkOf.perkName, perkText: perkOf.perkText, aiSkill: 0.9, aiAggro: 0.6, livery: true };
+}
+
+/** The circuit racing on `trackId`, if any (its field, its colours). */
+export const circuitForTrack = (trackId: string): CircuitDef | undefined => CIRCUITS.find(c => c.track === trackId);
+
+/**
+ * Who races `trackId` with you: the circuit's field (legends and the rivals who race there), or the four legends.
+ * The racer you fly (by id) is left out, so a legend you picked in Quick Race isn't on the grid twice.
+ */
+export function gridFor(trackId: string, meId: string): RacerDef[] {
+  const field = circuitForTrack(trackId)?.field;
+  const list = field ? field.map(id => anyRacer(id)).filter((r): r is RacerDef => !!r) : RACERS;
+  return list.filter(r => r.id !== meId);
 }

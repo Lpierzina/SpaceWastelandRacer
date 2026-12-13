@@ -1,5 +1,6 @@
 import { FLIGHT, type Race, type Ship } from '../game/race';
-import type { Track } from '../game/track';
+import type { Bend, Track } from '../game/track';
+import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
 import { h } from './menu';
 import { Vector3 } from 'three';
@@ -16,6 +17,16 @@ export const fmtTime = (t: number) => {
   const m = Math.floor(t / 60), s = t - m * 60;
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
+/** sections worth a heads-up before you fly into them */
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap' };
+/** A bend as a pace note: which way, and how it reads (EASY / plain / HARD / HAIRPIN, or CLIMB / DIVE). */
+export function paceNote(b: Bend): { dir: 'r' | 'l' | 'up' | 'dn'; label: string } {
+  const vert = Math.abs(b.dy) > Math.abs(b.dx);
+  const dir = vert ? (b.dy > 0 ? 'up' : 'dn') : b.dx > 0 ? 'r' : 'l';
+  const way = { r: 'RIGHT', l: 'LEFT', up: 'CLIMB', dn: 'DIVE' }[dir];
+  const label = b.level === 3 && b.turn > 1.6 && b.peak > 0.008 ? `HAIRPIN ${way}` : b.level === 3 ? `HARD ${way}` : b.level === 1 ? `EASY ${way}` : way;
+  return { dir, label };
+}
 const ord = (n: number) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
 /** In-race heads-up display (DOM overlay). Updated at a reduced rate to keep layout work cheap. */
@@ -46,6 +57,12 @@ export class Hud {
   private flagFlash = h('div', 'flagflash');
   /** Ash Storm wind gauge: which way the wind is pushing you, and how hard */
   private wind = h('div', 'wind'); private windArr = h('i', 'arr', '➜');
+  /** pace note for the next bend: chevrons on the side it turns, how sharp, how far */
+  private callout = h('div', 'callout'); private calloutChev = h('b', 'chev'); private calloutLbl = h('span', 'lbl'); private calloutDist = h('i', 'dist'); private calloutThen = h('em', 'then');
+  private calloutKey = '';
+  /** corner calls and hazard heads-ups can be switched off in Settings */
+  calls = true;
+  private aheadKey = '';
 
   constructor() {
     const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.time, this.best, this.stand);
@@ -60,7 +77,8 @@ export class Hud {
     this.map.width = 260; this.map.height = 200;
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
-    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.section, this.center, this.warn, this.toasts, this.combo, this.banner);
+    this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
+    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner);
   }
 
   /** Crossed the line into lap `lap` (1-based). The last one gets a gold FINAL LAP banner. */
@@ -182,8 +200,9 @@ export class Hud {
     else this.center.textContent = '';
     const sec = race.track.sectionAt(player.progress);
     const name = sec?.name ?? '';
-    if (name !== this.lastSection) { this.lastSection = name; if (name) { this.section.textContent = name.toUpperCase(); this.section.classList.add('show'); this.sectionTimer = 2.5; } }
+    if (name !== this.lastSection) { this.lastSection = name; if (name) { this.section.textContent = name.toUpperCase(); this.section.classList.remove('ahead'); this.section.classList.add('show'); this.sectionTimer = 2.5; this.aheadKey = ''; } }
     if (this.sectionTimer > 0) { this.sectionTimer -= dt; if (this.sectionTimer <= 0) this.section.classList.remove('show'); }
+    else this.hazardAhead(race, player);
     const storm = sec?.kind === 'storm';
     this.el.classList.toggle('flicker', sec?.kind === 'veil' || storm);
     this.wind.classList.toggle('show', storm && !player.finished);
@@ -225,9 +244,49 @@ export class Hud {
     // red edge when the hull is low; a cyan glow when pushing the edge of the flight zone
     this.vig.style.boxShadow = player.hullFrac < 0.3 ? `inset 0 0 calc(var(--u) * 20) rgba(255,30,60,${0.5 - player.hullFrac})`
       : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
+    this.updateCallout(race, player);
     this.updateAbility(player);
     this.updateStandings(race, player);
     this.drawMap(race, player);
+  }
+
+  /** The next bend within ~2.6 s: chevrons on the side it turns (more and redder the tighter it is), and how far. */
+  private updateCallout(race: Race, player: Ship) {
+    const tr = race.track;
+    const nb = this.calls && race.phase !== 'countdown' && !player.finished && player.respawn <= 0
+      ? tr.nextBend(player.progress, Math.min(900, Math.max(260, player.v * 2.6))) : null;
+    if (!nb) { if (this.calloutKey) { this.callout.className = 'callout'; this.calloutKey = ''; } return; }
+    const { bend: b, dist } = nb, note = paceNote(b);
+    // a second bend close behind this one: "then ‹"
+    const i = tr.bends.indexOf(b), nx = tr.bends[(i + 1) % tr.bends.length];
+    const then = nx !== b && nx.level >= 2 && tr.delta(b.s1, nx.s0) < 260 ? paceNote(nx).dir : '';
+    const chev = (d: string, n: number) => (d === 'l' ? '‹' : '›').repeat(n);
+    const m = Math.max(0, Math.round(dist * M / 10) * 10);
+    const key = `${note.label}|${then}|${dist <= 0 ? 'now' : m}`;
+    if (key === this.calloutKey) return;
+    this.calloutKey = key;
+    this.callout.className = `callout show ${note.dir} lv${b.level}${dist <= 0 ? ' now' : dist < player.v * 1.1 ? ' near' : ''}`;
+    this.calloutChev.textContent = chev(note.dir, b.level);
+    this.calloutLbl.textContent = note.label;
+    this.calloutDist.textContent = dist <= 0 ? 'NOW' : `${m} m`;
+    this.calloutThen.textContent = then ? `then ${chev(then, 1)}${then === 'up' ? ' climb' : then === 'dn' ? ' dive' : ''}` : '';
+  }
+
+  /** Between section banners: a hazard section coming up in the next ~2.4 s gets an amber heads-up with the distance. */
+  private hazardAhead(race: Race, player: Ship) {
+    const tr = race.track, range = Math.max(320, player.v * 2.4);
+    let txt = '';
+    if (this.calls && race.phase !== 'countdown' && !player.finished) {
+      for (const sec of tr.sections) {
+        if (!HAZARDS[sec.kind]) continue;
+        const d = tr.delta(player.progress, sec.s0);
+        if (d > 0 && d < range) { txt = `⚠ ${sec.name.toUpperCase()} · ${Math.round(d * M / 50) * 50} m<small>${HAZARDS[sec.kind]}</small>`; break; }
+      }
+    }
+    if (txt === this.aheadKey) return;
+    this.aheadKey = txt;
+    if (txt) { this.section.innerHTML = txt; this.section.classList.add('show', 'ahead'); }
+    else this.section.classList.remove('show', 'ahead');
   }
 
   /** Final lap only: how far to the line, roughly how long, and a bar filling toward a checkered flag. */
@@ -257,7 +316,12 @@ export class Hud {
   /** Live standings: place, name and time gap to you (from the distance between you and your current pace). */
   private updateStandings(race: Race, player: Ship) {
     this.paceV += (Math.max(150, player.v) - this.paceV) * 0.1;
+    // a big grid on a small screen: the top two, then you and whoever is either side of you
+    const n = race.order.length, me = race.order.indexOf(player);
+    const compact = n > 5 && (innerHeight > innerWidth || innerHeight < 520);
+    const keep = (i: number) => !compact || (me <= 3 ? i < 5 : i < 2 || Math.abs(i - Math.min(me, n - 2)) <= 1);
     const rows = race.order.map((s, i) => {
+      if (!keep(i)) return compact && i === 2 ? '<div class="gap"><span></span><b>⋯</b><i></i></div>' : '';
       let gap = '';
       if (s !== player) {
         if (s.finished && player.finished) gap = `${s.totalTime < player.totalTime ? '−' : '+'}${Math.abs(s.totalTime - player.totalTime).toFixed(1)}s`;

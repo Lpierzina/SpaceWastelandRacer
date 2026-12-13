@@ -28,6 +28,8 @@ export interface RacerDef {
   aiSkill: number;
   /** AI aggression: how late it brakes and how often it boosts, 0..1 */
   aiAggro: number;
+  /** paint the hull in `color` (rivals and your campaign ship), so it stands apart from the legend who made it famous */
+  livery?: boolean;
 }
 
 export const RACERS: RacerDef[] = [
