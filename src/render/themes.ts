@@ -2,27 +2,40 @@ import type { TrackTheme } from '../data/trackTypes';
 
 /** Colours and lighting for a track's backdrop. Gameplay colours (gates, boost pads, hazards) stay the same everywhere. */
 export interface ThemePalette {
-  sky: 0 | 1;
+  sky: 0 | 1 | 2;
   hemiSky: number; hemiGround: number; hemiIntensity: number;
   key: number; keyIntensity: number; rim: number; rimIntensity: number;
-  fog: number;
+  fog: number; fogDensity: number;
+  /** fog colour inside 'veil' sections */
+  veil: number;
+  /** direction the rim light comes from (default: opposite the sun) */
+  rimDir?: [number, number, number];
   railA: number; railB: number; ring: number; ringOpacity: number; beacon: number;
   debris: number[];
   windows: 'warm' | 'cool';
   comets: boolean; dust: boolean;
+  /** a live space battle in the background (Track 03) */
+  battle?: boolean;
 }
 
 export const THEMES: Record<TrackTheme, ThemePalette> = {
   nebula: {
     sky: 0, hemiSky: 0xffa8e0, hemiGround: 0x1a0830, hemiIntensity: 1.1, key: 0xffd0f0, keyIntensity: 2.2, rim: 0x60e8ff, rimIntensity: 1.0,
-    fog: 0x1a0828, railA: 0xff6fd0, railB: 0x5ff4ff, ring: 0x8a5aff, ringOpacity: 0.16, beacon: 0xff70d8,
+    fog: 0x1a0828, fogDensity: 0.00045, veil: 0x731c5c, railA: 0xff6fd0, railB: 0x5ff4ff, ring: 0x8a5aff, ringOpacity: 0.16, beacon: 0xff70d8,
     debris: [0x3a2a4a, 0x4a3050, 0x2c2236, 0x5a3a2a, 0x40404a, 0x332a40, 0x6a4030],
     windows: 'cool', comets: false, dust: false,
   },
   goldDust: {
     sky: 1, hemiSky: 0xffe2b0, hemiGround: 0x1a1208, hemiIntensity: 1.15, key: 0xfff0d8, keyIntensity: 2.5, rim: 0x86aaff, rimIntensity: 0.9,
-    fog: 0x16100a, railA: 0xffc860, railB: 0xfff1c8, ring: 0xd0a050, ringOpacity: 0.13, beacon: 0xffc040,
+    fog: 0x16100a, fogDensity: 0.00045, veil: 0x5a4020, railA: 0xffc860, railB: 0xfff1c8, ring: 0xd0a050, ringOpacity: 0.13, beacon: 0xffc040,
     debris: [0x50555e, 0x5f584c, 0x3d4048, 0x6e5d40, 0x33363d, 0x7a6a4c, 0x484038],
     windows: 'warm', comets: true, dust: true,
+  },
+  gasGiant: {
+    sky: 2, hemiSky: 0xc0ffe0, hemiGround: 0x061a10, hemiIntensity: 1.05, key: 0xfff2e2, keyIntensity: 2.4, rim: 0x7dffb0, rimIntensity: 1.25,
+    fog: 0x07140f, fogDensity: 0.00024, veil: 0x0f3a26, rimDir: [-0.2, 0.08, -0.98],
+    railA: 0x6dff9a, railB: 0xd0fff0, ring: 0x40c080, ringOpacity: 0.14, beacon: 0x7dffb0,
+    debris: [0x5a6068, 0x3c4248, 0x6a4a40, 0x40505a, 0x2c3034, 0x585048, 0x4a5a50],
+    windows: 'cool', comets: false, dust: false, battle: true,
   },
 };

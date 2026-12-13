@@ -57,6 +57,8 @@ function trackMap(def: TrackDef) {
     ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
+const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a' };
+
 const STAT_KEYS: [keyof Stats, string][] = [['speed', 'SPEED'], ['armor', 'ARMOR'], ['handling', 'HANDLING'], ['boost', 'BOOST']];
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 const artCache = new Map<string, string>();
@@ -95,7 +97,7 @@ export class Screens {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR TRACK'));
     const wrap = h('div', 'cards tracks');
     const items: Item[] = TRACKS.map(t => {
-      const c = h('div', 'card tcard'); c.style.setProperty('--c', t.theme === 'goldDust' ? '#ffc860' : '#ff6fd0');
+      const c = h('div', 'card tcard'); c.style.setProperty('--c', THEME_COLORS[t.theme]);
       const best = this.save.bestLaps[t.id];
       const ms = missionsFor(t.id), done = ms.filter(m => this.save.missions[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>

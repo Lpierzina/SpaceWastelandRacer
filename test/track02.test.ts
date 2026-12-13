@@ -45,5 +45,5 @@ describe('Track 02: Titan\'s Fall', () => {
     }
   });
 
-  it('is registered', () => { expect(TRACKS.map(t => t.id)).toEqual(['track01', 'track02']); });
+  it('is registered', () => { expect(TRACKS.map(t => t.id)).toContain('track02'); });
 });

@@ -79,6 +79,8 @@ export class Ship {
   nearMisses = 0;
   /** boost pads collected this race, hits taken on a Gun Deck (missions) */
   pads = 0; gunDeckHits = 0;
+  /** hits taken in a Crossfire section (Track 03 mission) */
+  crossfireHits = 0;
   readonly nearSeen = new Map<number, number>();
 
   constructor(id: number, racer: RacerDef, st: ShipStats, isPlayer: boolean, gridProgress: number, gridX: number) {
@@ -265,7 +267,7 @@ export class Race {
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
     const sw = tr.wrap(sh.progress);
     for (const o of near) {
-      if (this.smashed.has(o.id)) continue;
+      if (this.smashed.has(o.id) || !Track.solid(o, this.time)) continue;
       const key = o.group ?? o.id; // pieces of one shape (a cannon barrel) count once
       const until = sh.hitCooldown.get(key); if (until !== undefined && until > this.time) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time);
@@ -282,7 +284,9 @@ export class Race {
       if (sh.grace > 0) continue;
       sh.hitCooldown.set(key, this.time + 1);
       sh.nearSeen.set(key, this.time); // a hit is never also a near miss
-      if (tr.sectionAt(sh.progress)?.kind === 'gunDeck') sh.gunDeckHits++;
+      const kind = tr.sectionAt(sh.progress)?.kind;
+      if (kind === 'gunDeck') sh.gunDeckHits++;
+      if (kind === 'crossfire') sh.crossfireHits++;
       const d = dl || 1;
       if (sh.st.perk === 'ramPlow' && o.small) {
         this.smashed.add(o.id); sh.v *= 0.96;
@@ -313,6 +317,7 @@ export class Race {
       if (this.smashed.has(o.id) || (sh.st.perk === 'ramPlow' && o.small)) continue;
       const ahead = tr.delta(sw, o.s); if (ahead <= 0) continue;
       const t = ahead / Math.max(sh.v, 60);
+      if (!Track.solid(o, this.time + t)) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time + t);
       const px = sh.x + sh.vx * t * 0.5, py = sh.y + sh.vy * t * 0.5; // where we are heading
       const dx = px - ox, dy = py - oy, d = Math.hypot(dx, dy), zone = Race.reach(o) + 3;

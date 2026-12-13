@@ -1,8 +1,8 @@
 /** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
-export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck';
+export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
-export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore';
+export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring';
 
 export interface SectionDef {
   kind: SectionKind;
@@ -14,7 +14,7 @@ export interface SectionDef {
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {
@@ -50,5 +50,7 @@ export interface TrackDef {
   recorderName: string;
   /** music chord roots (MIDI notes), one per bar */
   music: number[];
+  /** music tempo (beats per minute), default 112 */
+  tempo?: number;
   titans?: TitanDef[];
 }

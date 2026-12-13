@@ -52,4 +52,15 @@ describe('missions', () => {
     expect(applyMissions(defaultSave(), { ...t2, gunDeckHits: 2, pads: 11 }).completed).toHaveLength(0);
     expect(applyMissions(defaultSave(), { ...t2, gunDeckHits: 0, pads: 12 }).completed.map(m => m.id).sort()).toEqual(['cometRider', 'gunRunner']);
   });
+  it('Track 03: distress beacons, Beam Dancer, Danger Close and Siege Breaker', () => {
+    const t3 = { ...base, trackId: 'track03' };
+    let { save } = applyMissions(defaultSave(), { ...t3, blackBoxes: ['sos1', 'log2'], crossfireHits: 1, nearMisses: 14 });
+    expect(save.missions.distressCalls.progress).toBe(1);
+    expect(save.missions.captainsLog.progress).toBe(0);
+    expect(save.missions.beamDancer.done || save.missions.dangerClose.done).toBe(false);
+    const r = applyMissions(save, { ...t3, place: 1, blackBoxes: ['sos2', 'sos3'], crossfireHits: 0, nearMisses: 15, finished: true });
+    expect(r.completed.map(m => m.id).sort()).toEqual(['beamDancer', 'dangerClose', 'distressCalls', 'siegeWin']);
+    // a race that was not finished never counts as a clean Crossfire
+    expect(applyMissions(defaultSave(), { ...t3, crossfireHits: 0, finished: false }).save.missions.beamDancer.done).toBe(false);
+  });
 });

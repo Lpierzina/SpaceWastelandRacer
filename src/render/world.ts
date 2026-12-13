@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Track, Obstacle } from '../game/track';
+import { Track, type Obstacle, type Beam } from '../game/track';
 import type { Race, Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
@@ -35,6 +35,10 @@ export class World {
   private pal: ThemePalette;
   private env: THREE.Texture | null;
   private cometDrift: THREE.Points | null = null;
+  /** Crossfire beams: instanced cores + glows, one instance per beam, and the battery muzzles that fire them */
+  private beamFx: { beams: Beam[]; core: THREE.InstancedMesh; glow: THREE.InstancedMesh; muzzles: THREE.Sprite[]; mats: THREE.Matrix4[]; len: number[] } | null = null;
+  /** short flashes that repeat on a timer: cloud lightning, flak bursts */
+  private flashers: { sp: THREE.Sprite; period: number; phase: number; dur: number; peak: number; size: number }[] = [];
 
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
     this.pal = THEMES[track.def.theme]; this.env = env;
@@ -187,17 +191,29 @@ export class World {
       }
       if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand)); continue; }
       if (sec.kind === 'ionRail' && sec.theme === 'comet') { this.buildCometTail(sec, rand); continue; }
+      if (sec.kind === 'crossfire') { this.buildCrossfire(sec, rand); continue; }
+      if (sec.kind === 'ionRail' && sec.theme === 'ring') this.buildRingRun(sec, rand);
+      if (sec.kind === 'shards' && sec.theme === 'flak') this.buildFlak(sec, rand);
       if (sec.kind === 'tunnel') {
         // CSV Dauntless: the track runs through the inside of its broken hull
-        const step = 22, n = Math.ceil((sec.s1 - sec.s0) / step);
-        const mat = this.hullMaterial(5, [3, 1]);
+        const step = 22, n = Math.ceil((sec.s1 - sec.s0) / step), frigate = sec.theme === 'frigate';
+        const mat = frigate ? this.frigateMaterial() : this.hullMaterial(5, [3, 1]);
         const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * 4);
         const W = R * 2 + 16;
         let k = 0;
         for (let i = 0; i < n; i++) {
           const s = sec.s0 + i * step; frameQuat(tr, s, _q);
           for (const [x, y, sx, sy] of [[0, R + 8, W, 4], [0, -R - 8, W, 4], [R + 8, 0, 4, W], [-R - 8, 0, 4, W]]) {
-            tr.toWorld(s, x, y, _p); _s.set(sx, sy, step + 1); wall.setMatrixAt(k++, _m.compose(_p, _q, _s));
+            tr.toWorld(s, x, y, _p);
+            // the frigate is being shot apart: some hull panels are blown out, burning at the edges, open to the battle
+            const breach = frigate && i > 1 && i < n - 2 && rand() < 0.16;
+            _s.set(sx, sy, step + 1); if (breach) _s.setScalar(0.0001);
+            wall.setMatrixAt(k++, _m.compose(_p, _q, _s));
+            if (breach) for (let f = 0; f < 2; f++) {
+              const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: rand() < 0.5 ? 0xff6a20 : 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 }));
+              tr.toWorld(s + (f ? step / 2 : -step / 2), x * 1.05 + (x ? 0 : (rand() - 0.5) * W * 0.8), y * 1.05 + (y ? 0 : (rand() - 0.5) * W * 0.8), fire.position);
+              fire.scale.setScalar(14 + rand() * 16); this.group.add(fire);
+            }
           }
         }
         this.group.add(wall);
@@ -214,13 +230,19 @@ export class World {
         const lp: number[] = [];
         for (let s = sec.s0; s < sec.s1; s += 7) for (const [x, y] of [[R + 5, R + 5], [-R - 5, R + 5], [R + 5, -R - 5], [-R - 5, -R - 5]]) { tr.toWorld(s, x * 0.98, y * 0.98, _p); lp.push(_p.x, _p.y, _p.z); }
         const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: frigate ? 0x9affd0 : 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
       }
       if (sec.kind === 'veil') {
-        for (let i = 0; i < 40; i++) {
+        const cloud = sec.theme === 'cloud'; // Jadeheart's upper atmosphere: green cloud tops lit by lightning
+        const cols = cloud ? [0x3aff90, 0x9affc8, 0x1f9a60] : [0xff5ac8, 0xc070ff];
+        for (let i = 0; i < (cloud ? 56 : 40); i++) {
           const s = sec.s0 + rand() * (sec.s1 - sec.s0), a = rand() * 6.28, d = R * 0.5 + rand() * 260;
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: rand() < 0.5 ? 0xff5ac8 : 0xc070ff, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.18 + rand() * 0.2 }));
-          tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, sp.position); sp.scale.setScalar(120 + rand() * 320); this.group.add(sp);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: cols[Math.floor(rand() * cols.length)], blending: THREE.AdditiveBlending, depthWrite: false, opacity: (cloud ? 0.1 : 0.18) + rand() * (cloud ? 0.14 : 0.2) }));
+          tr.toWorld(s, Math.cos(a) * d, cloud ? -Math.abs(Math.sin(a)) * d - R * 0.3 : Math.sin(a) * d, sp.position); sp.scale.setScalar(120 + rand() * 320); this.group.add(sp);
+        }
+        if (cloud) for (let i = 0; i < 10; i++) {
+          const s = sec.s0 + rand() * (sec.s1 - sec.s0), a = rand() * Math.PI, d = R + 60 + rand() * 220;
+          this.addFlasher(tr.toWorld(s, Math.cos(a) * d, -Math.sin(a) * d * 0.8, new THREE.Vector3()), 0xd8ffe8, 160 + rand() * 220, 1.5 + rand() * 3, 0.16, rand);
         }
       }
       if (sec.kind === 'ionRail') {
@@ -246,6 +268,110 @@ export class World {
         const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
         this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: 0xff7a20, size: 4, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
       }
+    }
+  }
+
+  private addFlasher(p: THREE.Vector3, color: number, size: number, period: number, dur: number, rand: () => number) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+    sp.position.copy(p); sp.scale.setScalar(size); this.group.add(sp);
+    this.flashers.push({ sp, period, phase: rand() * period, dur, peak: 0.9, size });
+  }
+
+  private frigateMaterial() {
+    const { map, emissive } = windowTexture(88, '#263036');
+    map.repeat.set(3, 1); emissive.repeat.set(3, 1);
+    return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xc8fff0, emissiveIntensity: 1.1, roughness: 0.6, metalness: 0.5, color: 0xb8c4c8 });
+  }
+
+  /**
+   * Crossfire: laser batteries outside the tube fire beams straight across it. A beam glows thin while it
+   * charges, then fires bright; it only hurts while fully on (see Track.generateBeams).
+   */
+  private buildCrossfire(sec: { s0: number; s1: number }, rand: () => number) {
+    const tr = this.track, R = tr.def.radius, beams = tr.beams.filter(b => b.s >= sec.s0 && b.s <= sec.s1);
+    if (!beams.length) return;
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+    const mk = () => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), beams.length); m.frustumCulled = false; return m; };
+    const core = mk(), glow = mk();
+    const battery = new THREE.MeshStandardMaterial({ color: 0x3a4044, metalness: 0.7, roughness: 0.45 });
+    const mats: THREE.Matrix4[] = [], lens: number[] = [], muzzles: THREE.Sprite[] = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), dir = new THREE.Vector3();
+    for (const bm of beams) {
+      const nx = -Math.sin(bm.angle), ny = Math.cos(bm.angle), dx = Math.cos(bm.angle), dy = Math.sin(bm.angle);
+      const near = R + 240 + rand() * 120, far = 2200;
+      const side = rand() < 0.5 ? 1 : -1; // which side the battery sits on
+      tr.toWorld(bm.s, nx * bm.c - dx * near * side, ny * bm.c - dy * near * side, a);
+      tr.toWorld(bm.s, nx * bm.c + dx * far * side, ny * bm.c + dy * far * side, b);
+      dir.copy(b).sub(a); const len = dir.length(); dir.normalize();
+      _q.setFromUnitVectors(_axis.set(0, 1, 0), dir);
+      mats.push(new THREE.Matrix4().compose(_p.copy(a).addScaledVector(dir, len / 2), _q.clone(), new THREE.Vector3(1, 1, 1))); lens.push(len);
+      // the battery: an armoured block with a glowing muzzle pointing across the track
+      const g = new THREE.Group(); g.position.copy(a); g.quaternion.copy(_q);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(34, 40, 34), battery); body.position.y = -26; g.add(body);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 30, 10), battery); barrel.position.y = 4; g.add(barrel);
+      const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff4050, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+      muzzle.position.y = 20; muzzle.scale.setScalar(60); g.add(muzzle); muzzles.push(muzzle);
+      this.group.add(g);
+    }
+    this.group.add(glow, core);
+    this.beamFx = { beams, core, glow, muzzles, mats, len: lens };
+    this.updateBeams(0);
+  }
+
+  private beamCol = new THREE.Color();
+  private updateBeams(time: number) {
+    const fx = this.beamFx; if (!fx) return;
+    fx.beams.forEach((bm, i) => {
+      const st = Track.pulseState(bm.pulse, time), flick = 0.85 + Math.sin(time * 90 + i) * 0.15;
+      let cw = 0.0001, gw = 0.0001, ci = 0, gi = 0;
+      if (st.on) { cw = bm.radius * 0.55 * flick; gw = bm.radius * 2; ci = 1.05; gi = 0.24; }
+      else if (st.charge > 0) { cw = 0.35 + st.charge * 0.5; ci = (0.25 + st.charge * 0.5) * (Math.sin(time * 40) > 0 ? 1 : 0.5); }
+      fx.mats[i].decompose(_p, _q, _s);
+      fx.core.setMatrixAt(i, _m.compose(_p, _q, _s.set(cw, fx.len[i], cw)));
+      fx.glow.setMatrixAt(i, _m.compose(_p, _q, _s.set(gw, fx.len[i], gw)));
+      fx.core.setColorAt(i, this.beamCol.setRGB(1, st.on ? 0.75 : 0.2, st.on ? 0.8 : 0.25).multiplyScalar(ci));
+      fx.glow.setColorAt(i, this.beamCol.setRGB(1, 0.12, 0.22).multiplyScalar(gi));
+      fx.muzzles[i].material.opacity = st.on ? 1 : st.charge;
+      fx.muzzles[i].scale.setScalar(st.on ? 90 : 30 + st.charge * 50);
+    });
+    for (const m of [fx.core, fx.glow]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  }
+
+  /** Ring Run: the track cuts through Jadeheart's ring plane, a flat sea of ice and rock on both sides. */
+  private buildRingRun(sec: { s0: number; s1: number }, rand: () => number) {
+    const tr = this.track, R = tr.def.radius, n = 1400;
+    const mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.1, flatShading: true, envMap: this.env, envMapIntensity: 0.5 }), n);
+    const col = new THREE.Color(), ice = [0xdfe8ee, 0xbcc8cc, 0x9aa6a8, 0xe8f4ff, 0x8c8478];
+    for (let i = 0; i < n; i++) {
+      const s = sec.s0 - 250 + rand() * (sec.s1 - sec.s0 + 500);
+      let x = 0, y = 0;
+      do { x = (rand() - 0.5) * 1500; y = (rand() - 0.5) * 34 - 12; } while (Math.hypot(x, y) < R + 8);
+      tr.toWorld(s, x, y, _p);
+      const k = 0.8 + Math.pow(rand(), 4) * 22 * (0.4 + Math.abs(x) / 600);
+      _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
+      mesh.setMatrixAt(i, _m.compose(_p, _q, _s.set(k * (0.7 + rand() * 0.6), k * (0.6 + rand() * 0.4), k * (0.7 + rand() * 0.6))));
+      mesh.setColorAt(i, col.setHex(ice[Math.floor(rand() * ice.length)]));
+    }
+    this.group.add(mesh);
+    const pos: number[] = [];
+    for (let i = 0; i < 1500; i++) { const s = sec.s0 - 250 + rand() * (sec.s1 - sec.s0 + 500); tr.toWorld(s, (rand() - 0.5) * 1800, (rand() - 0.5) * 20 - 12, _p); pos.push(_p.x, _p.y, _p.z); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.group.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xa8c4bc, size: 2.0, map: this.glowTex, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
+  }
+
+  /** Flak Field: anti-ship flak bursting all around the debris. */
+  private buildFlak(sec: { s0: number; s1: number }, rand: () => number) {
+    const tr = this.track, R = tr.def.radius;
+    for (let i = 0; i < 22; i++) {
+      const s = sec.s0 + rand() * (sec.s1 - sec.s0), a = rand() * Math.PI * 2, d = R + 40 + rand() * 260;
+      this.addFlasher(tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, new THREE.Vector3()), rand() < 0.5 ? 0xffb050 : 0xff7a30, 50 + rand() * 90, 1.2 + rand() * 2.5, 0.35, rand);
+    }
+    // smouldering embers on the fresh wreckage
+    for (let i = 0; i < 26; i++) {
+      const s = sec.s0 + rand() * (sec.s1 - sec.s0), a = rand() * Math.PI * 2, d = R + 10 + rand() * 120;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff6020, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 + rand() * 0.3 }));
+      tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, sp.position); sp.scale.setScalar(10 + rand() * 22); this.group.add(sp);
     }
   }
 
@@ -333,6 +459,12 @@ export class World {
     for (const b of this.boxes) {
       b.mesh.visible = !foundBoxes.includes(b.tag) && !(player?.blackBoxes.includes(b.tag));
       b.mesh.rotation.y = time; (b.mesh.children[1] as THREE.Sprite).material.opacity = Math.sin(time * 6) > 0 ? 1 : 0.2;
+    }
+    this.updateBeams(race ? race.time : time);
+    for (const f of this.flashers) {
+      const u = ((time + f.phase) % f.period) / f.dur;
+      f.sp.material.opacity = u < 1 ? f.peak * (1 - u) * (Math.sin(u * 30) > -0.3 ? 1 : 0.3) : 0;
+      f.sp.scale.setScalar(f.size * (0.7 + Math.min(1, u) * 0.5));
     }
     if (this.cometDrift) (this.cometDrift.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(time * 5) * 0.25;
     if (this.reactor) { const k = 1 + Math.sin(time * 3) * 0.06; this.reactor.scale.setScalar(k); this.reactorGlow.material.opacity = 0.7 + Math.sin(time * 3) * 0.25; }

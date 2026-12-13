@@ -111,12 +111,17 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'driveCore') return '#7cc4ff';
   if (sec.theme === 'hangar') return '#ffd27a';
   if (sec.theme === 'comet') return '#cfeaff';
+  if (sec.theme === 'cloud') return '#5dffa0';
+  if (sec.theme === 'frigate') return '#ffb070';
+  if (sec.theme === 'ring') return '#e4f2ff';
+  if (sec.theme === 'flak') return '#ffa050';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
     case 'tunnel': return '#ff9ad6';
     case 'ionRail': return '#9ffcff';
     case 'gunDeck': return '#ffc040';
+    case 'crossfire': return '#ff4860';
     default: return '#ffb05a';
   }
 }

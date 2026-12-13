@@ -1,13 +1,13 @@
 import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
-import { Race, idleControls, type Controls, type RaceEvent } from './game/race';
+import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { shipStats } from './game/stats';
 import { prizeFor } from './game/economy';
 import { applyMissions } from './game/missions';
 import { RACERS, racerById } from './data/racers';
-import { missionsFor } from './data/missions';
+import { missionsFor, RECORDER_MISSIONS } from './data/missions';
 import type { PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
@@ -20,6 +20,10 @@ import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 
 const SIM_DT = 1 / 120;
+/** per track: [track id, all-missions achievement, win achievement] */
+const TRACK_ACHIEVEMENTS: [string, string, string | null][] = [
+  ['track01', 'ALL_MISSIONS', null], ['track02', 'ALL_TITAN_MISSIONS', 'TITAN_SLAYER'], ['track03', 'ALL_SIEGE_MISSIONS', 'SIEGE_BREAKER'],
+];
 
 type Mode = 'menu' | 'race' | 'paused' | 'results';
 
@@ -49,6 +53,7 @@ class App implements AppApi {
   private fps = 60;
   private tiltWarned = false;
   private nearCombo = 0; private nearLast = -10;
+  private beamOn = new Set<number>(); private lastBoom = 0;
 
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
@@ -69,6 +74,11 @@ class App implements AppApi {
     const s = this.save.settings;
     this.view = new GameView(document.getElementById('game') as HTMLCanvasElement, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
     this.useTrack(this.save.lastTrack);
+    // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
+    this.view.onBlast = v => {
+      const now = performance.now();
+      if (v > 0.04 && now - this.lastBoom > 160) { this.lastBoom = now; this.audio.boom(this.mode === 'race' ? v : v * 0.4); }
+    };
     this.applySettings();
     loading.remove();
     addEventListener('resize', () => this.view.resize());
@@ -106,7 +116,7 @@ class App implements AppApi {
     this.track = t;
     this.view.setTrack(t);
     this.hud.setTrack(t);
-    this.audio.setProgression(t.def.music);
+    this.audio.setProgression(t.def.music, t.def.tempo);
   }
   private previewTimer = 0;
   /** Menus: show a track in the background fly-through (debounced, building a world takes a moment). */
@@ -168,6 +178,11 @@ class App implements AppApi {
     this.save.lastRacer = racerId; this.persist();
     clearTimeout(this.previewTimer);
     this.useTrack(this.save.lastTrack);
+    // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
+    this.view.onBlast = v => {
+      const now = performance.now();
+      if (v > 0.04 && now - this.lastBoom > 160) { this.lastBoom = now; this.audio.boom(this.mode === 'race' ? v : v * 0.4); }
+    };
     this.nearCombo = 0; this.nearLast = -10;
     this.audio.unlock();
     // called from the tap that starts the race, so iOS can show its motion-permission prompt here
@@ -244,6 +259,7 @@ class App implements AppApi {
         if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); this.input.tilt.calibrate(); }
       }
       this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
+      if (this.mode === 'race') this.beamSounds(race, player);
       this.view.renderRace(race, player, this.acc / SIM_DT, dt, this.time);
       this.hud.update(race, player, dt);
       if (race.phase === 'done' && this.mode === 'race') this.finishRace(race);
@@ -258,13 +274,23 @@ class App implements AppApi {
     }
   }
 
+  /** Crossfire: a zap whenever a beam just ahead of the player fires */
+  private beamSounds(race: Race, player: Ship) {
+    const tr = race.track; if (!tr.beams.length) return;
+    for (const b of tr.beams) {
+      const on = Track.pulseState(b.pulse, race.time).on, ahead = tr.delta(player.progress, b.s);
+      if (on && !this.beamOn.has(b.id) && ahead > -60 && ahead < 380) this.audio.zap();
+      if (on) this.beamOn.add(b.id); else this.beamOn.delete(b.id);
+    }
+  }
+
   private handleEvents(events: RaceEvent[], race: Race) {
     if (!events.length) return;
     this.view.onEvents(events, race);
     for (const e of events) {
       switch (e.type) {
         case 'go': this.audio.countdown(true); break;
-        case 'hit': if (e.ship.isPlayer) { if (e.smashed) this.audio.smash(); else if (e.scrape) this.audio.scrape(); else this.audio.hit(e.strength); this.nearCombo = 0; } break;
+        case 'hit': if (e.ship.isPlayer) { if (e.obstacle.pulse) this.hud.toast('LASER HIT', '#ff4060'); if (e.smashed) this.audio.smash(); else if (e.scrape) this.audio.scrape(); else this.audio.hit(e.strength); this.nearCombo = 0; } break;
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
           // chain near misses within 2.5 s into a combo
@@ -281,7 +307,7 @@ class App implements AppApi {
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
           else {
             this.audio.blackBox();
-            const def = race.track.def, mission = def.recorderTag === 'log' ? 'captainsLog' : 'blackBox';
+            const def = race.track.def, mission = RECORDER_MISSIONS[def.recorderTag];
             const found = new Set([...(this.save.missions[mission].found ?? []), ...e.ship.blackBoxes.filter(t => t.startsWith(def.recorderTag))]);
             this.hud.toast(`${def.recorderName} ${found.size} / 3`, '#ff5050');
           }
@@ -304,6 +330,7 @@ class App implements AppApi {
     const m = applyMissions(save, {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
+      crossfireHits: player.crossfireHits, nearMisses: player.nearMisses,
     });
     save = m.save;
     const bestLap = player.lapTimes.length ? Math.min(...player.lapTimes) : Infinity;
@@ -316,9 +343,10 @@ class App implements AppApi {
     ach.unlock('FIRST_FINISH');
     if (place === 1) ach.unlock('FIRST_WIN');
     if (player.hits === 0) ach.unlock('CLEAN_RACE');
-    if (missionsFor('track01').every(mm => save.missions[mm.id].done)) ach.unlock('ALL_MISSIONS');
-    if (missionsFor('track02').every(mm => save.missions[mm.id].done)) ach.unlock('ALL_TITAN_MISSIONS');
-    if (place === 1 && race.track.def.id === 'track02') ach.unlock('TITAN_SLAYER');
+    for (const [track, all, win] of TRACK_ACHIEVEMENTS) {
+      if (missionsFor(track).every(mm => save.missions[mm.id].done)) ach.unlock(all);
+      if (win && place === 1 && race.track.def.id === track) ach.unlock(win);
+    }
     if (m.completed.length) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),

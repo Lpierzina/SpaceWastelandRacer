@@ -71,6 +71,10 @@ export class AudioSys {
   blackBox() { [660, 880, 1100, 1320].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.12, undefined, i * 0.08)); }
   countdown(go: boolean) { this.tone(go ? 880 : 440, go ? 0.6 : 0.25, 'square', 0.12); }
   lap() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.12, undefined, i * 0.1)); }
+  /** distant capital-ship explosion: a low rumble, quieter with distance (v 0..1) */
+  boom(v: number) { if (v < 0.03) return; this.noise(0.9 + v * 0.8, 260 + v * 500, 0.12 + v * 0.35, 0.5); this.tone(55, 0.7 + v * 0.5, 'sine', 0.1 + v * 0.3, 28); }
+  /** a Crossfire beam firing close by */
+  zap() { this.tone(1900, 0.32, 'sawtooth', 0.045, 240); this.noise(0.25, 7000, 0.05, 6); }
   explode() { this.noise(1.2, 1200, 0.5); this.tone(70, 0.9, 'sine', 0.5, 30); }
   ui(confirm = false) { this.tone(confirm ? 990 : 660, 0.06, 'square', 0.05); }
   buy() { this.tone(523, 0.1, 'square', 0.08); this.tone(1046, 0.25, 'square', 0.08, undefined, 0.09); }
@@ -79,12 +83,13 @@ export class AudioSys {
   setMusic(on: boolean) { this.musicOn = on; }
   private roots = [57, 53, 48, 55]; // A F C G
   /** Each track has its own 4-bar chord loop (MIDI root notes). */
-  setProgression(roots: number[]) { if (roots.length === 4) this.roots = roots; }
+  private bpm = 112;
+  setProgression(roots: number[], bpm = 112) { if (roots.length === 4) this.roots = roots; this.bpm = bpm; }
 
   /** Lookahead sequencer: call every frame. 8-bar loop, A minor-ish synthwave. */
   updateMusic() {
     const ctx = this.ctx; if (!ctx || !this.musicOn) { if (ctx) this.seqTime = ctx.currentTime + 0.05; return; }
-    const spb = 60 / 112 / 4; // sixteenth notes
+    const spb = 60 / this.bpm / 4; // sixteenth notes
     const roots = this.roots;
     const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
     while (this.seqTime < ctx.currentTime + 0.15) {
