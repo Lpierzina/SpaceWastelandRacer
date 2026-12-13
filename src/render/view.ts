@@ -9,7 +9,7 @@ import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
 import { makeSky, CORE_DIR } from './sky';
 import { glowTexture } from './textures';
-import { buildShip, type ShipModel } from './shipMesh';
+import { buildShip, disposeShip, type ShipModel } from './shipMesh';
 import { World } from './world';
 import { Sparks, SpeedLines } from './effects';
 
@@ -62,6 +62,8 @@ export class GameView {
     this.opts = opts;
     const dpr = Math.min(window.devicePixelRatio || 1, opts.quality === 'high' ? 2 : 1.25) * opts.resolutionScale;
     this.renderer.setPixelRatio(dpr);
+    // free the previous post-processing chain (render targets) before building a new one
+    this.bloom?.dispose(); this.composer?.dispose();
     if (opts.quality === 'low') { this.composer = null; this.bloom = null; }
     else {
       this.composer = new EffectComposer(this.renderer);
@@ -91,7 +93,7 @@ export class GameView {
   }
 
   setShips(ships: Ship[]) {
-    for (const v of this.ships) this.scene.remove(v.model.group);
+    for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env]); }
     this.ships = ships.map(ship => {
       const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env);
       this.scene.add(model.group);
@@ -204,5 +206,5 @@ export class GameView {
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }
 
-  info() { return this.renderer.info.render; }
+  info() { return { ...this.renderer.info.render, ...this.renderer.info.memory }; }
 }

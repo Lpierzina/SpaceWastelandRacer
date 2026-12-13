@@ -22,6 +22,7 @@ function createWindow() {
 ipcMain.handle('save:read', async () => { try { return await fs.readFile(savePath(), 'utf8'); } catch { return null; } });
 ipcMain.handle('save:write', async (_e, data) => {
   if (typeof data !== 'string' || data.length > 1_000_000) return;
+  await fs.mkdir(path.dirname(savePath()), { recursive: true });
   const tmp = savePath() + '.tmp';
   await fs.writeFile(tmp, data, 'utf8'); await fs.rename(tmp, savePath()); // atomic replace
 });
