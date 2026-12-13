@@ -24,8 +24,8 @@ export const CUTSCENE_CAPTIONS: Caption[] = [
   { t0: 15.0, t1: 19.4, text: 'Lt. Nyla Vos ejected. Her targeting AI, K-7, could not.' },
   { t0: 22.6, t1: 25.4, text: 'The flagship Dauntless broke in two.' },
   { t0: 25.7, t1: 28.1, text: 'Both fleets limped home. Neither came back for its dead.' },
-  { t0: 28.4, t1: 30.8, text: 'So the salvagers raced for the wreckage.' },
-  { t0: 31.0, t1: 33.4, text: 'FIRST SHIP TO THE WRECK OWNS IT', big: true },
+  { t0: 28.4, t1: 31.0, text: 'Salvagers raced for the wreckage. The fleets called them wasters.' },
+  { t0: 31.2, t1: 33.4, text: 'FIRST SHIP TO THE WRECK OWNS IT', big: true },
   { t0: 33.6, t1: 36.5, text: 'THE VEIL CHAMPIONSHIP', big: true },
 ];
 

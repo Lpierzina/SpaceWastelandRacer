@@ -93,7 +93,8 @@ export class Screens {
 
   title() {
     const el = h('div', 'screen title');
-    const brand = h('div', 'brand'); brand.append(h('h1', 'logo', 'SPACEWASTE<br>RACER'), h('div', 'tag', 'WRECK RACING · LYRA NEBULA CIRCUIT'));
+    const brand = h('div', 'brand'); brand.append(h('h1', 'logo', 'SPACE<span>WASTERS</span>'), h('div', 'sub', '<i></i><b>WRECK RACING</b><i></i>'),
+      h('div', 'tag', 'THEY CALL US WASTERS · WE RACE ANYWAY'));
     el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
