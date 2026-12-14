@@ -1,3 +1,4 @@
+import { installParts } from './economy';
 import { ACCOMPLISHMENTS, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
 import type { SaveData } from '../core/save';
 
@@ -26,6 +27,10 @@ export interface RaceSummary {
   /** fork routes flown (`fork:route`) and rivals shoved with Ram Charge (Track 06 accomplishments) */
   routes?: string[];
   shoves?: number;
+  /** Crown Ring irises threaded, flare burns taken, hits in the Molten Heart (Track 07 accomplishments) */
+  irises?: number;
+  flareBurns?: number;
+  heartHits?: number;
 }
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
@@ -33,14 +38,14 @@ const collect = (found: string[] | undefined, got: string[], prefix: string) => 
 /** Apply a finished race to accomplishment progress. Pure: returns a new save and the accomplishments completed this time. */
 export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: SaveData; completed: AccomplishmentDef[] } {
   const accomplishments = structuredClone(save.accomplishments);
-  let credits = save.credits;
+  let credits = save.credits, owned = save.owned;
   const specials = [...save.specials];
   const completed: AccomplishmentDef[] = [];
   for (const m of ACCOMPLISHMENTS) {
     const mp = accomplishments[m.id];
     if (mp.done || m.track !== r.trackId) continue;
     switch (m.id) {
-      case 'blackBox': case 'captainsLog': case 'distressCalls': case 'coreCrates': case 'archiveDrives': {
+      case 'blackBox': case 'captainsLog': case 'distressCalls': case 'coreCrates': case 'archiveDrives': case 'salvageTags': {
         const prefix = Object.keys(RECORDER_ACCOMPLISHMENTS).find(k => RECORDER_ACCOMPLISHMENTS[k] === m.id)!;
         const found = collect(mp.found, r.blackBoxes, prefix);
         mp.found = [...found];
@@ -49,7 +54,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       }
       case 'gunRunner': mp.progress = r.finished !== false && (r.gunDeckHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'cometRider': mp.progress = Math.max(mp.progress, r.pads ?? 0); break;
-      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': case 'forgeWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
       case 'beamDancer': mp.progress = r.finished !== false && (r.crossfireHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'dangerClose': mp.progress = Math.max(mp.progress, r.nearMisses ?? 0); break;
       case 'biteProof': mp.progress = r.finished !== false && (r.crusherHits ?? 1) === 0 ? 1 : mp.progress; break;
@@ -61,15 +66,18 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       case 'hotLap': mp.progress += r.shortcuts; break;
       case 'shortWay': mp.progress = Math.max(mp.progress, r.shortcuts); break;
       case 'loveTap': mp.progress = Math.max(mp.progress, r.shoves ?? 0); break;
+      case 'crownEye': mp.progress = Math.max(mp.progress, r.irises ?? 0); break;
+      case 'inTheShade': mp.progress = r.finished !== false && (r.flareBurns ?? 1) === 0 ? 1 : mp.progress; break;
       case 'mapMaker': { const found = new Set([...(mp.found ?? []), ...(r.routes ?? [])]); mp.found = [...found]; mp.progress = found.size; break; }
     }
     if (mp.progress >= m.goal) {
       mp.progress = m.goal;
       mp.done = true;
       credits += m.rewardCredits;
+      if (m.rewardInstall) { const inst = installParts(owned, m.rewardInstall); owned = inst.owned; credits += inst.credits; }
       if (m.rewardPart && !specials.includes(m.rewardPart)) specials.push(m.rewardPart);
       completed.push(m);
     }
   }
-  return { save: { ...save, accomplishments, credits, specials }, completed };
+  return { save: { ...save, accomplishments, credits, owned, specials }, completed };
 }

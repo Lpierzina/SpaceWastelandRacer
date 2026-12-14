@@ -129,6 +129,31 @@ export const RIVALS: RivalDef[] = [
     quote: 'Twelve guns. One of them is me. The others did not wake up.',
     bio: 'Woke in a gun battery off the Unbroken Oath. Races for salvage rights to that battery.',
   }),
+  // Cinder Crown Forge: the forge crews. Scrap Comets, every one: light hulls, long hooks, patched plating.
+  rival('scrap', {
+    id: 'weld', name: 'Iska Arkady', nick: 'WELD', role: 'Forge boss, Cinder Crown crews', color: '#ff7a2a', faction: 'belt',
+    shipName: 'Forge Comet', tune: { armor: 2, speed: -1 }, aiSkill: 0.86, aiAggro: 0.7,
+    quote: 'Whatever you cut, you keep. Whatever you find in the core bay, you show me.',
+    bio: 'Has run the forge crews for twelve years, and kept the titan\'s core bay sealed the whole time.',
+  }),
+  rival('scrap', {
+    id: 'sparks', name: 'Ilo Renn', nick: 'SPARKS', role: 'Torch cutter, forge crew', color: '#ffe14a', faction: 'belt',
+    shipName: 'Torch Comet', tune: { boost: 1, handling: 1, armor: -1 }, aiSkill: 0.8, aiAggro: 0.65,
+    quote: 'I cut the Crown Rings out of her ribs. I know exactly where they pinch.',
+    bio: 'Cut and reforged the Crown Rings. Hooks anything that moves, and some things that don\'t.',
+  }),
+  rival('scrap', {
+    id: 'soot', name: 'Mara Quill', nick: 'SOOT', role: 'Heat-shield rigger', color: '#a08070', faction: 'belt',
+    shipName: 'Shade Comet', tune: { armor: 2, handling: -1 }, aiSkill: 0.75, aiAggro: 0.5,
+    quote: 'Shade is free. Paint is not.',
+    bio: 'Bolted up every armour plate in Flare Alley, and knows the flare\'s beat by heart.',
+  }),
+  rival('scrap', {
+    id: 'tinder', name: 'Tamsin Rook', nick: 'TINDER', role: 'Forge-born, fourteen', color: '#ff9e7a', faction: 'belt',
+    shipName: 'Kindling', tune: { speed: 1, armor: -2 }, aiSkill: 0.72, aiAggro: 0.85,
+    quote: 'Pip says I\'m too young to race. Pip is also fourteen.',
+    bio: 'Born on the forge. Races for her crew\'s share of the parts, and to annoy Pip.',
+  }),
 ];
 
 /** every pilot who can be on a grid: the four legends, then the rivals */

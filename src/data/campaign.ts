@@ -39,7 +39,10 @@ export type Objective =
   /** shortcuts taken in one race, and different fork routes flown (Thrask Minor) */
   | { kind: 'shortcuts'; min: number }
   | { kind: 'routes'; min: number }
-  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' };
+  /** Crown Ring irises threaded, solar flare burns taken (Cinder Crown Forge) */
+  | { kind: 'irises'; min: number }
+  | { kind: 'flareBurns'; max: number }
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' };
 
 export interface MissionDef {
   id: string;
@@ -54,7 +57,8 @@ export interface MissionDef {
   ship?: ShipKind;
   /** the ship is lent for this mission; without it, you need your own */
   loaner?: boolean;
-  reward: { credits: number; part?: PartCategory };
+  /** credits, and parts installed free (the next tier of each line; a maxed line pays cash instead) */
+  reward: { credits: number; part?: PartCategory; parts?: PartCategory[] };
   /** Wreck Log entry unlocked on completion */
   log: string;
 }
@@ -100,9 +104,10 @@ export const CIRCUITS: CircuitDef[] = [
     field: ['grokk', 'oath', 'slag', 'kettle', 'bolt', 'girder', 'anvil', 'ironjaw'],
     blurb: 'Grokk\'s homeworld. Iron Haulers only, a grid of local scrap-iron haulers who lean on you, four forks with a short way through each, and the richest purse in the Championship.',
     intro: { speaker: 'grokk', text: 'Home, small friend! Thrask Minor. Here, everybody flies an Iron Hauler: the clans lend one if you have none. The cousins will lean on you. Lean back, it is polite. Every fork has a short way and a safe way: Grokk does not tell you which to take. Thirty-one cousins are watching. Eleven are betting against you. Grokk is not. And the purse! Eleven clans put it up. Biggest in the Championship.' } },
-  { id: 'c7', n: 7, name: 'Cinder Crown Forge', place: 'Corona of Lyra B', color: '#ff6a3a', fee: 25000,
-    blurb: 'The titan Cinder Crown, towed into a star\'s corona and still burning. Solar flares sweep the course.',
-    intro: { speaker: 'court', text: 'Someone towed a titan into a star to melt down what was inside it. The Court would like to know who.' } },
+  { id: 'c7', n: 7, name: 'Cinder Crown Forge', place: 'Corona of Lyra B', color: '#ff6a3a', track: 'track07', fee: 25000,
+    field: ['vex', 'weld', 'sparks', 'soot', 'tinder', 'moth', 'rivet', 'aurelian'],
+    blurb: 'The titan Cinder Crown, towed into a star\'s corona and still burning, and the forge the Belt built round it. Scrapper country: light hulls, long hooks, flares that sweep the course. The crews have no money. They pay in parts.',
+    intro: { speaker: 'vex', text: 'Cinder Crown Forge, waster. Somebody towed a titan into a star to melt what was inside it, and the Belt got here first with cutting torches. Out here nobody pays in credits: the purse is thin, but a podium gets parts off the titan, bolted straight onto your ship. Bring a light hull and a long hook. When the alley lights go amber, get behind a plate.' } },
   { id: 'c8', n: 8, name: 'The Silent Choir', place: 'Interceptor graveyard', color: '#7cc4ff', fee: 30000,
     blurb: 'Thirty-nine interceptors still networked to a dead command node. Their turrets track you.',
     intro: { speaker: 'k7', text: 'These were my sisters. They are still listening for Node 0. Do not sing.' } },
@@ -226,6 +231,25 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c6-home', circuit: 'c6', name: 'Homeworld', speaker: 'grokk', ship: 'hauler', loaner: true,
     brief: 'Thirty-one cousins watching. Eleven betting against you. Grokk is betting on you, and also racing you, and Grokk will not go easy, because on Thrask Minor that is rude. Win. Then come to the Hall of Names. There is a stone Grokk wants you to read.',
     goals: [{ kind: 'place', max: 1 }], reward: { credits: 12000 }, log: 'hegemony-inquiry' },
+  // ---------------------------------------------------------------- 7 · Cinder Crown Forge (paid in parts)
+  { id: 'c7-claim', circuit: 'c7', name: 'Forge Licence', claim: true, speaker: 'court',
+    brief: 'Claim race, Cinder Crown Forge. The forge crews pay in salvage, not credits: prize money here is thin, and a podium installs parts cut from the titan. Solar flares sweep the alley; the armour plates give shade. Podium finish validates your license for the Silent Choir.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 2500, parts: ['armor'] }, log: 'ruling-7-044' },
+  { id: 'c7-hooks', circuit: 'c7', name: 'Long Hooks', speaker: 'vex', ship: 'scrap', loaner: true,
+    brief: 'This is where I learned the hook, waster. Forge crews don\'t overtake, they tow past: catch the ship ahead, ride the cable, let go before the ring. Land four slingshots in my Comet and finish on the podium. The crews pay in parts. I asked for thrusters and a capacitor.',
+    goals: [{ kind: 'mastery', min: 4 }, { kind: 'place', max: 3 }], reward: { credits: 1200, parts: ['thrusters', 'boost'] }, log: 'forge-hook-rules' },
+  { id: 'c7-shade', circuit: 'c7', name: 'Shade Runner', speaker: 'pip',
+    brief: 'I timed the flares! Six seconds and a bit, and the alley lights go amber first. SOOT bolted up all the plates: you hide on the far side, away from the sun. Get round without the star touching you once. Any place. Just don\'t burn. Dad says the plating\'s a gift from the crews if you do it.',
+    goals: [{ kind: 'flareBurns', max: 0 }], reward: { credits: 800, parts: ['nanites'] }, log: 'pips-flare-chart' },
+  { id: 'c7-iris', circuit: 'c7', name: 'Eye of the Crown', speaker: 'nyla',
+    brief: 'The Crown Rings have an iris in the middle. SPARKS says the blades came off the titan\'s own core-bay doors. Thread it three times in one race: dead centre, while it\'s open. Something is stamped on the blades. I want to read it at racing speed, because they won\'t let us stop.',
+    goals: [{ kind: 'irises', min: 3 }], reward: { credits: 1000, parts: ['engine'] }, log: 'crown-iris-tag' },
+  { id: 'c7-works', circuit: 'c7', name: 'Works Pilot', speaker: 'k7',
+    brief: 'AURELIAN is here. Halcyon\'s works pilot does not race for trophies at a scrapyard. I calculate he is here to keep someone out of the Molten Heart. Finish ahead of him with your hull above forty percent. I will be listening to the core bay as you pass it.',
+    goals: [{ kind: 'beat', racer: 'aurelian' }, { kind: 'hull', min: 0.4 }], reward: { credits: 1500, parts: ['armor', 'engine'] }, log: 'aurelian-orders' },
+  { id: 'c7-crown', circuit: 'c7', name: 'Crown of Cinders', speaker: 'vex',
+    brief: 'WELD has kept that core bay sealed for twelve years, against Halcyon, against the heat, against her own crews. She says she\'ll open it for whoever wins her forge. So win it, Rigger. The crews pay a winner in a full refit.',
+    goals: [{ kind: 'place', max: 1 }], reward: { credits: 3500, parts: ['engine', 'thrusters', 'boost'] }, log: 'forge-boss-tally' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -299,6 +323,18 @@ export const LOGS: LogDef[] = [
     text: '"Lieutenant. My grandfather offered your inquiry his recordings and was filed as hostile correspondence. I have now read your Annex B. If your guns were cold, someone else\'s song was hot, and our batteries sang it too. Our inquiry blamed the Coalition machines. Ours were the same machines. I would like to see your recordings, and I would like you to see his. Meet me in the Hall of Names. Come unarmed. So will I."' },
   { id: 'hegemony-inquiry', circuit: 'c6', title: 'Finding · Hegemony Board of Inquiry', source: 'Hall of Names, the stone nobody reads',
     text: 'Finding: the Coalition\'s machines fired first. The matter is closed. Appendix 4, never read aloud: the Hegemony\'s own batteries carried harmony-linked cores, bought from Halcyon Drive Systems through a Belt broker, and fired "in concert" within four seconds of the Coalition\'s. The Board sealed the appendix "for the pride of the fleet". Witness list: G. Marr, Logistics Corps. Not called.' },
+  { id: 'ruling-7-044', circuit: 'c7', title: 'Veil Court Ruling 7-044 · Paid in Parts', source: 'Veil Court, sitting in the forge office',
+    text: 'By long custom the forge crews of the Cinder Crown pay their purses in salvage, not credits. The Court has agreed: prize money at this circuit is reduced, and podium finishers receive parts cut from the titan, installed by the crews. Halcyon Drive Systems, holder of the disposal contract, has asked that the race be cancelled as "a hazard to the contract". Denied. In the Court\'s view the contract is the hazard.' },
+  { id: 'forge-hook-rules', circuit: 'c7', title: 'House Rules · Cinder Crown Forge', source: 'Painted on the forge office door',
+    text: '1. Hook who you like. 2. Let go before the ring. 3. Whatever you cut, you keep. 4. Whatever you find in the core bay, you show the crew boss. 5. No Halcyon. Rule 5 is newer than the others. It is painted over a scorch mark the shape of a hand.' },
+  { id: 'pips-flare-chart', circuit: 'c7', title: 'Flare Chart · P. Corrado', source: 'Pip\'s notebook, the corner singed',
+    text: 'The star flares every six seconds and a bit. The alley lights go amber first. The wave comes down the alley from the forge end and it is SO BRIGHT. Hide behind the shiny plates, on the side away from the sun. Scrappers only take half the heat because their plating is all patches and patches are thick. Dad says that is not how heat works. Dad\'s whole hull is patches.' },
+  { id: 'crown-iris-tag', circuit: 'c7', title: 'Salvage Tag · Crown Ring 3', source: 'Cut from an iris blade by SPARKS',
+    text: 'The iris blades are the titan\'s own core-bay doors, cut out and reforged into the Crown Rings. Stamped on the inner face of every blade: HDS FIELD SUPPORT · RESTRICTED · NODE 0-B CRADLE. Node 0 rode the flagship. Nobody in the inquiry ever mentioned a Node 0-B. The crews reforged the doors. Nobody has opened the cradle.' },
+  { id: 'aurelian-orders', circuit: 'c7', title: 'Works Orders · Halcyon Drive Systems', source: 'Dropped in the pit lane after the race',
+    text: 'To: works pilot AURELIAN. Race Cinder Crown Forge. Keep the field out of the Molten Heart\'s core bay. If any racer carries a harmony-band receiver (an Echo Drone), ensure it does not finish. Disposal inspectors will handle the rest. K-7 read it, and then said only: "I finished."' },
+  { id: 'forge-boss-tally', circuit: 'c7', title: 'Forge Boss\'s Tally · I. Arkady (WELD)', source: 'Forge office, the back wall',
+    text: 'Cut from the Cinder Crown in twelve years: 1,900 tonnes of plating, 212 engine bells, 9,000 cells, paid out to the crews and the racers, in kind. Not cut: the core bay. Sealed by Halcyon field support at 02:40 on the night of the battle, an hour before the first shot. WELD has kept it sealed since, against Halcyon, against the heat and against her own crews. "Somebody had to keep it for the Court," she says. "Nobody else was going to." She has given you the key.' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

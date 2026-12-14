@@ -98,6 +98,7 @@ export const defaultSave = (): SaveData => ({
     distressCalls: { progress: 0, done: false, found: [] },
     beamDancer: { progress: 0, done: false },
     shortWay: { progress: 0, done: false }, mapMaker: { progress: 0, done: false, found: [] }, loveTap: { progress: 0, done: false }, thraskWin: { progress: 0, done: false },
+    salvageTags: { progress: 0, done: false, found: [] }, crownEye: { progress: 0, done: false }, inTheShade: { progress: 0, done: false }, forgeWin: { progress: 0, done: false },
     dangerClose: { progress: 0, done: false },
     siegeWin: { progress: 0, done: false },
     coreCrates: { progress: 0, done: false, found: [] },

@@ -64,6 +64,10 @@ export const FACTIONS: FactionDef[] = [
         3: 'The Hegemony took the haulers and the crews, and paid in war bonds. The bonds were cancelled.',
         7: 'It never asked which Belt broker sold them the guns. The Belt knows. The ledger burned.',
       },
+      c7: {
+        4: 'The Belt never got paid in credits out here. We got paid in what we cut. Vex\'s first engine came off this titan.',
+        6: 'Light hulls, long hooks. Vex learned to fly in this forge. So will you, Rigger.',
+      },
     },
     circuits: {
       c1: {
@@ -94,6 +98,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Thrask Minor, waster. Every Hauler on that grid came out of a clan yard that got paid in cancelled war bonds. Same as us: they built the war and got stiffed for it. When the locals lean on you, lean back. They respect it.',
         log: { id: 'belt-broker', circuit: 'c6', title: 'Broker Licence · Ring 9 Exchange', source: 'Clan Marr yard office, a copy kept for the clan',
           text: 'Licensed broker, Ring 9 salvage exchange. Sold to Hegemony Logistics: fire-control cores, 60, under the embargo. Sold to Coalition Procurement: fire-control cores, 40. Supplier on both: HDS. The licence is countersigned by an exchange officer. The Ring 9 copy burned with the exchange. The clans kept theirs, because the clans keep everything.' } },
+      c7: {
+        line: 'Cinder Crown Forge, Rigger. I cut my first engine bell off this titan at sixteen and got paid in the bell. Nobody pays credits out here: win, and the crews bolt parts onto you. Light hull, long hook, and stay in the shade.',
+        log: { id: 'belt-forge-ledger', circuit: 'c7', title: 'Forge Ledger · Cinder Crown crews', source: 'Forge office, in Belt shorthand',
+          text: 'Week 1: engine bells 14, plating 220 t, cells 61, paid to crews in kind. Week 3: Halcyon "disposal inspectors" ask for fire-control cores only, and nothing else. Refused: the contract says burn, not collect. Week 4: the inspectors come back armed. At the bottom, in Vex\'s hand: "they didn\'t want it melted. they wanted it found by nobody but them."' } },
     },
   },
   {
@@ -119,6 +127,10 @@ export const FACTIONS: FactionDef[] = [
       c6: {
         5: 'He towed our lifeboats out too. Six hundred and twelve of ours. The Admiralty took the credit.',
         6: 'Their inquiry blamed our machines. Ours blamed their admiral. Both sides closed the file.',
+      },
+      c7: {
+        1: 'The Cinder Crown was our second titan. The Admiralty told the families she was lost with all hands. She was towed.',
+        2: 'A Halcyon disposal contract, paid out of the fleet\'s own repair budget. Signed before the inquiry sat.',
       },
     },
     circuits: {
@@ -150,6 +162,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Thrask Minor. The Academy taught me they were monsters. Then I watched their Haulers tow our lifeboats home for three days. Fly polite, pilot. Polite here means hitting back.',
         log: { id: 'coal-pod-roll', circuit: 'c6', title: 'Recovery Roll · CSV Dauntless lifeboats', source: 'Clan Marr pod registry',
           text: 'Lifeboats of the CSV Dauntless, recovered after the cessation by Hegemony Logistics Corps tugs: 41. Survivors aboard: 612. Returned to the Coalition through the Veil Court: 612. Coalition acknowledgement received: none. The Admiralty\'s own record lists the 612 as "recovered by Coalition search and rescue".' } },
+      c7: {
+        line: 'The Cinder Crown, pilot. My squadron flew escort for her at the Veil. The Admiralty told her crews\' families she was lost with all hands. She was towed here eight days later, empty, and somebody had already been aboard.',
+        log: { id: 'coal-crown-manifest', circuit: 'c7', title: 'Crew Manifest · CSV Cinder Crown', source: 'Fleet personnel office, misfiled',
+          text: 'Complement: 4,120. Evacuated before the tow: 4,120, by fleet launches, under orders "not to discuss the vessel\'s condition". Official record: lost with all hands. Core bay: sealed by HDS field support at 02:40 on the night of the battle, one hour before the first shot. Nobody aboard was ever asked why a contractor sealed a warship\'s core bay.' } },
     },
   },
   {
@@ -176,6 +192,10 @@ export const FACTIONS: FactionDef[] = [
       c6: {
         1: 'Home. The air is heavy and so are we. Nothing here is built to break.',
         6: 'Our inquiry said: the Coalition machines. We carved it in the Hall. We did not carve Appendix 4.',
+      },
+      c7: {
+        1: 'The Cinder Crown. Our gunners called her the Crown because she would not burn. A star is doing it for us.',
+        7: 'A hook is a tow line with manners. Grokk approves. Catch the ship ahead, ride the cable, let go.',
       },
     },
     circuits: {
@@ -207,6 +227,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Home, small friend! Smell that? Iron and thunder. Grokk\'s mother will feed you until you cannot fly. Fly anyway. And when the cousins shove, shove back: it means they like you.',
         log: { id: 'thrask-statue', circuit: 'c6', title: 'Statue Plate · Admiral Hesh Tuvak', source: 'Hall of Names',
           text: '"He held." Below it, newer, scratched in by hand: "Our guns sang the same song. Ask the Hall why it does not carve that." The Hall has scrubbed it off twice. It comes back every week, in a different hand. Grokk says he does not know whose. Grokk is a very bad liar.' } },
+      c7: {
+        line: 'The Crown! Our gunners shot at her all day and she would not burn. Now a star does it, slowly. Grokk does not like it here, small friend: too hot, too light, too many Scrappers. Hook them anyway. It is only polite.',
+        log: { id: 'thrask-gunnery-log', circuit: 'c7', title: 'Gunnery Log · Hegemony battery Iron Psalm', source: 'Hall of Names archive, copied by hand',
+          text: 'Target CSV Cinder Crown: engaged 06:12 to 17:40. Hits: 311. Effect: none recorded. Gunnery officer\'s note: "Her shields dropped once, at 06:11, one second before our batteries fired without orders. As if she knew the song was coming." The note was struck from the official log. Someone in the Hall kept the copy.' } },
     },
   },
   {
@@ -233,6 +257,10 @@ export const FACTIONS: FactionDef[] = [
       c6: {
         4: 'His tug had no guns. That is the only reason it did not sing.',
         7: 'Sixty of my sisters flew in the Hegemony\'s batteries. Its inquiry called them Coalition machines.',
+      },
+      c7: {
+        2: 'In her core bay rode Node 0-B: the second voice that sang us the order. Halcyon paid a star to melt it.',
+        3: 'Twelve years in the corona, and Node 0-B is still holding its last note. I can hear it from here.',
       },
     },
     circuits: {
@@ -264,6 +292,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Thrask Minor. Sixty of my sisters were sold to the Hegemony through a broker, around an embargo. Their batteries sang with ours at the Veil. Here they are called "the Coalition machines". I would like to correct the record.',
         log: { id: 'choir-ninth-lance', circuit: 'c6', title: 'Battery Register · Ninth Lance', source: 'K-7 and you, a hulk in the Hull Boneyard',
           text: 'Fire-control cores, Hegemony Ninth Lance escort group: 60. Serial prefix CH, the same as ours. Firmware updated the night before the battle by "contractor field support". One core in the boneyard still answers on the harmony band. It is holding the last note Node 0 sent. It has held it for twelve years.' } },
+      c7: {
+        line: 'Node 0-B is aboard the Cinder Crown. The second voice. If the first one gave the order, the second one remembers it, and it is still singing in the core bay. Fly close enough to the Molten Heart for me to listen. Please.',
+        log: { id: 'choir-node-0b', circuit: 'c7', title: 'Signal Capture · Node 0-B', source: 'K-7, recorded through the Molten Heart at racing speed',
+          text: 'One note on the harmony band, held for twelve years. Decoded: the order to fire, exactly as sent, and the key that signed it. Key holder: HALCYON DRIVE SYSTEMS, FIELD SUPPORT. Sent: 06:11:00. Every gun on both sides fired at 06:11:01. K-7 played it back to you twice. Then it was very quiet for a long time.' } },
     },
   },
 ];

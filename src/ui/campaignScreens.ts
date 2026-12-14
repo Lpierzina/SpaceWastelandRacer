@@ -24,7 +24,8 @@ function gridStrip(c: CircuitDef, who = false): string {
   const rivals = who ? field.map(r => rivalById(r.id)).filter((r): r is RivalDef => !!r) : [];
   const lines = rivals.map(r => `<div><b style="--c:${r.color}">${r.nick}</b> ${r.name} · ${r.role}</div>`).join('');
   const tr = c.track ? trackById(c.track) : undefined;
-  const rule = tr?.hull ? `<div class="suits">⛭ <b>${shipName(tr.hull)}s only</b>: everyone flies one, the clans lend you one if you have none${tr.purse ? ` · clan purse: prize money <b>×${tr.purse}</b>` : ''}</div>` : '';
+  const rule = tr?.hull ? `<div class="suits">⛭ <b>${shipName(tr.hull)}s only</b>: everyone flies one, the clans lend you one if you have none${tr.purse ? ` · clan purse: prize money <b>×${tr.purse}</b>` : ''}</div>`
+    : tr?.partsPurse ? `<div class="suits">⚙ <b>Paid in parts</b>: prize money ×${tr.purse ?? 1}, but a podium installs parts cut from the titan (two for a win)</div>` : '';
   return `<div class="cgrid"><span>ON THE GRID · ${field.length} + YOU</span>${chips}</div>${rule}${lines ? `<div class="gridwho">${lines}</div>` : ''}`;
 }
 const nl = (t: string) => t.replace(/\n/g, '<br>');
@@ -342,7 +343,7 @@ export function campaignResultHtml(r: CampaignResult): string {
   const lf = r.factionLog && logFaction(r.factionLog.id);
   const flog = r.factionLog && lf ? `<div class="logrec" style="--c:${lf.color}"><div class="cnum">${lf.name.toUpperCase()} LOG RECOVERED · ${r.factionLog.source}</div><div class="cname">${r.factionLog.title}</div><p class="logtext">${nl(r.factionLog.text)}</p></div>` : '';
   const checks = r.checks.map(c => `<div class="goal ${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${c.text} <span>${c.got}</span></div>`).join('');
-  const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partName ? ` + <b>${r.partName}</b> installed free` : ''}</div>` : '';
+  const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partNames?.length ? ` + <b>${r.partNames.join(', ')}</b> installed free` : r.partName ? ` + <b>${r.partName}</b> installed free` : ''}</div>` : '';
   const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'You are the Veil Champion'}</div>` : '';
   const log = r.first && r.log ? `<div class="logrec"><div class="cnum">WRECK LOG RECOVERED · ${r.log.source}</div><div class="cname">${r.log.title}</div><p class="logtext">${nl(r.log.text)}</p></div>` : '';
   return `<div class="panel campres ${r.met ? 'met' : 'fail'}"><div class="mh">${head} · ${m.name}</div>${checks}${reward}${ship}${claimed}${log}${flog}</div>`;

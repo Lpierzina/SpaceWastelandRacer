@@ -26,6 +26,20 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
       route = nf.dist <= 0 ? Track.routeAt(nf.fork, sh.x, sh.y) : nf.fork.routes.reduce((a, b) => (b.mult > a.mult ? b : a));
       const rr = (FORK.hub + R) / 2; tx = Math.cos(route.mid) * rr; ty = Math.sin(route.mid) * rr;
     }
+    // Crown Rings (Track 07): line up with the opening where it will be; Spine Run bulkheads: fly through the hole
+    const nd = tr.nextDoor(sh.progress, sh.v * 1.2);
+    if (nd?.door.iris) {
+      const a = Track.doorAngle(nd.door, race.time + nd.dist / Math.max(80, sh.v)), dx = Math.cos(a) * R * 0.42, dy = Math.sin(a) * R * 0.42;
+      if (nd.dist < tr.delta(sh.progress, g.s)) { tx = dx; ty = dy; }
+      else { const k = Math.min(1, tr.def.gateRadius * 0.7 / Math.max(1, Math.hypot(dx - g.cx, dy - g.cy))); tx = g.cx + (dx - g.cx) * k; ty = g.cy + (dy - g.cy) * k; }
+    }
+    if (route) { const fk = tr.forks.indexOf(nf!.fork), bh = tr.nextBulkhead(sh.progress, sh.v * 1.2, fk, nf!.fork.routes.indexOf(route)); if (bh) { tx = bh.bh.x; ty = bh.bh.y; } }
+    // Solar Flare Alley: in the shade of the plates when the warning sounds
+    const fl = tr.flares.length ? tr.flareAt(sh.progress, race.time) : null;
+    if (fl && (fl.on || fl.charge > 0.2)) {
+      const c = Math.cos(fl.flare.angle), sn = Math.sin(fl.flare.angle), along = Math.min(tx * c + ty * sn, R * 0.3 - 18), perp = clamp(-tx * sn + ty * c, -R * 0.42 + 10, R * 0.42 - 10);
+      tx = c * along - sn * perp; ty = sn * along + c * perp;
+    }
     const look = sh.v * horizon, sw = tr.wrap(sh.progress);
     if (look > 0) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, near)) {
       if (race.smashed.has(o.id) || tr.delta(sw, o.s) < 0) continue;

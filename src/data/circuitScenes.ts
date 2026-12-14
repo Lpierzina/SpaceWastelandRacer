@@ -48,6 +48,20 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
       { t0: 37.4, t1: 41.8, text: 'CIRCUIT 06 · THRASK MINOR', big: true },
     ],
   },
+  c7: {
+    circuit: 'c7', title: 'Long Hooks', length: 44.6,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'CINDER CROWN FORGE · CORONA OF LYRA B', big: true },
+      { t0: 4.8, t1: 9.0, text: 'The Cinder Crown was the Coalition\'s second titan. Eight days after the Veil she was towed into a star.' },
+      { t0: 9.4, t1: 13.6, text: 'A Halcyon disposal contract: "hazardous fire-control cores". Paid in full, before the inquiry sat.' },
+      { t0: 14.0, t1: 18.2, text: 'Twelve years on, she is still burning. Too big to melt. The Belt\'s scrappers came to cut her up first.' },
+      { t0: 18.6, t1: 22.8, text: 'Forge crews don\'t get paid in credits out here. They get paid in what they cut: engines, plating, cells.' },
+      { t0: 23.2, t1: 27.4, text: 'Every few seconds the star flares and the heat sweeps the alleys. Hide behind the armour, or burn.' },
+      { t0: 27.8, t1: 32.4, text: 'Light hulls, long hooks. The forge belongs to the Scrappers.' },
+      { t0: 32.8, t1: 38.6, text: 'Out here the hook is how you pass. Catch the ship ahead, ride the cable, let go.' },
+      { t0: 39.4, t1: 44.2, text: 'CIRCUIT 07 · CINDER CROWN FORGE', big: true },
+    ],
+  },
 };
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];

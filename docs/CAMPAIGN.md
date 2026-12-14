@@ -2,7 +2,7 @@
 
 The campaign is the main way through the game. You are a new outfit with no fleet, no sponsor and no money, buying your way into the Veil Championship one circuit at a time. Each circuit is a wreck site from the Battle of Lyra's Veil. Racing it earns money and parts. Its missions also recover **Wreck Logs**: short pieces of the story of that battle, building toward the question nobody can answer: *who fired first?*
 
-Content lives in `src/data/campaign.ts` (circuits, missions, logs, speakers), `src/data/factions.ts` (the four peoples, their captions, lines and logs) and `src/data/ships.ts` (prices and trials). The rules are in `src/game/campaign.ts` (pure, unit-tested in `test/campaign.test.ts` and `test/factions.test.ts`). The menus are in `src/ui/campaignScreens.ts`. The opener is `src/render/cutscene.ts` (warships in `src/render/capitalShips.ts`, script in `src/data/cutsceneScript.ts`) with its captions overlay in `src/ui/cutsceneUi.ts`. Circuit cut-scenes have their scripts in `src/data/circuitScenes.ts`; circuit 4's is `src/render/beltCutscene.ts`, built from the Ashfall Belt's own set pieces in `src/render/ashfall.ts`, circuit 5's is `src/render/corvaneCutscene.ts`, built from Corvane Station's in `src/render/corvane.ts`, and circuit 6's is `src/render/thraskCutscene.ts`, using Thrask Minor's materials from `src/render/thrask.ts` (the Halcyon courier both use is `src/render/courier.ts`).
+Content lives in `src/data/campaign.ts` (circuits, missions, logs, speakers), `src/data/factions.ts` (the four peoples, their captions, lines and logs) and `src/data/ships.ts` (prices and trials). The rules are in `src/game/campaign.ts` (pure, unit-tested in `test/campaign.test.ts` and `test/factions.test.ts`). The menus are in `src/ui/campaignScreens.ts`. The opener is `src/render/cutscene.ts` (warships in `src/render/capitalShips.ts`, script in `src/data/cutsceneScript.ts`) with its captions overlay in `src/ui/cutsceneUi.ts`. Circuit cut-scenes have their scripts in `src/data/circuitScenes.ts`; circuit 4's is `src/render/beltCutscene.ts`, built from the Ashfall Belt's own set pieces in `src/render/ashfall.ts`, circuit 5's is `src/render/corvaneCutscene.ts`, built from Corvane Station's in `src/render/corvane.ts`, circuit 6's is `src/render/thraskCutscene.ts`, using Thrask Minor's materials from `src/render/thrask.ts`, and circuit 7's is `src/render/cinderCutscene.ts`, built from Cinder Crown Forge's set pieces in `src/render/cinder.ts` (the Halcyon courier both use is `src/render/courier.ts`).
 
 ## Wasters
 
@@ -68,16 +68,16 @@ The Phantom costs more than all of Corvane Station's missions pay, so most pilot
 | 4 | Ashfall Belt | Mining Ring 9 | ₡12,000 | **built** (Track 04) | Vex's home ring and Thrask-built machinery: the Ore Line's buckets, seven crusher gates, an ash storm whose wind shoves you and blanks the minimap, the mass driver, the smelter, Ring 9 itself. Ram Charge country. |
 | 5 | Corvane Station | Coalition naval anchorage | ₡16,000 | **built** (Track 05) | Nyla's home port, above an ocean world: docking spines, a hangar run through turning blast doors, tractor beams that drag you to the wall, the Admiralty Archive, a picket line, the launch catapult. Half the grid flies pink. Phase Dash country, and the Phantom's trial. |
 | 6 | Thrask Minor | Hegemony heavyworld, 3.1 g | ₡20,000 | **built** (Track 06) | Grokk's homeworld and the Clan Marr hauler yards. **Iron Haulers only** (the clans lend you one). Four forks with ten routes, each fork with a short way and a safe way; the locals shove. Clan purse ×2.5, the richest race in the Championship. |
-| 7 | Cinder Crown Forge | Corona of Lyra B | ₡25,000 | planned | The titan Cinder Crown, towed into a star's corona and still burning; solar flares sweep the course in waves. |
+| 7 | Cinder Crown Forge | Corona of Lyra B | ₡25,000 | **built** (Track 07) | The titan Cinder Crown, towed into a star's corona and still burning, under the forge ring. The longest course: the Titan's Ribcage fork, the Crown Rings with their inner irises, Solar Flare Alley with armour plates for shade, the Molten Heart, the Corona Escape. The grid is forge crews in Scrap Comets. **Paid in parts**: prize money ×0.4, but podiums, missions and accomplishments install free upgrades. Tow Hook country. |
 | 8 | The Silent Choir | Interceptor graveyard | ₡30,000 | planned | Thirty-nine dead interceptors still networked to Node 0; their turrets track the leader. K-7's past. |
 | 9 | Halcyon Yards | Halcyon Drive Systems shipyard | ₡36,000 | planned | A live shipyard: construction gantries, a moving assembly line, welding arcs. The people who sold guns to both sides. |
 | 10 | The Veil Heart | Championship final | ₡45,000 | planned | The centre of the battlefield, where the first shot was fired; the Dauntless's missing bridge. Win here and you win the Veil. |
 
-Fees rise steadily. A podium finish pays ₡1,500 to ₡5,000 plus salvage (×2.5 on Thrask Minor, with its clan purse), and the first four circuits' missions pay ₡800 to ₡4,500 each, so every new circuit takes a few races of earning. Players who also spend in the Garage have to choose.
+Fees rise steadily. A podium finish pays ₡1,500 to ₡5,000 plus salvage (×2.5 on Thrask Minor, with its clan purse; ×0.4 at Cinder Crown Forge, which pays in parts), and the first four circuits' missions pay ₡800 to ₡4,500 each, so every new circuit takes a few races of earning. Players who also spend in the Garage have to choose.
 
 ## Story spine
 
-What the campaign reveals, circuit by circuit. Circuits 1 to 6 are written and in the game. The shared logs (from missions) tell the same story whatever your people; your people's logs (from claim races) come at it from their side.
+What the campaign reveals, circuit by circuit. Circuits 1 to 7 are written and in the game. The shared logs (from missions) tell the same story whatever your people; your people's logs (from claim races) come at it from their side.
 
 1. **The Open Qualifier.** Why wreck racing exists (Veil Court Ruling 1-001: first ship to the wreck owns it). Vex's union card: he lost his arm stripping the Dauntless, and his claim was denied. Nyla's flight recorder: she ejected, and K-7 told her it had been an honour to aim for her. Pip's notebook. The Scrap Comet's build sheet. STARBREAK-2's wreck: guns never fired.
 2. **Titan's Fall.** Captain Ferreira of the Sovereign: nobody wanted to start it. Grokk's hauler manifest: he towed pods from both sides and was demoted for it. Nyla's Halcyon sponsor contract forbids her to talk about STARBREAK's fire-control supplier. The Unbroken Oath's black box: the weapons lock came from the Coalition fighters, all at once, not from their ships. A Gun Deck turret serviced by Halcyon the night before the battle.
@@ -144,7 +144,38 @@ What the campaign reveals, circuit by circuit. Circuits 1 to 6 are written and i
    | 37–42.4 s | The clan's gates light green; the local haulers come through shoving each other, sparks flying | CIRCUIT 06 · THRASK MINOR |
 
    Each people retells two lines: the Belt says the bonds were cancelled and that the Belt knows which broker sold the guns; the Coalition says he towed six hundred and twelve of theirs and the Admiralty took the credit; the Thrask call it home and say they carved the finding in the Hall but not Appendix 4; the Choir says his tug had no guns, which is the only reason it did not sing.
-7. **Cinder Crown Forge.** *Planned.* Someone towed a titan into a star to melt the evidence inside it. A Halcyon salvage contract.
+7. **Cinder Crown Forge.** The Coalition titan *Cinder Crown* was towed into the corona of Lyra B eight days after the Veil, under a Halcyon disposal contract for "hazardous fire-control cores", paid in full before the inquiry sat. She is too big to melt, and twelve years on the Belt's forge crews are cutting her up and paying each other in what they cut. Ruling 7-044: the forge pays its purses in parts, and the Court denied Halcyon's request to cancel the race ("the contract is the hazard"). The forge's house rules (rule 5, *No Halcyon*, is painted over a hand-shaped scorch mark). Pip's flare chart. A salvage tag cut from an iris blade: the Crown Rings' irises are the titan's own core-bay doors, stamped **NODE 0-B CRADLE**. Nobody in the inquiry ever mentioned a Node 0-B. Aurelian's works orders: keep the field out of the core bay, and make sure any racer carrying a harmony-band receiver (an Echo Drone) doesn't finish. K-7: "I finished." Win, and WELD's tally shows the one thing never cut: the core bay, sealed by Halcyon field support at 02:40 on the night of the battle, an hour before the first shot. She gives you the key.
+
+   **The grid.** The forge crews, all Belt and all in Scrap Comets: WELD (Iska Arkady, the forge boss), SPARKS (Ilo Renn), SOOT (Mara Quill) and TINDER (Tamsin Rook), with Vex, Moth and Rivet, and Halcyon's works pilot Aurelian, the only Phantom. The track's affinity is the Tow Hook (twice a lap), and a Scrap Comet takes half the flare heat (`FLARE.scrapShield`).
+
+   **The money.** `TrackDef.partsPurse`: prize money is ×0.4, but a win installs two free parts and a podium place one, on the lines you've upgraded least (`forgePrize` in `src/game/economy.ts`). Missions pay little cash and install parts (`reward.parts`, applied through `installParts`). A maxed line pays ₡2,500 instead (`MAXED_PART_CREDITS`). Track 07's accomplishments install parts too (`rewardInstall`).
+
+   | Mission | Goals | Reward |
+   |---|---|---|
+   | Forge Licence (claim) | podium | ₡2,500 + Armor |
+   | Long Hooks (Vex, Scrap Comet loaner) | 4 Tow Hook slingshots + podium | ₡1,200 + Thrusters, Boost |
+   | Shade Runner (Pip) | no flare burns | ₡800 + Nanites |
+   | Eye of the Crown (Nyla) | thread 3 Crown Ring irises | ₡1,000 + Engine |
+   | Works Pilot (K-7) | finish ahead of Aurelian with the hull above 40% | ₡1,500 + Armor, Engine |
+   | Crown of Cinders (Vex) | win | ₡3,500 + Engine, Thrusters, Boost |
+
+   New goal types: `irises` (Crown Ring irises threaded) and `flareBurns` (flare burns, as a maximum). `sectionClean` also takes `heart` (the Molten Heart).
+
+   **Long Hooks**, circuit 7's cut-scene (about 45 seconds), with a Tow Hook pass:
+
+   | Time | Shot | Caption (base) |
+   |---|---|---|
+   | 0–4.6 s | The burning titan under the forge ring's truss, the star behind | CINDER CROWN FORGE · CORONA OF LYRA B |
+   | 4.6–9.2 s | A dark titan towed toward the star by three tugs on glowing cables | The Cinder Crown was the Coalition's second titan. Eight days after the Veil she was towed into a star. |
+   | 9.2–13.8 s | Over the shoulder of the Halcyon courier: HDS DISPOSAL CONTRACT, PAID IN FULL | A Halcyon disposal contract: "hazardous fire-control cores". Paid in full, before the inquiry sat. |
+   | 13.8–18.4 s | Above the burning hull, the crews' cutting lights | Twelve years on, she is still burning. Too big to melt. The Belt's scrappers came to cut her up first. |
+   | 18.4–23 s | An engine bell, plating and cells floating across to a Scrap Comet | Forge crews don't get paid in credits out here. They get paid in what they cut: engines, plating, cells. |
+   | 23–27.6 s | A flare wave sweeping the alley past a racer hiding behind a plate | Every few seconds the star flares and the heat sweeps the alleys. Hide behind the armour, or burn. |
+   | 27.6–32.6 s | Scrap Comets in a pack, hooks ready | Light hulls, long hooks. The forge belongs to the Scrappers. |
+   | 32.6–39.2 s | **The hook pass:** Vex harpoons Aurelian's gold Phantom, rides the cable as it reels in, swings wide and slingshots past | Out here the hook is how you pass. Catch the ship ahead, ride the cable, let go. |
+   | 39.2–44.6 s | The grid pours through the forge rings | CIRCUIT 07 · CINDER CROWN FORGE |
+
+   Each people retells two lines: the Belt was always paid in what it cut, and Vex learned to fly in this forge; the Coalition says the families were told she was lost with all hands, and the contract was paid out of the fleet's own repair budget; the Thrask say their gunners called her the Crown because she would not burn, and that a hook is a tow line with manners; the Choir says Node 0-B, the second voice that sang the order, rode in her core bay and is still holding its last note.
 8. **The Silent Choir.** *Planned.* The thirty-nine are still listening for Node 0. Node 0's last order. Why K-7 did not fire: Nyla was asleep, and K-7 would not fire without her.
 9. **Halcyon Yards.** *Planned.* Halcyon sold the Choir to the Coalition and the counter-fire systems to the Hegemony. A war was good business. Nyla tears up the contract.
 10. **The Veil Heart.** *Planned.* Node 0 itself, in the Dauntless's missing bridge. Win, and the truth goes out on the open channel. K-7 reads out the odds one last time.

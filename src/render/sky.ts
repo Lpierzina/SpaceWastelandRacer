@@ -213,8 +213,39 @@ vec3 thraskSky(vec3 d) {
   }
   return col;
 }
+// Lyra B from inside its corona (Cinder Crown Forge): a star filling a third of the sky, boiling granulation, dark
+// spots, limb darkening, a white-hot corona with streamers, prominence loops off the limb, and a red-black sky.
+uniform vec3 uStar;
+vec3 cinderSky(vec3 d) {
+  vec3 col = vec3(0.016, 0.006, 0.004);
+  col += vec3(0.16, 0.04, 0.02) * smoothstep(0.42, 0.85, fbm(d * 2.0 + 3.0));
+  col += vec3(1.0, 0.85, 0.7) * star(d, 300.0, 0.9975) * 0.8;
+  vec3 S = normalize(uStar); const float SR = 0.36;
+  float b = dot(d, S), ang = acos(clamp(b, -1.0, 1.0));
+  if (ang < SR) {
+    float k = ang / SR, mu = sqrt(max(0.0, 1.0 - k * k));
+    vec3 P = normalize(d - S * b * 0.6);
+    float gran = fbm(P * 40.0) * 0.6 + fbm(P * 11.0) * 0.4;
+    float spots = smoothstep(0.66, 0.74, fbm(P * 6.0 + 17.0));
+    vec3 surf = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.86, 0.5), smoothstep(0.35, 0.75, gran));
+    surf *= 1.0 - spots * 0.75;
+    surf *= 0.35 + 0.65 * pow(mu, 0.45);  // limb darkening
+    surf += vec3(1.0, 0.9, 0.7) * pow(mu, 6.0) * 0.6;
+    col = surf * 1.2;
+  } else {
+    float e = ang - SR;
+    vec3 P = normalize(cross(d, S));
+    float streak = fbm(P * 7.0 + vec3(e * 3.0)) * 0.7 + 0.3;
+    col += vec3(1.0, 0.55, 0.2) * exp(-e * 9.0) * 0.95 * streak + vec3(1.0, 0.3, 0.08) * exp(-e * 2.6) * 0.35 + vec3(0.6, 0.12, 0.03) * exp(-e * 0.8) * 0.25;
+    // prominences: bright looping filaments just off the limb
+    float loop = fbm(d * 18.0 + 4.0);
+    col += vec3(1.0, 0.35, 0.1) * smoothstep(0.62, 0.72, loop) * exp(-e * 22.0) * 2.0;
+  }
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 5.5) { gl_FragColor = vec4(cinderSky(d), 1.0); return; }
   if (uTheme > 4.5) { gl_FragColor = vec4(thraskSky(d), 1.0); return; }
   if (uTheme > 3.5) { gl_FragColor = vec4(corvaneSky(d), 1.0); return; }
   if (uTheme > 2.5) { gl_FragColor = vec4(ashSky(d), 1.0); return; }
@@ -249,13 +280,15 @@ export const PLANET_DIR = new THREE.Vector3(-0.2, 0.08, -0.98).normalize();
 export const WORLD_DIR = new THREE.Vector3(0.1, -0.62, -0.78).normalize();
 /** Thrask Minor, the heavyworld under Track 06 (sky direction of its centre: almost straight down) */
 export const HEAVY_DIR = new THREE.Vector3(0.12, -0.96, 0.25).normalize();
-/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor */
-export type SkyId = 0 | 1 | 2 | 3 | 4 | 5;
+/** Lyra B, the star the Cinder Crown burns in (Track 07; sky direction of its centre) */
+export const STAR_DIR = new THREE.Vector3(0.55, 0.22, -0.8).normalize();
+/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor, 6 Lyra B's corona */
+export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** Render a sky into a cubemap once; returns it for scene.background and lighting. */
 export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
   const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR } } });
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR } } });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));
   const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.1, 100, rt);

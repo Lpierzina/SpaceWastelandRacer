@@ -1,6 +1,6 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
-import { FORK, Track, gustScale, type Fork, type Obstacle, type Pickup, type Route } from './track';
+import { FLARE, FORK, IRIS, Track, gustScale, type Fork, type Obstacle, type Pickup, type Route } from './track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
@@ -118,6 +118,8 @@ export class Ship {
   /** the fork the ship is in and the route it is on (Thrask Minor), and every route it has flown (`fork:route`) */
   fork: Fork | null = null; route: Route | null = null;
   readonly routesTaken = new Set<string>();
+  /** Cinder Crown Forge: Crown Ring irises threaded, flares that caught you out of the shade, and whether one is burning you now */
+  irises = 0; flareBurns = 0; flareHot = false;
   readonly collected = new Set<string>();
   readonly hitCooldown = new Map<number, number>();
   wallTime = 0;
@@ -136,6 +138,7 @@ export class Ship {
   get stormHits() { return this.sectionHits.storm ?? 0; }
   get doorsHits() { return this.sectionHits.doors ?? 0; }
   get tractorHits() { return this.sectionHits.tractor ?? 0; }
+  get heartHits() { return this.sectionHits.heart ?? 0; }
   /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
   gustX = 0; gustY = 0;
   /** Tractor Field: the pull this step (after armour), for the HUD */
@@ -219,6 +222,10 @@ export type RaceEvent =
   | { type: 'destroyed'; ship: Ship }
   | { type: 'respawned'; ship: Ship }
   | { type: 'shortcut'; ship: Ship }
+  /** threaded a Crown Ring's iris (Cinder Crown Forge) */
+  | { type: 'iris'; ship: Ship }
+  /** a solar flare caught the ship out of the shade */
+  | { type: 'flareBurn'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
   | { type: 'abilityFail'; ship: Ship }
   /** boost pressed with too little charge to fire */
@@ -320,7 +327,10 @@ export class Race {
         if (rt.style === 'heavy') { sh.v -= sh.v * FORK.heavyDrag * dt; sh.hull -= FORK.heavyDrain * sh.st.damageMult * dt; }
       }
       if (sh.trackFork(fk, rt)) this.events.push({ type: 'shortcut', ship: sh });
+      const prev = sh.progress;
       sh.progress += ds;
+      if (tr.doors.length) this.ringPass(sh, prev, ds);
+      if (tr.flares.length) this.flareHeat(sh, dt);
       // gates: through the middle is a perfect gate
       while (!sh.finished) {
         const g = tr.gates[sh.nextGate];
@@ -401,6 +411,45 @@ export class Race {
     const damp = Math.exp(-F.slideDamping * dt); sh.vx *= damp; sh.vy *= damp;
     this.flightEdge(sh, dt);
     this.forkWalls(sh);
+    this.plateWalls(sh);
+  }
+
+  /** Solar Flare Alley's armour plates are walls: a ship can't fly through one, only round its edges. */
+  private plateWalls(sh: Ship) {
+    const P = this.track.plates; if (!P.length) return;
+    const w = this.track.wrap(sh.progress);
+    for (const p of P) {
+      if (w < p.s0 || w > p.s1) continue;
+      const c = Math.cos(p.angle), sn = Math.sin(p.angle), along = sh.x * c + sh.y * sn, perp = -sh.x * sn + sh.y * c;
+      if (Math.abs(perp) > p.half + 3) continue;
+      const off = along - p.d, W = FLARE.plateThick + 4; if (Math.abs(off) >= W) continue;
+      const side = off >= 0 ? 1 : -1, shift = side * W - off;
+      sh.x += c * shift; sh.y += sn * shift;
+      this.wallContact(sh, -c * side, -sn * side);
+    }
+  }
+
+  /** Crown Rings: crossing a ring's plane through its open iris is the INNER RING shortcut (a kick of speed and boost). */
+  private ringPass(sh: Ship, prev: number, ds: number) {
+    const nd = this.track.nextDoor(prev, ds + 2), d = nd?.door;
+    if (!nd || !d?.iris || nd.dist < 0 || nd.dist > ds || Math.hypot(sh.x, sh.y) >= d.iris) return;
+    if (d.irisPulse && Track.pulseState(d.irisPulse, this.time).on) return;
+    sh.irises++; sh.shortcuts++;
+    const cap = sh.st.maxSpeed * sh.aiSpeed * IRIS.cap; if (sh.v < cap) sh.v = Math.min(cap, sh.v + IRIS.kick);
+    sh.boost = Math.min(1, sh.boost + IRIS.boost);
+    this.events.push({ type: 'iris', ship: sh });
+  }
+
+  /** Solar Flare Alley: caught by the heat wave out of the shade, the hull burns and the ship slows (Scrap Comets take half). */
+  private flareHeat(sh: Ship, dt: number) {
+    const tr = this.track, fl = tr.flareAt(sh.progress, this.time);
+    const burning = !!fl?.hot && !sh.phasing && !sh.ramming && !sh.finished && !tr.shaded(sh.progress, sh.x, sh.y);
+    if (burning) {
+      const k = sh.racer.ship === 'scrap' ? FLARE.scrapShield : 1;
+      sh.hull -= FLARE.heat * k * sh.st.damageMult * dt; sh.v -= sh.v * FLARE.slow * k * dt;
+      if (!sh.flareHot) { sh.flareBurns++; sh.combo = 0; this.events.push({ type: 'flareBurn', ship: sh }); }
+    }
+    sh.flareHot = burning;
   }
 
   /**

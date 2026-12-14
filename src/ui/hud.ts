@@ -18,7 +18,7 @@ export const fmtTime = (t: number) => {
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
 /** sections worth a heads-up before you fly into them */
-const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route' };
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours' };
 /** which way a route lies on screen, from its angle in the cross-section (0 = right, counter-clockwise) */
 const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
 export const routeArrow = (a: number) => ARROWS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
@@ -59,6 +59,8 @@ export class Hud {
   private finishBar = h('div', 'finishbar'); private finishDist = h('b'); private finishEta = h('i'); private finishFill = h('i', 'fill');
   private flagFlash = h('div', 'flagflash');
   /** Ash Storm wind gauge: which way the wind is pushing you, and how hard */
+  /** Solar Flare Alley: the flare's countdown, and whether you're in the shade or burning */
+  private flare = h('div', 'flare');
   private wind = h('div', 'wind'); private windArr = h('i', 'arr', '➜'); private windLabel = h('span', '', 'WIND');
   /** pace note for the next bend: chevrons on the side it turns, how sharp, how far */
   private callout = h('div', 'callout'); private calloutChev = h('b', 'chev'); private calloutLbl = h('span', 'lbl'); private calloutDist = h('i', 'dist'); private calloutThen = h('em', 'then');
@@ -81,7 +83,7 @@ export class Hud {
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
     this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
-    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner);
+    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare);
   }
 
   /** Crossed the line into lap `lap` (1-based). The last one gets a gold FINAL LAP banner. */
@@ -220,6 +222,16 @@ export class Hud {
       this.windArr.style.transform = `rotate(${Math.atan2(-gy, gx)}rad) scale(${0.75 + Math.min(1, m / 110) * 0.6})`;
       this.wind.classList.toggle('strong', m > 85);
     }
+    // Solar Flare Alley: count the flare in, then say whether the plates are covering you
+    const tr = race.track, fl = tr.flares.length && !player.finished ? tr.flareAt(player.progress, race.time) : null;
+    let flareTxt = '', flareCls = '';
+    if (fl) {
+      const shade = tr.shaded(player.progress, player.x, player.y);
+      if (player.flareHot) { flareTxt = player.racer.ship === 'scrap' ? 'BURNING · SCRAP PLATING HOLDS' : 'BURNING · GET BEHIND A PLATE'; flareCls = 'fl-burn'; }
+      else if (fl.on) { flareTxt = shade ? 'IN THE SHADE' : 'FLARE · TAKE COVER'; flareCls = shade ? 'fl-shade' : 'fl-warn'; }
+      else if (fl.charge > 0) { const p = fl.flare.pulse, left = (1 - fl.charge) * p.warn; flareTxt = `FLARE IN ${left.toFixed(1)}${shade ? ' · COVERED' : ' · TAKE COVER'}`; flareCls = shade ? 'fl-shade' : 'fl-warn'; }
+    }
+    this.flare.textContent = flareTxt; this.flare.className = `flare ${flareTxt ? 'show' : ''} ${flareCls}`;
     // near-miss combo meter: drains over the combo window
     const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
     const showCombo = player.combo >= 2 && left > 0 && !player.finished;
@@ -400,6 +412,7 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'catapult') return '#ff6fb8';
   if (sec.theme === 'boneyard') return '#c89a70';
   if (sec.theme === 'towRail') return '#b5d45a';
+  if (sec.theme === 'corona') return '#ffd080';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
@@ -412,6 +425,9 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'doors': return '#ff9a5a';
     case 'tractor': return '#7affd8';
     case 'fork': return '#ff8a3a';
+    case 'rings': return '#ffc040';
+    case 'flare': return '#fff0b0';
+    case 'heart': return '#ff4a1a';
     default: return '#ffb05a';
   }
 }
