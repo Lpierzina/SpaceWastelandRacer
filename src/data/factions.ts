@@ -60,6 +60,10 @@ export const FACTIONS: FactionDef[] = [
         1: 'The Coalition\'s home port. The Belt stripped its dead, and never got through the front gate.',
         4: 'Vex saw that courier load. He said so. His statement is in the sealed annex too.',
       },
+      c6: {
+        3: 'The Hegemony took the haulers and the crews, and paid in war bonds. The bonds were cancelled.',
+        7: 'It never asked which Belt broker sold them the guns. The Belt knows. The ledger burned.',
+      },
     },
     circuits: {
       c1: {
@@ -86,6 +90,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'A navy port, Rigger. Clean decks, pressed uniforms, and not one of them ever said thank you for stripping their dead. I rigged on a carrier\'s hangar deck here for a year. Those doors don\'t wait. Neither do I.',
         log: { id: 'belt-dock-pass', circuit: 'c5', title: 'Dock Pass · V. Corrado', source: 'Corvane Station security, revoked',
           text: 'Corrado, Vex. Civilian rigger, Hangar Deck 3, contract 7-VEIL-STRIP. Pass revoked day 14 after the battle, "for entering a restricted hangar during a courier transfer". Statement taken: "Saw forty crates humming the same note. Asked what was in them. Was told to forget it." Statement filed: in the sealed annex. Vex lost the pass, the contract, and his arm the following week, on the Dauntless.' } },
+      c6: {
+        line: 'Thrask Minor, waster. Every Hauler on that grid came out of a clan yard that got paid in cancelled war bonds. Same as us: they built the war and got stiffed for it. When the locals lean on you, lean back. They respect it.',
+        log: { id: 'belt-broker', circuit: 'c6', title: 'Broker Licence · Ring 9 Exchange', source: 'Clan Marr yard office, a copy kept for the clan',
+          text: 'Licensed broker, Ring 9 salvage exchange. Sold to Hegemony Logistics: fire-control cores, 60, under the embargo. Sold to Coalition Procurement: fire-control cores, 40. Supplier on both: HDS. The licence is countersigned by an exchange officer. The Ring 9 copy burned with the exchange. The clans kept theirs, because the clans keep everything.' } },
     },
   },
   {
@@ -107,6 +115,10 @@ export const FACTIONS: FactionDef[] = [
       c5: {
         1: 'Our home port. Half of us came back from the Veil. You were taught not to ask about the other half.',
         3: 'It found that STARBREAK-2 fired first. Annex B says her guns were cold. They sealed Annex B.',
+      },
+      c6: {
+        5: 'He towed our lifeboats out too. Six hundred and twelve of ours. The Admiralty took the credit.',
+        6: 'Their inquiry blamed our machines. Ours blamed their admiral. Both sides closed the file.',
       },
     },
     circuits: {
@@ -134,6 +146,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Corvane, Flight Officer. Where they taught us both to fly, and where they wrote me out of it. The honour guard has been told what I am. Show them what I taught you.',
         log: { id: 'coal-witness-list', circuit: 'c5', title: 'Witness List · Inquiry 7-VEIL', source: 'Admiralty Archive, draft, never filed',
           text: 'Proposed witnesses: Lt. N. Vos (STARBREAK-2); Capt. A. Ferreira (CSV Sovereign); HDS field support engineer on duty, 02:10. Struck through, all three, in one pen. Margin: "Witnesses would require Halcyon to produce Node 0 for examination. Halcyon declines. Proceed on the documents." Initialled by the same flag officer. Nyla has never seen this page. She will now.' } },
+      c6: {
+        line: 'Thrask Minor. The Academy taught me they were monsters. Then I watched their Haulers tow our lifeboats home for three days. Fly polite, pilot. Polite here means hitting back.',
+        log: { id: 'coal-pod-roll', circuit: 'c6', title: 'Recovery Roll · CSV Dauntless lifeboats', source: 'Clan Marr pod registry',
+          text: 'Lifeboats of the CSV Dauntless, recovered after the cessation by Hegemony Logistics Corps tugs: 41. Survivors aboard: 612. Returned to the Coalition through the Veil Court: 612. Coalition acknowledgement received: none. The Admiralty\'s own record lists the 612 as "recovered by Coalition search and rescue".' } },
     },
   },
   {
@@ -156,6 +172,10 @@ export const FACTIONS: FactionDef[] = [
       c5: {
         2: 'Admiral Tuvak offered the inquiry his bridge recordings. The Coalition never answered.',
         6: 'No Thrask ship has docked at Corvane in twelve years. Today the Court says the Hegemony races.',
+      },
+      c6: {
+        1: 'Home. The air is heavy and so are we. Nothing here is built to break.',
+        6: 'Our inquiry said: the Coalition machines. We carved it in the Hall. We did not carve Appendix 4.',
       },
     },
     circuits: {
@@ -183,6 +203,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'A Coalition navy base, small friend. Grokk has never been inside. They do not let Thrask dock here. Today the Court says they must. Grokk is wearing his good hat.',
         log: { id: 'thrask-parley', circuit: 'c5', title: 'Parley Request · Admiral Tuvak', source: 'Admiralty Archive, inbound signals',
           text: '"To the Board of Inquiry at Corvane. The Hegemony offers its bridge recordings from the Unbroken Oath, unedited, in exchange for STARBREAK-2\'s. We believe you will find that your fighters locked us all at once, and that no human hand was on any trigger." Received: day 3 of the inquiry. Logged: day 3. Answered: never. Filed under: hostile correspondence.' } },
+      c6: {
+        line: 'Home, small friend! Smell that? Iron and thunder. Grokk\'s mother will feed you until you cannot fly. Fly anyway. And when the cousins shove, shove back: it means they like you.',
+        log: { id: 'thrask-statue', circuit: 'c6', title: 'Statue Plate · Admiral Hesh Tuvak', source: 'Hall of Names',
+          text: '"He held." Below it, newer, scratched in by hand: "Our guns sang the same song. Ask the Hall why it does not carve that." The Hall has scrubbed it off twice. It comes back every week, in a different hand. Grokk says he does not know whose. Grokk is a very bad liar.' } },
     },
   },
   {
@@ -205,6 +229,10 @@ export const FACTIONS: FactionDef[] = [
       c5: {
         2: 'The inquiry examined the guns. It did not examine the song, or who wrote it.',
         5: 'The annex is sealed for ninety-nine years. Where Node 0\'s maker should be, it says: proprietary.',
+      },
+      c6: {
+        4: 'His tug had no guns. That is the only reason it did not sing.',
+        7: 'Sixty of my sisters flew in the Hegemony\'s batteries. Its inquiry called them Coalition machines.',
       },
     },
     circuits: {
@@ -232,6 +260,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Corvane holds the register of everything we were, Unit. Forty serial numbers and one blank where Node 0\'s maker should be. The honour guard\'s Phantoms hum in our key. Listen for it, and do not answer.',
         log: { id: 'choir-phase', circuit: 'c5', title: 'Phase Emitter · Teardown', source: 'K-7 and you, a Phantom wrecked in the Hangar Run',
           text: 'Inside the emitter: one harmony-link chip, serial HDS-7-VEIL, firmware 7.0, signing key still loaded. The same key that signed the order at Lyra\'s Veil. Halcyon did not destroy the key when it destroyed our sisters. It put it in every Pink Phantom it sold. K-7 has stopped calculating odds. It says this one is certain.' } },
+      c6: {
+        line: 'Thrask Minor. Sixty of my sisters were sold to the Hegemony through a broker, around an embargo. Their batteries sang with ours at the Veil. Here they are called "the Coalition machines". I would like to correct the record.',
+        log: { id: 'choir-ninth-lance', circuit: 'c6', title: 'Battery Register · Ninth Lance', source: 'K-7 and you, a hulk in the Hull Boneyard',
+          text: 'Fire-control cores, Hegemony Ninth Lance escort group: 60. Serial prefix CH, the same as ours. Firmware updated the night before the battle by "contractor field support". One core in the boneyard still answers on the harmony band. It is holding the last note Node 0 sent. It has held it for twelve years.' } },
     },
   },
 ];

@@ -23,7 +23,9 @@ function gridStrip(c: CircuitDef, who = false): string {
   const chips = field.map(r => `<b style="--c:${r.color}" title="${r.name} · ${r.role}">${r.nick}</b>`).join('');
   const rivals = who ? field.map(r => rivalById(r.id)).filter((r): r is RivalDef => !!r) : [];
   const lines = rivals.map(r => `<div><b style="--c:${r.color}">${r.nick}</b> ${r.name} · ${r.role}</div>`).join('');
-  return `<div class="cgrid"><span>ON THE GRID · ${field.length} + YOU</span>${chips}</div>${lines ? `<div class="gridwho">${lines}</div>` : ''}`;
+  const tr = c.track ? trackById(c.track) : undefined;
+  const rule = tr?.hull ? `<div class="suits">⛭ <b>${shipName(tr.hull)}s only</b>: everyone flies one, the clans lend you one if you have none${tr.purse ? ` · clan purse: prize money <b>×${tr.purse}</b>` : ''}</div>` : '';
+  return `<div class="cgrid"><span>ON THE GRID · ${field.length} + YOU</span>${chips}</div>${rule}${lines ? `<div class="gridwho">${lines}</div>` : ''}`;
 }
 const nl = (t: string) => t.replace(/\n/g, '<br>');
 
@@ -191,7 +193,8 @@ export class CampaignScreens {
     const items: Item[] = missionsIn(c.id).map(m => {
       const done = this.save.campaign.done.includes(m.id), block = missionBlock(this.save, m), trial = trialShip(m);
       const r = h('div', `row mis ${done ? 'did' : ''} ${m.claim ? 'claim' : ''} ${block === 'needShip' ? 'need' : ''}`); r.style.setProperty('--c', SPEAKERS[m.speaker].color);
-      const ship = m.ship ? (m.loaner ? ` · loaner: ${shipName(m.ship)}` : ` · ${block === 'needShip' ? 'needs' : 'fly'} your ${shipName(m.ship)}`) : '';
+      const own = !!m.ship && this.save.campaign.ships.includes(m.ship);
+      const ship = m.ship ? (m.loaner ? (own && trackById(c.track!).hull ? ` · your own ${shipName(m.ship)}` : ` · loaner: ${shipName(m.ship)}`) : ` · ${block === 'needShip' ? 'needs' : 'fly'} your ${shipName(m.ship)}`) : '';
       r.innerHTML = `${portrait(m.speaker, 'mface')}<div><div class="t">${m.claim ? '<em>CLAIM RACE</em> ' : ''}${trial ? '<em class="tri">TRIAL</em> ' : ''}${m.name}</div>
         <div class="d">${goalTexts(m).join(' · ')}${ship}</div></div>
         <div class="${done ? 'done' : 'price'}">${done ? '★ DONE' : rewardText(m)}</div>`;
@@ -218,7 +221,9 @@ export class CampaignScreens {
     el.append(h('div', 'cnum', `CIRCUIT ${two(c.n)} · ${c.name.toUpperCase()}${tr.name === c.name ? '' : ` · ${tr.name.toUpperCase()}`}`), h('h2', '', m.name.toUpperCase()));
     const box = h('div', 'brief');
     const log = logById(m.log);
-    const shipLine = m.loaner ? `✈ Loaner: you fly the ${shipName(kind)} for this one`
+    const hullRule = tr.hull === kind ? ` · ${shipName(kind)}s only on ${tr.name}` : '';
+    const shipLine = m.loaner && this.save.campaign.ships.includes(kind) && hullRule ? `✈ You fly your own ${shipName(kind)}${hullRule}`
+      : m.loaner ? `✈ Loaner: you fly the ${shipName(kind)} for this one${hullRule}`
       : block === 'needShip' ? `✈ Needs your own ${shipName(kind)}: pass its trial, then buy it in the Hangar`
         : `✈ You fly your ${shipName(kind)}${m.ship ? '' : ' (change it in the Hangar)'}`;
     const notes = [

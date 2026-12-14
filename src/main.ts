@@ -19,7 +19,7 @@ import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, gridFor, missionShip } from './game/campaign';
+import { applyMission, campaignRacer, gridFor, inHull, missionShip } from './game/campaign';
 import { captionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
@@ -209,7 +209,9 @@ class App implements AppApi {
     const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut
     const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
     // campaign: you fly your own ship (your colours, your people's perk); the grid is whoever races this circuit
-    const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : racerById(racerId);
+    // a track with a hull rule (Thrask Minor: Iron Haulers only) puts a Quick Race pilot in that hull, in their own colours
+    const hull = this.track.def.hull;
+    const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : hull ? inHull(racerById(racerId), hull) : racerById(racerId);
     // race speed (Settings): every ship's top speed and acceleration scaled alike, so the racing stays fair
     const pace = this.save.settings.raceSpeed || 1;
     const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
@@ -434,13 +436,13 @@ class App implements AppApi {
     this.mode = 'results'; this.touch.release();
     const player = race.ships.find(s => s.isPlayer)!;
     const place = race.placeOf(player);
-    const prize = prizeFor(place);
+    const prize = prizeFor(place, race.track.def.purse);
     let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits };
     const m = applyAccomplishments(save, {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
       crossfireHits: player.crossfireHits, nearMisses: player.nearMisses, crusherHits: player.crusherHits, smashed: player.smashCount,
-      doorsHits: player.doorsHits, perfectGates: player.perfectGates,
+      doorsHits: player.doorsHits, perfectGates: player.perfectGates, routes: [...player.routesTaken], shoves: player.shoves,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -451,6 +453,7 @@ class App implements AppApi {
         abilityHits: player.abilityHits, smashed: player.smashCount, crossfireHits: player.crossfireHits, gunDeckHits: player.gunDeckHits,
         crusherHits: player.crusherHits, stormHits: player.stormHits, doorsHits: player.doorsHits, tractorHits: player.tractorHits,
         ship: player.racer.ship, order: race.order.map(s => s.racer.id), racerId: player.racer.id,
+        shortcuts: player.shortcuts, routes: player.routesTaken.size,
       });
       save = out.save;
       const { save: _s, ...rest } = out; void _s;
@@ -473,7 +476,7 @@ class App implements AppApi {
     if (m.completed.length || campaign?.first) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
-      place, prize, salvageCredits: player.credits - player.styleCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
+      place, prize, purse: race.track.def.purse, salvageCredits: player.credits - player.styleCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
       styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
     };
     setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 2800);

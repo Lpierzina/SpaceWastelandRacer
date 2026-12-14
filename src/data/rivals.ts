@@ -86,6 +86,37 @@ export const RIVALS: RivalDef[] = [
     quote: 'Thirty years I pushed battleships into dock. You are smaller than a battleship.',
     bio: 'Thirty years a fleet tug pilot. The Hegemony pensioned him off, and let him keep the tug.',
   }),
+  // Thrask Minor's locals: scrap-iron haulers from the clan yards. Everyone flies an Iron Hauler here, and leans on you.
+  rival('hauler', {
+    id: 'oath', name: 'Vesh Tuvak', nick: 'OATH', role: 'Admiral Tuvak\'s granddaughter', color: '#9a2a5a', faction: 'thrask',
+    shipName: 'Second Oath', shipClass: 'Iron Hauler · Unbroken Oath colours', tune: { handling: 1, armor: -1 }, aiSkill: 0.86, aiAggro: 0.8,
+    quote: 'My grandfather kept his word. I would like the Coalition to keep theirs.',
+    bio: 'Grew up in the Hall of Names under her grandfather\'s statue. Races in the colours of the ship he died on.',
+  }),
+  rival('hauler', {
+    id: 'slag', name: 'Bruk Haddar', nick: 'SLAG', role: 'Breaker\'s yard foreman', color: '#8c8c7c', faction: 'thrask',
+    shipName: 'Scrap Iron', tune: { armor: 1, handling: -1 }, aiSkill: 0.76, aiAggro: 0.95,
+    quote: 'On Thrask Minor we call that a love tap.',
+    bio: 'Runs the breakers\' yard where the Hegemony\'s dead ships come home in pieces. Has never once braked for anyone.',
+  }),
+  rival('hauler', {
+    id: 'kettle', name: 'Oma Drezz', nick: 'KETTLE', role: 'Clan Drezz pod-hauler', color: '#d07a3a', faction: 'thrask',
+    shipName: 'Old Kettle', tune: { handling: 1, boost: -1 }, aiSkill: 0.82, aiAggro: 0.85,
+    quote: 'I towed lifeboats home from the Veil with this hull. You are not scarier than a lifeboat full of the dead.',
+    bio: 'Seventy, and the best pod-hauler on the planet. Flew with Grokk\'s convoy at Titan\'s Fall.',
+  }),
+  rival('hauler', {
+    id: 'bolt', name: 'Jask Marr', nick: 'BOLT', role: 'Grokk\'s nephew, seventeen', color: '#f0d030', faction: 'thrask',
+    shipName: 'Yard Pup', tune: { speed: 1, armor: -1 }, aiSkill: 0.74, aiAggro: 0.9,
+    quote: 'Uncle Grokk says be polite. Uncle Grokk is not racing me.',
+    bio: 'Built his Hauler from three wrecks in the Marr yards. Eleven cousins have money on him.',
+  }),
+  rival('hauler', {
+    id: 'girder', name: 'Hesk Valo', nick: 'GIRDER', role: 'Crane jockey, Clan Marr yards', color: '#6a92a8', faction: 'thrask',
+    shipName: 'Gantry Nine', tune: { handling: 1, speed: -1 }, aiSkill: 0.8, aiAggro: 0.8,
+    quote: 'I swing forty-tonne loads over people\'s heads all day. Crane Alley is my alley.',
+    bio: 'Works the gantries over the slipways. Knows exactly when every crane load swings, and will not tell you.',
+  }),
   rival('drone', {
     id: 'nine', name: 'Unit Nine', nick: 'NINE', role: 'Choir mind, port battery core', color: '#e6f5ff', faction: 'choir',
     shipName: 'Delta Nine', tune: { speed: 1, handling: -1 }, aiSkill: 0.82, aiAggro: 0.55,

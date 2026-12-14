@@ -97,3 +97,70 @@ describe('Track 06: Thrask Minor', () => {
     expect(bumps).toBeGreaterThan(5);
   });
 });
+
+import { CIRCUITS, MISSIONS, circuitById, missionsIn } from '../src/data/campaign';
+import { checkMission, gridFor, inHull, missionBlock, type RunSummary } from '../src/game/campaign';
+import { applyAccomplishments } from '../src/game/accomplishments';
+import { defaultSave } from '../src/core/save';
+import { racerById } from '../src/data/racers';
+import { RIVALS } from '../src/data/rivals';
+
+const run = (o: Partial<RunSummary> = {}): RunSummary => ({
+  place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
+  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, crusherHits: 0, stormHits: 0, doorsHits: 0, tractorHits: 0, ship: 'hauler',
+  order: ['grokk', 'you', 'slag'], racerId: 'you', ...o,
+});
+
+describe('Circuit 06: Thrask Minor', () => {
+  const c6 = circuitById('c6')!;
+
+  it('is built on Track 06, and its grid is all Iron Haulers, mostly locals', () => {
+    expect(c6.track).toBe('track06');
+    const grid = gridFor('track06', 'you');
+    expect(grid.length).toBe(c6.field!.length);
+    for (const r of grid) expect(r.ship, r.id).toBe('hauler');
+    const locals = RIVALS.filter(r => c6.field!.includes(r.id) && r.faction === 'thrask');
+    expect(locals.length).toBeGreaterThanOrEqual(6);
+    for (const r of locals) expect(r.aiAggro).toBeGreaterThanOrEqual(0.65);
+    expect(new Set(grid.map(r => r.color)).size).toBe(grid.length); // everyone in their own colours
+  });
+
+  it('puts anyone else in a Hauler: the hull\'s stats and ability, their own name and colours', () => {
+    const vex = racerById('vex'), h = inHull(vex, 'hauler');
+    expect(h.ship).toBe('hauler'); expect(h.ability).toBe('ramCharge'); expect(h.perk).toBe('ramPlow');
+    expect(h.stats).toEqual(hauler.stats); expect(h.name).toBe(vex.name); expect(h.color).toBe(vex.color);
+    expect(gridFor('track01', 'you').some(r => r.ship !== 'hauler')).toBe(true); // other tracks keep their hulls
+  });
+
+  it('every mission is flown in an Iron Hauler, lent if you have none, and pays the most yet', () => {
+    const ms = missionsIn('c6');
+    for (const m of ms) { expect(m.ship).toBe('hauler'); expect(m.loaner).toBe(true); expect(missionBlock({ ...defaultSave(), campaign: { ...defaultSave().campaign, entered: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] } }, m)).not.toBe('needShip'); }
+    const best = (c: string) => Math.max(...missionsIn(c).map(m => m.reward.credits));
+    const claimOf = (c: string) => missionsIn(c).find(m => m.claim)!.reward.credits;
+    for (const c of CIRCUITS.filter(c => c.track && c.id !== 'c6')) {
+      expect(best('c6')).toBeGreaterThan(best(c.id));
+      expect(claimOf('c6')).toBeGreaterThan(claimOf(c.id));
+    }
+    expect(MISSIONS.filter(m => m.circuit === 'c6').reduce((a, m) => a + m.reward.credits, 0))
+      .toBeGreaterThan(MISSIONS.filter(m => m.circuit === 'c5').reduce((a, m) => a + m.reward.credits, 0));
+  });
+
+  it('shortcut and route goals count from the race', () => {
+    const yard = missionsIn('c6').find(m => m.goals.some(g => g.kind === 'shortcuts'))!;
+    expect(checkMission(yard, run({ place: 3, shortcuts: 8 })).met).toBe(true);
+    expect(checkMission(yard, run({ place: 3, shortcuts: 7 })).met).toBe(false);
+    expect(checkMission(yard, run({ place: 3, shortcuts: 9, ship: 'scrap' })).met).toBe(false); // Haulers only
+    const map = missionsIn('c6').find(m => m.goals.some(g => g.kind === 'routes'))!;
+    expect(checkMission(map, run({ routes: 8 })).met).toBe(true);
+    expect(checkMission(map, run({})).met).toBe(false);
+  });
+
+  it('accomplishments: the short way, every route over several races, shoves, a win', () => {
+    let save = defaultSave();
+    const base = { trackId: 'track06', place: 4, hullFrac: 0.5, salvage: 0, blackBoxes: [], shortcuts: 10, shoves: 5 };
+    let r = applyAccomplishments(save, { ...base, routes: ['0:0', '1:1', '2:0', '3:2'] }); save = r.save;
+    expect(r.completed.map(m => m.id).sort()).toEqual(['loveTap', 'shortWay']);
+    r = applyAccomplishments(save, { ...base, routes: ['0:1', '0:2', '1:0', '2:1', '3:0', '3:1'], place: 1 }); save = r.save;
+    expect(r.completed.map(m => m.id).sort()).toEqual(['mapMaker', 'thraskWin']);
+  });
+});

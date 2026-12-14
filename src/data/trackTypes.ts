@@ -77,6 +77,8 @@ export interface TrackDef {
   yards?: { at: number; name: string };
   /** every racer on the grid flies this hull (Thrask Minor: Iron Haulers only) */
   hull?: ShipKind;
+  /** prize money multiplier for racing here (Thrask Minor: the clans put up the richest purse in the Championship) */
+  purse?: number;
   /** local rules: contact allowed. Every AI leans on rivals alongside and tries to put them into the debris */
   brawl?: boolean;
   /** the ability this track suits: it charges twice per lap here, for anyone flying it */

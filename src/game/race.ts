@@ -149,8 +149,8 @@ export class Ship {
   abilityPerLap = 1; trackLen = 1;
   /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
   abilityHits = 0;
-  /** debris smashed (ram charge or ram plow) */
-  smashCount = 0;
+  /** debris smashed (ram charge or ram plow), rivals shoved with a ram charge */
+  smashCount = 0; shoves = 0;
   readonly phasedSeen = new Set<number>();
   hookTarget: Ship | null = null;
   /** seconds left of being jammed by an EMP pulse */
@@ -662,7 +662,7 @@ export class Race {
       // a ram charge shoves the other ship off its line and takes its speed
       const shove = (r: Ship, v: Ship, sx: number, sy: number) => {
         if (!r.ramming || v.ramming || v.rammedUntil > this.time) return;
-        v.rammedUntil = this.time + 1; r.abilityHits++; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
+        v.rammedUntil = this.time + 1; r.abilityHits++; r.shoves++; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
         this.events.push({ type: 'rammed', ship: r, victim: v });
       };
       shove(a, b, nx, ny); shove(b, a, -nx, -ny);

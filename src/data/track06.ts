@@ -26,6 +26,7 @@ export const TRACK06: TrackDef = {
   affinityWhy: 'Ram Charge clears a scrap route and shoves a local into the wall: on Thrask Minor that is just good manners.',
   hull: 'hauler',
   brawl: true,
+  purse: 2.5,
   sections: [
     { kind: 'fork', name: 'Yard Split', from: 1.4, to: 3.0, split: -PI / 2, routes: [
       { name: 'Slipway', style: 'scrap', mult: 1.3, risk: 0.6 },

@@ -5,6 +5,7 @@ import { FACTIONS, FACTION_LOGS, factionById, type FactionId, type FactionLog } 
 import { partLine } from '../data/parts';
 import { anyRacer } from '../data/rivals';
 import type { SaveData } from '../core/save';
+import { trackById } from '../data/tracks';
 
 /** Everything the campaign needs to know about one finished race. */
 export interface RunSummary {
@@ -29,6 +30,9 @@ export interface RunSummary {
   /** hits in the Hangar Run's blast doors and the Tractor Field (Corvane Station) */
   doorsHits: number;
   tractorHits: number;
+  /** shortcuts taken (fork short routes, reactor lanes) and different fork routes flown (Thrask Minor); 0 if missing */
+  shortcuts?: number;
+  routes?: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -74,6 +78,8 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
     case 'hull': return `Finish with your hull above ${pct(o.min)}`;
     case 'beat': return `Finish ahead of ${nick(o.racer)}`;
     case 'noAbility': return 'Don\'t use your ability';
+    case 'shortcuts': return `Take ${o.min} shortcuts`;
+    case 'routes': return `Fly ${o.min} different routes through the forks`;
   }
 }
 
@@ -105,6 +111,8 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
         return { text, ok: them >= 0 && me >= 0 && me < them, got: them < 0 ? 'not racing' : me < them ? 'ahead' : 'behind' };
       }
       case 'noAbility': return { text, ok: r.abilityUses === 0, got: `used ${r.abilityUses}×` };
+      case 'shortcuts': return { text, ok: (r.shortcuts ?? 0) >= o.min, got: `${r.shortcuts ?? 0}` };
+      case 'routes': return { text, ok: (r.routes ?? 0) >= o.min, got: `${r.routes ?? 0}` };
     }
   });
   if (m.ship) checks.unshift({ text: `Fly the ${shipOwner(m.ship).shipName}`, ok: r.ship === m.ship, got: shipOwner(r.ship).shipName });
@@ -296,7 +304,18 @@ export const circuitForTrack = (trackId: string): CircuitDef | undefined => CIRC
  * The racer you fly (by id) is left out, so a legend you picked in Quick Race isn't on the grid twice.
  */
 export function gridFor(trackId: string, meId: string): RacerDef[] {
-  const field = circuitForTrack(trackId)?.field;
+  const field = circuitForTrack(trackId)?.field, hull = trackById(trackId).hull;
   const list = field ? field.map(id => anyRacer(id)).filter((r): r is RacerDef => !!r) : RACERS;
-  return list.filter(r => r.id !== meId);
+  return list.filter(r => r.id !== meId).map(r => (hull ? inHull(r, hull) : r));
+}
+
+/**
+ * A pilot in another hull, for tracks with a hull rule (Thrask Minor: Iron Haulers only). The hull's own stats,
+ * ability and perk, flown by the pilot in their colours. A pilot already in that hull is left as they are.
+ */
+export function inHull(r: RacerDef, kind: ShipKind): RacerDef {
+  if (r.ship === kind) return r;
+  const o = shipOwner(kind);
+  return { ...r, ship: kind, shipName: o.shipName, shipClass: o.shipClass, stats: { ...o.stats }, perk: o.perk, perkName: o.perkName, perkText: o.perkText,
+    ability: o.ability, abilityName: o.abilityName, abilityShort: o.abilityShort, abilityText: o.abilityText, livery: true };
 }

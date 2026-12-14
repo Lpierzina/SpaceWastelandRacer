@@ -3,6 +3,8 @@ import { defaultSave } from '../src/core/save';
 import { buyNext, nextTier, prizeFor } from '../src/game/economy';
 import { shipStats } from '../src/game/stats';
 import { racerById } from '../src/data/racers';
+import { TRACKS } from '../src/data/tracks';
+import { TRACK06 } from '../src/data/track06';
 
 describe('economy', () => {
   it('buys tiers in order and deducts credits', () => {
@@ -36,6 +38,9 @@ describe('economy', () => {
     expect(tuned.damageMult).toBeLessThan(stock.damageMult);
   });
   it('pays prizes by place', () => {
-    expect([1, 2, 3, 4, 8].map(prizeFor)).toEqual([5000, 3000, 1500, 250, 250]);
+    expect([1, 2, 3, 4, 8].map(p => prizeFor(p))).toEqual([5000, 3000, 1500, 250, 250]);
+    // a track's purse multiplies the prize money: Thrask Minor pays the most
+    expect(prizeFor(1, TRACK06.purse)).toBe(12500);
+    expect(Math.max(...TRACKS.map(t => t.purse ?? 1))).toBe(TRACK06.purse);
   });
 });

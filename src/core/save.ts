@@ -97,6 +97,7 @@ export const defaultSave = (): SaveData => ({
     titanWin: { progress: 0, done: false },
     distressCalls: { progress: 0, done: false, found: [] },
     beamDancer: { progress: 0, done: false },
+    shortWay: { progress: 0, done: false }, mapMaker: { progress: 0, done: false, found: [] }, loveTap: { progress: 0, done: false }, thraskWin: { progress: 0, done: false },
     dangerClose: { progress: 0, done: false },
     siegeWin: { progress: 0, done: false },
     coreCrates: { progress: 0, done: false, found: [] },
