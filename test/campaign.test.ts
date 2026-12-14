@@ -75,11 +75,13 @@ describe('campaign progress', () => {
     expect(enterCircuit(s, 'c2')).toEqual({ ok: false, reason: 'entered' });
     expect(campaignReach(s)).toBe(2);
   });
-  it('the circuit after the last built one is planned, not for sale', () => {
+  it('all ten circuits are built: claim the first nine and the final goes on sale; nothing comes after it', () => {
     let s = defaultSave();
     for (const c of ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']) { s = { ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, c] } }; s = claim(s, c); }
-    expect(circuitState(s, CIRCUITS[9])).toBe('planned');
-    expect(enterCircuit({ ...s, credits: 1e6 }, 'c10')).toEqual({ ok: false, reason: 'planned' });
+    expect(CIRCUITS.every(c => c.track)).toBe(true);
+    expect(CIRCUITS).toHaveLength(10);
+    expect(circuitState(s, CIRCUITS[9])).toBe('forSale');
+    expect(enterCircuit({ ...s, credits: 1e6 }, 'c10').ok).toBe(true);
   });
 });
 

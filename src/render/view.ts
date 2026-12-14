@@ -72,6 +72,10 @@ export class GameView {
   /** inside the Ash Storm the sky disappears: a fog-coloured shell around the camera fades in over it */
   private murk = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }));
   private stormAmount = 0;
+  private pal: ThemePalette = THEMES.nebula;
+  /** the Veil Heart's violet flood and its pulses: light colours to lerp toward */
+  private static FLOOD_FOG = new THREE.Color(0x3a0e5a); private static FLOOD_SKY = new THREE.Color(0xd890ff); private static FLOOD_KEY = new THREE.Color(0xf0c0ff);
+  private lastGreat = 0;
   /** a crusher slammed shut nearby: volume 0..1 (for sound) */
   onSlam: ((volume: number) => void) | null = null;
 
@@ -121,6 +125,7 @@ export class GameView {
 
   /** Backdrop, lighting, fog and sky effects for a track theme. */
   private applyTheme(pal: ThemePalette) {
+    this.pal = pal;
     const sk = this.backdrop(pal.sky);
     this.scene.background = sk.sky; this.env = sk.env;
     this.hemi.color.setHex(pal.hemiSky); this.hemi.groundColor.setHex(pal.hemiGround); this.hemi.intensity = pal.hemiIntensity;
@@ -166,7 +171,7 @@ export class GameView {
     if (this.track === track) return;
     if (this.world) { this.scene.remove(this.world.group); this.world.dispose(); }
     if (this.battle) { this.scene.remove(this.battle.group); this.battle.dispose(); this.battle = null; }
-    this.track = track;
+    this.track = track; this.renderer.toneMappingExposure = 1.05;
     const pal = THEMES[track.def.theme];
     this.applyTheme(pal);
     this.world = new World(track, this.opts.quality, this.glow, this.env);
@@ -324,10 +329,27 @@ export class GameView {
       this.dust.drift(_a.add(_b2));
     }
     this.fog.color.copy(this.fogBase).lerp(this.veilCol, this.veilAmount);
+    this.veilHeartLight();
     this.updateSkyFx(dt, pp.prog);
     this.sparks.update(dt);
     this.speed.update(dt, player.v, player.boosting);
     this.draw();
+  }
+
+  /**
+   * The Veil Heart: each pulse washes the scene violet for a moment, the great pulse shakes it, and once the Heart has
+   * woken the light floods violet for the rest of the race.
+   */
+  private veilHeartLight() {
+    const v = this.world?.veil, pal = this.pal;
+    if (!v || this.track?.def.theme !== 'veilHeart') return;
+    const k = Math.min(1, v.flood * 0.75 + v.burst * 0.25 + v.great * 0.4);
+    this.fog.color.lerp(GameView.FLOOD_FOG, k);
+    this.hemi.color.setHex(pal.hemiSky).lerp(GameView.FLOOD_SKY, k); this.hemi.intensity = pal.hemiIntensity * (1 + k * 0.6);
+    this.key.color.setHex(pal.key).lerp(GameView.FLOOD_KEY, k); this.key.intensity = pal.keyIntensity * (1 + v.great * 0.8);
+    this.renderer.toneMappingExposure = 1.05 + v.flood * 0.12 + v.great * 0.35 + v.burst * 0.06;
+    if (v.great > this.lastGreat + 0.5 && this.opts.cameraShake) this.shake = Math.min(1.6, this.shake + 1.2);
+    this.lastGreat = v.great;
   }
 
   /** Slow fly-through of the track for menus. */
@@ -343,6 +365,7 @@ export class GameView {
     this.setFov(70);
     this.fog.density = this.fogDensity; this.fog.color.copy(this.fogBase);
     this.murk.visible = false; this.stormAmount = this.veilAmount = 0;
+    this.veilHeartLight();
     this.updateSkyFx(dt, this.attractS);
     this.sparks.update(dt); this.speed.update(dt, 0, false);
     this.draw();

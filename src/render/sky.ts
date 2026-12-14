@@ -328,6 +328,15 @@ void main() {
   pink = mix(pink, vec3(1.0, 0.75, 0.9), clamp(v - 1.0, 0.0, 1.0));
   vec3 col = mix(purple, pink, m);
   col += vec3(1.0, 0.6, 0.85) * core * 0.55;
+  if (uTheme > 8.5) {
+    // the Lyra Nebula seen from inside the battlefield: deeper violet, a burnt-out haze of the old fight along the band,
+    // and tracer-thin streaks frozen across the dust
+    col = mix(col, vec3(col.b * 0.55, col.g * 0.4, col.b * 1.15), 0.55) * 0.8;
+    float haze = smoothstep(0.45, 0.8, fbm(d * 3.4 + 40.0)) * band;
+    col += vec3(0.45, 0.18, 0.75) * haze * 0.35;
+    float streak = exp(-pow(fract(dot(d, normalize(vec3(0.7, 0.2, -0.5))) * 9.0 + fbm(d * 2.0) * 1.5) - 0.5, 2.0) * 900.0);
+    col += vec3(0.9, 0.55, 1.0) * streak * band * 0.12;
+  }
   // stars
   vec3 c = floor(d * 380.0);
   float r = h(c);
@@ -349,7 +358,7 @@ export const STAR_DIR = new THREE.Vector3(0.55, 0.22, -0.8).normalize();
 export const YARD_DIR = new THREE.Vector3(0.15, -0.62, -0.77).normalize();
 export const YARD_SUN = YARD_DIR.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0.2).normalize(), 0.74).normalize();
 /** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor, 6 Lyra B's corona, 7 the Silent Choir, 8 Halcyon Yards */
-export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 /** Render a sky into a cubemap once; returns it for scene.background and lighting. */
 export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {

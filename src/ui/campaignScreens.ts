@@ -183,13 +183,13 @@ export class CampaignScreens {
       this.app.menu.show({ el, items: [pay, b], focus: short > 0 ? 1 : 0, onBack: back, prompts: ['confirm', 'back'] });
       return;
     }
-    el.append(h('div', 'cplace', `${c.place} · ${st === 'claimed' ? '★ CLAIMED · side missions pay out once each' : 'Win the claim race (podium finish) to open the next circuit'}`));
+    el.append(h('div', 'cplace', `${c.place} · ${st === 'claimed' ? '★ CLAIMED · side missions pay out once each' : c.n === CIRCUITS.length ? 'The final: a podium puts your name on the Championship roll. Win it, and the Veil is yours.' : 'Win the claim race (podium finish) to open the next circuit'}`));
     const f = factionById(this.save.campaign.faction), line = f?.circuits[c.id]?.line;
     const tr = trackById(c.track!), suited = SHIPS.find(sd => shipOwner(sd.kind).ability === tr.affinity);
     const head = h('div', 'chead');
     head.innerHTML = `${line ? speakerCard(f!.mentor, line, 'small') : ''}
       ${SHIPS.filter(sd => (sd.sellsAt === c.id || sd.prizeAt === c.id) && !this.save.campaign.ships.includes(sd.kind)).map(sd => `<div class="suits">✈ <b>${shipName(sd.kind)}</b> on sale in the Hangar, ${credits(sd.price)}<span>${sd.prizeAt === c.id ? 'Or win any race here and it\'s yours, free.' : ''}</span></div>`).join('')}
-      ${gridStrip(c)}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges twice a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
+      ${gridStrip(c)}${tr.everyAbility ? `<div class="suits">⚡ <b>Every ability</b> charges twice a lap here · any hull can win<span>${tr.affinityWhy ?? ''}</span></div>` : ''}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges twice a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
     el.append(head);
     const rows = h('div', 'rows mlist');
     const items: Item[] = missionsIn(c.id).map(m => {
@@ -207,6 +207,10 @@ export class CampaignScreens {
     if (scene) {
       const replay = button('Replay cut-scene', `${scene.title}, told your people's way`, () => this.app.playCircuitScene(c.id, () => this.circuit(c.id, items.indexOf(replay))));
       items.push(replay); rows.append(replay.el);
+    }
+    if (c.id === 'c10' && this.save.campaign.scenes.includes('ending')) {
+      const end = button('Replay the ending', 'Who Fired First · Champion of the Veil', () => this.app.playEnding(() => this.circuit(c.id, items.indexOf(end))));
+      items.push(end); rows.append(end.el);
     }
     const hangar = button('Hangar', `flying the ${shipName(this.save.campaign.ship)}`, () => this.hangar(() => this.circuit(c.id, items.indexOf(hangar))));
     const b = button('Back', '', back);
@@ -230,7 +234,7 @@ export class CampaignScreens {
         : `✈ You fly your ${shipName(kind)}${m.ship ? '' : ' (change it in the Hangar)'}`;
     const notes = [
       homeBond(this.save, kind) ? 'Home-ship bond: +1 to every stat' : '',
-      tr.affinity === me.ability ? `⚡ ${me.abilityName} charges twice a lap on this track` : `⚡ ${me.abilityName}, once a lap`,
+      tr.affinity === me.ability || tr.everyAbility ? `⚡ ${me.abilityName} charges twice a lap on this track` : `⚡ ${me.abilityName}, once a lap`,
       trial && shipState(this.save, trial.kind) === 'trial' ? `Pass to put the ${shipName(trial.kind)} up for sale in the Hangar (${credits(trial.price)})` : '',
       ...SHIPS.filter(sd => sd.prizeAt === m.circuit && !this.save.campaign.ships.includes(sd.kind)).map(sd => `★ Win this race and the ${shipName(sd.kind)} is yours, free`),
     ].filter(Boolean);
@@ -354,7 +358,7 @@ export function campaignResultHtml(r: CampaignResult): string {
   const flog = r.factionLog && lf ? `<div class="logrec" style="--c:${lf.color}"><div class="cnum">${lf.name.toUpperCase()} LOG RECOVERED · ${r.factionLog.source}</div><div class="cname">${r.factionLog.title}</div><p class="logtext">${nl(r.factionLog.text)}</p></div>` : '';
   const checks = r.checks.map(c => `<div class="goal ${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${c.text} <span>${c.got}</span></div>`).join('');
   const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partNames?.length ? ` + <b>${r.partNames.join(', ')}</b> installed free` : r.partName ? ` + <b>${r.partName}</b> installed free` : ''}</div>` : '';
-  const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'You are the Veil Champion'}</div>` : '';
+  const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'THE FINAL · your name goes on the Championship roll. Win it to take the Veil.'}</div>` : '';
   const log = r.first && r.log ? `<div class="logrec"><div class="cnum">WRECK LOG RECOVERED · ${r.log.source}</div><div class="cname">${r.log.title}</div><p class="logtext">${nl(r.log.text)}</p></div>` : '';
   return `<div class="panel campres ${r.met ? 'met' : 'fail'}"><div class="mh">${head} · ${m.name}</div>${checks}${reward}${won}${ship}${claimed}${log}${flog}</div>`;
 }

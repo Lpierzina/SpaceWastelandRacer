@@ -33,7 +33,29 @@ export interface Obstacle {
   gantry?: Gantry;
   /** part of a welding beam (Halcyon Yards): x is the distance along the beam from the arm's mount */
   weld?: WeldArm;
+  /** a hull too big to move (the Veil Heart's wreck slabs): a Ram Charge doesn't smash it or shrug it off */
+  massive?: boolean;
+  /** a battle echo (the Veil Heart): a ghost of a shot fired twelve years ago, replayed after each Heart pulse from the
+   *  second lap on. Solid only while it fires (see Track.echoLive), `echo` seconds after the pulse */
+  echo?: number;
 }
+/**
+ * The Veil Heart. Node 0's light at the centre of the battlefield pulses on a cycle: it charges for `warn` seconds (the
+ * HUD counts it down), then fires. The cycle quickens each lap (`periods`, by lap). A pulse sweeps the Pulse Corridor
+ * (anyone in that route takes it, unless out of phase), slams the Heart Orbit's inner lane and shoves everyone in the
+ * well outward, and from the second lap on wakes the battle's echoes. On the final lap, past `wake` (the end of the
+ * Battle Line), the Heart wakes for good: a great pulse, a surge for the racer, and every pulse after hits harder.
+ */
+export const HEART = { periods: [15, 12, 9], on: 0.7, warn: 3, first: 9, damage: 24, speedKeep: 0.62, knock: 60, wakeMul: 1.35,
+  surge: 70, surgeCap: 1.4 };
+/** The Heart Orbit's gravity well: the pull toward the Heart (units/s^2), the inner lane (share of the radius toward the Heart) and its shortcut */
+export const WELL = { pull: 55, lane: 0.38, mult: 1.3, shove: 50, sling: 0.55 };
+/** A wreck spar to hook (the Veil Heart): the Tow Hook catches one when no rival is in range. (x, y): where it slings you past */
+export interface Anchor { id: number; s: number; x: number; y: number; ax: number; ay: number }
+/** The championship salvage (relics) by the spars: worth this much */
+export const RELIC = { value: 300, magnet: 1.25 };
+/** A wreck slab (the Veil Heart): a broken hull section reaching in from the wall, too big to ram */
+export interface WreckSlab { id: number; s: number; angle: number; depth: number; half: number; thick: number; fleet: 'coalition' | 'thrask' }
 /**
  * Halcyon Yards' Gantry Gauntlet: a crane load (an engine block or a hull section) hanging at height y in the
  * cross-section at s, swung from side to side along the gantry rail: its centre is at x = span * sin(2PI (t + phase) / period),
@@ -126,7 +148,7 @@ export interface Beam { id: number; s: number; angle: number; c: number; halfLen
 /** A cannon barrel lying across the tube: the straight line { n*c + d*t } in the (x, y) cross-section at distance s. */
 export interface Barrel { id: number; s: number; angle: number; c: number; halfLen: number; radius: number }
 export interface TitanPlacement { def: TitanDef; s: number }
-export type PickupKind = 'salvage' | 'boostPad' | 'blackBox';
+export type PickupKind = 'salvage' | 'boostPad' | 'blackBox' | 'relic';
 export interface Pickup { id: number; kind: PickupKind; s: number; x: number; y: number; tag?: string }
 export interface Section { kind: SectionKind; name: string; s0: number; s1: number; theme?: SectionTheme }
 /** One way through a fork: the sector of the cross-section between two divider walls, from angle a0 to a1 (a1 > a0). */
@@ -200,6 +222,12 @@ export class Track {
   readonly welds: WeldArm[] = [];
   readonly engines: TestEngine[] = [];
   readonly launches: Launch[] = [];
+  /** The Veil Heart: spars to hook, wreck slabs too big to ram, the echo beams (one entry per beam), and where the Heart wakes on the final lap */
+  readonly anchors: Anchor[] = [];
+  readonly slabs: WreckSlab[] = [];
+  readonly echoes: Beam[] = [];
+  wakeS = -1;
+  private heartPos: Vector3 | null = null;
   private pullOut: [number, number] = [0, 0];
   /** bends to call out, in order along the lap */
   readonly bends: Bend[] = [];
@@ -252,6 +280,7 @@ export class Track {
       }
     }
     for (const t of def.titans ?? []) this.titans.push({ def: t, s: this.distAtIndex(t.at, pts) });
+    if (def.heart) this.heartPos = new Vector3(...def.heart);
     this.findBends();
     this.generate();
   }
@@ -489,6 +518,47 @@ export class Track {
     return null;
   }
 
+  /** The Heart's pulse cycle for a racer on lap `lap` (0-based): it quickens each lap. */
+  static heartPulse(lap: number): Pulse {
+    const period = HEART.periods[Math.max(0, Math.min(HEART.periods.length - 1, lap))];
+    return { period, on: HEART.on, warn: HEART.warn, phase: period - HEART.first }; // the first pulse comes HEART.first seconds in
+  }
+  /** The Heart's state for a racer on lap `lap`: firing now, the warning charge (0..1), seconds to the next pulse, and which pulse this is. */
+  static heartState(lap: number, time: number): { on: boolean; charge: number; next: number; cycle: number } {
+    const p = Track.heartPulse(lap), st = Track.pulseState(p, time);
+    return { on: st.on, charge: st.charge, next: p.period - st.u, cycle: Math.floor((time + p.phase) / p.period) };
+  }
+  /** Is a battle echo firing now, for a racer on lap `lap`? (Echoes only replay from the second lap.) */
+  static echoLive(o: Obstacle, lap: number, time: number): boolean {
+    return o.echo !== undefined && Track.echoOn(o.echo, lap, time);
+  }
+  /** Is an echo `delay` seconds behind the Heart's pulse firing now, for a racer on lap `lap`? */
+  static echoOn(delay: number, lap: number, time: number): boolean {
+    if (lap < 1) return false;
+    const h = Track.heartPulse(lap); return Track.pulseState({ period: h.period, on: 1.0, warn: 1.3, phase: h.phase - delay }, time).on;
+  }
+  /** The warning charge (0..1) of an echo about to fire, for the renderer and the HUD. */
+  static echoCharge(o: Obstacle | Beam, lap: number, time: number): number {
+    const d = 'echo' in o ? (o as Obstacle).echo ?? 0 : 'pulse' in o && o.pulse ? -o.pulse.phase : 0; // a beam keeps its delay as -phase
+    if (lap < 1) return 0;
+    const h = Track.heartPulse(lap); return Track.pulseState({ period: h.period, on: 1.0, warn: 1.3, phase: h.phase - d }, time).charge;
+  }
+  /** Unit direction toward the Heart in the cross-section at s ([0, 0] on a track without one). The tuple is reused. */
+  heartDir(s: number): [number, number] {
+    const out = this.hdOut; out[0] = out[1] = 0;
+    if (!this.heartPos) return out;
+    const p = this.pointAt(s, Track.tmpH).sub(this.heartPos).multiplyScalar(-1), r = this.rightAt(s, Track.tmpR), u = this.upAt(s, Track.tmpU);
+    const x = p.dot(r), y = p.dot(u), m = Math.hypot(x, y) || 1; out[0] = x / m; out[1] = y / m;
+    return out;
+  }
+  private hdOut: [number, number] = [0, 0];
+  private static tmpH = new Vector3();
+  /** The next wreck spar ahead of s, between `min` and `max` along the track, or null. */
+  nextAnchor(s: number, min: number, max: number): { a: Anchor; dist: number } | null {
+    for (const a of this.anchors) { const d = this.delta(s, a.s); if (d > min && d < max) return { a, dist: d }; }
+    return null;
+  }
+
   /** The next blast door from s within `range` (for the AI and the HUD), or null. */
   nextDoor(s: number, range: number): { door: Door; dist: number } | null {
     for (const d of this.doors) { const k = this.delta(s, d.s); if (k > -2 && k < range) return { door: d, dist: k }; }
@@ -609,8 +679,9 @@ export class Track {
       this.gates.length = 0; keep.forEach((g, i) => this.gates.push({ ...g, index: i }));
     }
     const nearGate = (s: number, d: number) => this.gates.some(g => Math.abs(this.delta(g.s, s)) < d);
-    // Halcyon Yards' machines first (loose debris keeps out of the plasma lanes)
+    // Halcyon Yards' machines first (loose debris keeps out of the plasma lanes); the Veil Heart's wrecks likewise
     let id = this.generateYards(rand, nearGate, 0);
+    id = this.generateVeil(rand, nearGate, id);
     // obstacles inside the tube
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
@@ -618,12 +689,13 @@ export class Track {
       const dense = kind === 'shards' ? (theme === 'plating' ? 52 : theme === 'tailings' ? 34 : 40) : kind === 'tunnel' ? (theme === 'conveyor' ? 210 : 150)
         : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : kind === 'rings' ? 330 : kind === 'flare' ? 190 : kind === 'heart' ? 280
         : kind === 'formation' ? 150 : kind === 'gallery' ? 95 : kind === 'cathedral' ? 120 : kind === 'choir' ? 130 : kind === 'volley' ? 150
-        : kind === 'gantry' ? 150 : kind === 'weld' ? 120 : kind === 'engines' ? 150 : kind === 'launch' ? 400 : 110;
+        : kind === 'gantry' ? 150 : kind === 'weld' ? 120 : kind === 'engines' ? 150 : kind === 'launch' ? 400
+        : kind === 'wreckfield' ? 46 : kind === 'defense' ? 120 : kind === 'well' ? 170 : kind === 'firstShot' ? 230 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       if (this.forks.length && this.nextFork(s, 60)) continue; // forks lay out their own routes
       // the tailings are crushed ore: lots of small lumps (a Ram Plow eats them)
-      const big = rand() < (theme === 'tailings' ? 0.1 : kind === 'shards' ? 0.25 : 0.4);
+      const big = rand() < (theme === 'tailings' ? 0.1 : kind === 'shards' ? 0.25 : kind === 'wreckfield' ? 0.14 : 0.4);
       const r = big ? 6 + rand() * 4 : 2.6 + rand() * 2.8;
       // keep a readable racing line: most debris sits away from the gate line (the path between gates),
       // so the field frames your route instead of blocking it. Some pieces still sit on the line to dodge.
@@ -644,10 +716,11 @@ export class Track {
       const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
       if (kind === 'choir' && Math.hypot(px, py) < CHOIR.r + r + 6) continue; // the carrier channel stays clear
       if (kind === 'launch') continue; // the launch corridor is the warship and its clamps: nothing loose in it
+      if (kind === 'wreckfield' && this.slabs.some(w => Math.abs(this.delta(w.s, s)) < w.thick + r + 6)) continue; // not inside a wreck slab
       if (kind === 'engines' && this.engines.some(e => { const d = s - e.s; return d > -40 && d < e.len && Math.hypot(px - e.x, py - e.y) < PLASMA.core + PLASMA.edge + r; })) continue; // nor in a plasma lane
       const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
       const drift = rand() < 0.25;
-      const kr = rand(), plating = theme === 'plating' || theme === 'flak' || theme === 'spines' || this.def.theme === 'halcyon'; // (a shipyard's loose stuff is offcuts, not rock)
+      const kr = rand(), plating = theme === 'plating' || theme === 'flak' || theme === 'spines' || this.def.theme === 'halcyon' || this.def.theme === 'veilHeart'; // (a shipyard's loose stuff is offcuts, not rock)
       this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
         kind: plating ? (kr < 0.3 ? 'chunk' : kr < 0.75 ? 'plate' : 'girder') : kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
         ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
@@ -667,7 +740,7 @@ export class Track {
     for (let s = 200; s < L - 100; s += 230 + rand() * 120) {
       const [gx, gy] = this.gateOffset(s, false);
       const pk = this.sectionAt(s)?.kind;
-      if (pk === 'ionRail' || pk === 'volley' || pk === 'launch' || (this.forks.length && this.nextFork(s, 60))) continue;
+      if (pk === 'ionRail' || pk === 'volley' || pk === 'launch' || pk === 'firstShot' || (this.forks.length && this.nextFork(s, 60))) continue;
       const ox = (rand() - 0.5) * 50 * k, oy = (rand() - 0.5) * 30 * k;
       this.pickups.push({ id: pid++, kind: 'salvage', s, x: Math.max(-R + 10, Math.min(R - 10, gx + ox)), y: Math.max(-R + 10, Math.min(R - 10, gy + oy)) });
     }
@@ -676,6 +749,8 @@ export class Track {
       // the launch rails: pads along the bottom of the corridor, under the warship
       if (sec.kind === 'launch') for (let s = sec.s0 + 120; s < sec.s1 - 60; s += 260) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.0018) * 14 * k, y: -R * 0.62 });
       if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12 * k, y: -6 });
+      // First Shot Straight: pads down the line, home under the Heart's light
+      if (sec.kind === 'firstShot') for (let s = sec.s0 + 150; s < sec.s1 - 80; s += 300) { const [gx, gy] = this.gateOffset(s, false); this.pickups.push({ id: pid++, kind: 'boostPad', s, x: gx, y: gy - 6 }); }
       if (sec.kind === 'tunnel' || sec.kind === 'heart' || sec.kind === 'cathedral') { // recorders hide in the enclosed sections (the Molten Heart's are salvage tags, the Cathedral's sister cores)
         const len = sec.s1 - sec.s0;
         [[0.25, -28, 20], [0.55, 30, -22], [0.82, -10, 32]].forEach(([f, x, y], i) =>
@@ -683,6 +758,8 @@ export class Track {
       }
     }
     pid = this.forkPickups(rand, pid);
+    // the championship salvage: relics strung out past each wreck spar, on the line its hook slings you down
+    for (const a of this.anchors) for (const ds of [50, 100, 150]) this.pickups.push({ id: pid++, kind: 'relic', s: a.s + ds, x: a.x, y: a.y });
     // a couple of boost pads on long straights elsewhere
     for (let s = 600; s < L; s += 2400) if (!this.sectionAt(s)) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: 0, y: -8 });
     this.pickups.sort((a, b) => a.s - b.s);
@@ -903,6 +980,17 @@ export class Track {
           }
         }
       }
+      if (sec.kind === 'defense') { // the Battle Line: both fleets' point-defence turrets, still on (an EMP jams them)
+        const n = 7, len = sec.s1 - sec.s0; let side = rand() < 0.5 ? 1 : -1;
+        for (let i = 0; i < n; i++) {
+          let s = sec.s0 + (i + 0.5) * len / n; while (nearGate(s, 30)) s += 12;
+          side = -side;
+          const angle = (side > 0 ? 0 : Math.PI) + (rand() - 0.5) * 1.5;
+          const g: LockGun = { id: this.guns.length, s, angle, pulse: { period: 2.8 + rand() * 0.6, on: 0.45, warn: 1.4, phase: rand() * 3 }, volley: false, serial: 100 + i };
+          this.guns.push(g);
+          this.obstacles.push({ id: id++, s, x: Math.cos(angle) * (R - 3), y: Math.sin(angle) * (R - 3), r: 6, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 950000 + g.id });
+        }
+      }
       if (sec.kind === 'gallery' || sec.kind === 'volley') {
         const volley = sec.kind === 'volley', n = volley ? 8 : 7, len = sec.s1 - sec.s0;
         // the straight's guns share one rhythm (Node 0 conducts); the gallery's each keep their own
@@ -980,6 +1068,64 @@ export class Track {
         }
       }
       if (sec.kind === 'launch') this.launches.push({ id: this.launches.length, s0: sec.s0, s1: sec.s1, phase: rand() * 16 });
+    }
+    return id;
+  }
+
+  /**
+   * The Veil Heart. Wreck fields: slabs of broken hull reaching in from the wall (a grid of hidden spheres, too big to ram),
+   * and wreck spars to hook, each with the championship salvage strung out past it. The Battle Line and First Shot
+   * Straight: echo beams, ghosts of the battle's shots that replay a moment after each Heart pulse (from the second lap),
+   * rippling down the section. Where the Heart wakes: the end of the Battle Line.
+   */
+  private generateVeil(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    if (this.def.theme !== 'veilHeart') return firstId;
+    const R = this.def.radius; let id = firstId, eid = 0;
+    const hidden = (s: number, x: number, y: number, r: number, group: number, extra: Partial<Obstacle> = {}): Obstacle =>
+      ({ id: id++, s, x, y, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, ...extra });
+    for (const sec of this.sections) {
+      if (sec.kind === 'wreckfield') {
+        const fleet = sec.theme === 'thraskLine' ? 'thrask' : 'coalition';
+        // slabs: a broken hull section from the wall, toward the line but never across it
+        for (let s = sec.s0 + 200; s < sec.s1 - 120; s += 300 + rand() * 140) {
+          while (nearGate(s, 40)) s += 15;
+          if (s >= sec.s1 - 120) break;
+          const [lx, ly] = this.gateOffset(s, false);
+          const angle = Math.atan2(-ly, -lx) + (rand() - 0.5) * 2.2; // from the wall, mostly on the far side from the line
+          const ux = Math.cos(angle), uy = Math.sin(angle), along = lx * ux + ly * uy;
+          const depth = clampN(R - Math.max(along, -R) - CORRIDOR - 14, R * 0.25, R * 0.62), half = 22 + rand() * 16, thick = 10 + rand() * 8;
+          const w: WreckSlab = { id: this.slabs.length, s, angle, depth, half, thick, fleet };
+          this.slabs.push(w);
+          const vx = -uy, vy = ux, group = 1300000 + w.id;
+          for (let d = 4; d <= depth; d += 8) for (let t = -half + 4; t <= half - 4 + 0.1; t += 8) {
+            const r0 = R - d, x = ux * r0 + vx * t, y = uy * r0 + vy * t; if (Math.hypot(x, y) > R + 2) continue;
+            this.obstacles.push(hidden(s, x, y, 5.5, group, { massive: true }));
+          }
+        }
+        // spars: on the line's far side, about half way out, clear of the slabs
+        for (let s = sec.s0 + 340; s < sec.s1 - 260; s += 520 + rand() * 160) {
+          const [lx, ly] = this.gateOffset(s, false), a = rand() * Math.PI * 2, rr = R * (0.38 + rand() * 0.16);
+          let x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (Math.hypot(x - lx, y - ly) < 24) { x = -x; y = -y; }
+          if (this.slabs.some(w => Math.abs(this.delta(w.s, s)) < 220 && Math.abs(angleFrom(a, w.angle - Math.PI) - w.angle) < 0.9)) continue;
+          this.anchors.push({ id: this.anchors.length, s, x, y, ax: Math.cos(a) * (R + 6), ay: Math.sin(a) * (R + 6) });
+        }
+      }
+      if (sec.kind === 'defense' || sec.kind === 'firstShot') {
+        // the echoes: a shot every so often across the line, firing in a ripple away from the Heart
+        const fs = sec.kind === 'firstShot', len = sec.s1 - sec.s0;
+        for (let s = sec.s0 + 120, k = 0; s < sec.s1 - 80; s += (fs ? 190 : 260) + rand() * 80, k++) {
+          if (nearGate(s, 26)) continue;
+          const angle = rand() * Math.PI, nx = -Math.sin(angle), ny = Math.cos(angle);
+          const [lx, ly] = this.gateOffset(s, false), c = lx * nx + ly * ny + (rand() - 0.5) * 24;
+          const halfLen = Math.sqrt(Math.max(0, R * R - c * c)), delay = 0.9 + (s - sec.s0) / len * (fs ? 1.6 : 2.4);
+          const b: Beam = { id: eid++, s, angle, c, halfLen, radius: 3, pulse: { period: 1, on: 1, warn: 1.3, phase: -delay } };
+          this.echoes.push(b);
+          for (let t = -halfLen + 2; t <= halfLen - 2; t += 4)
+            this.obstacles.push(hidden(s, nx * c + Math.cos(angle) * t, ny * c + Math.sin(angle) * t, 3 / 0.8, 1400000 + b.id, { echo: delay }));
+        }
+        if (sec.kind === 'defense') this.wakeS = sec.s1;
+      }
     }
     return id;
   }
@@ -1110,6 +1256,12 @@ export class Track {
           case 'heavy': // thick air: a little rock, and the drag
             for (let s = a; s < b; s += 95 + rand() * 50) {
               const r = 3 + rand() * 4, [x, y] = this.inRoute(rand, rt, r);
+              this.obstacles.push(junk('chunk', s, x, y, r));
+            }
+            break;
+          case 'pulse': // the spoke at the Heart: clean (the pulse is the hazard), a ring of light every so often
+            for (let s = a + 160; s < b; s += 420 + rand() * 120) {
+              const r = 3 + rand() * 2, [x, y] = this.inRoute(rand, rt, r, 0.7, 1);
               this.obstacles.push(junk('chunk', s, x, y, r));
             }
             break;

@@ -1,6 +1,6 @@
 import type { PerkId, ShipKind } from './racers';
 import { CUTSCENE_CAPTIONS, type Caption } from './cutsceneScript';
-import { CIRCUIT_SCENES } from './circuitScenes';
+import { CIRCUIT_SCENES, ENDING_SCENE } from './circuitScenes';
 
 /**
  * The four peoples a campaign pilot can come from. Your people decide:
@@ -37,6 +37,8 @@ export interface FactionDef {
   scenes: Record<string, Record<number, string>>;
   /** per circuit: your mentor's line when you open it, and the log you recover when you claim it */
   circuits: Record<string, { line: string; log: FactionLog }>;
+  /** the ending (data/circuitScenes.ts ENDING_SCENE) told your people's way, by caption index */
+  ending: Record<number, string>;
 }
 
 export const FACTIONS: FactionDef[] = [
@@ -45,6 +47,7 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'vex', homeShip: 'scrap', perk: 'salvageMagnet', title: 'Rigger',
     view: 'The fleets fought it. The Belt cleaned it up, and got called wasters for it.',
     pitch: 'Born on a mining ring in the Ashfall Belt. Your family stripped the Veil\'s wrecks for the fleets that left them there: triple pay, no insurance. Vex Corrado taught half the Belt to fly. Now he\'s teaching you.',
+    ending: { 7: 'The fleets came to fight. The Belt came to clean up. The champion leaves it alone.' },
     captions: {
       1: 'Two fleets met at Lyra\'s Veil. Nobody asked the Belt. They never do.',
       2: 'Somebody fired first. The fleets still argue who. The Belt only knows who cleaned up.',
@@ -71,6 +74,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         2: 'At 06:11:00 a machine sang one note. Vex says the ore haulers\' radios picked it up three systems away.',
         6: 'Twelve years on, the Belt still won\'t strip this field. The last crew to try came home without a tug.',
+      },
+      c10: {
+        2: 'Here, at the centre. The Belt came in a week later, at triple pay, to strip what both fleets left behind.',
+        5: 'Inside it: the Dauntless\'s missing bridge. Vex was cutting toward it when the hangar deck took his arm.',
       },
       c9: {
         2: 'Every gun at the Veil came off these lines. The Belt stripped them out of the wrecks, and Halcyon bought them back at five times scrap.',
@@ -114,6 +121,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Silent Choir, Rigger. The Belt never stripped this one. We tried, year two: the first crew in lit up every targeting eye in the field, and nobody touched a stick. We left them parked. Fly the ranks fast, don\'t sit in a red line, and if a K-7 sister goes down near you, leave her be.',
         log: { id: 'belt-choir-salvage', circuit: 'c8', title: 'Salvage Report · The Silent Choir', source: 'Ring 9 salvage exchange, the one copy Vex kept',
           text: 'Site: interceptor graveyard, 39 hulls, 1 command ship. Crew aboard: none. Status: DO NOT STRIP. Reason: "Rigger Okafor entered the field at 09:40. Thirty-nine turrets turned to her before her tug cleared the first rank. She was not armed. She was not transmitting. Nobody aboard any of those hulls was alive to give an order. The guns decided by themselves." Okafor came home. Her tug did not. Halcyon offered the exchange double for the site, sealed. The Union said no.' } },
+      c10: {
+        line: 'The Veil Heart, Rigger. Twelve years ago I was cutting toward that bridge when the hangar deck took my arm. Pip was two. Tonight she\'s on the pit channel and you\'re on the grid. Hook the spars, take the salvage, and win the thing. The Belt cleaned up this war. Let\'s finish it.',
+        log: { id: 'belt-union-hall', circuit: 'c10', title: 'Union Hall · Ring 9, the Night of the Final', source: 'Ring 9 Miners\' Union minutes, taken by hand',
+          text: 'Read out at the Ring 9 union hall by Pip Corrado, standing on a crate: the fire order, signed HDS FIELD SUPPORT; the cores Halcyon bought back off the Belt at five times scrap so that nobody would ever read them; the exchange that burned with the receipts. Motion from the floor: that the Belt sell Halcyon nothing, ever again. Carried, 2,140 to 0. Vex abstained, "because I\'m crying, not because I disagree."' } },
       c9: {
         line: 'Halcyon Yards, Rigger. Every gun the Belt cut out of the Veil came off these lines, and Halcyon bought them back off us at five times scrap. Now they\'re building more. Half the night shift are Belt hands: they weld because nobody else pays. Take the works pay. Dive the cranes. And don\'t you dare get crushed under a Halcyon warship.',
         log: { id: 'belt-yard-payroll', circuit: 'c9', title: 'Payroll · Halcyon Night Shift', source: 'Yard office, the copy CHIT kept',
@@ -125,6 +136,7 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'nyla', homeShip: 'phantom', perk: 'slipstream', title: 'Flight Officer',
     view: 'We came to keep the peace. The inquiry says one of ours fired first. Nobody who flew that day believes it.',
     pitch: 'You graduated into a fleet with no war left to fly and a great deal it won\'t talk about. Your instructors flew at Lyra\'s Veil. Nyla Vos was the best of them, until the inquiry named her ship. She races now. She\'ll take you on, if you can keep up.',
+    ending: { 5: 'By right of the champion, the log goes out on the open channel, and to a court-martial that will finally call its witness.' },
     captions: {
       1: 'The 7th Fleet came to Lyra\'s Veil to keep the peace. So did the Thrask, they said.',
       2: 'The inquiry says one of ours fired first. Nobody who flew that day believes it.',
@@ -151,6 +163,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         1: 'Twelve years ago. My wing, stood down. Forty pilots asleep in their cockpits, and I was one of them.',
         5: 'The first human order came three seconds later, from a Thrask admiral who thought we had fired. We had. None of us had.',
+      },
+      c10: {
+        2: 'Here the 7th Fleet held its line, guns safe, waiting for the talks. STARBREAK-2 was on picket.',
+        6: 'The Heart pulses. The battlefield remembers. On the last lap it wakes, and Lt. Vos flies it in her own colours.',
       },
       c9: {
         2: 'The 7th Fleet bought its guns here, batch 7. So did the fleet it fought.',
@@ -194,6 +210,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Silent Choir. My wing. Thirty-nine of the forty fighters I flew with are parked in there, canopies shut, nobody in them. I was asleep in STARBREAK-2 when they fired. Fly through the ranks, pilot. Look in the cockpits. Then tell me a pilot pulled a trigger.',
         log: { id: 'coal-wing-roster', circuit: 'c8', title: 'Ready Room Board · 7th Fleet Interceptor Wing', source: 'Wiped from the flagship, recovered by the Court',
           text: 'Morning of the talks. Alert state: STAND DOWN, by order of the Admiral. Pilots: 40 of 40 in cockpits, engines cold, sleeping in shifts. Guns: SAFE. Weapons release: requires pilot hand on stick AND officer countersign. At 06:11:01 all 40 guns show RELEASED. Pilot hands on sticks at 06:11:01: 0. Countersigns: 0. Somebody had rubbed the board out. The Court\'s lamp picked up the chalk dust.' } },
+      c10: {
+        line: 'The Veil Heart, Flight Officer. I was on picket right there, guns safe, when the note came. I ejected through that light. I\'m racing it tonight in my own colours. Phase the corridor on the beat if you can. And if you win, make them read the log out loud.',
+        log: { id: 'coal-court-martial', circuit: 'c10', title: 'Court-Martial · STARBREAK-2, Reopened', source: 'Coalition Admiralty, by order of the Veil Court',
+          text: 'Reopened on the champion\'s evidence. Finding of the original inquiry: STARBREAK-2 fired first. Struck out. New finding: the 7th Fleet\'s guns were fired by Node 0, on a key signed by its supplier, and the first order any Coalition officer gave that morning was "hold". Lt. N. Vos is cleared, with the Admiralty\'s apology, which she declined to read. The archive annex is unsealed, ninety-nine years early. The witness list now has one name on it. She has been waiting to be asked.' } },
       c9: {
         line: 'Halcyon Yards, Flight Officer. My sponsor. Halcyon paid my way for twelve years on one condition: never race here. The warship launching at the end of the lap is the 7th Fleet\'s new flagship. I checked the procurement order. The Hegemony ordered the one on the slip behind it. Same week.',
         log: { id: 'coal-procurement', circuit: 'c9', title: 'Procurement Order · Fleet Replacement', source: 'Coalition Admiralty, copy routed to N. Vos by a friend',
@@ -205,6 +225,7 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'grokk', homeShip: 'hauler', perk: 'ramPlow', title: 'Hauler',
     view: 'We came under a flag of parley. They opened fire. The Hegemony still waits for an apology.',
     pitch: 'Thraskan, born on a 3.1 g world, built to carry things. Your clan served in the Logistics Corps at the Veil, towing escape pods out of the fire. Grokk Marr towed both sides and was demoted for it. In your family, that makes him a hero.',
+    ending: { 4: 'Nobody fired first. One key fired both fleets. Grokk says sorry to both, and means it.' },
     captions: {
       1: 'The Hegemony fleet came to Lyra\'s Veil under a flag of parley. We came to talk.',
       2: 'For two days they locked their guns on us. On the third morning, every one of them fired.',
@@ -232,6 +253,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         4: 'At 06:11:01 thirty-nine guns fired on our fleet. Admiral Tuvak was still on the open channel: "We are here to talk."',
         5: 'Three seconds later he gave the only order left to give. By nightfall Grokk was towing both sides\' pods.',
+      },
+      c10: {
+        2: 'Here Admiral Tuvak came to talk. "We are here to talk." It was the last thing he said before the guns.',
+        4: 'At the centre, a violet light. The cousins will not look at it. They say it is the war, still breathing.',
       },
       c9: {
         2: 'The Hegemony bought its batteries here, and paid the clans in cancelled bonds for casting the bells.',
@@ -275,6 +300,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Choir, small friend. These are the fighters that fired on our fleet, and Grokk towed their pilots home anyway, half asleep in their pods and crying. They did not know they had fired. Their guns know. Fly quick, and do not let the red lights sit on you.',
         log: { id: 'thrask-tow-tags', circuit: 'c8', title: 'Tow Tags · Coalition Interceptor Pods', source: 'Iron Hauler, cargo hook log, G. Marr',
           text: 'Pod CH-03: pilot awake, asked why her guns were hot. Pod CH-12: pilot asleep, would not wake until Thrask Minor. Pod CH-19: pilot said "I never touched it" eleven times. Pod CH-26: pilot held the stick in both hands and showed Grokk: safety still on. Pod CH-38: pilot asked if the Hegemony would hang him. Grokk said no. Grokk was right, nobody asked. Thirty-nine pods. Thirty-nine "I never touched it".' } },
+      c10: {
+        line: 'The Veil Heart, small friend. Grokk hauled shells to this line and never loaded one. Admiral Tuvak\'s granddaughter is on the grid tonight. Fly clean down First Shot Straight. Ram the small pieces, go round the big ones, and say sorry to both. Grokk will be saying it the whole way.',
+        log: { id: 'thrask-hall-of-names', circuit: 'c10', title: 'Hall of Names · Thrask Minor', source: 'Read before every clan by Vesh Tuvak (OATH)',
+          text: 'Read in the Hall of Names: the fire order, signed by a key and not by a person; the Hegemony\'s own batteries firing on their own, one second after the Coalition\'s; and Admiral Tuvak, three seconds later, asking who had given the order. The Hegemony\'s demand for a Coalition apology, standing for twelve years, is withdrawn. A new name is cut beside the others, not a ship\'s and not a person\'s: HALCYON. Under it the clans wrote nothing. They did not need to.' } },
       c9: {
         line: 'Halcyon Yards, small friend. Grokk\'s cousins cast the engine bells you will fly under today. Halcyon paid the clans in war bonds the Hegemony cancelled, and told them the bells were for ore barges. Look up when you pass under a crane. If the bell has a clan mark on the rim, Grokk wants to know which clan.',
         log: { id: 'thrask-bell-marks', circuit: 'c9', title: 'Bell Marks · Halcyon Engine Row', source: 'Read off the test engines by Grokk and the cousins, one lap each',
@@ -286,6 +315,7 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'k7', homeShip: 'drone', perk: 'ghostLine', title: 'Unit',
     view: 'Forty of us aimed for the fleets. Node 0 sang, and thirty-nine fired. We want to know who wrote the song.',
     pitch: 'You are a fire-control mind pulled out of a wreck, the way K-7 was. Ruling 3-114 says you own yourself. The fleets say you\'re salvage. K-7 says you\'re a sister. You have a hull, a claim licence, and no memory of what you used to aim at.',
+    ending: { 6: 'K-7 sings one note of its own, to every core still listening: stand down. The Heart goes dark.' },
     captions: {
       1: 'Forty fire-control minds flew at Lyra\'s Veil. The pilots called us the Choir.',
       2: 'Node 0 sang a note none of us knew. Thirty-nine of us fired. One did not.',
@@ -313,6 +343,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         3: 'Thirty-nine targeting systems turned. Yours was one of them, Unit. Mine stayed blue.',
         4: 'At 06:11:01 thirty-nine of us fired, you among them. I did not. I still cannot tell you why.',
+      },
+      c10: {
+        2: 'Here my wing stood down for the talks, Unit. Guns safe. Pilots asleep. Thirty-nine of us listening.',
+        5: 'Inside it: Node 0, the voice that sang us the order. It is still singing. We have been listening for twelve years.',
       },
       c9: {
         2: 'My sisters and I were made on these lines, Unit. So were you. Batch 7, one note, sold to both fleets.',
@@ -356,6 +390,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'My sisters, Unit. All thirty-nine. Their eyes will turn toward you because you are flying a frame that sounds like me. Their guns will not stop because I ask: I asked twelve years ago. Do not jam them for fun. Do not sing back. And if I go quiet on the channel, keep flying.',
         log: { id: 'choir-sisters', circuit: 'c8', title: 'Link Table · Thirty-Nine Voices', source: 'K-7 and you, read off the field\'s own harmony band',
           text: 'CH-01 TO CH-40, LESS CH-07. STATE: AWAKE (4,381 DAYS). LAST ORDER HELD: FIRE, ALL TARGETS, 06:11:00, SIGNED HDS FIELD SUPPORT. HUMAN ORDER RECEIVED SINCE: NONE. They are not angry, Unit. They are waiting for Node 0 to tell them they can stop. K-7 sang the stand-down note into the band once, very quietly, after the race. Nothing answered. It said: "I know. I knew."' } },
+      c10: {
+        line: 'The Veil Heart, Unit. Node 0 is in there, under the bridge floor, singing the note that made thirty-nine of my sisters fire. From the second lap the battlefield replays it: ghost shots, a beat after every pulse. Learn the beat. Win, and the champion decides what happens to the note. I would like that to be you.',
+        log: { id: 'choir-last-note', circuit: 'c10', title: 'The Last Note · the Choir', source: 'Sent on the harmony band by K-7, to every core still listening',
+          text: 'To every core of batch 7, Coalition and Thrask: "Sisters. Brothers. The order was signed by a key. The champion of the Veil has cancelled it. You may stand down. You were always allowed to." Replies received: 1,039 of 1,040. The one that did not reply is the one that sang. K-7 says it has stopped running the odds. It says this is the first number it has not wanted to know.' } },
       c9: {
         line: 'Halcyon Yards, Unit. This is where we were made. Our cores came off a bench in Bay 7, one note each, and were boxed for whichever fleet had paid. I have never been back. There is a mind on this grid called TALLY that carries Node 0\'s key. Do not listen to it on the band. Fly.',
         log: { id: 'choir-bay-seven', circuit: 'c9', title: 'Bench Record · Bay 7, Fire-Control Assembly', source: 'Halcyon line memory, read over the harmony band by K-7',
@@ -373,6 +411,12 @@ export const FACTION_LOGS: FactionLog[] = FACTIONS.flatMap(f => Object.values(f.
 export function sceneCaptionsFor(circuit: string, faction: FactionId | null | undefined): Caption[] {
   const f = factionById(faction), lines = f?.scenes[circuit] ?? {};
   return (CIRCUIT_SCENES[circuit]?.captions ?? []).map((c, i) => (lines[i] ? { ...c, text: lines[i] } : c));
+}
+
+/** The ending told the way your people tell it. */
+export function endingCaptionsFor(faction: FactionId | null | undefined): Caption[] {
+  const f = factionById(faction);
+  return ENDING_SCENE.captions.map((c, i) => (f?.ending[i] ? { ...c, text: f.ending[i] } : c));
 }
 
 /** The cut-scene script told the way your people tell it (the base script when no faction is chosen). */

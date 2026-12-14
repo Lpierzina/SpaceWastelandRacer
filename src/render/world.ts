@@ -14,6 +14,7 @@ import { forkPiece, marrYards, thraskMaterials, towRail, type ThraskMaterials } 
 import { choirMaterials, choirRings, commandNode, graveyard, hollowCathedral, type ChoirMaterials } from './choir';
 import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, moltenHeart, ribcage, type CinderMaterials } from './cinder';
 import { assemblyCanyon, constructionTunnel, engineRow, gantryGauntlet, halcyonMaterials, halcyonYards, launchCorridor, weldingStorm, type HalcyonMaterials } from './halcyon';
+import { battleLine, firstShotStraight, heartOrbit, pulseCorridor, veilBattlefield, veilMaterials, veilState, wreckLine, type VeilMaterials, type VeilState } from './veilHeart';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -66,6 +67,9 @@ export class World {
   private cin: CinderMaterials | null = null;
   private cho: ChoirMaterials | null = null;
   private hal: HalcyonMaterials | null = null;
+  private vei: VeilMaterials | null = null;
+  /** the Veil Heart: what the battlefield is doing for the player (the view tints the scene from it) */
+  readonly veil: VeilState = veilState();
   /** the race and the player this frame, for set pieces that react to them (the Choir's guns watch you) */
   private view: { race: Race | null; player: Ship | null } = { race: null, player: null };
   private low = false;
@@ -88,6 +92,12 @@ export class World {
     if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env); }
     if (track.def.theme === 'choir') this.cho = choirMaterials(env);
     if (track.def.theme === 'halcyon') { this.hal = halcyonMaterials(env); this.thr = thraskMaterials(env); }
+    if (track.def.theme === 'veilHeart') {
+      this.vei = veilMaterials(env); this.thr = thraskMaterials(env);
+      // the Pulse Corridor's dividers are warship plating here, not Thrask stone
+      (this.thr.wall as THREE.MeshStandardMaterial).color.setHex(0x4a4a5c); (this.thr.wall as THREE.MeshStandardMaterial).emissive.setHex(0x120822);
+      (this.thr.dark as THREE.MeshStandardMaterial).color.setHex(0x2c2a38);
+    }
     this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
@@ -350,7 +360,7 @@ export class World {
   }
 
   private buildDecor(quality: Quality, env: THREE.Texture | null, rand: () => number) {
-    const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000) * (this.hal ? 0.5 : 1));
+    const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000) * (this.hal || this.vei ? 0.5 : 1));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3 });
     // (Halcyon Yards has no rock: what drifts round a working yard is offcuts and cargo)
     const geo = this.hal ? new THREE.BoxGeometry(1.4, 0.8, 1) : new THREE.DodecahedronGeometry(1, 0), plateGeo = new THREE.BoxGeometry(1, 0.2, 0.7);
@@ -385,6 +395,11 @@ export class World {
         const mats = wreckMaterials(31 + Math.floor(t.s), this.env);
         this.group.add(t.def.kind === 'split' ? splitTitan(tr, t, mats, this.glowTex, rand) : distantTitan(tr, t, mats, this.glowTex, rand));
       }
+      return;
+    }
+    if (this.vei) {
+      // the Veil Heart: the Heart, the two dead fleets round it, the disc of wreckage, the final-lap awakening
+      this.addPiece(veilBattlefield(tr, this.vei, this.glowTex, rand, this.low, () => this.view, this.veil));
       return;
     }
     if (this.hal) {
@@ -480,6 +495,17 @@ export class World {
         const launch = sec.kind === 'launch' ? tr.launches.find(l => Math.abs(l.s0 - sec.s0) < 1) : undefined;
         if (launch) { this.addPiece(launchCorridor(tr, launch, hal, this.glowTex, rand, this.low)); continue; }
       }
+      const vei = this.vei;
+      if (vei) {
+        const inSec = <T extends { s: number }>(xs: T[]) => xs.filter(x => x.s >= sec.s0 && x.s <= sec.s1);
+        const view = () => this.view;
+        if (sec.kind === 'wreckfield') { this.addPiece(wreckLine(tr, sec, inSec(tr.slabs), inSec(tr.anchors), vei, this.glowTex, this.low, view)); continue; }
+        if (sec.kind === 'defense') { this.addPiece(battleLine(tr, inSec(tr.guns), inSec(tr.echoes), vei, this.glowTex, view)); continue; }
+        if (sec.kind === 'firstShot') { this.addPiece(firstShotStraight(tr, sec, inSec(tr.echoes), this.glowTex, view)); continue; }
+        if (sec.kind === 'well') { this.addPiece(heartOrbit(tr, sec, this.glowTex, this.low, view)); continue; }
+        const fork = sec.kind === 'fork' ? tr.forks.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
+        if (fork) { this.addPiece(forkPiece(tr, fork, [], this.thr!, this.glowTex, this.low)); this.addPiece(pulseCorridor(tr, fork, this.glowTex, this.low, view)); continue; }
+      }
       const cin = this.cin;
       if (cin) {
         const inSec = <T extends { s: number }>(xs: T[]) => xs.filter(x => x.s >= sec.s0 && x.s <= sec.s1);
@@ -550,14 +576,14 @@ export class World {
           tr.toWorld(s, (rand() - 0.5) * 30, R + 20 + rand() * 20, b.position); frameQuat(tr, s, b.quaternion); this.group.add(b);
         }
         for (const s of [sec.s0, sec.s1]) {
-          const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: archive ? 0x7fb8ff : 0xff6a20, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+          const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: archive ? 0x7fb8ff : sec.theme === 'bridge' ? 0xb46cff : 0xff6a20, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
           tr.toWorld(s, 0, 0, f.position); f.scale.setScalar(R * 4.5); this.group.add(f);
         }
         // interior strip lights
         const lp: number[] = [];
         for (let s = sec.s0; s < sec.s1; s += 7) for (const [x, y] of [[R + 5, R + 5], [-R - 5, R + 5], [R + 5, -R - 5], [-R - 5, -R - 5]]) { tr.toWorld(s, x * 0.98, y * 0.98, _p); lp.push(_p.x, _p.y, _p.z); }
         const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: archive ? PINK : frigate ? 0x9affd0 : 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: archive ? PINK : frigate ? 0x9affd0 : sec.theme === 'bridge' ? 0xc890ff : 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
       }
       if (sec.kind === 'veil') {
         const cloud = sec.theme === 'cloud'; // Jadeheart's upper atmosphere: green cloud tops lit by lightning

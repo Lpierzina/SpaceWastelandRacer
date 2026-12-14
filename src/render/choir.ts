@@ -86,7 +86,7 @@ export function interceptorGeometry(): THREE.BufferGeometry {
  */
 export function graveyard(track: Track, mats: ChoirMaterials, glow: THREE.Texture, rand: () => number, low: boolean,
   view: () => { race: Race | null; player: Ship | null }): SetPiece {
-  const g = new THREE.Group(), R = track.def.radius, geo = interceptorGeometry();
+  const g = new THREE.Group(), geo = interceptorGeometry();
   const parked = track.interceptors.filter(i => i.gun === undefined);
   // the parked ranks: instanced, in the track frame, rolled
   const im = new THREE.InstancedMesh(geo, mats.hull, parked.length); g.add(im);
@@ -113,26 +113,7 @@ export function graveyard(track: Track, mats: ChoirMaterials, glow: THREE.Textur
     }
   }
   // the guns: an interceptor on a pylon outside the wall, nose toward its aim
-  type GunFx = { gun: LockGun; turret: THREE.Group; line: THREE.Mesh; core: THREE.Mesh; halo: THREE.Mesh; eye: THREE.Sprite; spark: THREE.Sprite; mount: THREE.Group };
-  const guns: GunFx[] = [];
-  const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true); beamGeo.translate(0, 0.5, 0);
-  const pylonGeo = new THREE.BoxGeometry(6, 40, 6); pylonGeo.translate(0, 20, 0);
-  for (const gun of track.guns) {
-    const mount = atTrack(track, gun.s); g.add(mount);
-    // the pylon from the tube wall out to the gun
-    const py = new THREE.Mesh(pylonGeo, mats.dark); py.position.set(Math.cos(gun.angle) * (R + 2), Math.sin(gun.angle) * (R + 2), 0); py.rotation.z = gun.angle - Math.PI / 2; mount.add(py);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(8, 2, 6, 16), mats.trim); collar.position.copy(py.position); collar.quaternion.setFromUnitVectors(Z, new THREE.Vector3(Math.cos(gun.angle), Math.sin(gun.angle), 0)); mount.add(collar);
-    // the turret: the gun's local -Z (the interceptor's nose) points along its aim, in the cross-section plane
-    const turret = new THREE.Group(); const [mx, my] = track.gunMount(gun); turret.position.set(mx + Math.cos(gun.angle) * 22, my + Math.sin(gun.angle) * 22, 0); mount.add(turret);
-    const body = new THREE.Mesh(geo, mats.hull); body.scale.setScalar(1.25); turret.add(body);
-    const eye = glowSprite(glow, EYE, 18, 0.6); eye.position.copy(EYE_AT).multiplyScalar(1.25); turret.add(eye);
-    const spark = glowSprite(glow, ARC, 40, 0); turret.add(spark);
-    // the line of fire: thin red while it hunts, blinking when locked, white-hot when it fires
-    const mk = (color: number) => new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const line = mk(EYE), core = mk(0xfff0f0), halo = mk(EYE);
-    const lg = new THREE.Group(); lg.position.set(mx, my, 0); mount.add(lg); lg.add(line, core, halo);
-    guns.push({ gun, turret, line, core, halo, eye, spark, mount: lg });
-  }
+  const battery = gunBattery(track, track.guns, mats, glow, geo, view); g.add(battery.group);
   // far off: the rest of the battle's dead, drifting (fog-free silhouettes in the nebula light)
   const nFar = low ? 40 : 90, farIm = new THREE.InstancedMesh(geo, mats.far, nFar); g.add(farIm);
   const c = new THREE.Vector3(); for (let i = 0; i < 24; i++) c.add(track.toWorld(i / 24 * track.length, 0, 0, _p)); c.multiplyScalar(1 / 24);
@@ -154,7 +135,7 @@ export function graveyard(track: Track, mats: ChoirMaterials, glow: THREE.Textur
   return {
     group: g,
     update: time => {
-      const { race, player } = view();
+      const { player } = view();
       const ps = player?.progress ?? 0;
       if (player) track.toWorld(player.progress, player.x, player.y, _p2);
       // parked eyes wake as you come up on their rank, and their sight lines find you
@@ -169,23 +150,7 @@ export function graveyard(track: Track, mats: ChoirMaterials, glow: THREE.Textur
       });
       sg.attributes.position.needsUpdate = true; sg.attributes.color.needsUpdate = true;
       for (const cl of corridor) { const d = player ? track.delta(ps, cl.s) : 1e9; cl.sp.material.opacity = d > -20 && d < 600 ? Math.min(1, (600 - d) / 120) * (Math.sin(time * 4 - cl.s * 0.05) > -0.2 ? 0.9 : 0.35) : 0; }
-      // the guns
-      for (const fx of guns) {
-        const gun = fx.gun, L = race?.gunLocks[gun.id], st = Track.pulseState(gun.pulse, time);
-        const aim = L ? L.aim : gun.angle + Math.PI + Math.sin(time * 0.6 + gun.id) * 0.5;
-        const jammed = !!L && !!race && L.jammedUntil > race.time;
-        _q.setFromUnitVectors(Z, _p.set(-Math.cos(aim), -Math.sin(aim), 0)); fx.turret.quaternion.copy(_q);
-        fx.mount.rotation.z = aim - Math.PI / 2; // the beam group's +Y along the aim
-        const len = 2 * R + 60, live = !!race && !!L && race.gunLive(gun), hunting = !!L?.target && !jammed;
-        const lineOp = jammed ? 0 : live ? 0 : L?.locked ? (Math.sin(time * 40) > 0 ? 0.9 : 0.25) : hunting && st.charge > 0 ? 0.35 + st.charge * 0.4 : hunting ? 0.12 : 0;
-        (fx.line.material as THREE.MeshBasicMaterial).opacity = lineOp;
-        fx.line.scale.set(L?.locked ? 0.9 : 0.45, len, L?.locked ? 0.9 : 0.45);
-        (fx.core.material as THREE.MeshBasicMaterial).opacity = live ? 0.95 : 0; fx.core.scale.set(LOCK.width * 0.6, len, LOCK.width * 0.6);
-        (fx.halo.material as THREE.MeshBasicMaterial).opacity = live ? 0.35 : 0; fx.halo.scale.set(LOCK.width * 1.8, len, LOCK.width * 1.8);
-        fx.eye.material.color.setHex(jammed ? ARC : L?.locked || live ? LOCKED : EYE);
-        fx.eye.material.opacity = jammed ? 0.3 : live ? 1 : 0.4 + st.charge * 0.6; fx.eye.scale.setScalar(live ? 40 : 18 + st.charge * 18);
-        fx.spark.material.opacity = jammed ? (Math.sin(time * 33 + gun.id) > 0.3 ? 0.9 : 0.1) : 0;
-      }
+      battery.update(time, 0);
     },
   };
 }
@@ -372,6 +337,58 @@ export function commandNode(track: Track, sec: Section, guns: LockGun[], mats: C
       const st = Track.pulseState(pulse, time);
       eye.material.opacity = st.on ? 1 : 0.2 + st.charge * 0.7; eye.scale.setScalar(st.on ? 420 : 200 + st.charge * 160);
       (threads.material as THREE.LineBasicMaterial).opacity = st.on ? 0.9 : st.charge > 0 ? st.charge * (Math.sin(time * 24) > 0 ? 0.8 : 0.3) : 0;
+    },
+  };
+}
+
+/**
+ * Lock-on guns (see Track.generateChoir): an interceptor on a pylon outside the wall, nose toward its aim, and its line
+ * of fire: thin red while it hunts, blinking when locked, white-hot when it fires, sparking when jammed by EMP. Shared by
+ * the Silent Choir and the Veil Heart's Battle Line.
+ */
+export function gunBattery(track: Track, list: LockGun[], mats: ChoirMaterials, glow: THREE.Texture, geo: THREE.BufferGeometry,
+  view: () => { race: Race | null; player: Ship | null }): SetPiece {
+  const g = new THREE.Group(), R = track.def.radius;
+  type GunFx = { gun: LockGun; turret: THREE.Group; line: THREE.Mesh; core: THREE.Mesh; halo: THREE.Mesh; eye: THREE.Sprite; spark: THREE.Sprite; mount: THREE.Group };
+  const guns: GunFx[] = [];
+  const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true); beamGeo.translate(0, 0.5, 0);
+  const pylonGeo = new THREE.BoxGeometry(6, 40, 6); pylonGeo.translate(0, 20, 0);
+  for (const gun of list) {
+    const mount = atTrack(track, gun.s); g.add(mount);
+    // the pylon from the tube wall out to the gun
+    const py = new THREE.Mesh(pylonGeo, mats.dark); py.position.set(Math.cos(gun.angle) * (R + 2), Math.sin(gun.angle) * (R + 2), 0); py.rotation.z = gun.angle - Math.PI / 2; mount.add(py);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(8, 2, 6, 16), mats.trim); collar.position.copy(py.position); collar.quaternion.setFromUnitVectors(Z, new THREE.Vector3(Math.cos(gun.angle), Math.sin(gun.angle), 0)); mount.add(collar);
+    // the turret: the gun's local -Z (the interceptor's nose) points along its aim, in the cross-section plane
+    const turret = new THREE.Group(); const [mx, my] = track.gunMount(gun); turret.position.set(mx + Math.cos(gun.angle) * 22, my + Math.sin(gun.angle) * 22, 0); mount.add(turret);
+    const body = new THREE.Mesh(geo, mats.hull); body.scale.setScalar(1.25); turret.add(body);
+    const eye = glowSprite(glow, EYE, 18, 0.6); eye.position.copy(EYE_AT).multiplyScalar(1.25); turret.add(eye);
+    const spark = glowSprite(glow, ARC, 40, 0); turret.add(spark);
+    // the line of fire: thin red while it hunts, blinking when locked, white-hot when it fires
+    const mk = (color: number) => new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const line = mk(EYE), core = mk(0xfff0f0), halo = mk(EYE);
+    const lg = new THREE.Group(); lg.position.set(mx, my, 0); mount.add(lg); lg.add(line, core, halo);
+    guns.push({ gun, turret, line, core, halo, eye, spark, mount: lg });
+  }
+  return {
+    group: g,
+    update: time => {
+      const { race } = view();
+      for (const fx of guns) {
+        const gun = fx.gun, L = race?.gunLocks[gun.id], st = Track.pulseState(gun.pulse, time);
+        const aim = L ? L.aim : gun.angle + Math.PI + Math.sin(time * 0.6 + gun.id) * 0.5;
+        const jammed = !!L && !!race && L.jammedUntil > race.time;
+        _q.setFromUnitVectors(Z, _p.set(-Math.cos(aim), -Math.sin(aim), 0)); fx.turret.quaternion.copy(_q);
+        fx.mount.rotation.z = aim - Math.PI / 2; // the beam group's +Y along the aim
+        const len = 2 * R + 60, live = !!race && !!L && race.gunLive(gun), hunting = !!L?.target && !jammed;
+        const lineOp = jammed ? 0 : live ? 0 : L?.locked ? (Math.sin(time * 40) > 0 ? 0.9 : 0.25) : hunting && st.charge > 0 ? 0.35 + st.charge * 0.4 : hunting ? 0.12 : 0;
+        (fx.line.material as THREE.MeshBasicMaterial).opacity = lineOp;
+        fx.line.scale.set(L?.locked ? 0.9 : 0.45, len, L?.locked ? 0.9 : 0.45);
+        (fx.core.material as THREE.MeshBasicMaterial).opacity = live ? 0.95 : 0; fx.core.scale.set(LOCK.width * 0.6, len, LOCK.width * 0.6);
+        (fx.halo.material as THREE.MeshBasicMaterial).opacity = live ? 0.35 : 0; fx.halo.scale.set(LOCK.width * 1.8, len, LOCK.width * 1.8);
+        fx.eye.material.color.setHex(jammed ? ARC : L?.locked || live ? LOCKED : EYE);
+        fx.eye.material.opacity = jammed ? 0.3 : live ? 1 : 0.4 + st.charge * 0.6; fx.eye.scale.setScalar(live ? 40 : 18 + st.charge * 18);
+        fx.spark.material.opacity = jammed ? (Math.sin(time * 33 + gun.id) > 0.3 ? 0.9 : 0.1) : 0;
+      }
     },
   };
 }

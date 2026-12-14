@@ -32,8 +32,103 @@ export class AudioSys {
   setVolumes(master: number, music: number, sfx: number) {
     this.vol = { master, music, sfx };
     if (!this.ctx) return;
-    this.master.gain.value = master; this.music.gain.value = music * 0.5; this.sfx.gain.value = sfx;
+    this.master.gain.value = master; this.music.gain.value = music * 0.5 * this.duckLvl; this.sfx.gain.value = sfx;
   }
+
+  // ---------------------------------------------------------------- the Veil Heart
+  private duckLvl = 1;
+  /** fade the music to `level` (0..1 of its volume) over `secs`: the Veil Heart's final lap fades it out for the transmission */
+  musicFade(level: number, secs: number) {
+    this.duckLvl = level; if (!this.ctx) return;
+    const g = this.music.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(this.vol.music * 0.5 * level + 1e-4, t + Math.max(0.02, secs));
+  }
+  private txNodes: AudioScheduledSourceNode[] = [];
+  /**
+   * A transmission from twelve years ago, played over a broken radio: a static bed, voices (procedural babble through
+   * vowel formants, no words), Node 0's clean note, and the volleys of the first battle. `cues` are in seconds from now.
+   */
+  transmission(cues: { at: number; kind: 'voice' | 'node' | 'fire'; dur: number; pitch?: number }[], total: number) {
+    this.transmissionStop();
+    if (!this.ctx) return; const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+    // the radio: band-limited and clipped
+    const bus = ctx.createGain(); bus.gain.value = 0.9;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 320;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    const clip = ctx.createWaveShaper(); const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; curve[i] = Math.tanh(x * 3.2); }
+    clip.curve = curve; bus.connect(hp); hp.connect(clip); clip.connect(lp); lp.connect(this.sfx);
+    const keep = <T extends AudioScheduledSourceNode>(n: T) => { this.txNodes.push(n); return n; };
+    // static bed with crackle, fading in and out
+    const st = keep(ctx.createBufferSource()); st.buffer = this.noiseBuf; st.loop = true;
+    const sf = ctx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 2200; sf.Q.value = 0.4;
+    const sg = ctx.createGain(); sg.gain.setValueAtTime(0.0001, t0); sg.gain.linearRampToValueAtTime(0.06, t0 + 0.6);
+    for (let k = 0.8; k < total - 1; k += 0.25 + Math.random() * 0.6) { sg.gain.setValueAtTime(0.06 + Math.random() * 0.12, t0 + k); sg.gain.setValueAtTime(0.05, t0 + k + 0.04); }
+    sg.gain.linearRampToValueAtTime(0.0001, t0 + total);
+    st.connect(sf); sf.connect(sg); sg.connect(bus); st.start(t0); st.stop(t0 + total + 0.1);
+    const VOWELS = [[730, 1090], [530, 1840], [270, 2290], [570, 840], [300, 870], [660, 1720]];
+    for (const c of cues) {
+      const t = t0 + c.at;
+      if (c.kind === 'voice') {
+        // a voice: a buzzing glottal source, syllable by syllable through two formant filters
+        const o = keep(ctx.createOscillator()); o.type = 'sawtooth';
+        const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.Q.value = 6; f2.Q.value = 9;
+        const g = ctx.createGain(), g2 = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g2.gain.value = 0.6;
+        const base = c.pitch ?? 110;
+        for (let k = 0; k < c.dur; k += 0.11 + Math.random() * 0.12) {
+          const v = VOWELS[Math.floor(Math.random() * VOWELS.length)], tk = t + k;
+          o.frequency.setValueAtTime(base * (0.9 + Math.random() * 0.25), tk);
+          f1.frequency.setValueAtTime(v[0], tk); f2.frequency.setValueAtTime(v[1], tk);
+          const gap = Math.random() < 0.18;
+          g.gain.setTargetAtTime(gap ? 0.0001 : 0.5 + Math.random() * 0.3, tk, 0.015);
+        }
+        g.gain.setTargetAtTime(0.0001, t + c.dur, 0.03);
+        o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g2); g2.connect(g); g.connect(bus);
+        o.start(t); o.stop(t + c.dur + 0.3);
+      } else if (c.kind === 'node') {
+        // Node 0: one clean note, untouched by the broken radio, a little too steady
+        for (const [f, v] of [[880, 0.09], [1320, 0.035], [440, 0.05]] as const) {
+          const o = keep(ctx.createOscillator()), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.08); g.gain.setValueAtTime(v, t + c.dur - 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + c.dur);
+          o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + c.dur + 0.05);
+        }
+      } else {
+        // the first volley: both lines firing, a ragged string of distant guns
+        for (let k = 0; k < c.dur; k += 0.07 + Math.random() * 0.16) {
+          const s = keep(ctx.createBufferSource()); s.buffer = this.noiseBuf;
+          const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + Math.random() * 900;
+          const g = ctx.createGain(), tk = t + k, v = 0.25 + Math.random() * 0.35;
+          g.gain.setValueAtTime(v, tk); g.gain.exponentialRampToValueAtTime(0.0001, tk + 0.35);
+          s.connect(f); f.connect(g); g.connect(bus); s.start(tk, Math.random() * 0.5); s.stop(tk + 0.4);
+        }
+      }
+    }
+  }
+  transmissionStop() { for (const n of this.txNodes) { try { n.stop(); } catch { /* not started */ } } this.txNodes = []; }
+  /** the Heart drawing breath: a heartbeat, then a slow riser over the warning (telegraphs the next pulse) */
+  heartWarn(warn: number) {
+    this.tone(62, 0.28, 'sine', 0.28, 40); this.tone(58, 0.3, 'sine', 0.22, 38, 0.24);
+    this.tone(110, warn, 'triangle', 0.035, 330, 0.3);
+  }
+  /** a pulse of the Heart passing through: a deep thump and a violet wash (v 0..1) */
+  heartPulse(v = 1) {
+    this.tone(52, 1.3, 'sine', 0.38 * v, 26); this.noise(1.1, 900, 0.2 * v, 0.6);
+    this.tone(440, 0.9, 'triangle', 0.05 * v, 220); this.tone(660, 0.7, 'sine', 0.03 * v, 330, 0.05);
+  }
+  /** THE HEART WAKES: a sub drop, a long wash of light, and a chord swelling under it */
+  greatPulse() {
+    this.tone(90, 3.6, 'sine', 0.6, 20); this.noise(3.2, 5200, 0.38, 0.5); this.noise(1.2, 900, 0.4, 0.8);
+    [146.8, 220, 293.7, 349.2, 440, 587.3].forEach((f, i) => this.tone(f, 4.2, i % 2 ? 'sine' : 'triangle', 0.06, undefined, 0.15 + i * 0.05));
+    [1760, 2349, 2637].forEach((f, i) => this.tone(f, 2.4, 'sine', 0.025, f * 0.5, 0.4 + i * 0.1));
+  }
+  /** cut-scene notes: Node 0's (one clean, too-steady note) and K-7's (a different one: warm, and it resolves) */
+  note(kind: 'node' | 'k7') {
+    if (kind === 'node') { this.tone(880, 1.4, 'sine', 0.1); this.tone(1320, 1.2, 'sine', 0.03); this.tone(440, 1.4, 'sine', 0.05); return; }
+    [523.3, 659.3, 784, 1046.5].forEach((f, i) => this.tone(f, 3.2 - i * 0.3, 'triangle', 0.07, undefined, i * 0.18));
+  }
+  /** a championship relic crystal: a high glass chime */
+  relic() { [1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.07, undefined, i * 0.06)); }
+
 
   engine(speed: number, boosting: boolean, on: boolean) {
     if (!this.ctx) return; const t = this.ctx.currentTime;
