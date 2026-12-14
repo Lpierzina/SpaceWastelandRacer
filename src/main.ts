@@ -25,6 +25,7 @@ import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
 import { BeltCutscene } from './render/beltCutscene';
 import { CorvaneCutscene } from './render/corvaneCutscene';
+import { ChoirCutscene } from './render/choirCutscene';
 import { CinderCutscene } from './render/cinderCutscene';
 import { ThraskCutscene } from './render/thraskCutscene';
 import { sceneFor } from './data/circuitScenes';
@@ -259,9 +260,9 @@ class App implements AppApi {
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
   playCircuitScene(circuit: string, done: () => void) {
     if (!sceneFor(circuit)) { done(); return; }
-    const { sky, env } = this.view.backdrop(circuit === 'c7' ? 6 : circuit === 'c6' ? 5 : circuit === 'c5' ? 4 : 3);
+    const { sky, env } = this.view.backdrop(circuit === 'c8' ? 7 : circuit === 'c7' ? 6 : circuit === 'c6' ? 5 : circuit === 'c5' ? 4 : 3);
     const q = this.view.quality, glow = this.view.glowTexture;
-    const cs = circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
+    const cs = circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
     const seen = this.save.campaign.scenes;
     this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
@@ -417,10 +418,21 @@ class App implements AppApi {
           break;
         case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps); } break;
         case 'finish': if (e.ship.isPlayer) { this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length); } break;
-        case 'destroyed': if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); } break;
+        case 'destroyed':
+          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); }
+          else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
+          break;
+        case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;
+        case 'lockHit':
+          if (e.ship.isPlayer) { this.audio.hit(0.8); this.buzz(0.9, 0.5, 320); this.hud.toast(`HIT BY CH-${String(e.gun.serial).padStart(2, '0')}`, '#ff4050'); }
+          break;
+        case 'lockDodge': if (e.ship.isPlayer) { this.audio.boostPad(); this.hud.toast('LOCK DODGED  +BOOST', '#9ffcff'); } break;
+        case 'gunsJammed': if (e.ship.isPlayer) { this.audio.jammed(); this.hud.toast(`${e.count} GUN${e.count === 1 ? '' : 'S'} JAMMED · THE CHOIR GOES QUIET`, '#8ae6ff'); } break;
+        case 'choirHit': if (e.ship.isPlayer) { this.audio.hit(0.5); this.buzz(0.6, 0.4, 260); this.hud.toast('CAUGHT BY THE PULSE', '#7cc4ff'); } break;
+        case 'choirRide': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.15, 0.6, 160); this.hud.toast('CARRIER WAVE ▲  RODE THE CHOIR', '#bfe6ff'); } break;
         case 'iris': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.15, 0.6, 160); this.hud.toast('INNER RING ▲  THROUGH THE IRIS', '#7dffb0'); } break;
         case 'flareBurn': if (e.ship.isPlayer) { this.audio.hit(0.4); this.buzz(0.7, 0.3, 380); this.hud.toast(e.ship.racer.ship === 'scrap' ? 'FLARE BURN · SCRAP PLATING HOLDS' : 'FLARE BURN', '#ff8a3a'); } break;
-        case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.forks.length ? 'SHORTCUT' : race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
+        case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.choirs.length ? 'CARRIER SHORTCUT' : race.track.forks.length ? 'SHORTCUT' : race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
       }
     }
   }
@@ -455,7 +467,7 @@ class App implements AppApi {
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
       crossfireHits: player.crossfireHits, nearMisses: player.nearMisses, crusherHits: player.crusherHits, smashed: player.smashCount,
       doorsHits: player.doorsHits, perfectGates: player.perfectGates, routes: [...player.routesTaken], shoves: player.shoves,
-      irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits,
+      irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits, lockHits: player.lockHits, choirRides: player.choirRides,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -467,6 +479,7 @@ class App implements AppApi {
         crusherHits: player.crusherHits, stormHits: player.stormHits, doorsHits: player.doorsHits, tractorHits: player.tractorHits,
         ship: player.racer.ship, order: race.order.map(s => s.racer.id), racerId: player.racer.id,
         shortcuts: player.shortcuts, routes: player.routesTaken.size, irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits,
+        galleryHits: player.galleryHits, volleyHits: player.volleyHits, lockHits: player.lockHits, gunsJammed: player.gunsJammed, choirRides: player.choirRides,
       });
       save = out.save;
       const { save: _s, ...rest } = out; void _s;

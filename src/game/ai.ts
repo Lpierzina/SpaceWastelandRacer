@@ -1,5 +1,5 @@
 import { ABILITY, steerToward, type Controls, type Race, type Ship } from './race';
-import { FORK, Track, type Obstacle, type Route } from './track';
+import { CHOIR, FORK, LOCK, Track, type Obstacle, type Route } from './track';
 import { clamp, rng } from '../core/rng';
 
 /**
@@ -20,6 +20,9 @@ export class AiPilot {
   private nudgeT = 0; private nudgeCool = 0; private mark: Ship | null = null;
   /** a Crown Ring's iris: the ring (by lap) the pilot committed to threading, or passing by the opening */
   private ring: { key: number; iris: boolean } | null = null;
+  /** the Silent Choir: whether to sidestep the gun locked on us (decided once per shot), and whether to ride the carrier channel this lap */
+  private dodge: { key: number; go: boolean } | null = null;
+  private ride: { key: number; go: boolean } | null = null;
   constructor(readonly ship: Ship, seed: number) { this.rand = rng(seed); }
 
   update(race: Race, dt: number): Controls {
@@ -59,6 +62,9 @@ export class AiPilot {
       const a2 = Math.min(along, R * 0.3 - 18), p2 = clamp(perp, -R * 0.42 + 10, R * 0.42 - 10);
       tx = c * a2 - sn * p2; ty = sn * a2 + c * p2;
     }
+    // the Silent Choir: a gun locked on us, and the carrier channel
+    if (tr.guns.length) [tx, ty] = this.sidestep(race, tx, ty);
+    if (tr.choirs.length) [tx, ty] = this.carrier(race, tx, ty);
     // forks: pick a route on the way in (aggressive and healthy pilots take the short ones), then fly down it
     let route: Route | null = null;
     const nf = tr.forks.length ? tr.nextFork(sh.progress, 700) : null;
@@ -114,6 +120,53 @@ export class AiPilot {
     return this.c;
   }
 
+  /**
+   * A gun that has picked us: once its aim freezes (or nearly), get off the line before we reach it. Whether the pilot
+   * reacts is decided once per shot, by skill (the Choir's sisters are slow to react: they keep listening).
+   */
+  private sidestep(race: Race, tx: number, ty: number): [number, number] {
+    const sh = this.ship, tr = race.track, ng = tr.nextGun(sh.progress, 60 + sh.v * 1.5);
+    if (!ng || sh.phasing || sh.ramming) return [tx, ty];
+    const g = ng.gun, L = race.gunLocks[g.id], st = Track.pulseState(g.pulse, race.time);
+    if (L.target !== sh || L.jammedUntil > race.time || !(L.locked || st.charge > LOCK.freeze - 0.15)) return [tx, ty];
+    const key = g.id * 100000 + L.cycle;
+    if (this.dodge?.key !== key) this.dodge = { key, go: this.rand() < sh.racer.aiSkill * sh.racer.aiSkill * 0.9 };
+    if (!this.dodge.go) return [tx, ty];
+    const [ox, oy] = tr.gunMount(g), nx = -Math.sin(L.aim), ny = Math.cos(L.aim);
+    const side = nx * (sh.x - ox) + ny * (sh.y - oy) >= 0 ? 1 : -1, off = nx * (tx - ox) + ny * (ty - oy), want = side * 20;
+    if (off * side >= 18) return [tx, ty];
+    return [tx + nx * (want - off), ty + ny * (want - off)];
+  }
+
+  /**
+   * The Choir Rings: on the way in, the bold pilots work out whether a pulse would catch them in the channel and ride it
+   * if not (or ride anyway and duck out); in it, a pulse coming straight at them is a reason to step out of the channel.
+   */
+  private carrier(race: Race, tx: number, ty: number): [number, number] {
+    const sh = this.ship, tr = race.track, ch = tr.choirs[0], w = tr.wrap(sh.progress), d = tr.delta(w, ch.s0);
+    const inSec = w >= ch.s0 && w <= ch.s1;
+    if (!inSec && (d < 0 || d > 320)) return [tx, ty];
+    const key = Math.floor((sh.progress + Math.max(0, d)) / tr.length);
+    const len = ch.s1 - ch.s0, rate = Math.max(120, sh.v) * CHOIR.mult;
+    if (this.ride?.key !== key) {
+      const skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro;
+      let clear = true;
+      const t0 = race.time + Math.max(0, d) / Math.max(120, sh.v);
+      for (let t = t0; t < t0 + len / rate && clear; t += 0.05) {
+        const p = ch.s0 + (t - t0) * rate, st = Track.pulseState(ch.pulse, t);
+        if (!st.on) continue;
+        const front = ch.s1 - (len + CHOIR.band) * (st.u / ch.pulse.on);
+        if (p > front - 60 && p < front + CHOIR.band + 60) clear = false;
+      }
+      this.ride = { key, go: skill + aggro > 1.25 && sh.hullFrac > 0.4 && (clear || this.rand() < aggro * 0.5) };
+    }
+    if (!this.ride.go) return [tx, ty];
+    const cz = tr.choirAt(sh.progress, race.time);
+    const duck = inSec && !!cz?.on && cz.front > w - 30 && cz.front - w < (rate + CHOIR.sweep) * (0.3 + (1 - sh.racer.aiSkill) * 0.2);
+    if (duck) { const r = Math.hypot(sh.x, sh.y) || 1, rr = CHOIR.r + 16; return [sh.x / r * rr, sh.y / r * rr]; }
+    return [0, 0];
+  }
+
   /** Score each route: how short it is against how risky, by temperament and hull; a little noise so the field splits. */
   private chooseRoute(routes: Route[]): Route {
     const sh = this.ship, aggro = sh.racer.aiAggro;
@@ -162,6 +215,11 @@ export class AiPilot {
     switch (sh.ability) {
       case 'towHook': return rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40);
       case 'empPulse': {
+        // the Silent Choir: jam the gun that has us, or a stretch of guns
+        if (tr.guns.length && race.time > 6 && !sh.racer.kin) {
+          const guns = tr.guns.filter(g => { const d = tr.delta(sh.progress, g.s); return d > 0 && d < LOCK.jamRange * 0.8; });
+          if (guns.some(g => race.gunLocks[g.id].target === sh && race.gunLocks[g.id].jammedUntil <= race.time) && (guns.length >= 2 || late)) return true;
+        }
         const n = rivals.filter(o => Math.abs(gap(o)) < ABILITY.empPulse.range * 0.75).length;
         return race.time > 12 && (n >= 2 || (n >= 1 && late));
       }

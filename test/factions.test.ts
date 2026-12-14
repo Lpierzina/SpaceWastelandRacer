@@ -85,7 +85,8 @@ describe('campaign ships', () => {
     for (const d of SHIPS.filter(x => x.price > 0)) {
       const m = missionById(d.trial)!;
       expect(m.ship).toBe(d.kind); expect(m.loaner).toBe(true);
-      expect(m.goals.some(g => g.kind === 'mastery')).toBe(true);
+      // mastering it: the ability doing its job (the Echo Drone's EMP jamming the Choir's guns counts too)
+      expect(m.goals.some(g => g.kind === 'mastery' || g.kind === 'gunsJammed')).toBe(true);
     }
   });
   it('every built track suits one ability, a different one each, so every ship has its track', () => {

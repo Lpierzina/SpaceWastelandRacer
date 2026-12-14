@@ -1,6 +1,6 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
-import { FLARE, FORK, IRIS, Track, gustScale, type Fork, type Obstacle, type Pickup, type Route } from './track';
+import { CHOIR, FLARE, FORK, IRIS, LOCK, Track, gustScale, type Fork, type LockGun, type Obstacle, type Pickup, type Route } from './track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
@@ -120,6 +120,11 @@ export class Ship {
   readonly routesTaken = new Set<string>();
   /** Cinder Crown Forge: Crown Ring irises threaded, flares that caught you out of the shade, and whether one is burning you now */
   irises = 0; flareBurns = 0; flareHot = false;
+  /** The Silent Choir: gun shots taken, locks dodged (a gun locked on you fired and missed), guns jammed with an EMP,
+   *  clean rides down the carrier channel and pulses that caught you in it */
+  lockHits = 0; locksDodged = 0; gunsJammed = 0; choirRides = 0; choirHits = 0;
+  /** carrier-channel bookkeeping: in the Choir Rings' section, track covered in the channel, no pulse hit, the last pulse that hit */
+  inChoir = false; choirDist = 0; choirClean = true; choirWave = -1;
   readonly collected = new Set<string>();
   readonly hitCooldown = new Map<number, number>();
   wallTime = 0;
@@ -139,6 +144,8 @@ export class Ship {
   get doorsHits() { return this.sectionHits.doors ?? 0; }
   get tractorHits() { return this.sectionHits.tractor ?? 0; }
   get heartHits() { return this.sectionHits.heart ?? 0; }
+  get galleryHits() { return this.sectionHits.gallery ?? 0; }
+  get volleyHits() { return this.sectionHits.volley ?? 0; }
   /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
   gustX = 0; gustY = 0;
   /** Tractor Field: the pull this step (after armour), for the HUD */
@@ -226,6 +233,15 @@ export type RaceEvent =
   | { type: 'iris'; ship: Ship }
   /** a solar flare caught the ship out of the shade */
   | { type: 'flareBurn'; ship: Ship }
+  /** The Silent Choir: a gun locked on (its aim froze on the ship), fired and hit it, or fired and missed it */
+  | { type: 'lockOn'; ship: Ship; gun: LockGun }
+  | { type: 'lockHit'; ship: Ship; gun: LockGun }
+  | { type: 'lockDodge'; ship: Ship; gun: LockGun }
+  /** an EMP jammed guns as well as racers */
+  | { type: 'gunsJammed'; ship: Ship; count: number }
+  /** a pulse caught the ship in the carrier channel; a clean ride down it (a shortcut) */
+  | { type: 'choirHit'; ship: Ship }
+  | { type: 'choirRide'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
   | { type: 'abilityFail'; ship: Ship }
   /** boost pressed with too little charge to fire */
@@ -235,6 +251,12 @@ export type RaceEvent =
   | { type: 'go' };
 
 export type RacePhase = 'countdown' | 'racing' | 'done';
+
+/**
+ * A lock gun's state in a race: who it is tracking, where it aims (radians in the cross-section, from its mount), whether
+ * the aim has frozen for the coming shot (`cycle`: the firing cycle it locked for), and how long it is jammed by an EMP.
+ */
+export interface GunLock { target: Ship | null; aim: number; locked: boolean; cycle: number; jammedUntil: number }
 
 export class Race {
   readonly track: Track;
@@ -251,7 +273,13 @@ export class Race {
   readonly smashed = new Set<number>();
   private doneTimer = -1;
 
-  constructor(track: Track, laps = track.def.laps) { this.track = track; this.laps = laps; }
+  /** The Silent Choir: one per lock gun (Track.guns) */
+  readonly gunLocks: GunLock[];
+
+  constructor(track: Track, laps = track.def.laps) {
+    this.track = track; this.laps = laps;
+    this.gunLocks = track.guns.map(g => ({ target: null, aim: g.angle + Math.PI, locked: false, cycle: -1, jammedUntil: -1 }));
+  }
 
   addShip(racer: RacerDef, st: ShipStats, isPlayer: boolean): Ship {
     const i = this.ships.length;
@@ -277,6 +305,7 @@ export class Race {
     }
     this.time += dt;
     const tr = this.track, L = tr.length, R = tr.def.radius;
+    if (tr.guns.length) this.updateGuns(dt);
     for (const sh of this.ships) {
       const c = sh.finished && sh.isPlayer ? autoPilot(tr, sh) : controls[sh.id] ?? idleControls();
       if (sh.grace > 0) sh.grace -= dt;
@@ -327,10 +356,14 @@ export class Race {
         if (rt.style === 'heavy') { sh.v -= sh.v * FORK.heavyDrag * dt; sh.hull -= FORK.heavyDrain * sh.st.damageMult * dt; }
       }
       if (sh.trackFork(fk, rt)) this.events.push({ type: 'shortcut', ship: sh });
+      // the Choir Rings: the carrier channel carries you (a shortcut) while you're in it
+      if (tr.choirs.length) ds = this.carrier(sh, ds);
       const prev = sh.progress;
       sh.progress += ds;
       if (tr.doors.length) this.ringPass(sh, prev, ds);
       if (tr.flares.length) this.flareHeat(sh, dt);
+      if (tr.guns.length) this.gunFire(sh, prev);
+      if (tr.choirs.length) this.choirPulse(sh);
       // gates: through the middle is a perfect gate
       while (!sh.finished) {
         const g = tr.gates[sh.nextGate];
@@ -452,6 +485,121 @@ export class Race {
     sh.flareHot = burning;
   }
 
+  /** a lock gun's firing cycle at `time`: the cycle it is firing in, or (while it warns) the one about to start */
+  private gunCycle(g: LockGun) {
+    const st = Track.pulseState(g.pulse, this.time);
+    return Math.floor((this.time + g.pulse.phase) / g.pulse.period) + (st.on ? 0 : 1);
+  }
+  /** Is a lock gun firing a locked shot right now? */
+  gunLive(g: LockGun): boolean {
+    const L = this.gunLocks[g.id];
+    return L.locked && L.jammedUntil <= this.time && Track.pulseState(g.pulse, this.time).on && L.cycle === this.gunCycle(g);
+  }
+
+  /**
+   * The Silent Choir's guns. While a gun warns for its next shot it picks a racer that will reach it while it fires
+   * (Echo Drones first: it hears their harmony band) and swings its targeting line onto them; part way through the
+   * warning the aim freezes (the lock) and the shot goes down that line. Between shots it watches whoever is coming.
+   */
+  private updateGuns(dt: number) {
+    const tr = this.track;
+    for (const g of tr.guns) {
+      const L = this.gunLocks[g.id], st = Track.pulseState(g.pulse, this.time);
+      if (L.jammedUntil > this.time) { L.locked = false; L.target = null; continue; }
+      if (st.on) continue; // firing: the aim holds
+      const cycle = this.gunCycle(g);
+      if (st.charge > 0) {
+        if (L.cycle !== cycle) { L.cycle = cycle; L.locked = false; L.target = this.pickTarget(g, (1 - st.charge) * g.pulse.warn); }
+        if (!L.locked && st.charge >= LOCK.freeze) {
+          L.locked = true;
+          if (L.target) this.events.push({ type: 'lockOn', ship: L.target, gun: g });
+        }
+      } else { L.locked = false; L.target = this.pickTarget(g, -1); }
+      if (L.locked || !L.target) continue;
+      const [ox, oy] = tr.gunMount(g), want = Math.atan2(L.target.y - oy, L.target.x - ox);
+      let d = want - L.aim; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const turn = LOCK.turn * (st.charge > 0 ? 1 : 0.5) * dt;
+      L.aim += Math.max(-turn, Math.min(turn, d));
+    }
+  }
+
+  /**
+   * Who a gun aims at: `tOn` seconds before it fires, a racer that will reach it while it is firing (Echo Drones first,
+   * then whoever arrives nearest mid-shot); otherwise (or with tOn < 0, between shots) the nearest racer coming.
+   */
+  private pickTarget(g: LockGun, tOn: number): Ship | null {
+    const tr = this.track; let best: Ship | null = null, bestScore = Infinity, near: Ship | null = null, nearD = 900;
+    for (const sh of this.ships) {
+      if (sh.respawn > 0 || sh.finished || sh.phasing) continue;
+      const d = tr.delta(sh.progress, g.s); if (d <= 0) continue;
+      if (d < nearD) { nearD = d; near = sh; }
+      if (tOn < 0) continue;
+      const eta = d / Math.max(60, sh.v * Math.cos(sh.yaw) * Math.cos(sh.pitch));
+      if (eta < tOn - 0.15 || eta > tOn + g.pulse.on + 0.15) continue;
+      const score = Math.abs(eta - (tOn + g.pulse.on / 2)) - (sh.racer.ship === 'drone' ? 10 : 0);
+      if (score < bestScore) { bestScore = score; best = sh; }
+    }
+    return best ?? near;
+  }
+
+  /** a hazard's hit (a gun's shot, a choir pulse): hull, speed, a knock, grace. Shields-up and out-of-phase ships shrug it off. */
+  private zap(sh: Ship, dmg: number, keep: number, knock: number, kx: number, ky: number): boolean {
+    if (sh.grace > 0 || sh.ramming || sh.phasing || sh.finished) return false;
+    const kind = this.track.sectionAt(sh.progress)?.kind;
+    if (kind) sh.sectionHits[kind] = (sh.sectionHits[kind] ?? 0) + 1;
+    if (sh.shield > 0) { sh.shield--; dmg = 0; }
+    sh.hull -= dmg * sh.st.damageMult; sh.hits++; sh.combo = 0;
+    sh.v *= keep; sh.vx += kx * knock; sh.vy += ky * knock;
+    sh.grace = FLIGHT.graceSeconds;
+    return true;
+  }
+
+  /** Crossing a lock gun while it fires a locked shot: down its line is a hit (worse on an Echo Drone); a lock on you that misses is a dodge. */
+  private gunFire(sh: Ship, prev: number) {
+    const tr = this.track, ds = sh.progress - prev;
+    for (const g of tr.guns) {
+      const d0 = tr.delta(prev, g.s); if (d0 <= 0 || d0 > ds) continue;
+      if (!this.gunLive(g)) continue;
+      const L = this.gunLocks[g.id], miss = tr.gunMiss(g, L.aim, sh.x, sh.y);
+      if (miss < LOCK.width + FLIGHT.shipHitRadius) {
+        const nx = -Math.sin(L.aim), ny = Math.cos(L.aim), side = nx * sh.x + ny * sh.y >= nx * tr.gunMount(g)[0] + ny * tr.gunMount(g)[1] ? 1 : -1;
+        if (this.zap(sh, LOCK.damage * (sh.racer.ship === 'drone' ? LOCK.drone : 1), LOCK.speedKeep, LOCK.knock, nx * side, ny * side)) {
+          sh.lockHits++; this.events.push({ type: 'lockHit', ship: sh, gun: g });
+        }
+      } else if (L.target === sh) {
+        sh.locksDodged++; sh.boost = Math.min(1, sh.boost + 0.08);
+        this.events.push({ type: 'lockDodge', ship: sh, gun: g });
+      }
+    }
+  }
+
+  /** The Choir Rings: in the channel the carrier wave carries you; leave the section after riding most of it clean and it's a CARRIER RIDE. */
+  private carrier(sh: Ship, ds: number): number {
+    const tr = this.track, cz = tr.choirAt(sh.progress, this.time), w = tr.wrap(sh.progress);
+    const inSec = !!cz && w >= cz.ch.s0 && w <= cz.ch.s1, inChan = inSec && Math.hypot(sh.x, sh.y) < cz!.ch.r;
+    if (inChan) ds *= CHOIR.mult;
+    if (inSec) { if (!sh.inChoir) { sh.inChoir = true; sh.choirDist = 0; sh.choirClean = true; } if (inChan) sh.choirDist += ds; }
+    else if (sh.inChoir) {
+      sh.inChoir = false;
+      const len = tr.choirs[0].s1 - tr.choirs[0].s0;
+      if (sh.choirClean && sh.choirDist > len * CHOIR.ride) { sh.choirRides++; sh.shortcuts++; this.events.push({ type: 'choirRide', ship: sh }); }
+    }
+    return ds;
+  }
+
+  /** A choir pulse running down the channel: caught in the channel inside its band, it's a hit (once per pulse; worse on an Echo Drone). */
+  private choirPulse(sh: Ship) {
+    const tr = this.track, cz = tr.choirAt(sh.progress, this.time); if (!cz?.on) return;
+    const w = tr.wrap(sh.progress), r = Math.hypot(sh.x, sh.y);
+    if (w < cz.ch.s0 || w > cz.ch.s1 || r >= cz.ch.r || w < cz.hot0 || w > cz.hot1) return;
+    const wave = Math.floor((this.time + cz.ch.pulse.phase) / cz.ch.pulse.period); if (sh.choirWave === wave) return;
+    sh.choirWave = wave;
+    const k = r > 0.5 ? 1 / r : 0;
+    if (this.zap(sh, CHOIR.damage * (sh.racer.ship === 'drone' ? LOCK.drone : 1), CHOIR.speedKeep, 40, sh.x * k, sh.y * k)) {
+      sh.choirHits++; sh.choirClean = false; this.events.push({ type: 'choirHit', ship: sh });
+    }
+  }
+
   /**
    * Forks: the divider walls and the central column keep a ship in its route. Flying into one turns the nose back
    * along it and scrubs speed, like the tube wall (the noses where the walls start are solid: see Track.generateForks).
@@ -528,7 +676,14 @@ export class Race {
       case 'empPulse': {
         const E = ABILITY.empPulse;
         victims = rivals.filter(o => Math.abs(o.progress - sh.progress) < E.range);
-        if (!victims.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
+        // the Silent Choir: an EMP jams the guns in range too (they drop their locks)
+        const guns = sh.racer.kin ? [] : this.track.guns.filter(g => Math.abs(this.track.delta(sh.progress, g.s)) < LOCK.jamRange); // a sister won't jam her own wing
+        if (!victims.length && !guns.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
+        if (guns.length) {
+          for (const g of guns) { const L = this.gunLocks[g.id]; L.jammedUntil = this.time + LOCK.jamTime; L.locked = false; L.target = null; }
+          sh.gunsJammed += guns.length; sh.abilityHits += guns.length;
+          this.events.push({ type: 'gunsJammed', ship: sh, count: guns.length });
+        }
         for (const o of victims) {
           if (o.phasing || o.ramming) continue; // out of phase / shields up: immune
           o.jammed = E.jam; o.boost *= E.boostKeep; o.boosting = false; sh.abilityHits++;

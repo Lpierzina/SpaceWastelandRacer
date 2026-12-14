@@ -5,7 +5,8 @@ export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' 
   | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin'
   | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin'
   | 'shortWay' | 'mapMaker' | 'loveTap' | 'thraskWin'
-  | 'salvageTags' | 'crownEye' | 'inTheShade' | 'forgeWin';
+  | 'salvageTags' | 'crownEye' | 'inTheShade' | 'forgeWin'
+  | 'sisterCores' | 'gunShy' | 'carrierWave' | 'choirMaster';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -87,9 +88,18 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 1000, rewardInstall: ['nanites'], rewardText: '₡1,000 + Nanites upgrade' },
   { id: 'forgeWin', track: 'track07', name: 'Forge Champion', text: 'Win a race on Cinder Crown Forge.', goal: 1, perRace: true,
     rewardCredits: 2500, rewardInstall: ['engine', 'boost'], rewardText: '₡2,500 + Engine and Boost upgrades' },
+  // Track 08: the Silent Choir
+  { id: 'sisterCores', track: 'track08', name: 'Sister Cores', text: 'Recover 3 sister cores: K-7\'s sisters, cut loose from the command ship.', goal: 3, perRace: false,
+    rewardCredits: 3000, rewardInstall: ['armor'], rewardText: '₡3,000 + Armor upgrade' },
+  { id: 'gunShy', track: 'track08', name: 'Gun Shy', text: 'Finish a race without being hit by a single locked gun.', goal: 1, perRace: true,
+    rewardCredits: 3500, rewardText: '₡3,500' },
+  { id: 'carrierWave', track: 'track08', name: 'Carrier Wave', text: 'Ride the carrier wave through the Choir Rings twice in a single race.', goal: 2, perRace: true,
+    rewardCredits: 3000, rewardText: '₡3,000' },
+  { id: 'choirMaster', track: 'track08', name: 'Choir Master', text: 'Win a race on the Silent Choir.', goal: 1, perRace: true,
+    rewardCredits: 7500, rewardText: '₡7,500' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores' };
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

@@ -41,7 +41,7 @@ const STATE_LABEL: Record<CircuitState, string> = { claimed: '★ CLAIMED', ente
 const M_HANGAR = CIRCUITS.length, M_LOGS = M_HANGAR + 1, M_PEOPLE = M_HANGAR + 2, M_INTRO = M_HANGAR + 3;
 const shipName = (k: ShipKind) => shipOwner(k).shipName;
 /** the mission that is a ship's trial, if this one is */
-const trialShip = (m: MissionDef) => SHIPS.find(sd => sd.trial === m.id && sd.price > 0);
+const trialShip = (m: MissionDef) => SHIPS.find(sd => sd.trial === m.id && sd.price > 0 && !sd.sellsAt);
 /** the track a ship's ability suits (two charges a lap there), among the tracks built so far */
 const suitedCircuit = (k: ShipKind) => CIRCUITS.find(c => c.track && trackById(c.track).affinity === shipOwner(k).ability);
 
@@ -188,6 +188,7 @@ export class CampaignScreens {
     const tr = trackById(c.track!), suited = SHIPS.find(sd => shipOwner(sd.kind).ability === tr.affinity);
     const head = h('div', 'chead');
     head.innerHTML = `${line ? speakerCard(f!.mentor, line, 'small') : ''}
+      ${SHIPS.filter(sd => (sd.sellsAt === c.id || sd.prizeAt === c.id) && !this.save.campaign.ships.includes(sd.kind)).map(sd => `<div class="suits">✈ <b>${shipName(sd.kind)}</b> on sale in the Hangar, ${credits(sd.price)}<span>${sd.prizeAt === c.id ? 'Or win any race here and it\'s yours, free.' : ''}</span></div>`).join('')}
       ${gridStrip(c)}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges twice a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
     el.append(head);
     const rows = h('div', 'rows mlist');
@@ -231,6 +232,7 @@ export class CampaignScreens {
       homeBond(this.save, kind) ? 'Home-ship bond: +1 to every stat' : '',
       tr.affinity === me.ability ? `⚡ ${me.abilityName} charges twice a lap on this track` : `⚡ ${me.abilityName}, once a lap`,
       trial && shipState(this.save, trial.kind) === 'trial' ? `Pass to put the ${shipName(trial.kind)} up for sale in the Hangar (${credits(trial.price)})` : '',
+      ...SHIPS.filter(sd => sd.prizeAt === m.circuit && !this.save.campaign.ships.includes(sd.kind)).map(sd => `★ Win this race and the ${shipName(sd.kind)} is yours, free`),
     ].filter(Boolean);
     box.innerHTML = `${speakerCard(m.speaker, m.brief)}
       <div class="goals"><div class="tag">OBJECTIVES · ALL IN ONE RACE</div>${goalTexts(m).map(g => `<div class="goal">◇ ${g}</div>`).join('')}
@@ -259,6 +261,8 @@ export class CampaignScreens {
       const d = shipDef(k), tm = missionById(d.trial), tc = tm && circuitById(tm.circuit);
       if (st === 'owned') return this.save.campaign.ship === k ? '<div class="cst">FLYING</div>' : '<div class="cst dim">OWNED</div>';
       if (st === 'forSale') return `<div class="price ${d.price > this.save.credits ? 'no' : ''}">${credits(d.price)}</div>`;
+      const at = d.sellsAt ? circuitById(d.sellsAt) : undefined;
+      if (at) return `<div class="cst dim">ON SALE AT · ${two(at.n)}</div>`;
       if (st === 'trial') return `<div class="cst tri">TRIAL · ${two(tc!.n)}</div>`;
       return `<div class="cst dim">LOCKED · ${tc ? two(tc.n) : '--'}</div>`;
     };
@@ -267,8 +271,13 @@ export class CampaignScreens {
       const o = shipOwner(d.kind), st = shipState(this.save, d.kind), me = campaignRacer(this.save, d.kind);
       const tm = missionById(d.trial), tc = tm && circuitById(tm.circuit), sc = suitedCircuit(d.kind);
       side.style.setProperty('--c', o.color);
+      const at = d.sellsAt ? circuitById(d.sellsAt) : undefined, prize = d.prizeAt ? circuitById(d.prizeAt) : undefined;
+      const prizeNote = prize ? ` Or win a race at ${two(prize.n)}, ${prize.name}, and it's yours free.` : '';
+      const short = d.price > this.save.credits ? ` (you need ${credits(d.price - this.save.credits)} more)` : '';
       const status = st === 'owned' ? (this.save.campaign.ship === d.kind ? 'You are flying this ship.' : 'Yours. Select it to fly it.')
-        : st === 'forSale' ? `Trial passed. Buy it for <b>${credits(d.price)}</b>${d.price > this.save.credits ? ` (you need ${credits(d.price - this.save.credits)} more)` : ''}.`
+        : st === 'forSale' && at && !this.save.campaign.done.includes(d.legacyTrial ?? '-') ? `On sale since you entered ${at.name}. Buy it for <b>${credits(d.price)}</b>${short}.${prizeNote}`
+        : st === 'forSale' ? `Trial passed. Buy it for <b>${credits(d.price)}</b>${short}.${prizeNote}`
+        : at ? `Goes on sale when you enter circuit ${two(at.n)}, ${at.name} (${credits(d.price)}).${prizeNote}`
           : st === 'trial' ? `Fly the <b>${tm!.name}</b> in circuit ${two(tc!.n)}, ${tc!.name}, to put it up for sale (${credits(d.price)}).`
             : `Its trial, <b>${tm?.name ?? '?'}</b>, opens when you enter circuit ${tc ? `${two(tc.n)}, ${tc.name}` : '?'}. Price ${credits(d.price)}.`;
       side.innerHTML = `<img src="${shipImg(d.kind)}" alt=""><div class="cname">${o.shipName}</div><div class="cplace">${o.shipClass} · ${o.name}'s design</div>
@@ -340,11 +349,12 @@ export function campaignResultHtml(r: CampaignResult): string {
   const m = r.mission;
   const head = r.met ? (r.first ? 'MISSION COMPLETE' : 'MISSION COMPLETE · ALREADY CLAIMED') : 'MISSION FAILED';
   const ship = r.unlockedShip ? `<div class="claimed unlock">✈ TRIAL PASSED · the ${shipName(r.unlockedShip)} is for sale in the Hangar (${credits(shipDef(r.unlockedShip).price)})</div>` : '';
+  const won = r.wonShip ? `<div class="claimed unlock">★ YOU WON IT · the ${shipName(r.wonShip)} is yours, free. It's in your Hangar.</div>` : '';
   const lf = r.factionLog && logFaction(r.factionLog.id);
   const flog = r.factionLog && lf ? `<div class="logrec" style="--c:${lf.color}"><div class="cnum">${lf.name.toUpperCase()} LOG RECOVERED · ${r.factionLog.source}</div><div class="cname">${r.factionLog.title}</div><p class="logtext">${nl(r.factionLog.text)}</p></div>` : '';
   const checks = r.checks.map(c => `<div class="goal ${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${c.text} <span>${c.got}</span></div>`).join('');
   const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partNames?.length ? ` + <b>${r.partNames.join(', ')}</b> installed free` : r.partName ? ` + <b>${r.partName}</b> installed free` : ''}</div>` : '';
   const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'You are the Veil Champion'}</div>` : '';
   const log = r.first && r.log ? `<div class="logrec"><div class="cnum">WRECK LOG RECOVERED · ${r.log.source}</div><div class="cname">${r.log.title}</div><p class="logtext">${nl(r.log.text)}</p></div>` : '';
-  return `<div class="panel campres ${r.met ? 'met' : 'fail'}"><div class="mh">${head} · ${m.name}</div>${checks}${reward}${ship}${claimed}${log}${flog}</div>`;
+  return `<div class="panel campres ${r.met ? 'met' : 'fail'}"><div class="mh">${head} · ${m.name}</div>${checks}${reward}${won}${ship}${claimed}${log}${flog}</div>`;
 }

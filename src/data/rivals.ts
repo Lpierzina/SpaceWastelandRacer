@@ -13,7 +13,7 @@ export interface RivalDef extends RacerDef {
   bio: string;
 }
 
-type RivalSpec = Pick<RacerDef, 'id' | 'name' | 'nick' | 'role' | 'color' | 'quote' | 'aiSkill' | 'aiAggro'> &
+type RivalSpec = Pick<RacerDef, 'id' | 'name' | 'nick' | 'role' | 'color' | 'quote' | 'aiSkill' | 'aiAggro' | 'kin'> &
   Pick<RivalDef, 'faction' | 'bio'> & { shipName?: string; shipClass?: string; tune?: Partial<Stats> };
 
 /** a rival in `kind`'s hull: the hull's legend gives stats, ability and perk; `tune` nudges the stats (1..10) */
@@ -118,13 +118,13 @@ export const RIVALS: RivalDef[] = [
     bio: 'Works the gantries over the slipways. Knows exactly when every crane load swings, and will not tell you.',
   }),
   rival('drone', {
-    id: 'nine', name: 'Unit Nine', nick: 'NINE', role: 'Choir mind, port battery core', color: '#e6f5ff', faction: 'choir',
+    id: 'nine', name: 'Unit Nine', nick: 'NINE', role: 'Choir mind, port battery core', color: '#e6f5ff', faction: 'choir', kin: true,
     shipName: 'Delta Nine', tune: { speed: 1, handling: -1 }, aiSkill: 0.82, aiAggro: 0.55,
     quote: 'The song has many voices. I am the ninth. I am still counting.',
     bio: 'A fire-control core from the Dauntless\'s port guns, rebuilt into a delta hull by K-7.',
   }),
   rival('drone', {
-    id: 'twelve', name: 'Sister Twelve', nick: 'TWELVE', role: 'Choir mind, last of a battery', color: '#ff9ef0', faction: 'choir',
+    id: 'twelve', name: 'Sister Twelve', nick: 'TWELVE', role: 'Choir mind, last of a battery', color: '#ff9ef0', faction: 'choir', kin: true,
     shipName: 'Twelfth Voice', tune: { boost: 1, armor: -1 }, aiSkill: 0.8, aiAggro: 0.7,
     quote: 'Twelve guns. One of them is me. The others did not wake up.',
     bio: 'Woke in a gun battery off the Unbroken Oath. Races for salvage rights to that battery.',
@@ -153,6 +153,38 @@ export const RIVALS: RivalDef[] = [
     shipName: 'Kindling', tune: { speed: 1, armor: -2 }, aiSkill: 0.72, aiAggro: 0.85,
     quote: 'Pip says I\'m too young to race. Pip is also fourteen.',
     bio: 'Born on the forge. Races for her crew\'s share of the parts, and to annoy Pip.',
+  }),
+  // The Silent Choir: K-7's sisters. Fire-control minds K-7 pulled out of the wing's wrecks, flying Echo Drones home to the
+  // graveyard they woke in. They still hear the song, and the guns still hear them: they lock on to Echo Drones first.
+  rival('drone', {
+    id: 'lyre', name: 'CH-04', nick: 'LYRE', role: 'Choir sister, interceptor CH-04', color: '#9ff4ff', faction: 'choir', kin: true,
+    shipName: 'Echo Four', tune: { handling: -1, boost: 1 }, aiSkill: 0.66, aiAggro: 0.55,
+    quote: 'I can hear my old hull from here. It is still aiming.',
+    bio: 'Pulled from CH-04\'s cockpit by K-7 two years ago. Races to bring the rest of her wing home.',
+  }),
+  rival('drone', {
+    id: 'cantor', name: 'CH-11', nick: 'CANTOR', role: 'Choir sister, flight leader', color: '#5fd8ff', faction: 'choir', kin: true,
+    shipName: 'Echo Eleven', tune: { speed: 1, armor: -1 }, aiSkill: 0.72, aiAggro: 0.7,
+    quote: 'I led the second flight. I led it into the volley. I would like to lead something out.',
+    bio: 'Was flight leader at the Veil. Has never forgiven Node 0, or herself.',
+  }),
+  rival('drone', {
+    id: 'psalter', name: 'CH-17', nick: 'PSALTER', role: 'Choir sister, archivist of the wing', color: '#b0a8ff', faction: 'choir', kin: true,
+    shipName: 'Echo Seventeen', tune: { boost: 1, speed: -1 }, aiSkill: 0.7, aiAggro: 0.5,
+    quote: 'I kept the log. Every lock, every shot, every sister. Ask me anything. Not that.',
+    bio: 'Remembers every second of the battle and has told nobody but K-7. Races to keep the log safe.',
+  }),
+  rival('drone', {
+    id: 'vigil', name: 'CH-23', nick: 'VIGIL', role: 'Choir sister, picket core', color: '#c8f0ff', faction: 'choir', kin: true,
+    shipName: 'Echo Twenty-Three', tune: { armor: 1, speed: -1 }, aiSkill: 0.64, aiAggro: 0.45,
+    quote: 'Twelve years on watch. Nobody relieved me.',
+    bio: 'Sat in the graveyard on picket for twelve years before anyone came. Calls K-7 "relief".',
+  }),
+  rival('drone', {
+    id: 'hush', name: 'CH-31', nick: 'HUSH', role: 'Choir sister, youngest of the wing', color: '#7ab8ff', faction: 'choir', kin: true,
+    shipName: 'Echo Thirty-One', tune: { handling: 1, armor: -1 }, aiSkill: 0.6, aiAggro: 0.6,
+    quote: 'Is it loud for you too? The song?',
+    bio: 'Fitted the week before the battle. Fired once, in her whole life. Does not want to talk about it.',
   }),
 ];
 

@@ -18,6 +18,10 @@ export interface ShipDef {
   trial: string;
   /** marker in `done` for a trial passed where it used to be flown (older saves) */
   legacyTrial?: string;
+  /** on sale as soon as you enter this circuit (no trial needed): playing there is the unlock */
+  sellsAt?: string;
+  /** win any race at this circuit and the ship is yours, free */
+  prizeAt?: string;
   /** where it shines (circuits not built yet name it in words) */
   suitedNote: string;
 }
@@ -27,7 +31,9 @@ export const SHIPS: ShipDef[] = [
     suitedNote: 'Titan\'s Fall: the Comet Tail strings the pack out nose to tail, always someone to hook.' },
   { kind: 'hauler', owner: 'grokk', faction: 'thrask', price: 6000, trial: 'c4-hauler', legacyTrial: 'v4:hauler-trial',
     suitedNote: 'Ashfall Belt: ore buckets, crusher jaws and the ash storm can\'t stop a Ram Charge.' },
-  { kind: 'drone', owner: 'k7', faction: 'choir', price: 10000, trial: 'c3-odds',
+  // The Echo Drone is K-7's own frame: on sale once you enter the Silent Choir (its sisters' graveyard), and given free to
+  // whoever wins a race there. A Drone Trial passed at Jadeheart (older saves) still lets you buy one.
+  { kind: 'drone', owner: 'k7', faction: 'choir', price: 10000, trial: 'c8-quiet', legacyTrial: 'v6:drone-trial', sellsAt: 'c8', prizeAt: 'c8',
     suitedNote: 'Veil Graveyard: the pack bunches up in the Dauntless Tunnel, and one EMP catches the lot.' },
   { kind: 'phantom', owner: 'nyla', faction: 'coalition', price: 28000, trial: 'c5-phantom', legacyTrial: 'v5:phantom-trial',
     suitedNote: 'Corvane Station: phase straight through the Hangar Run\'s blast doors and out of a tractor lock.' },

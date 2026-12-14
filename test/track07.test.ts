@@ -236,7 +236,7 @@ describe('Circuit 07: Cinder Crown Forge', () => {
       for (const i of Object.keys(f.scenes.c7 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
       expect(Object.keys(f.scenes.c7 ?? {}).length).toBe(2);
     }
-    expect(CIRCUITS.find(c => c.n === 8)?.track).toBeUndefined();
+    expect(CIRCUITS.find(c => c.n === 8)?.track).toBe('track08');
     void racerById;
   });
 });

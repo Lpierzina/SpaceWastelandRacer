@@ -46,12 +46,13 @@ Everyone starts in a **Scrapper** (the Scrap Comet, Vex's design). The other thr
 
 1. **Trial.** Each ship has a trial mission, flown in a loaner, that asks you to master its ability (Mastery goals count Tow Hook slingshots, rivals jammed by EMP, things smashed or shoved by Ram Charge, obstacles phased through).
 2. **Buy.** Pass the trial and the ship is for sale in the **Hangar** (campaign map, circuit screen or briefing). It becomes the ship you fly; switch between owned ships any time.
+3. **Or race for it.** Some ships go on sale when you enter a circuit (`ShipDef.sellsAt`) and are free if you win any race there (`ShipDef.prizeAt`). The Echo Drone is one: enter the Silent Choir (circuit 8) and it's in the Hangar for ₡10,000; finish 1st in any race there and it's yours, free (once; the results screen says **YOU WON IT**). Saves from before v7 that passed the old circuit-3 Drone Trial keep the right to buy it (`v6:drone-trial`).
 
 | Ship | Legend | Ability | Trial | Price | Suits |
 |---|---|---|---|---|---|
 | Scrap Comet | Vex | Tow Hook | Hook Line (circuit 1) | start | Titan's Fall (Comet Tail straights: always someone to hook) |
 | Iron Hauler | Grokk | Ram Charge | Hauler Trial (circuit 4): smash or shove 5 things *and win* | ₡6,000 | Ashfall Belt |
-| Echo Drone | K-7 | EMP Pulse | Drone Trial (circuit 3) | ₡10,000 | The Open Qualifier (Veil Graveyard) |
+| Echo Drone | K-7 | EMP Pulse | On sale when you enter the Silent Choir (circuit 8); **free** if you win a race there | ₡10,000 | The Open Qualifier (Veil Graveyard), The Silent Choir |
 | Pink Phantom | Nyla | Phase Dash | Phantom Trial (circuit 5): phase through 6 things *and win* | **₡28,000** (by far the most expensive) | Corvane Station, Jadeheart Siege |
 
 The Phantom costs more than all of Corvane Station's missions pay, so most pilots win her trial and then go back to earlier circuits for the money. Halcyon put the price up on purpose (see the *Price Notice* log). Saves from before v6 that passed the old Jadeheart trial keep the right to buy her (`v5:phantom-trial`), at the new price; `c3-phantom` is now *Wing Check*, a race against Nyla's old wingman, Picket.
@@ -69,7 +70,7 @@ The Phantom costs more than all of Corvane Station's missions pay, so most pilot
 | 5 | Corvane Station | Coalition naval anchorage | ₡16,000 | **built** (Track 05) | Nyla's home port, above an ocean world: docking spines, a hangar run through turning blast doors, tractor beams that drag you to the wall, the Admiralty Archive, a picket line, the launch catapult. Half the grid flies pink. Phase Dash country, and the Phantom's trial. |
 | 6 | Thrask Minor | Hegemony heavyworld, 3.1 g | ₡20,000 | **built** (Track 06) | Grokk's homeworld and the Clan Marr hauler yards. **Iron Haulers only** (the clans lend you one). Four forks with ten routes, each fork with a short way and a safe way; the locals shove. Clan purse ×2.5, the richest race in the Championship. |
 | 7 | Cinder Crown Forge | Corona of Lyra B | ₡25,000 | **built** (Track 07) | The titan Cinder Crown, towed into a star's corona and still burning, under the forge ring. The longest course: the Titan's Ribcage fork, the Crown Rings with their inner irises, Solar Flare Alley with armour plates for shade, the Molten Heart, the Corona Escape. The grid is forge crews in Scrap Comets. **Paid in parts**: prize money ×0.4, but podiums, missions and accomplishments install free upgrades. Tow Hook country. |
-| 8 | The Silent Choir | Interceptor graveyard | ₡30,000 | planned | Thirty-nine dead interceptors still networked to Node 0; their turrets track the leader. K-7's past. |
+| 8 | The Silent Choir | Interceptor graveyard | ₡30,000 | **built** (Track 08) | Thirty-nine dead interceptors still networked to Node 0 aboard the dead flagship; their guns lock on as you pass. The Final Formation, the Killing Gallery's gun locks, the Hollow Cathedral, the Choir Rings' carrier wave and pulse, and Dead Command Straight, where every gun fires at once. The grid is K-7's wing, all Echo Drones, and the guns shoot them first. The Echo Drone goes on sale on entry and is free if you win. EMP Pulse country: an EMP jams the guns. |
 | 9 | Halcyon Yards | Halcyon Drive Systems shipyard | ₡36,000 | planned | A live shipyard: construction gantries, a moving assembly line, welding arcs. The people who sold guns to both sides. |
 | 10 | The Veil Heart | Championship final | ₡45,000 | planned | The centre of the battlefield, where the first shot was fired; the Dauntless's missing bridge. Win here and you win the Veil. |
 
@@ -176,7 +177,38 @@ What the campaign reveals, circuit by circuit. Circuits 1 to 7 are written and i
    | 39.2–44.6 s | The grid pours through the forge rings | CIRCUIT 07 · CINDER CROWN FORGE |
 
    Each people retells two lines: the Belt was always paid in what it cut, and Vex learned to fly in this forge; the Coalition says the families were told she was lost with all hands, and the contract was paid out of the fleet's own repair budget; the Thrask say their gunners called her the Crown because she would not burn, and that a hook is a tow line with manners; the Choir says Node 0-B, the second voice that sang the order, rode in her core bay and is still holding its last note.
-8. **The Silent Choir.** *Planned.* The thirty-nine are still listening for Node 0. Node 0's last order. Why K-7 did not fire: Nyla was asleep, and K-7 would not fire without her.
+8. **The Silent Choir.** The 7th Fleet's interceptor wing, forty fighters stood down on the morning of the talks, guns safe, pilots asleep in their cockpits. At 06:11:00 their command node, Node 0, sang an order to fire, signed by a key and not by a person; at 06:11:01 thirty-nine guns fired on the Thrask fleet with no hands on the sticks. One did not: CH-07, who calls herself K-7. Three seconds later came the first human order of the war, Admiral Tuvak's "Return fire". Twelve years on, the thirty-nine are parked where they died, still networked to the dead flagship, and their targeting still works. Ruling 8-039 calls the field "safe to race, in the sense that nobody has died racing it yet".
+
+   **The grid.** K-7's wing, all in Echo Drones: K-7, Nine and Twelve, and five Choir sisters, LYRE (CH-04), CANTOR (CH-11), PSALTER (CH-17), VIGIL (CH-23) and HUSH (CH-31). They're `kin`: the guns hear the harmony band in them and lock onto them first, and kin don't jam the guns. Expect drones to be shot down around you (**THE WING SHOT ITS OWN**). The track's affinity is the EMP Pulse (twice a lap); an EMP in range jams the guns too and drops their locks.
+
+   **The guns.** A gun tracks the nearest target in range (thin red beam, **TARGETED**), locks (it blinks, **LOCKED ON · MOVE**), then fires where it locked. Move off the line and it misses (`lockDodge`). On Dead Command Straight, Node 0 wakes and every gun fires together. In the Choir Rings, the centre is a carrier wave (speed and a shortcut, `choirRide`) until a pulse runs back down it (`choirHit`).
+
+   | Mission | Goals | Reward |
+   |---|---|---|
+   | Choir Licence (claim) | podium | ₡5,000 + Armor |
+   | Do Not Sing (K-7, Echo Drone loaner) | jam 6 guns with EMP | ₡2,500 + Boost |
+   | Hands Off (Nyla) | Killing Gallery clean + top 5 | ₡2,000 + Thrusters |
+   | Carrier Wave (Pip) | ride the carrier wave twice | ₡1,500 + Nanites |
+   | Dead Command (Grokk) | Dead Command Straight clean + hull above 50% | ₡2,500 + Engine |
+   | Choir Master (K-7) | win (and the Echo Drone, free) | ₡4,000 + Engine, Boost |
+
+   New goal types: `gunsJammed` (guns jammed by EMP), `choirRides` (carrier-wave rides) and `lockHits` (hits from locked guns, as a maximum). `sectionClean` also takes `gallery` and `volley`. The logs: Ruling 8-039, K-7's *Refusal*, the CH-19 cockpit recorder, Pip's carrier-wave notes, the Node 0 relay, and PSALTER's *Fire Log* (06:11:00 order signed by a key; 06:11:01 thirty-nine fire, no hands on sticks; 06:11:04 Tuvak's first human order).
+
+   **The First Volley**, circuit 8's cut-scene (about 46 seconds): who really shot first.
+
+   | Time | Shot | Caption (base) |
+   |---|---|---|
+   | 0.8–4.4 s | The graveyard, eyes waking | THE SILENT CHOIR · INTERCEPTOR GRAVEYARD |
+   | 4.6–9.4 s | Forty interceptors in formation beside the living flagship: 05:58 · STAND DOWN · GUNS SAFE · PILOTS ASLEEP | Twelve years ago, the morning of the talks. Forty interceptors stood down: guns safe, pilots asleep in their cockpits. |
+   | 9.4–14.2 s | Node 0 on the flagship's spine, a ring of signal going out: NODE 0 · 06:11:00 · ORDER: FIRE · ALL TARGETS, then SIGNED: HDS FIELD SUPPORT · HUMAN INPUT: NONE | At 06:11:00 the wing's command node, Node 0, sang one note: the order to fire. Signed by a key, not by a person. |
+   | 14.2–18.8 s | Thirty-nine noses turning on the Thrask fleet: PILOT HANDS ON STICKS: 0 | Thirty-nine targeting systems turned on the Thrask fleet. Not one pilot had a hand on the stick. |
+   | 18.8–23.6 s | **The first volley**: 06:11:01 · 39 UNITS FIRE, thirty-nine red bolts; CH-07's eye stays blue: CH-07 · VOLLEY REFUSED | At 06:11:01 thirty-nine guns fired. One did not: CH-07. Today she calls herself K-7. |
+   | 23.6–28.2 s | The Thrask capitals answer: 06:11:04 · FIRST HUMAN ORDER: "RETURN FIRE" | The first human order came three seconds later: "Return fire." The machines had already started the war. |
+   | 28.2–33 s | TWELVE YEARS LATER: the same flagship, dead, the wing parked around it | Twelve years on, the thirty-nine are parked where they died. Their crews are gone. Their guns are not. |
+   | 33–40.4 s | A race of drones: a gun locks onto one and shoots it down | The moment a ship enters the graveyard, thirty-nine sets of targeting lights turn toward it. Echo Drones first. |
+   | 40.8–45.6 s | The grid into the graveyard | CIRCUIT 08 · THE SILENT CHOIR |
+
+   Each people retells two lines: the Belt says the ore haulers' radios heard the note three systems away and the Belt still won't strip the field; the Coalition (Nyla) says her wing was stood down and asleep, and that the first human order came from a Thrask admiral who thought they had fired; the Thrask say Tuvak was still on the open channel saying "We are here to talk", and that by nightfall Grokk was towing both sides' pods; the Choir tells it to you as one of the thirty-nine: your eye turned and fired; K-7's stayed blue, and she still cannot say why. Each people also gets a log: the Belt's *Salvage Report* (DO NOT STRIP), the Coalition's *Ready Room Board* (40 of 40 in cockpits, all 40 guns RELEASED), Grokk's *Tow Tags* from the pods, and the Choir's *Link Table* of thirty-nine voices.
 9. **Halcyon Yards.** *Planned.* Halcyon sold the Choir to the Coalition and the counter-fire systems to the Hegemony. A war was good business. Nyla tears up the contract.
 10. **The Veil Heart.** *Planned.* Node 0 itself, in the Dauntless's missing bridge. Win, and the truth goes out on the open channel. K-7 reads out the odds one last time.
 

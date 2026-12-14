@@ -243,8 +243,29 @@ vec3 cinderSky(vec3 d) {
   }
   return col;
 }
+// The Silent Choir: deep blue nebula, cold and quiet. Torn cyan veils with dark dust lanes across them, a pale blue
+// glow where the battle's dead star went out, and the remains of the 7th Fleet's last fight: a scatter of faint red
+// points (beacons, still on) among the stars.
+vec3 choirSky(vec3 d) {
+  vec3 col = vec3(0.006, 0.010, 0.026);
+  vec3 q = vec3(fbm(d * 1.8 + 2.0), fbm(d * 1.8 + 7.3), fbm(d * 1.8 + 12.1));
+  float dens = fbm(d * 2.3 + q * 2.8);
+  float band = exp(-pow(dot(d, normalize(vec3(-0.35, 1.0, 0.25))), 2.0) / 0.12);
+  float veil = max(0.0, dens - 0.34) * 2.4 * (0.35 + 1.1 * band);
+  float lane = smoothstep(0.5, 0.72, fbm(d * 4.5 + 21.0));
+  vec3 neb = mix(vec3(0.05, 0.16, 0.42), vec3(0.32, 0.72, 1.0), smoothstep(0.2, 0.9, fbm(d * 3.1 + 5.0)));
+  col += neb * veil * (1.0 - lane * 0.85) * 0.75;
+  col += vec3(0.25, 0.12, 0.55) * smoothstep(0.55, 0.85, fbm(d * 2.0 + 31.0)) * 0.18;
+  vec3 C = normalize(uCore); float cd = max(0.0, dot(d, C));
+  col += vec3(0.55, 0.8, 1.0) * pow(cd, 40.0) * 0.9 + vec3(0.2, 0.45, 0.9) * pow(cd, 6.0) * 0.25;
+  col += vec3(0.85, 0.92, 1.0) * star(d, 300.0, 0.9972);
+  col += vec3(0.6, 0.75, 1.0) * star(d, 760.0, 0.993) * 0.35;
+  col += vec3(1.0, 0.15, 0.2) * star(d, 140.0, 0.9985) * 0.9 * (0.5 + band);
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 6.5) { gl_FragColor = vec4(choirSky(d), 1.0); return; }
   if (uTheme > 5.5) { gl_FragColor = vec4(cinderSky(d), 1.0); return; }
   if (uTheme > 4.5) { gl_FragColor = vec4(thraskSky(d), 1.0); return; }
   if (uTheme > 3.5) { gl_FragColor = vec4(corvaneSky(d), 1.0); return; }
@@ -283,7 +304,7 @@ export const HEAVY_DIR = new THREE.Vector3(0.12, -0.96, 0.25).normalize();
 /** Lyra B, the star the Cinder Crown burns in (Track 07; sky direction of its centre) */
 export const STAR_DIR = new THREE.Vector3(0.55, 0.22, -0.8).normalize();
 /** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor, 6 Lyra B's corona */
-export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Render a sky into a cubemap once; returns it for scene.background and lighting. */
 export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {

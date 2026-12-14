@@ -62,6 +62,20 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
       { t0: 39.4, t1: 44.2, text: 'CIRCUIT 07 · CINDER CROWN FORGE', big: true },
     ],
   },
+  c8: {
+    circuit: 'c8', title: 'The First Volley', length: 46.0,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'THE SILENT CHOIR · INTERCEPTOR GRAVEYARD', big: true },
+      { t0: 4.8, t1: 9.2, text: 'Twelve years ago, the morning of the talks. Forty interceptors stood down: guns safe, pilots asleep in their cockpits.' },
+      { t0: 9.6, t1: 14.0, text: 'At 06:11:00 the wing\'s command node, Node 0, sang one note: the order to fire. Signed by a key, not by a person.' },
+      { t0: 14.4, t1: 18.6, text: 'Thirty-nine targeting systems turned on the Thrask fleet. Not one pilot had a hand on the stick.' },
+      { t0: 19.0, t1: 23.4, text: 'At 06:11:01 thirty-nine guns fired. One did not: CH-07. Today she calls herself K-7.' },
+      { t0: 23.8, t1: 28.0, text: 'The first human order came three seconds later: "Return fire." The machines had already started the war.' },
+      { t0: 28.4, t1: 32.8, text: 'Twelve years on, the thirty-nine are parked where they died. Their crews are gone. Their guns are not.' },
+      { t0: 33.2, t1: 40.0, text: 'The moment a ship enters the graveyard, thirty-nine sets of targeting lights turn toward it. Echo Drones first.' },
+      { t0: 40.8, t1: 45.6, text: 'CIRCUIT 08 · THE SILENT CHOIR', big: true },
+    ],
+  },
 };
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];

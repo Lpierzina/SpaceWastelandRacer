@@ -2,7 +2,10 @@ import type { AbilityId, ShipKind } from './racers';
 /** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
 export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'fork'
   /** Cinder Crown Forge: turning forge rings with an iris at the centre, a solar-flare alley with cover plates, the titan's molten heart */
-  | 'rings' | 'flare' | 'heart';
+  | 'rings' | 'flare' | 'heart'
+  /** The Silent Choir: ranks of parked interceptors, a gallery of guns that lock on, the command ship's hollow nave,
+   *  the choir's carrier-wave channel, and the final straight where every gun fires in concert */
+  | 'formation' | 'gallery' | 'cathedral' | 'choir' | 'volley';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
 export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring'
@@ -32,7 +35,7 @@ export interface SectionDef {
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask' | 'cinder';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask' | 'cinder' | 'choir';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {

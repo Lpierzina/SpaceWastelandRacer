@@ -40,6 +40,16 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
       const c = Math.cos(fl.flare.angle), sn = Math.sin(fl.flare.angle), along = Math.min(tx * c + ty * sn, R * 0.3 - 18), perp = clamp(-tx * sn + ty * c, -R * 0.42 + 10, R * 0.42 - 10);
       tx = c * along - sn * perp; ty = sn * along + c * perp;
     }
+    // The Silent Choir (Track 08): a gun locked on you: sidestep its line (a human sees the red line freeze)
+    const ng = tr.guns.length ? tr.nextGun(sh.progress, sh.v * 1.3) : null;
+    if (ng && horizon > 0) {
+      const L = race.gunLocks[ng.gun.id];
+      if (L.target === sh && L.locked && L.jammedUntil <= race.time) {
+        const [ox, oy] = tr.gunMount(ng.gun), nx = -Math.sin(L.aim), ny = Math.cos(L.aim);
+        const side = nx * (sh.x - ox) + ny * (sh.y - oy) >= 0 ? 1 : -1, off = nx * (tx - ox) + ny * (ty - oy);
+        if (off * side < 18) { tx += nx * (side * 20 - off); ty += ny * (side * 20 - off); }
+      }
+    }
     const look = sh.v * horizon, sw = tr.wrap(sh.progress);
     if (look > 0) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, near)) {
       if (race.smashed.has(o.id) || tr.delta(sw, o.s) < 0) continue;

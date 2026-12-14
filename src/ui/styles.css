@@ -338,6 +338,9 @@ body.kbd-hidden .hud .k-key, body:not(.kbd-hidden) .hud .k-pad, body.touch .hud 
 .hud .flare.fl-warn { color: #ffd04a; text-shadow: 0 0 12px rgba(255, 160, 40, .8); animation: flicker .5s steps(2) infinite; }
 .hud .flare.fl-burn { color: #fff2d0; background: rgba(255, 90, 20, .7); text-shadow: 0 0 10px #ff6a1a; animation: flicker .25s steps(2) infinite; }
 .hud .flare.fl-shade { color: #8fe4ff; text-shadow: 0 0 10px rgba(80, 200, 255, .7); }
+.hud .flare.lk-track { color: #ff8090; background: rgba(30, 4, 8, .55); text-shadow: 0 0 10px rgba(255, 40, 60, .7); }
+.hud .flare.lk-lock { color: #fff0f0; background: rgba(220, 20, 40, .72); text-shadow: 0 0 10px #ff2a3a; animation: flicker .2s steps(2) infinite; }
+.hud .flare.ch-ride { color: #bfe6ff; background: rgba(4, 14, 30, .55); text-shadow: 0 0 10px rgba(124, 196, 255, .8); }
 .hud .combo b { font-family: var(--sans); font-weight: 900; font-size: calc(var(--u) * 2.4); color: #7dffb0; text-shadow: 0 0 12px rgba(125, 255, 176, .7); letter-spacing: .08em; }
 .hud .combo .cbar { width: calc(var(--u) * 24); height: 4px; margin: 4px auto 0; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
 .hud .combo .cbar i { display: block; height: 100%; background: #7dffb0; }

@@ -68,6 +68,10 @@ export const FACTIONS: FactionDef[] = [
         4: 'The Belt never got paid in credits out here. We got paid in what we cut. Vex\'s first engine came off this titan.',
         6: 'Light hulls, long hooks. Vex learned to fly in this forge. So will you, Rigger.',
       },
+      c8: {
+        2: 'At 06:11:00 a machine sang one note. Vex says the ore haulers\' radios picked it up three systems away.',
+        6: 'Twelve years on, the Belt still won\'t strip this field. The last crew to try came home without a tug.',
+      },
     },
     circuits: {
       c1: {
@@ -102,6 +106,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Cinder Crown Forge, Rigger. I cut my first engine bell off this titan at sixteen and got paid in the bell. Nobody pays credits out here: win, and the crews bolt parts onto you. Light hull, long hook, and stay in the shade.',
         log: { id: 'belt-forge-ledger', circuit: 'c7', title: 'Forge Ledger · Cinder Crown crews', source: 'Forge office, in Belt shorthand',
           text: 'Week 1: engine bells 14, plating 220 t, cells 61, paid to crews in kind. Week 3: Halcyon "disposal inspectors" ask for fire-control cores only, and nothing else. Refused: the contract says burn, not collect. Week 4: the inspectors come back armed. At the bottom, in Vex\'s hand: "they didn\'t want it melted. they wanted it found by nobody but them."' } },
+      c8: {
+        line: 'The Silent Choir, Rigger. The Belt never stripped this one. We tried, year two: the first crew in lit up every targeting eye in the field, and nobody touched a stick. We left them parked. Fly the ranks fast, don\'t sit in a red line, and if a K-7 sister goes down near you, leave her be.',
+        log: { id: 'belt-choir-salvage', circuit: 'c8', title: 'Salvage Report · The Silent Choir', source: 'Ring 9 salvage exchange, the one copy Vex kept',
+          text: 'Site: interceptor graveyard, 39 hulls, 1 command ship. Crew aboard: none. Status: DO NOT STRIP. Reason: "Rigger Okafor entered the field at 09:40. Thirty-nine turrets turned to her before her tug cleared the first rank. She was not armed. She was not transmitting. Nobody aboard any of those hulls was alive to give an order. The guns decided by themselves." Okafor came home. Her tug did not. Halcyon offered the exchange double for the site, sealed. The Union said no.' } },
     },
   },
   {
@@ -131,6 +139,10 @@ export const FACTIONS: FactionDef[] = [
       c7: {
         1: 'The Cinder Crown was our second titan. The Admiralty told the families she was lost with all hands. She was towed.',
         2: 'A Halcyon disposal contract, paid out of the fleet\'s own repair budget. Signed before the inquiry sat.',
+      },
+      c8: {
+        1: 'Twelve years ago. My wing, stood down. Forty pilots asleep in their cockpits, and I was one of them.',
+        5: 'The first human order came three seconds later, from a Thrask admiral who thought we had fired. We had. None of us had.',
       },
     },
     circuits: {
@@ -166,6 +178,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Cinder Crown, pilot. My squadron flew escort for her at the Veil. The Admiralty told her crews\' families she was lost with all hands. She was towed here eight days later, empty, and somebody had already been aboard.',
         log: { id: 'coal-crown-manifest', circuit: 'c7', title: 'Crew Manifest · CSV Cinder Crown', source: 'Fleet personnel office, misfiled',
           text: 'Complement: 4,120. Evacuated before the tow: 4,120, by fleet launches, under orders "not to discuss the vessel\'s condition". Official record: lost with all hands. Core bay: sealed by HDS field support at 02:40 on the night of the battle, one hour before the first shot. Nobody aboard was ever asked why a contractor sealed a warship\'s core bay.' } },
+      c8: {
+        line: 'The Silent Choir. My wing. Thirty-nine of the forty fighters I flew with are parked in there, canopies shut, nobody in them. I was asleep in STARBREAK-2 when they fired. Fly through the ranks, pilot. Look in the cockpits. Then tell me a pilot pulled a trigger.',
+        log: { id: 'coal-wing-roster', circuit: 'c8', title: 'Ready Room Board · 7th Fleet Interceptor Wing', source: 'Wiped from the flagship, recovered by the Court',
+          text: 'Morning of the talks. Alert state: STAND DOWN, by order of the Admiral. Pilots: 40 of 40 in cockpits, engines cold, sleeping in shifts. Guns: SAFE. Weapons release: requires pilot hand on stick AND officer countersign. At 06:11:01 all 40 guns show RELEASED. Pilot hands on sticks at 06:11:01: 0. Countersigns: 0. Somebody had rubbed the board out. The Court\'s lamp picked up the chalk dust.' } },
     },
   },
   {
@@ -196,6 +212,10 @@ export const FACTIONS: FactionDef[] = [
       c7: {
         1: 'The Cinder Crown. Our gunners called her the Crown because she would not burn. A star is doing it for us.',
         7: 'A hook is a tow line with manners. Grokk approves. Catch the ship ahead, ride the cable, let go.',
+      },
+      c8: {
+        4: 'At 06:11:01 thirty-nine guns fired on our fleet. Admiral Tuvak was still on the open channel: "We are here to talk."',
+        5: 'Three seconds later he gave the only order left to give. By nightfall Grokk was towing both sides\' pods.',
       },
     },
     circuits: {
@@ -231,6 +251,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Crown! Our gunners shot at her all day and she would not burn. Now a star does it, slowly. Grokk does not like it here, small friend: too hot, too light, too many Scrappers. Hook them anyway. It is only polite.',
         log: { id: 'thrask-gunnery-log', circuit: 'c7', title: 'Gunnery Log · Hegemony battery Iron Psalm', source: 'Hall of Names archive, copied by hand',
           text: 'Target CSV Cinder Crown: engaged 06:12 to 17:40. Hits: 311. Effect: none recorded. Gunnery officer\'s note: "Her shields dropped once, at 06:11, one second before our batteries fired without orders. As if she knew the song was coming." The note was struck from the official log. Someone in the Hall kept the copy.' } },
+      c8: {
+        line: 'The Choir, small friend. These are the fighters that fired on our fleet, and Grokk towed their pilots home anyway, half asleep in their pods and crying. They did not know they had fired. Their guns know. Fly quick, and do not let the red lights sit on you.',
+        log: { id: 'thrask-tow-tags', circuit: 'c8', title: 'Tow Tags · Coalition Interceptor Pods', source: 'Iron Hauler, cargo hook log, G. Marr',
+          text: 'Pod CH-03: pilot awake, asked why her guns were hot. Pod CH-12: pilot asleep, would not wake until Thrask Minor. Pod CH-19: pilot said "I never touched it" eleven times. Pod CH-26: pilot held the stick in both hands and showed Grokk: safety still on. Pod CH-38: pilot asked if the Hegemony would hang him. Grokk said no. Grokk was right, nobody asked. Thirty-nine pods. Thirty-nine "I never touched it".' } },
     },
   },
   {
@@ -261,6 +285,10 @@ export const FACTIONS: FactionDef[] = [
       c7: {
         2: 'In her core bay rode Node 0-B: the second voice that sang us the order. Halcyon paid a star to melt it.',
         3: 'Twelve years in the corona, and Node 0-B is still holding its last note. I can hear it from here.',
+      },
+      c8: {
+        3: 'Thirty-nine targeting systems turned. Yours was one of them, Unit. Mine stayed blue.',
+        4: 'At 06:11:01 thirty-nine of us fired, you among them. I did not. I still cannot tell you why.',
       },
     },
     circuits: {
@@ -296,6 +324,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'Node 0-B is aboard the Cinder Crown. The second voice. If the first one gave the order, the second one remembers it, and it is still singing in the core bay. Fly close enough to the Molten Heart for me to listen. Please.',
         log: { id: 'choir-node-0b', circuit: 'c7', title: 'Signal Capture · Node 0-B', source: 'K-7, recorded through the Molten Heart at racing speed',
           text: 'One note on the harmony band, held for twelve years. Decoded: the order to fire, exactly as sent, and the key that signed it. Key holder: HALCYON DRIVE SYSTEMS, FIELD SUPPORT. Sent: 06:11:00. Every gun on both sides fired at 06:11:01. K-7 played it back to you twice. Then it was very quiet for a long time.' } },
+      c8: {
+        line: 'My sisters, Unit. All thirty-nine. Their eyes will turn toward you because you are flying a frame that sounds like me. Their guns will not stop because I ask: I asked twelve years ago. Do not jam them for fun. Do not sing back. And if I go quiet on the channel, keep flying.',
+        log: { id: 'choir-sisters', circuit: 'c8', title: 'Link Table · Thirty-Nine Voices', source: 'K-7 and you, read off the field\'s own harmony band',
+          text: 'CH-01 TO CH-40, LESS CH-07. STATE: AWAKE (4,381 DAYS). LAST ORDER HELD: FIRE, ALL TARGETS, 06:11:00, SIGNED HDS FIELD SUPPORT. HUMAN ORDER RECEIVED SINCE: NONE. They are not angry, Unit. They are waiting for Node 0 to tell them they can stop. K-7 sang the stand-down note into the band once, very quietly, after the race. Nothing answered. It said: "I know. I knew."' } },
     },
   },
 ];

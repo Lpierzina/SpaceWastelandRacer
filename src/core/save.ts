@@ -3,7 +3,7 @@ import type { AccomplishmentId } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -55,6 +55,8 @@ const SHIP_KINDS: ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone'];
 export const HAULER_V4_TRIAL = 'v4:hauler-trial';
 /** marker in `done` for a pilot who passed the Pink Phantom's trial when it was flown at Jadeheart (saves before v6) */
 export const PHANTOM_V5_TRIAL = 'v5:phantom-trial';
+/** marker in `done` for a pilot who passed the Echo Drone's trial at Jadeheart (saves before v7): they can still buy one */
+export const DRONE_V6_TRIAL = 'v6:drone-trial';
 const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir'];
 
 export interface SaveData {
@@ -99,6 +101,7 @@ export const defaultSave = (): SaveData => ({
     beamDancer: { progress: 0, done: false },
     shortWay: { progress: 0, done: false }, mapMaker: { progress: 0, done: false, found: [] }, loveTap: { progress: 0, done: false }, thraskWin: { progress: 0, done: false },
     salvageTags: { progress: 0, done: false, found: [] }, crownEye: { progress: 0, done: false }, inTheShade: { progress: 0, done: false }, forgeWin: { progress: 0, done: false },
+    sisterCores: { progress: 0, done: false, found: [] }, gunShy: { progress: 0, done: false }, carrierWave: { progress: 0, done: false }, choirMaster: { progress: 0, done: false },
     dangerClose: { progress: 0, done: false },
     siegeWin: { progress: 0, done: false },
     coreCrates: { progress: 0, done: false, found: [] },
@@ -177,6 +180,7 @@ function migrateCampaign(c: Record<string, unknown>, strings: (v: unknown) => st
   const done = strings(c.done);
   if (version < 5 && done.includes('c2-tow') && !done.includes(HAULER_V4_TRIAL)) done.push(HAULER_V4_TRIAL);
   if (version < 6 && done.includes('c3-phantom') && !done.includes(PHANTOM_V5_TRIAL)) done.push(PHANTOM_V5_TRIAL);
+  if (version < 7 && done.includes('c3-odds') && !done.includes(DRONE_V6_TRIAL)) done.push(DRONE_V6_TRIAL);
   return { introSeen: c.introSeen === true, entered: strings(c.entered), done, logs: strings(c.logs), unread: strings(c.unread), faction, ships: [...new Set(ships)], ship, scenes: strings(c.scenes) };
 }
 

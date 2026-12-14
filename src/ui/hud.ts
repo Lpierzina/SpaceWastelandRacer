@@ -1,5 +1,5 @@
 import { FLIGHT, type Race, type Ship } from '../game/race';
-import type { Bend, Track } from '../game/track';
+import { Track, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
 import { h } from './menu';
@@ -18,7 +18,7 @@ export const fmtTime = (t: number) => {
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
 /** sections worth a heads-up before you fly into them */
-const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours' };
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours', formation: 'parked interceptors · weave the ranks', gallery: 'gun locks · dodge the red line', cathedral: 'columns & arcing discharges', choir: 'carrier wave · ride the centre', volley: 'Node 0 · every gun fires at once' };
 /** which way a route lies on screen, from its angle in the cross-section (0 = right, counter-clockwise) */
 const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
 export const routeArrow = (a: number) => ARROWS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
@@ -231,6 +231,24 @@ export class Hud {
       else if (fl.on) { flareTxt = shade ? 'IN THE SHADE' : 'FLARE · TAKE COVER'; flareCls = shade ? 'fl-shade' : 'fl-warn'; }
       else if (fl.charge > 0) { const p = fl.flare.pulse, left = (1 - fl.charge) * p.warn; flareTxt = `FLARE IN ${left.toFixed(1)}${shade ? ' · COVERED' : ' · TAKE COVER'}`; flareCls = shade ? 'fl-shade' : 'fl-warn'; }
     }
+    // the Silent Choir: who has you locked, the carrier wave, and Node 0's volley
+    if (!flareTxt && !player.finished && (tr.guns.length || tr.choirs.length)) {
+      const mine = tr.guns.find(g => { const L = race.gunLocks[g.id]; return L.target === player && L.jammedUntil <= race.time && Math.abs(tr.delta(player.progress, g.s)) < 700; });
+      if (mine) {
+        const L = race.gunLocks[mine.id], st = Track.pulseState(mine.pulse, race.time), name = `CH-${String(mine.serial).padStart(2, '0')}`;
+        if (mine.volley && st.charge > 0) { flareTxt = `NODE 0 · ALL GUNS · ${name} LOCKED`; flareCls = 'lk-lock'; }
+        else if (L.locked) { flareTxt = `LOCKED ON · ${name} · MOVE`; flareCls = 'lk-lock'; }
+        else { flareTxt = `TARGETED · ${name}`; flareCls = 'lk-track'; }
+      }
+      const cw = !flareTxt ? tr.choirAt(player.progress, race.time) : null;
+      if (cw) {
+        const inSec = tr.delta(cw.ch.s0, player.progress) >= 0, inChan = Math.hypot(player.x, player.y) < cw.ch.r;
+        if (cw.on && inSec && player.progress < cw.hot1 + 40 && cw.front > player.progress - 400) { flareTxt = inChan ? 'PULSE · GET OUT' : 'PULSE · HOLD OUTSIDE'; flareCls = inChan ? 'fl-burn' : 'fl-shade'; }
+        else if (cw.charge > 0) { flareTxt = `PULSE IN ${((1 - cw.charge) * cw.ch.pulse.warn).toFixed(1)}${inChan ? ' · DUCK OUT' : ''}`; flareCls = 'fl-warn'; }
+        else if (inSec) { flareTxt = inChan ? 'CARRIER WAVE · RIDING' : 'CARRIER WAVE · INTO THE RINGS'; flareCls = 'ch-ride'; }
+        else { flareTxt = 'CARRIER WAVE · RIDE THE CENTRE'; flareCls = 'ch-ride'; }
+      }
+    }
     this.flare.textContent = flareTxt; this.flare.className = `flare ${flareTxt ? 'show' : ''} ${flareCls}`;
     // near-miss combo meter: drains over the combo window
     const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
@@ -428,6 +446,11 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'rings': return '#ffc040';
     case 'flare': return '#fff0b0';
     case 'heart': return '#ff4a1a';
+    case 'formation': return '#ff6070';
+    case 'gallery': return '#ff2a3a';
+    case 'cathedral': return '#9ac8ff';
+    case 'choir': return '#7cc4ff';
+    case 'volley': return '#ff4050';
     default: return '#ffb05a';
   }
 }
