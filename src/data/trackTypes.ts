@@ -1,10 +1,20 @@
-import type { AbilityId } from './racers';
+import type { AbilityId, ShipKind } from './racers';
 /** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
-export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire' | 'crusher' | 'storm' | 'doors' | 'tractor';
+export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'fork';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
 export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring'
-  | 'tailings' | 'conveyor' | 'massDriver' | 'smelter' | 'spines' | 'archive' | 'picket' | 'catapult';
+  | 'tailings' | 'conveyor' | 'massDriver' | 'smelter' | 'spines' | 'archive' | 'picket' | 'catapult'
+  | 'boneyard' | 'towRail';
+
+/**
+ * How a route through a fork flies (Thrask Minor): 'scrap' a tight debris run, 'clear' the long way round with boost
+ * pads, 'heavy' a dive into thick air (drag, hull squeeze), 'crane' swinging crane loads, 'pods' drifting pods and
+ * salvage, 'hall' statues to weave between.
+ */
+export type RouteStyle = 'scrap' | 'clear' | 'heavy' | 'crane' | 'pods' | 'hall';
+/** One way through a fork. `mult`: how far each unit flown counts along the track (above 1 = a shortcut). `risk` 0..1, for the AI. */
+export interface RouteDef { name: string; style: RouteStyle; mult: number; risk: number }
 
 export interface SectionDef {
   kind: SectionKind;
@@ -13,10 +23,14 @@ export interface SectionDef {
   from: number;
   to: number;
   theme?: SectionTheme;
+  /** fork sections: divider walls split the tube into these routes (in order round the tube from `split`) */
+  routes?: RouteDef[];
+  /** fork sections: the angle of the first divider wall (radians in the cross-section, 0 = right, PI/2 = up) */
+  split?: number;
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {
@@ -59,6 +73,14 @@ export interface TrackDef {
   station?: { at: number; name: string };
   /** a naval anchorage the track flies through (Track 05): its hub sits beside the track at `at` (control-point index space) */
   anchorage?: { at: number; name: string };
+  /** the hauler yards the track starts in (Track 06): where along the track, in control-point index space */
+  yards?: { at: number; name: string };
+  /** every racer on the grid flies this hull (Thrask Minor: Iron Haulers only) */
+  hull?: ShipKind;
+  /** prize money multiplier for racing here (Thrask Minor: the clans put up the richest purse in the Championship) */
+  purse?: number;
+  /** local rules: contact allowed. Every AI leans on rivals alongside and tries to put them into the debris */
+  brawl?: boolean;
   /** the ability this track suits: it charges twice per lap here, for anyone flying it */
   affinity?: AbilityId;
   /** why, in one line */

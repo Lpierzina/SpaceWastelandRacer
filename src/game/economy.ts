@@ -17,4 +17,5 @@ export function buyNext(save: SaveData, cat: PartCategory): BuyResult {
   return { ok: true, part: t, save: { ...save, credits: save.credits - t.price, owned: { ...save.owned, [cat]: t.tier } } };
 }
 
-export const prizeFor = (place: number): number => PRIZES[place - 1] ?? PRIZES[PRIZES.length - 1];
+/** prize money for a place; `purse` multiplies it (a track's TrackDef.purse: Thrask Minor pays the most) */
+export const prizeFor = (place: number, purse = 1): number => Math.round((PRIZES[place - 1] ?? PRIZES[PRIZES.length - 1]) * purse);

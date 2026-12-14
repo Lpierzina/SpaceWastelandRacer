@@ -1,6 +1,6 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
-import { Track, gustScale, type Obstacle, type Pickup } from './track';
+import { FORK, Track, gustScale, type Fork, type Obstacle, type Pickup, type Route } from './track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
@@ -25,6 +25,8 @@ export const FLIGHT = {
   scrapeSpeedKeep: 0.94, scrapeKnock: 22, scrapeDamage: 0.3,
   /** passing this close (beyond contact distance) without touching counts as a near miss */
   nearMissMargin: 6, nearMissBoost: 0.07,
+  /** a near miss also kicks the speed up (units/s, more with the combo), up to this share over top speed; it fades like any overspeed */
+  nearMissKick: 10, nearMissKickCombo: 3, nearMissKickCap: 1.15,
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
@@ -66,7 +68,11 @@ export const ABILITY = {
   empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5 },
 };
 const RESPAWN_TIME = 3;
-const GATE_PENALTY = 2;
+/** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */
+export const BUMP = 18;
+const mass = (s: Ship) => 1 + s.st.stats.armor * 0.08;
+/** a missed gate costs you on the spot: speed and boost (the finishing order is the order ships cross the line) */
+export const GATE_MISS = { speed: 0.8, boost: 0.2 };
 
 export class Ship {
   readonly id: number;
@@ -94,7 +100,6 @@ export class Ship {
   lastGateX = 0; lastGateY = 0;
   finished = false;
   finishTime = 0;
-  penalty = 0;
   lapStart = 0;
   lapTimes: number[] = [];
   respawn = 0;
@@ -110,6 +115,9 @@ export class Ship {
   aiSpeed = 1;
   private shortcutDist = 0;
   private inReactor = false;
+  /** the fork the ship is in and the route it is on (Thrask Minor), and every route it has flown (`fork:route`) */
+  fork: Fork | null = null; route: Route | null = null;
+  readonly routesTaken = new Set<string>();
   readonly collected = new Set<string>();
   readonly hitCooldown = new Map<number, number>();
   wallTime = 0;
@@ -141,8 +149,8 @@ export class Ship {
   abilityPerLap = 1; trackLen = 1;
   /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
   abilityHits = 0;
-  /** debris smashed (ram charge or ram plow) */
-  smashCount = 0;
+  /** debris smashed (ram charge or ram plow), rivals shoved with a ram charge */
+  smashCount = 0; shoves = 0;
   readonly phasedSeen = new Set<number>();
   hookTarget: Ship | null = null;
   /** seconds left of being jammed by an EMP pulse */
@@ -159,7 +167,8 @@ export class Ship {
     this.hull = st.maxHull; this.shield = st.shieldHits;
   }
   get hullFrac() { return this.hull / this.st.maxHull; }
-  get totalTime() { return this.finishTime + this.penalty; }
+  /** race time at the line (missed gates cost speed during the race, not time after it) */
+  get totalTime() { return this.finishTime; }
 
   /** called by Race; separate method so the reactor bookkeeping stays private */
   trackReactor(inside: boolean, inLane: boolean, ds: number, sectionLen: number): boolean {
@@ -171,6 +180,15 @@ export class Ship {
       this.shortcutDist = 0;
     }
     return counted;
+  }
+  /** called by Race each step with the fork and route the ship is in; true when it leaves a fork by a short route */
+  trackFork(f: Fork | null, rt: Route | null): boolean {
+    if (f) { this.fork = f; this.route = rt; return false; }
+    const was = this.route, wf = this.fork; this.fork = this.route = null;
+    if (!was || !wf) return false;
+    this.routesTaken.add(`${wf.id}:${was.index}`);
+    if (was.mult > 1) { this.shortcuts++; return true; }
+    return false;
   }
   get ability(): AbilityId { return this.racer.ability; }
   /** which charge of the race we are in: the lap, or the half lap when the track suits the ability */
@@ -192,7 +210,7 @@ export type RaceEvent =
   | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean }
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
-  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number }
+  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number; kick: number }
   | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number }
@@ -295,6 +313,13 @@ export class Race {
         if (inLane) { ds *= 1.45; sh.hull -= sh.st.reactorDrain * dt; }
       }
       if (sh.trackReactor(inReactor, inLane, fwd, sec ? sec.s1 - sec.s0 : 1)) this.events.push({ type: 'shortcut', ship: sh });
+      // forks: the route you are on sets how far you get (a short route counts for more), and thick air drags
+      const fk = tr.forkAt(sh.progress), rt = fk ? Track.routeAt(fk, sh.x, sh.y) : null;
+      if (rt) {
+        ds *= rt.mult;
+        if (rt.style === 'heavy') { sh.v -= sh.v * FORK.heavyDrag * dt; sh.hull -= FORK.heavyDrain * sh.st.damageMult * dt; }
+      }
+      if (sh.trackFork(fk, rt)) this.events.push({ type: 'shortcut', ship: sh });
       sh.progress += ds;
       // gates: through the middle is a perfect gate
       while (!sh.finished) {
@@ -308,7 +333,7 @@ export class Race {
           if (perfect) { sh.perfectGates++; sh.credits += credits; sh.styleCredits += credits; }
           sh.boost = Math.min(1, sh.boost + 0.07 + (perfect ? FLIGHT.perfectGateBoost : 0));
           this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits });
-        } else { sh.penalty += GATE_PENALTY; sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
+        } else { sh.v *= GATE_MISS.speed; sh.boost = Math.max(0, sh.boost - GATE_MISS.boost); sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
         sh.lastGateProgress = gp; sh.lastGateX = g.cx; sh.lastGateY = g.cy;
         sh.nextGate++;
         if (sh.nextGate >= tr.gates.length) { sh.nextGate = 0; sh.gateLap++; }
@@ -375,6 +400,41 @@ export class Race {
     sh.y += (sh.v * Math.sin(sh.pitch) + sh.vy) * dt;
     const damp = Math.exp(-F.slideDamping * dt); sh.vx *= damp; sh.vy *= damp;
     this.flightEdge(sh, dt);
+    this.forkWalls(sh);
+  }
+
+  /**
+   * Forks: the divider walls and the central column keep a ship in its route. Flying into one turns the nose back
+   * along it and scrubs speed, like the tube wall (the noses where the walls start are solid: see Track.generateForks).
+   */
+  private forkWalls(sh: Ship) {
+    const f = this.track.forkAt(sh.progress); if (!f) return;
+    const W = FORK.wall + 4, H = FORK.hub + 4, r = Math.hypot(sh.x, sh.y);
+    if (r < H) {
+      const a = r > 0.1 ? Math.atan2(sh.y, sh.x) : (sh.route ?? Track.routeAt(f, sh.x, sh.y)).mid;
+      sh.x = Math.cos(a) * H; sh.y = Math.sin(a) * H;
+      this.wallContact(sh, -Math.cos(a), -Math.sin(a));
+    }
+    for (const d of f.dividers) {
+      const ux = Math.cos(d), uy = Math.sin(d);
+      if (sh.x * ux + sh.y * uy <= 0) continue;
+      const lat = -sh.x * uy + sh.y * ux; if (Math.abs(lat) >= W) continue;
+      const side = lat >= 0 ? 1 : -1, shift = side * W - lat;
+      sh.x -= uy * shift; sh.y += ux * shift;
+      this.wallContact(sh, uy * side, -ux * side);
+    }
+  }
+
+  /** a ship against a wall whose normal (into the wall) is (nx, ny): turn the nose off it, stop the slide into it */
+  private wallContact(sh: Ship, nx: number, ny: number) {
+    const out = sh.yaw * nx + sh.pitch * ny;
+    if (out > 0) {
+      sh.yaw -= nx * out; sh.pitch -= ny * out;
+      sh.v *= 1 - Math.min(0.25, out * 0.3);
+      if (out > 0.15) sh.hull -= (1 + out * 6) * sh.st.damageMult;
+    }
+    const vr = sh.vx * nx + sh.vy * ny; if (vr > 0) { sh.vx -= vr * nx; sh.vy -= vr * ny; }
+    if (this.time - sh.wallTime > 0.5) { sh.wallTime = this.time; this.events.push({ type: 'wall', ship: sh }); }
   }
 
   /** Soft edge of the flight zone: the nose is turned back toward the middle; flying into the hard edge scrubs speed. */
@@ -492,7 +552,10 @@ export class Race {
         const credits = FLIGHT.nearMissCredits * sh.combo;
         sh.credits += credits; sh.styleCredits += credits;
         sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost * (1 + 0.15 * (sh.combo - 1)));
-        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits });
+        // and a kick of speed: threading debris is the fast way through it
+        const cap = sh.st.maxSpeed * sh.aiSpeed * FLIGHT.nearMissKickCap, was = sh.v;
+        if (sh.v < cap) sh.v = Math.min(cap, sh.v + FLIGHT.nearMissKick + FLIGHT.nearMissKickCombo * (sh.combo - 1));
+        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
       if (sh.ramming) { // shields up: smash debris, shrug off barrels and beams
@@ -592,12 +655,14 @@ export class Race {
       if (d > reach || d === 0) continue;
       const push = (reach - d) * 0.5, nx = dx / d, ny = dy / d;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
-      a.vx -= nx * 25; a.vy -= ny * 25; b.vx += nx * 25; b.vy += ny * 25;
+      // a heavy hull shoves harder: an Iron Hauler leaning on you is felt
+      const ka = BUMP * mass(b), kb = BUMP * mass(a);
+      a.vx -= nx * ka; a.vy -= ny * ka; b.vx += nx * kb; b.vy += ny * kb;
       if (a.st.perk === 'ramPlow') b.v *= 0.92; if (b.st.perk === 'ramPlow') a.v *= 0.92;
       // a ram charge shoves the other ship off its line and takes its speed
       const shove = (r: Ship, v: Ship, sx: number, sy: number) => {
         if (!r.ramming || v.ramming || v.rammedUntil > this.time) return;
-        v.rammedUntil = this.time + 1; r.abilityHits++; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
+        v.rammedUntil = this.time + 1; r.abilityHits++; r.shoves++; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
         this.events.push({ type: 'rammed', ship: r, victim: v });
       };
       shove(a, b, nx, ny); shove(b, a, -nx, -ny);

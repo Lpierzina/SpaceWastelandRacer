@@ -10,6 +10,7 @@ import { disposeTree } from './dispose';
 import { anchorage, blastDoors, catapult, corvaneMaterials, dockingSpines, mooredFleet, tractorField, PINK, type CorvaneMaterials } from './corvane';
 import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
 import type { Crusher } from '../game/track';
+import { forkPiece, marrYards, thraskMaterials, towRail, type ThraskMaterials } from './thrask';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -58,6 +59,7 @@ export class World {
   private animators: Animator[] = [];
   private beltMats: BeltMaterials | null = null;
   private corv: CorvaneMaterials | null = null;
+  private thr: ThraskMaterials | null = null;
   private low = false;
   /** a crusher's jaws just slammed shut (for sound and camera shake) */
   onSlam: ((c: Crusher, distance: number) => void) | null = null;
@@ -74,6 +76,7 @@ export class World {
     this.pal = THEMES[track.def.theme]; this.env = env;
     if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
     if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
+    if (track.def.theme === 'thrask') this.thr = thraskMaterials(env);
     this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
@@ -379,6 +382,9 @@ export class World {
       this.group.add(mooredFleet(tr, this.glowTex, rand, this.low));
       return;
     }
+    // Thrask Minor: the Clan Marr hauler yards round the start (and the usual wrecks, waiting for the breakers)
+    if (this.thr && tr.def.yards) this.addPiece(marrYards(tr, tr.def.yards.at / tr.def.points.length * tr.length, this.thr, this.glowTex, this.env, rand, this.low,
+      (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
     const ash = this.beltMats;
     if (ash) {
       // the Ashfall Belt: its rocks, Mining Ring 9 (the track threads it), and wrecks being cut up for scrap
@@ -418,6 +424,12 @@ export class World {
         if (sec.kind === 'tractor') { this.addPiece(tractorField(tr, sec, tr.tractors.filter(t => t.s >= sec.s0 && t.s <= sec.s1), corv, this.glowTex)); continue; }
         if (sec.kind === 'shards' && sec.theme === 'spines') this.group.add(dockingSpines(tr, sec, corv, this.glowTex, rand));
         if (sec.kind === 'ionRail' && sec.theme === 'catapult') { this.addPiece(catapult(tr, sec, corv, this.glowTex)); continue; }
+      }
+      const thr = this.thr;
+      if (thr) {
+        const fork = sec.kind === 'fork' ? tr.forks.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
+        if (fork) { this.addPiece(forkPiece(tr, fork, tr.obstacles.filter(o => o.stone), thr, this.glowTex, this.low)); continue; }
+        if (sec.kind === 'ionRail' && sec.theme === 'towRail') this.addPiece(towRail(tr, sec, thr, this.glowTex, rand));
       }
       if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand)); continue; }
       const ash = this.beltMats ?? (this.beltMats = beltMaterials(this.env));

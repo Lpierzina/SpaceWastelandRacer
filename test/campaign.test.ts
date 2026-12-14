@@ -11,7 +11,10 @@ const run = (o: Partial<RunSummary> = {}): RunSummary => ({
   abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, crusherHits: 0, stormHits: 0, doorsHits: 0, tractorHits: 0, ship: 'scrap',
   order: ['nyla', 'you', 'vex', 'grokk', 'k7'], racerId: 'you', ...o,
 });
-const claim = (save: SaveData, circuit: string) => applyMission(save, MISSIONS.find(m => m.circuit === circuit && m.claim)!, run({ place: 1, order: ['you', 'vex', 'nyla', 'grokk', 'k7'] })).save;
+const claim = (save: SaveData, circuit: string) => {
+  const m = MISSIONS.find(m => m.circuit === circuit && m.claim)!;
+  return applyMission(save, m, run({ place: 1, order: ['you', 'vex', 'nyla', 'grokk', 'k7'], ...(m.ship ? { ship: m.ship } : {}) })).save;
+};
 
 describe('campaign data', () => {
   it('plans ten circuits with rising entry fees; the first is free', () => {
@@ -74,9 +77,9 @@ describe('campaign progress', () => {
   });
   it('the circuit after the last built one is planned, not for sale', () => {
     let s = defaultSave();
-    for (const c of ['c1', 'c2', 'c3', 'c4', 'c5']) { s = { ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, c] } }; s = claim(s, c); }
-    expect(circuitState(s, CIRCUITS[5])).toBe('planned');
-    expect(enterCircuit({ ...s, credits: 1e6 }, 'c6')).toEqual({ ok: false, reason: 'planned' });
+    for (const c of ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']) { s = { ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, c] } }; s = claim(s, c); }
+    expect(circuitState(s, CIRCUITS[6])).toBe('planned');
+    expect(enterCircuit({ ...s, credits: 1e6 }, 'c7')).toEqual({ ok: false, reason: 'planned' });
   });
 });
 

@@ -45,10 +45,10 @@ describe('race', () => {
     expect(sh.finished).toBe(true);
     expect(laps).toBe(1);
     expect(gates + missed).toBe(track.gates.length);
-    expect(sh.penalty).toBe(missed * 2);
+    expect(sh.missedGates).toBe(missed);
   });
 
-  it('orders ships by progress, finished ships by total time', () => {
+  it('orders ships by progress, finished ships in the order they crossed the line', () => {
     const race = new Race(track, 3);
     const a = race.addShip(RACERS[0], shipStats(RACERS[0]), true);
     const b = race.addShip(RACERS[1], shipStats(RACERS[1]), false);
@@ -56,9 +56,21 @@ describe('race', () => {
     a.progress = 100; b.progress = 500; c.progress = 300;
     race.updateOrder();
     expect(race.order.map(s => s.racer.id)).toEqual(['nyla', 'grokk', 'vex']);
-    a.finished = c.finished = true; a.finishTime = 100; c.finishTime = 99; c.penalty = 4;
+    a.finished = c.finished = true; a.finishTime = 100; c.finishTime = 99;
     race.updateOrder();
-    expect(race.order.map(s => s.racer.id)).toEqual(['vex', 'grokk', 'nyla']);
+    expect(race.order.map(s => s.racer.id)).toEqual(['grokk', 'vex', 'nyla']);
+  });
+
+  it('the first ship across the line wins, however many gates it missed, and stays ahead of stragglers', () => {
+    const race = new Race(track, 1);
+    const p = race.addShip(RACERS[0], shipStats(RACERS[0]), true);
+    const rivals = [1, 2, 3].map(i => race.addShip(RACERS[i], shipStats(RACERS[i]), false));
+    p.finished = true; p.finishTime = 100; p.missedGates = 9;
+    rivals[0].finished = true; rivals[0].finishTime = 100.5;
+    race.time = 101; rivals[1].progress = track.length * 0.98; rivals[2].progress = track.length * 0.99;
+    race.finishStragglers();
+    expect(race.placeOf(p)).toBe(1);
+    expect(race.order.slice(1).every(s => s.totalTime > p.totalTime)).toBe(true);
   });
 
   it('AI pilots can complete a full 3-lap race in a sensible time', () => {

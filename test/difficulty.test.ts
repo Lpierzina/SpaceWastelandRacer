@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Track, type Obstacle } from '../src/game/track';
+import { FORK, Track, type Obstacle, type Route } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
 import type { TrackDef } from '../src/data/trackTypes';
 import { Race, idleControls, steerToward, type Controls } from '../src/game/race';
@@ -19,6 +19,13 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
   return (dt: number): Controls => {
     const g = tr.gates[sh.nextGate];
     let tx = g.cx, ty = g.cy;
+    // forks (Track 06): take the shortest route, the hardest one, and fly down the middle of it
+    const nf = tr.nextFork(sh.progress, 300);
+    let route: Route | null = null;
+    if (nf) {
+      route = nf.dist <= 0 ? Track.routeAt(nf.fork, sh.x, sh.y) : nf.fork.routes.reduce((a, b) => (b.mult > a.mult ? b : a));
+      const rr = (FORK.hub + R) / 2; tx = Math.cos(route.mid) * rr; ty = Math.sin(route.mid) * rr;
+    }
     const look = sh.v * horizon, sw = tr.wrap(sh.progress);
     if (look > 0) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, near)) {
       if (race.smashed.has(o.id) || tr.delta(sw, o.s) < 0) continue;
@@ -27,6 +34,7 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
       if (d < clear) { const k = (clear - d) / Math.max(d, 0.5); tx += (d > 0.5 ? dx : (sh.x >= ox ? 1 : -1)) * k * 1.2; ty += (d > 0.5 ? dy : 0) * k * 1.2; }
     }
     const lim = R - 9, t2 = Math.hypot(tx, ty); if (t2 > lim) { tx *= lim / t2; ty *= lim / t2; }
+    if (route) [tx, ty] = Track.intoRoute(route, tx, ty, R);
     noiseT -= dt; if (noiseT <= 0) { noiseT = 0.5 + rand(); noise = (rand() - 0.5) * 8; }
     // a human holds the stick where the nose should point (no twitchy corrections) and anticipates their own lag
     const [sx, sy] = steerToward(tr, sh, tx + noise, ty, 0.45, delay, 0);

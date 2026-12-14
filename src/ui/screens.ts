@@ -50,6 +50,8 @@ export interface ResultData {
   rows: ResultRow[];
   place: number;
   prize: number;
+  /** prize money multiplier of the track (Thrask Minor's clan purse) */
+  purse?: number;
   salvageCredits: number;
   /** credits earned by flying well: near-miss combos and perfect gates */
   styleCredits: number; nearMisses: number; bestCombo: number; perfectGates: number;
@@ -74,7 +76,7 @@ function trackMap(def: TrackDef) {
     ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
-const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8' };
+const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a' };
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 
@@ -114,6 +116,7 @@ export class Screens {
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
         <div class="perk">${t.blurb}</div>${t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
+        ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
@@ -213,7 +216,7 @@ export class Screens {
     const sp = () => Math.max(0, RACE_SPEEDS.findIndex(r => Math.abs(r.value - s.raceSpeed) < 0.01));
     const speedLabel = () => `${RACE_SPEEDS[sp()].label} ${pct(RACE_SPEEDS[sp()].value)}`;
     const stepSpeed = (d: number) => { s.raceSpeed = RACE_SPEEDS[Math.min(RACE_SPEEDS.length - 1, Math.max(0, sp() + d))].value; apply(9); };
-    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist' | 'cornerCalls', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
+    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist' | 'cornerCalls' | 'vibration', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
     const items: Item[] = [
       vol('master', 0), vol('music', 1), vol('sfx', 2),
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(2, qs.indexOf(s.quality) + 1)]; apply(3); }),
@@ -222,13 +225,14 @@ export class Screens {
       tog('Steering assist', 'steeringAssist', 8),
       row('Race speed', speedLabel(), () => stepSpeed(-1), () => stepSpeed(1)),
       tog('Corner calls', 'cornerCalls', 10),
+      tog('Vibration', 'vibration', 11),
     ];
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(11));
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(12));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(12); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(12); }));
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(13); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(13); }));
     }
     items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');
@@ -258,7 +262,7 @@ export class Screens {
     const t = h('table', 'res');
     t.innerHTML = r.rows.map((row, i) => `<tr class="${row.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td style="color:${row.color}">●</td><td>${row.name}</td><td class="n">${fmtTime(row.time)}</td></tr>`).join('');
     const earn = h('div', 'panel earn');
-    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b><br>Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
+    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b>${r.purse && r.purse > 1 ? ` <span class="dim">(clan purse ×${r.purse})</span>` : ''}<br>Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
       Flying bonus: <b>${credits(r.styleCredits)}</b> <span class="dim">(${r.nearMisses} near misses · best combo ×${r.bestCombo} · ${r.perfectGates} perfect gates)</span><br>
       ${r.accomplishmentsDone.map(m => `★ Accomplishment: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>

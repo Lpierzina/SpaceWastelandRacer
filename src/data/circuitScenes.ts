@@ -34,6 +34,20 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
       { t0: 33.8, t1: 38.2, text: 'CIRCUIT 05 · CORVANE STATION', big: true },
     ],
   },
+  c6: {
+    circuit: 'c6', title: 'Heavy Iron', length: 42.4,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'THRASK MINOR · 3.1 G', big: true },
+      { t0: 4.8, t1: 9.0, text: 'A heavyworld. The air can crush a hull, so the Thrask learned to build hulls it can\'t.' },
+      { t0: 9.4, t1: 13.6, text: 'Clan Marr has built haulers here for nine hundred years. Tugs, ore-movers, lifeboat towers.' },
+      { t0: 14.0, t1: 18.2, text: 'When the Hegemony sailed for Lyra\'s Veil, it took the haulers too, and drafted their crews.' },
+      { t0: 18.6, t1: 22.8, text: 'Grokk Marr was twenty-two. A Logistics Corps tug: no guns, a tow line, orders to wait.' },
+      { t0: 23.2, t1: 27.4, text: 'When the guns stopped, he towed lifeboats out of the wreckage for three days. Both sides\' lifeboats.' },
+      { t0: 27.8, t1: 32.0, text: 'The Hegemony\'s inquiry found that the Coalition\'s machines fired first. The matter was closed.' },
+      { t0: 32.4, t1: 36.6, text: 'It never asked who sold the Hegemony its own guns, or why they sang the same song.' },
+      { t0: 37.4, t1: 41.8, text: 'CIRCUIT 06 · THRASK MINOR', big: true },
+    ],
+  },
 };
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];

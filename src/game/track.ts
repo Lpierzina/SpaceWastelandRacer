@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import type { SectionKind, SectionTheme, TitanDef, TrackDef } from '../data/trackTypes';
+import type { RouteDef, SectionKind, SectionTheme, TitanDef, TrackDef } from '../data/trackTypes';
 import { rng } from '../core/rng';
 
 export interface Gate { index: number; s: number; cx: number; cy: number }
@@ -27,6 +27,8 @@ export interface Obstacle {
   belt?: Belt;
   /** turns with a blast door about the tube's axis: (x, y) is where it sits when the door's angle is 0 */
   door?: Door;
+  /** a name stone in the Hall of Names (Thrask Minor): drawn by the hall, not as debris */
+  stone?: boolean;
 }
 /**
  * A blast door across the tube (Hangar Run): a disc with one wide opening and a hub in the middle, turning about the
@@ -52,6 +54,19 @@ export interface TitanPlacement { def: TitanDef; s: number }
 export type PickupKind = 'salvage' | 'boostPad' | 'blackBox';
 export interface Pickup { id: number; kind: PickupKind; s: number; x: number; y: number; tag?: string }
 export interface Section { kind: SectionKind; name: string; s0: number; s1: number; theme?: SectionTheme }
+/** One way through a fork: the sector of the cross-section between two divider walls, from angle a0 to a1 (a1 > a0). */
+export interface Route extends RouteDef { index: number; a0: number; a1: number; mid: number }
+/**
+ * A fork (Thrask Minor): divider walls run from a central column out to the tube wall, from s0 to s1, splitting the
+ * tube into routes. Pick one at the noses (where the walls start: hitting one head-on is a crash); once in, the walls
+ * keep you there until they end.
+ */
+export interface Fork { id: number; name: string; s0: number; s1: number; routes: Route[]; dividers: number[] }
+/** Fork geometry and rules: divider half-width, central column radius, drag and hull squeeze in thick air (the Skim). */
+export const FORK = { wall: 5, hub: 12, heavyDrag: 0.2, heavyDrain: 3 };
+const TAU = Math.PI * 2;
+/** an angle brought into [base, base + 2PI) */
+const angleFrom = (a: number, base: number) => base + ((((a - base) % TAU) + TAU) % TAU);
 /**
  * A bend worth calling out, for the HUD's corner callouts and the chevron boards on the outside wall.
  * `dx, dy`: which way it turns in the cross-section (unit vector, +x right, +y up). `turn`: total turn, radians.
@@ -63,6 +78,7 @@ export interface Bend { s0: number; s1: number; dx: number; dy: number; turn: nu
 export const BENDS = { start: 0.0011, minTurn: 0.2, mediumTurn: 0.48, hardTurn: 0.95, mediumPeak: 0.0026, hardPeak: 0.004 };
 
 const UP = new Vector3(0, 1, 0);
+const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Tractor Field: peak pull toward the emitter (units/s^2, before the ship's armour) */
 export const TRACTOR = { pull: 150 };
 /** Ash Storm wind: steady push plus gusts on top (units/s^2, before the ship's armour) */
@@ -94,6 +110,8 @@ export class Track {
   readonly crushers: Crusher[] = [];
   readonly doors: Door[] = [];
   readonly tractors: Tractor[] = [];
+  /** forks (Thrask Minor), in order along the lap */
+  readonly forks: Fork[] = [];
   private pullOut: [number, number] = [0, 0];
   /** bends to call out, in order along the lap */
   readonly bends: Bend[] = [];
@@ -135,7 +153,16 @@ export class Track {
       this.K[i * 2 + 1] = dx * B[i * 3] + dy * B[i * 3 + 1] + dz * B[i * 3 + 2];
     }
     const pts = def.points.length;
-    for (const sd of def.sections) this.sections.push({ kind: sd.kind, name: sd.name, theme: sd.theme, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) });
+    for (const sd of def.sections) {
+      const sec: Section = { kind: sd.kind, name: sd.name, theme: sd.theme, s0: this.distAtIndex(sd.from, pts), s1: this.distAtIndex(sd.to, pts) };
+      this.sections.push(sec);
+      if (sd.kind === 'fork' && sd.routes?.length) {
+        const n = sd.routes.length, split = sd.split ?? 0, w = TAU / n;
+        this.forks.push({ id: this.forks.length, name: sd.name, s0: sec.s0, s1: sec.s1,
+          dividers: sd.routes.map((_, i) => split + i * w),
+          routes: sd.routes.map((r, i) => ({ ...r, index: i, a0: split + i * w, a1: split + (i + 1) * w, mid: split + (i + 0.5) * w })) });
+      }
+    }
     for (const t of def.titans ?? []) this.titans.push({ def: t, s: this.distAtIndex(t.at, pts) });
     this.findBends();
     this.generate();
@@ -183,6 +210,30 @@ export class Track {
     const w = this.wrap(s);
     for (const sec of this.sections) if (w >= sec.s0 && w <= sec.s1) return sec;
     return null;
+  }
+
+  /** The fork whose walls are around s, if any. */
+  forkAt(s: number): Fork | null {
+    if (!this.forks.length) return null;
+    const w = this.wrap(s);
+    for (const f of this.forks) if (w >= f.s0 && w <= f.s1) return f;
+    return null;
+  }
+  /** The next fork from s (one you are in counts, with a negative distance), within `range`. */
+  nextFork(s: number, range: number): { fork: Fork; dist: number } | null {
+    for (const f of this.forks) { const d = this.delta(s, f.s0); if (d > -(f.s1 - f.s0) && d < range) return { fork: f, dist: d }; }
+    return null;
+  }
+  /** Which route of a fork the point (x, y) of the cross-section is in. */
+  static routeAt(f: Fork, x: number, y: number): Route {
+    const a = angleFrom(Math.atan2(y, x), f.dividers[0]);
+    return f.routes[Math.min(f.routes.length - 1, Math.floor((a - f.dividers[0]) / (TAU / f.routes.length)))];
+  }
+  /** A point well inside a route, at radius rr and angle a, pulled into the route's sector away from its walls. */
+  static intoRoute(rt: Route, x: number, y: number, R: number): [number, number] {
+    const rr = clampN(Math.hypot(x, y), FORK.hub + 12, R - 12);
+    const m = (FORK.wall + 9) / rr, a = clampN(angleFrom(Math.atan2(y, x), rt.mid - Math.PI), rt.a0 + m, rt.a1 - m);
+    return [Math.cos(a) * rr, Math.sin(a) * rr];
   }
 
   /**
@@ -333,6 +384,10 @@ export class Track {
       const s = (i + 0.5) * L / nG; const tun = this.sectionAt(s)?.kind === 'tunnel';
       const [cx, cy] = this.gateOffset(s, tun); this.gates.push({ index: i, s, cx, cy });
     }
+    if (this.forks.length) { // no gates in a fork or close either side (pick your route; get back to the line after)
+      const keep = this.gates.filter(g => !this.forks.some(f => { const d = this.delta(f.s0, g.s); return d > -220 && d < f.s1 - f.s0 + 300; }));
+      this.gates.length = 0; keep.forEach((g, i) => this.gates.push({ ...g, index: i }));
+    }
     const nearGate = (s: number, d: number) => this.gates.some(g => Math.abs(this.delta(g.s, s)) < d);
     // obstacles inside the tube
     let id = 0;
@@ -343,6 +398,7 @@ export class Track {
         : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
+      if (this.forks.length && this.nextFork(s, 60)) continue; // forks lay out their own routes
       // the tailings are crushed ore: lots of small lumps (a Ram Plow eats them)
       const big = rand() < (theme === 'tailings' ? 0.1 : kind === 'shards' ? 0.25 : 0.4);
       const r = big ? 6 + rand() * 4 : 2.6 + rand() * 2.8;
@@ -375,13 +431,14 @@ export class Track {
     id = this.generateCrushers(rand, nearGate, id);
     id = this.generateDoors(rand, nearGate, id);
     id = this.generateTractors(rand, nearGate, id);
-    this.generateConveyors(rand, nearGate, id);
+    id = this.generateConveyors(rand, nearGate, id);
+    this.generateForks(rand, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
     let pid = 0;
     for (let s = 200; s < L - 100; s += 230 + rand() * 120) {
       const [gx, gy] = this.gateOffset(s, false);
-      if (this.sectionAt(s)?.kind === 'ionRail') continue;
+      if (this.sectionAt(s)?.kind === 'ionRail' || (this.forks.length && this.nextFork(s, 60))) continue;
       const ox = (rand() - 0.5) * 50 * k, oy = (rand() - 0.5) * 30 * k;
       this.pickups.push({ id: pid++, kind: 'salvage', s, x: Math.max(-R + 10, Math.min(R - 10, gx + ox)), y: Math.max(-R + 10, Math.min(R - 10, gy + oy)) });
     }
@@ -393,6 +450,7 @@ export class Track {
           this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x: x * k, y: y * k, tag: `${this.def.recorderTag}${i + 1}` }));
       }
     }
+    pid = this.forkPickups(rand, pid);
     // a couple of boost pads on long straights elsewhere
     for (let s = 600; s < L; s += 2400) if (!this.sectionAt(s)) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: 0, y: -8 });
     this.pickups.sort((a, b) => a.s - b.s);
@@ -569,5 +627,90 @@ export class Track {
       }
     }
     return id;
+  }
+
+  /** A random point inside a route's sector, clear of its walls, for something of radius r. */
+  private inRoute(rand: () => number, rt: Route, r: number, rMin = 0, rMax = 1): [number, number] {
+    const R = this.def.radius, lo = FORK.hub + r + 6, hi = R - r - 5;
+    const rr = lo + (hi - lo) * (rMin + (rMax - rMin) * rand()), m = Math.min(0.45 * (rt.a1 - rt.a0), (FORK.wall + r + 4) / rr);
+    const a = rt.a0 + m + (rt.a1 - rt.a0 - 2 * m) * rand();
+    return [Math.cos(a) * rr, Math.sin(a) * rr];
+  }
+
+  /**
+   * Forks: the noses of the divider walls are solid (a row of hidden spheres along each wall where it starts), and
+   * every route is laid out to its style: scrap runs packed with debris, swinging crane loads, drifting pods,
+   * the statues of the Hall of Names, thick air with a little rock in it, or the clear long way round.
+   */
+  private generateForks(rand: () => number, firstId: number) {
+    const R = this.def.radius; let id = firstId;
+    const junk = (kind: ObstacleKind, s: number, x: number, y: number, r: number, drift = 0, freq = 0.5): Obstacle =>
+      ({ id: id++, s, x, y, r, kind, small: r < 5.6, ax: drift, ay: drift * 0.7, freq, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
+    for (const f of this.forks) {
+      const group = 600000 + f.id * 10;
+      f.dividers.forEach((a, i) => {
+        for (let r = FORK.hub; r < R + 2; r += 6) this.obstacles.push({ id: id++, s: f.s0 + 2, x: Math.cos(a) * r, y: Math.sin(a) * r, r: 5,
+          kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: group + i });
+      });
+      const a = f.s0 + 70, b = f.s1 - 50; // routes start clear of the noses
+      for (const rt of f.routes) {
+        switch (rt.style) {
+          case 'scrap': // packed: something every few lengths, mostly small (a ram plow eats it), now and then a slab
+            for (let s = a; s < b; s += 30 + rand() * 20) {
+              const big = rand() < 0.2, r = big ? 6 + rand() * 3 : 2.8 + rand() * 2.6, [x, y] = this.inRoute(rand, rt, r);
+              this.obstacles.push(junk(big ? (rand() < 0.5 ? 'plate' : 'girder') : 'chunk', s, x, y, r, rand() < 0.3 ? 3 + rand() * 4 : 0));
+            }
+            break;
+          case 'crane': // crane loads swinging slowly across the alley
+            for (let s = a + 40; s < b; s += 110 + rand() * 50) {
+              const r = 7 + rand() * 2.5, [x, y] = this.inRoute(rand, rt, r + 14, 0.2, 0.8);
+              this.obstacles.push(junk('girder', s, x, y, r, 8 + rand() * 4, 0.45 + rand() * 0.3));
+            }
+            break;
+          case 'pods': // escape pods and cargo cans adrift, salvage between them
+            for (let s = a; s < b; s += 70 + rand() * 40) {
+              const r = 4 + rand() * 2, [x, y] = this.inRoute(rand, rt, r + 4);
+              this.obstacles.push(junk(rand() < 0.6 ? 'bucket' : 'plate', s, x, y, r, 2 + rand() * 3, 0.3 + rand() * 0.3));
+            }
+            break;
+          case 'hall': // the statues of the Hall of Names: a slalom down the middle of the hall
+            for (let s = a + 60, k = 0; s < b; s += 150 + rand() * 30, k++) {
+              const rr = FORK.hub + 18 + (k % 2 ? 0.55 : 0.15) * (R - FORK.hub - 30), m = (FORK.wall + 14) / rr;
+              const ang = rt.a0 + m + (rt.a1 - rt.a0 - 2 * m) * (0.3 + 0.4 * rand());
+              this.obstacles.push({ ...junk('girder', s, Math.cos(ang) * rr, Math.sin(ang) * rr, 8.5), small: false, spin: 0, hidden: true, stone: true }); // drawn as a name stone
+            }
+            break;
+          case 'heavy': // thick air: a little rock, and the drag
+            for (let s = a; s < b; s += 95 + rand() * 50) {
+              const r = 3 + rand() * 4, [x, y] = this.inRoute(rand, rt, r);
+              this.obstacles.push(junk('chunk', s, x, y, r));
+            }
+            break;
+          case 'clear': // the long way round: almost nothing in the way
+            for (let s = a + 100; s < b; s += 300 + rand() * 120) {
+              const r = 3 + rand() * 3, [x, y] = this.inRoute(rand, rt, r, 0.6, 1);
+              this.obstacles.push(junk('chunk', s, x, y, r));
+            }
+            break;
+        }
+      }
+    }
+    return id;
+  }
+
+  /** Pickups in forks: boost pads down the clear routes, salvage along the pod line, a can or two in the others. */
+  private forkPickups(rand: () => number, firstId: number) {
+    let pid = firstId;
+    for (const f of this.forks) for (const rt of f.routes) {
+      const len = f.s1 - f.s0, at = (u: number) => f.s0 + len * u;
+      const pt = (rr: number, du = 0): [number, number] => {
+        const ang = rt.mid + du * (rt.a1 - rt.a0) * 0.25, rad = FORK.hub + rr * (this.def.radius - FORK.hub);
+        return [Math.cos(ang) * rad, Math.sin(ang) * rad];
+      };
+      if (rt.style === 'clear') for (const u of [0.3, 0.7]) { const [x, y] = pt(0.5); this.pickups.push({ id: pid++, kind: 'boostPad', s: at(u), x, y }); }
+      else if (rt.style === 'pods') for (let u = 0.12; u < 0.95; u += 0.11) { const [x, y] = pt(0.3 + rand() * 0.4, rand() - 0.5); this.pickups.push({ id: pid++, kind: 'salvage', s: at(u), x, y }); }
+      else for (const u of [0.45, 0.8]) { const [x, y] = pt(0.5); this.pickups.push({ id: pid++, kind: 'salvage', s: at(u), x, y }); }
+    }
+    return pid;
   }
 }

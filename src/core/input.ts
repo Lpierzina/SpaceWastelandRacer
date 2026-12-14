@@ -56,6 +56,17 @@ export class Input {
     addEventListener('pointerdown', e => this.setDevice(e.pointerType === 'mouse' ? 'kbd' : 'touch'), { capture: true });
   }
 
+  /**
+   * Rumble: the connected controller's dual-rumble motors (strong = low motor, weak = high, 0..1), or a short buzz on a
+   * phone held for touch play. Silently does nothing where neither is supported.
+   */
+  rumble(strong: number, weak: number, ms: number) {
+    type Actuator = { playEffect?: (t: string, p: object) => Promise<unknown> };
+    const act = (this.pad as (Gamepad & { vibrationActuator?: Actuator }) | null)?.vibrationActuator;
+    if (act?.playEffect && this.lastDevice === 'pad') { act.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => { /* busy or unsupported */ }); return; }
+    if (this.lastDevice === 'touch' && 'vibrate' in navigator) navigator.vibrate(Math.round(ms * 0.6));
+  }
+
   /** Raise a navigation action from an on-screen control. */
   trigger(a: NavAction) { this.emit(a); }
   onNav(fn: (a: NavAction) => void) { this.listeners.push(fn); }

@@ -18,7 +18,10 @@ export const fmtTime = (t: number) => {
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
 /** sections worth a heads-up before you fly into them */
-const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward' };
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route' };
+/** which way a route lies on screen, from its angle in the cross-section (0 = right, counter-clockwise) */
+const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+export const routeArrow = (a: number) => ARROWS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 /** A bend as a pace note: which way, and how it reads (EASY / plain / HARD / HAIRPIN, or CLIMB / DIVE). */
 export function paceNote(b: Bend): { dir: 'r' | 'l' | 'up' | 'dn'; label: string } {
   const vert = Math.abs(b.dy) > Math.abs(b.dx);
@@ -199,7 +202,8 @@ export class Hud {
     else if (race.time < 1) this.center.textContent = 'GO!';
     else this.center.textContent = '';
     const sec = race.track.sectionAt(player.progress);
-    const name = sec?.name ?? '';
+    // in a fork, the banner names the route you took
+    const name = sec ? (player.route ? `${sec.name} · ${player.route.name}${player.route.mult > 1 ? ' · SHORT' : ''}` : sec.name) : '';
     if (name !== this.lastSection) { this.lastSection = name; if (name) { this.section.textContent = name.toUpperCase(); this.section.classList.remove('ahead'); this.section.classList.add('show'); this.sectionTimer = 2.5; this.aheadKey = ''; } }
     if (this.sectionTimer > 0) { this.sectionTimer -= dt; if (this.sectionTimer <= 0) this.section.classList.remove('show'); }
     else this.hazardAhead(race, player);
@@ -229,7 +233,7 @@ export class Hud {
     this.lap.classList.toggle('gold', final);
     this.updateFinishBar(race, player, final);
     const lapT = player.finished ? player.lapTimes[player.lapTimes.length - 1] ?? 0 : race.time - player.lapStart;
-    this.time.textContent = `TIME ${fmtTime(race.time)}  ${player.penalty ? `+${player.penalty}s` : ''}`;
+    this.time.textContent = `TIME ${fmtTime(race.time)}`;
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
     this.cr.textContent = `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
@@ -284,8 +288,12 @@ export class Hud {
     if (this.calls && race.phase !== 'countdown' && !player.finished) {
       for (const sec of tr.sections) {
         if (!HAZARDS[sec.kind]) continue;
-        const d = tr.delta(player.progress, sec.s0);
-        if (d > 0 && d < range) { txt = `⚠ ${sec.name.toUpperCase()} · ${Math.round(d * M / 50) * 50} m<small>${HAZARDS[sec.kind]}</small>`; break; }
+        const d = tr.delta(player.progress, sec.s0), fork = sec.kind === 'fork' ? tr.forks.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
+        if (d > 0 && d < (fork ? range * 1.35 : range)) {
+          // a fork: every route, which way it lies and whether it's the short way
+          const what = fork ? fork.routes.map(r => `${routeArrow(r.mid)} ${r.name.toUpperCase()}${r.mult > 1 ? ' <b>SHORT</b>' : ''}`).join(' · ') : HAZARDS[sec.kind];
+          txt = `${fork ? '⑂' : '⚠'} ${sec.name.toUpperCase()} · ${Math.round(d * M / 50) * 50} m<small>${what}</small>`; break;
+        }
       }
     }
     if (txt === this.aheadKey) return;
@@ -390,6 +398,8 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'archive') return '#9fd8ff';
   if (sec.theme === 'picket') return '#ffc0e0';
   if (sec.theme === 'catapult') return '#ff6fb8';
+  if (sec.theme === 'boneyard') return '#c89a70';
+  if (sec.theme === 'towRail') return '#b5d45a';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
@@ -401,6 +411,7 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'storm': return '#b8a08a';
     case 'doors': return '#ff9a5a';
     case 'tractor': return '#7affd8';
+    case 'fork': return '#ff8a3a';
     default: return '#ffb05a';
   }
 }

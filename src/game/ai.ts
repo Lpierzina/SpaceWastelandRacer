@@ -1,5 +1,5 @@
 import { ABILITY, steerToward, type Controls, type Race, type Ship } from './race';
-import { Track, type Obstacle } from './track';
+import { FORK, Track, type Obstacle, type Route } from './track';
 import { clamp, rng } from '../core/rng';
 
 /**
@@ -14,6 +14,10 @@ export class AiPilot {
   /** ability planning: the share of the charge (lap, or half lap on a suited track) by which to use it anyway */
   private planLap = -1; private useBy = 0.7; private perkWas = false;
   private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false };
+  /** fork route picked for the coming fork (key: fork and lap) */
+  private pick: { key: number; route: Route } | null = null;
+  /** leaning on a rival: seconds left of the shove, and of the pause before the next one */
+  private nudgeT = 0; private nudgeCool = 0; private mark: Ship | null = null;
   constructor(readonly ship: Ship, seed: number) { this.rand = rng(seed); }
 
   update(race: Race, dt: number): Controls {
@@ -33,6 +37,18 @@ export class AiPilot {
       const a = Track.doorAngle(door.door, race.time + door.dist / Math.max(80, sh.v)), rr = R * (0.34 + (1 - skill) * 0.1);
       tx = Math.cos(a) * rr; ty = Math.sin(a) * rr;
     }
+    // forks: pick a route on the way in (aggressive and healthy pilots take the short ones), then fly down it
+    let route: Route | null = null;
+    const nf = tr.forks.length ? tr.nextFork(sh.progress, 700) : null;
+    if (nf) {
+      if (nf.dist <= 0) route = Track.routeAt(nf.fork, sh.x, sh.y);
+      else {
+        const key = nf.fork.id * 1000 + Math.floor((sh.progress + nf.dist) / tr.length);
+        if (this.pick?.key !== key) this.pick = { key, route: this.chooseRoute(nf.fork.routes) };
+        if (nf.dist < 260 || tr.delta(sh.progress, g.s) > nf.dist) route = this.pick.route;
+      }
+      if (route) { const rr = (FORK.hub + R) * 0.5; tx = Math.cos(route.mid) * rr; ty = Math.sin(route.mid) * rr; }
+    }
     // debris avoidance (nothing to dodge while out of phase or shields-up)
     const sw = tr.wrap(sh.progress);
     if (!sh.phasing && !sh.ramming) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, this.near)) {
@@ -48,10 +64,14 @@ export class AiPilot {
         tx += sideX * k * 1.2; ty += sideY * k * 1.2;
       }
     }
+    // lean on a rival alongside: aggressive pilots (every local on a brawl track) shove you toward the debris
+    this.nudge(race, dt, route);
+    if (this.mark) { tx = this.mark.x + (this.mark.x - sh.x) * 0.4; ty = this.mark.y + (this.mark.y - sh.y) * 0.4; }
     const lim = R - 12; const tr2 = Math.hypot(tx, ty); if (tr2 > lim) { tx *= lim / tr2; ty *= lim / tr2; }
     // human-ish imprecision
     this.wobbleT -= dt; if (this.wobbleT <= 0) { this.wobbleT = 0.6 + this.rand(); this.wobble = (this.rand() - 0.5) * (1 - skill) * 55; }
-    tx += this.wobble;
+    tx += this.wobble * (route ? 0.3 : 1);
+    if (route) [tx, ty] = Track.intoRoute(route, tx, ty, R); // stay in the route, clear of its walls
     [this.c.steerX, this.c.steerY] = steerToward(tr, sh, tx, ty, 0.36 + (1 - skill) * 0.4);
     this.c.throttle = 1; this.c.brake = 0;
     const straight = tr.curvature(sh.progress, 220) < 0.08;
@@ -65,6 +85,40 @@ export class AiPilot {
     if (p) { const gap = sh.progress - p.progress; band = gap < -350 ? 0.06 : gap > 450 ? -0.06 : 0; }
     sh.aiSpeed = 0.88 + skill * 0.1 + band;
     return this.c;
+  }
+
+  /** Score each route: how short it is against how risky, by temperament and hull; a little noise so the field splits. */
+  private chooseRoute(routes: Route[]): Route {
+    const sh = this.ship, aggro = sh.racer.aiAggro;
+    let best = routes[0], bestScore = -Infinity;
+    for (const rt of routes) {
+      const risk = rt.risk * (sh.racer.perk === 'ramPlow' && rt.style === 'scrap' ? 0.5 : 1);
+      const score = rt.mult - risk * (0.25 + 0.6 * (1 - aggro)) - (sh.hullFrac < 0.45 ? risk * 0.8 : 0) + (this.rand() - 0.5) * 0.3;
+      if (score > bestScore) { bestScore = score; best = rt; }
+    }
+    return best;
+  }
+
+  /**
+   * Shoving: with a rival right alongside (and no wall between you), an aggressive pilot steers into them for a moment,
+   * then backs off before trying again. Every pilot does it on a brawl track (TrackDef.brawl), the hotheads anywhere.
+   */
+  private nudge(race: Race, dt: number, route: Route | null) {
+    const sh = this.ship, tr = race.track, aggro = sh.racer.aiAggro;
+    this.nudgeT -= dt; this.nudgeCool -= dt;
+    if (this.mark && (this.nudgeT <= 0 || this.mark.respawn > 0 || Math.abs(this.mark.progress - sh.progress) > 30)) { this.mark = null; this.nudgeCool = (tr.def.brawl ? 1.2 : 2.5) + this.rand() * 2; }
+    if (this.mark || this.nudgeCool > 0 || sh.phasing || race.time < 4) return;
+    if (aggro < (tr.def.brawl ? 0.45 : 0.8)) return;
+    const nf = tr.forks.length ? tr.nextFork(sh.progress, 160) : null;
+    if (nf && nf.dist > -40) return; // not into a wall nose
+    if (tr.sectionAt(sh.progress + 80)?.kind === 'doors') return;
+    for (const o of race.ships) {
+      if (o === sh || o.respawn > 0 || o.finished || o.phasing) continue;
+      if (Math.abs(o.progress - sh.progress) > 18 || Math.hypot(o.x - sh.x, o.y - sh.y) > 34) continue;
+      if (route && nf && Track.routeAt(nf.fork, o.x, o.y) !== route) continue; // a wall between you
+      if (this.rand() > aggro) { this.nudgeCool = 0.8; return; }
+      this.mark = o; this.nudgeT = 0.5 + this.rand() * 0.4; return;
+    }
   }
 
   /** Should the ship fire its ability now? Each racer looks for its own kind of moment, and uses it late in the lap anyway. */
@@ -92,7 +146,7 @@ export class AiPilot {
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
-        return late && (k === 'shards' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || sec?.theme === 'conveyor');
+        return late && (k === 'shards' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || sec?.theme === 'conveyor');
       }
     }
   }

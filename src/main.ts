@@ -19,12 +19,13 @@ import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, gridFor, missionShip } from './game/campaign';
+import { applyMission, campaignRacer, gridFor, inHull, missionShip } from './game/campaign';
 import { captionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
 import { BeltCutscene } from './render/beltCutscene';
 import { CorvaneCutscene } from './render/corvaneCutscene';
+import { ThraskCutscene } from './render/thraskCutscene';
 import { sceneFor } from './data/circuitScenes';
 import { CutsceneUi } from './ui/cutsceneUi';
 
@@ -209,7 +210,9 @@ class App implements AppApi {
     const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut
     const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
     // campaign: you fly your own ship (your colours, your people's perk); the grid is whoever races this circuit
-    const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : racerById(racerId);
+    // a track with a hull rule (Thrask Minor: Iron Haulers only) puts a Quick Race pilot in that hull, in their own colours
+    const hull = this.track.def.hull;
+    const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : hull ? inHull(racerById(racerId), hull) : racerById(racerId);
     // race speed (Settings): every ship's top speed and acceleration scaled alike, so the racing stays fair
     const pace = this.save.settings.raceSpeed || 1;
     const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
@@ -236,6 +239,15 @@ class App implements AppApi {
   }
   resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate(); this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
   restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id); }
+  /** controller rumble / phone buzz, if Vibration is on in Settings */
+  private buzz(strong: number, weak: number, ms: number) {
+    if (!this.save.settings.vibration || this.mode !== 'race') return;
+    const now = performance.now();
+    if (now < this.buzzUntil && strong + weak <= this.buzzLevel) return; // a stronger one is still running (bumps repeat every step)
+    this.buzzUntil = now + ms; this.buzzLevel = strong + weak;
+    this.input.rumble(strong, weak, ms);
+  }
+  private buzzUntil = 0; private buzzLevel = 0;
   cue(sound: 'buy' | 'locked') { if (sound === 'buy') this.audio.buy(); else this.audio.miss(); }
   /** Campaign opener: the Battle of Lyra's Veil cut-scene, then the explainer cards, then `done`. */
   playIntro(done: () => void) {
@@ -246,8 +258,9 @@ class App implements AppApi {
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
   playCircuitScene(circuit: string, done: () => void) {
     if (!sceneFor(circuit)) { done(); return; }
-    const { sky, env } = this.view.backdrop(circuit === 'c5' ? 4 : 3);
-    const cs = circuit === 'c5' ? new CorvaneCutscene(this.view.glowTexture, sky, env, this.view.quality) : new BeltCutscene(this.view.glowTexture, sky, env, this.view.quality);
+    const { sky, env } = this.view.backdrop(circuit === 'c6' ? 5 : circuit === 'c5' ? 4 : 3);
+    const q = this.view.quality, glow = this.view.glowTexture;
+    const cs = circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
     const seen = this.save.campaign.scenes;
     this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
@@ -362,11 +375,17 @@ class App implements AppApi {
     for (const e of events) {
       switch (e.type) {
         case 'go': this.audio.countdown(true); break;
-        case 'hit': if (e.ship.isPlayer) { if (e.obstacle.pulse) this.hud.toast('LASER HIT', '#ff4060'); if (e.smashed) this.audio.smash(); else if (e.scrape) this.audio.scrape(); else this.audio.hit(e.strength); } break;
+        case 'hit': if (e.ship.isPlayer) {
+          if (e.obstacle.pulse) this.hud.toast('LASER HIT', '#ff4060');
+          if (e.smashed) { this.audio.smash(); this.buzz(0.25, 0.3, 70); }
+          else if (e.scrape) { this.audio.scrape(); this.buzz(0.2, 0.5, 90); }
+          else { this.audio.hit(e.strength); this.buzz(0.55 + 0.45 * Math.min(1, e.strength), 0.4, 220); }
+        } break;
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
           this.audio.nearMiss(e.combo);
-          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}  +${e.credits}₡`, '#7dffb0');
+          this.buzz(0.08, 0.35 + 0.1 * Math.min(6, e.combo), 70 + 12 * e.combo); // a crisp tick on the light motor, stronger up the combo
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}  +${e.credits}₡${e.kick > 1 ? '  ▲ SPEED' : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(`${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
@@ -375,13 +394,14 @@ class App implements AppApi {
           else if (e.target.isPlayer) this.hud.toast(`${e.ship.racer.nick} SLINGSHOTS PAST`, e.ship.racer.color);
           break;
         case 'rammed':
-          if (e.victim.isPlayer) { this.audio.hit(1); this.hud.toast(`RAMMED BY ${e.ship.racer.nick}`, e.ship.racer.color); }
+          if (e.victim.isPlayer) { this.audio.hit(1); this.buzz(1, 0.6, 300); this.hud.toast(`RAMMED BY ${e.ship.racer.nick}`, e.ship.racer.color); }
           else if (e.ship.isPlayer) { this.audio.smash(); this.hud.toast(`SHOVED ${e.victim.racer.nick}`, e.ship.racer.color); }
           break;
-        case 'wall': if (e.ship.isPlayer) this.audio.wall(); break;
+        case 'wall': if (e.ship.isPlayer) { this.audio.wall(); this.buzz(0.3, 0.15, 90); } break;
+        case 'shipBump': if (e.a.isPlayer || e.b.isPlayer) this.buzz(0.4, 0.25, 110); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
         case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE  +${e.credits}₡`, '#9ffcff'); } break;
-        case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED  +2s', '#ff6070'); } break;
+        case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;
           if (e.pickup.kind === 'salvage') this.audio.pickup();
@@ -395,8 +415,8 @@ class App implements AppApi {
           break;
         case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps); } break;
         case 'finish': if (e.ship.isPlayer) { this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length); } break;
-        case 'destroyed': if (e.ship.isPlayer) this.audio.explode(); break;
-        case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
+        case 'destroyed': if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); } break;
+        case 'shortcut': if (e.ship.isPlayer) this.hud.toast(race.track.forks.length ? 'SHORTCUT' : race.track.def.theme === 'goldDust' ? 'CORE SHORTCUT' : 'REACTOR SHORTCUT', '#ff8040'); break;
       }
     }
   }
@@ -418,13 +438,13 @@ class App implements AppApi {
     this.mode = 'results'; this.touch.release();
     const player = race.ships.find(s => s.isPlayer)!;
     const place = race.placeOf(player);
-    const prize = prizeFor(place);
+    const prize = prizeFor(place, race.track.def.purse);
     let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits };
     const m = applyAccomplishments(save, {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
       crossfireHits: player.crossfireHits, nearMisses: player.nearMisses, crusherHits: player.crusherHits, smashed: player.smashCount,
-      doorsHits: player.doorsHits, perfectGates: player.perfectGates,
+      doorsHits: player.doorsHits, perfectGates: player.perfectGates, routes: [...player.routesTaken], shoves: player.shoves,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -435,6 +455,7 @@ class App implements AppApi {
         abilityHits: player.abilityHits, smashed: player.smashCount, crossfireHits: player.crossfireHits, gunDeckHits: player.gunDeckHits,
         crusherHits: player.crusherHits, stormHits: player.stormHits, doorsHits: player.doorsHits, tractorHits: player.tractorHits,
         ship: player.racer.ship, order: race.order.map(s => s.racer.id), racerId: player.racer.id,
+        shortcuts: player.shortcuts, routes: player.routesTaken.size,
       });
       save = out.save;
       const { save: _s, ...rest } = out; void _s;
@@ -457,7 +478,7 @@ class App implements AppApi {
     if (m.completed.length || campaign?.first) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
-      place, prize, salvageCredits: player.credits - player.styleCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
+      place, prize, purse: race.track.def.purse, salvageCredits: player.credits - player.styleCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
       styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
     };
     setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 2800);

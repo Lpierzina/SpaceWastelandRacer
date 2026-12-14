@@ -36,6 +36,9 @@ export type Objective =
   /** the ability did its job this many times (slingshots, rivals jammed, things smashed or shoved, obstacles phased through) */
   | { kind: 'mastery'; min: number }
   | { kind: 'smashed'; min: number }
+  /** shortcuts taken in one race, and different fork routes flown (Thrask Minor) */
+  | { kind: 'shortcuts'; min: number }
+  | { kind: 'routes'; min: number }
   | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' };
 
 export interface MissionDef {
@@ -93,9 +96,10 @@ export const CIRCUITS: CircuitDef[] = [
     field: ['nyla', 'rapier', 'vesper', 'picket', 'lancer', 'k7', 'vex', 'ironjaw'],
     blurb: 'Nyla\'s home port: docking spines, blast doors, tractor beams, and the archive that holds the inquiry into the Veil. Half the grid flies pink. Win here and the Pink Phantom is yours to buy, if you can afford her.',
     intro: { speaker: 'nyla', text: 'Corvane. I learned to fly off that catapult. They held the inquiry here: twelve days, no witnesses called, and the finding was that my ship fired first. Half this grid flies Phantoms, and the honour guard has been told what I am. Mind the blast doors, they don\'t stop turning for anyone. And if the archive patrol looks the other way, don\'t ask why.' } },
-  { id: 'c6', n: 6, name: 'Thrask Minor', place: 'Hegemony heavyworld, 3.1 g', color: '#b5d45a', fee: 20000,
-    blurb: 'Grokk\'s homeworld. A low-orbit run through crushing air and his family\'s hauler yards.',
-    intro: { speaker: 'grokk', text: 'Thirty-one cousins will be watching. Eleven of them are betting against you. I am not.' } },
+  { id: 'c6', n: 6, name: 'Thrask Minor', place: 'Hegemony heavyworld, 3.1 g', color: '#b5d45a', track: 'track06', fee: 20000,
+    field: ['grokk', 'oath', 'slag', 'kettle', 'bolt', 'girder', 'anvil', 'ironjaw'],
+    blurb: 'Grokk\'s homeworld. Iron Haulers only, a grid of local scrap-iron haulers who lean on you, four forks with a short way through each, and the richest purse in the Championship.',
+    intro: { speaker: 'grokk', text: 'Home, small friend! Thrask Minor. Here, everybody flies an Iron Hauler: the clans lend one if you have none. The cousins will lean on you. Lean back, it is polite. Every fork has a short way and a safe way: Grokk does not tell you which to take. Thirty-one cousins are watching. Eleven are betting against you. Grokk is not. And the purse! Eleven clans put it up. Biggest in the Championship.' } },
   { id: 'c7', n: 7, name: 'Cinder Crown Forge', place: 'Corona of Lyra B', color: '#ff6a3a', fee: 25000,
     blurb: 'The titan Cinder Crown, towed into a star\'s corona and still burning. Solar flares sweep the course.',
     intro: { speaker: 'court', text: 'Someone towed a titan into a star to melt down what was inside it. The Court would like to know who.' } },
@@ -203,6 +207,25 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c5-home', circuit: 'c5', name: 'Homecoming', speaker: 'nyla', ship: 'phantom',
     brief: 'Your own Phantom. In my home port. They never let me give evidence, so let\'s give them some: win, and take three hits or fewer. Fly it like the inquiry is watching. It is.',
     goals: [{ kind: 'place', max: 1 }, { kind: 'maxHits', max: 3 }], reward: { credits: 7000 }, log: 'sealed-annex' },
+  // ---------------------------------------------------------------- 6 · Thrask Minor (Iron Haulers only)
+  { id: 'c6-claim', circuit: 'c6', name: 'Clan Marr Claim', claim: true, speaker: 'court', ship: 'hauler', loaner: true,
+    brief: 'Claim race, Thrask Minor. Eleven clans put up the purse. Every racer flies an Iron Hauler from the Marr yards, and contact is permitted under local rules. Podium finish validates your license for Cinder Crown Forge.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 9000 }, log: 'ruling-6-031' },
+  { id: 'c6-yard', circuit: 'c6', name: 'Yard Rat', speaker: 'grokk', ship: 'hauler', loaner: true,
+    brief: 'Small friend! Grokk learned to fly under these cranes, age six, in a tug with no doors. Every fork has a short way, and a Marr knows them all. Take eight shortcuts in one race and finish on the podium. The cousins are watching.',
+    goals: [{ kind: 'shortcuts', min: 8 }, { kind: 'place', max: 3 }], reward: { credits: 7000, part: 'engine' }, log: 'marr-yard-book' },
+  { id: 'c6-routes', circuit: 'c6', name: 'Every Way Home', speaker: 'pip', ship: 'hauler', loaner: true,
+    brief: 'Grokk let me draw the map! Every fork has two or three ways through and the cousins ALL swear theirs is fastest. Fly eight different routes in one race so I can time them. Pebble is helping. Pebble is a fern.',
+    goals: [{ kind: 'routes', min: 8 }], reward: { credits: 6000, part: 'nanites' }, log: 'pips-route-map' },
+  { id: 'c6-love', circuit: 'c6', name: 'Love Taps', speaker: 'vex', ship: 'hauler', loaner: true,
+    brief: 'These Thraskans think a shove is how you say hello, waster. SLAG runs the breakers\' yard and he\'s said hello to half the grid, straight into the Wreck Gap. Say it back: Ram Charge eight things, rocks or rivals, and cross the line ahead of him.',
+    goals: [{ kind: 'mastery', min: 8 }, { kind: 'beat', racer: 'slag' }], reward: { credits: 6500 }, log: 'breakers-tally' },
+  { id: 'c6-oath', circuit: 'c6', name: 'The Oath\'s Colours', speaker: 'nyla', ship: 'hauler', loaner: true,
+    brief: 'Tuvak\'s granddaughter is on the grid. My squadron locked her grandfather\'s flagship. Nobody was on our triggers, but she\'s never been told that, because nobody on our side has ever told her anything. Finish ahead of OATH with your hull above half. Then I\'m going to go and talk to her.',
+    goals: [{ kind: 'beat', racer: 'oath' }, { kind: 'hull', min: 0.5 }], reward: { credits: 7500 }, log: 'oath-letter' },
+  { id: 'c6-home', circuit: 'c6', name: 'Homeworld', speaker: 'grokk', ship: 'hauler', loaner: true,
+    brief: 'Thirty-one cousins watching. Eleven betting against you. Grokk is betting on you, and also racing you, and Grokk will not go easy, because on Thrask Minor that is rude. Win. Then come to the Hall of Names. There is a stone Grokk wants you to read.',
+    goals: [{ kind: 'place', max: 1 }], reward: { credits: 12000 }, log: 'hegemony-inquiry' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -264,6 +287,18 @@ export const LOGS: LogDef[] = [
     text: 'Fire-control intelligences, 7th Fleet interceptor wing: 40 units, serials CH-01 to CH-40. Supplier: Halcyon Drive Systems. Command node: NODE 0, aboard the flagship. Node 0 supplier: [this field is listed HALCYON PROPRIETARY, NOT FOR INQUIRY]. Node 0 firmware updated: the night before the battle, by HDS field support. K-7 read the register twice, then asked you to read it aloud. It wanted to hear it in someone else\'s voice.' },
   { id: 'sealed-annex', circuit: 'c5', title: 'Inquiry Finding · Annex Summary', source: 'Admiralty Archive, sealed annex (copied)',
     text: 'The Board finds that the first shot at Lyra\'s Veil was fired by interceptor STARBREAK-2, Lt. N. Vos. Evidence relied upon: the fire-control log of STARBREAK-2, as supplied by Halcyon Drive Systems. Evidence not examined: STARBREAK-2\'s guns (not recovered); Node 0 (proprietary). Recommendation: no further inquiry. Somebody slid this copy under Nyla\'s door the night you won. On the back, unsigned, in an honour-guard pen: "her guns were full. we checked."' },
+  { id: 'ruling-6-031', circuit: 'c6', title: 'Veil Court Ruling 6-031 · Local Rules', source: 'Veil Court, sitting at the Clan Marr yards',
+    text: 'On Thrask Minor a racer who will not lean on another is thought to be unwell. The Court has agreed: contact between hulls is permitted, ramming with intent is not, and the difference will be decided by the stewards, all of whom are Thraskan. The Hegemony Admiralty asked that the race not pass the Hall of Names. The clans refused. The Hall is theirs, not the Admiralty\'s.' },
+  { id: 'marr-yard-book', circuit: 'c6', title: 'Yard Book · Clan Marr, year of the Veil', source: 'Clan Marr yards, slipway office',
+    text: 'Hull 4471, Iron Hauler, for the Hegemony Logistics Corps: requisitioned with crew, one G. Marr, age twenty-two. Hulls 4472 to 4490: the same, with cousins. Paid in war bonds. The bonds were cancelled after the Veil, "the war being over before it began". Clan Marr built nineteen tugs for a war of one day and was never paid. Hull 4471 came home towing eleven lifeboats, none of them Thrask.' },
+  { id: 'pips-route-map', circuit: 'c6', title: 'Route Map · P. Corrado', source: 'Pip\'s notebook, with a fern pressed in it',
+    text: 'SLIPWAY: fast, scary. MAIN YARD: slow, boost pads, Grokk\'s auntie says it is for cowards. CRANE ALLEY: GIRDER knows when the loads swing and won\'t tell. THE SKIM: you dive into the air and the hull goes creak. HALL OF NAMES: be quiet in there. WRECK GAP: no. POD LINE: the pods are real lifeboats from the Veil. They keep them up here so nobody forgets. Grokk\'s are the green ones.' },
+  { id: 'breakers-tally', circuit: 'c6', title: 'Breakers\' Tally · Haddar Yard', source: 'B. Haddar (SLAG), yard office wall',
+    text: 'Received from the Veil, for breaking: TSV Iron Psalm, forward half. Fire-control cores recovered: 9, battery grade, supplier plate HALCYON DRIVE SYSTEMS. Sold on: 9, to a Belt broker, cash, under the embargo. The same broker sold them to the Hegemony in the first place. SLAG has underlined "same broker" twice and written underneath: "we bought our own guns back".' },
+  { id: 'oath-letter', circuit: 'c6', title: 'Letter · V. Tuvak to Lt. N. Vos', source: 'Hand-delivered in the pit lane',
+    text: '"Lieutenant. My grandfather offered your inquiry his recordings and was filed as hostile correspondence. I have now read your Annex B. If your guns were cold, someone else\'s song was hot, and our batteries sang it too. Our inquiry blamed the Coalition machines. Ours were the same machines. I would like to see your recordings, and I would like you to see his. Meet me in the Hall of Names. Come unarmed. So will I."' },
+  { id: 'hegemony-inquiry', circuit: 'c6', title: 'Finding · Hegemony Board of Inquiry', source: 'Hall of Names, the stone nobody reads',
+    text: 'Finding: the Coalition\'s machines fired first. The matter is closed. Appendix 4, never read aloud: the Hegemony\'s own batteries carried harmony-linked cores, bought from Halcyon Drive Systems through a Belt broker, and fired "in concert" within four seconds of the Coalition\'s. The Board sealed the appendix "for the pride of the fleet". Witness list: G. Marr, Logistics Corps. Not called.' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

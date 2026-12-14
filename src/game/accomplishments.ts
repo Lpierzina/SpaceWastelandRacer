@@ -23,6 +23,9 @@ export interface RaceSummary {
   /** hits taken in the Hangar Run's blast doors, gates threaded dead centre (Track 05 accomplishments) */
   doorsHits?: number;
   perfectGates?: number;
+  /** fork routes flown (`fork:route`) and rivals shoved with Ram Charge (Track 06 accomplishments) */
+  routes?: string[];
+  shoves?: number;
 }
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
@@ -46,7 +49,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       }
       case 'gunRunner': mp.progress = r.finished !== false && (r.gunDeckHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'cometRider': mp.progress = Math.max(mp.progress, r.pads ?? 0); break;
-      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
       case 'beamDancer': mp.progress = r.finished !== false && (r.crossfireHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'dangerClose': mp.progress = Math.max(mp.progress, r.nearMisses ?? 0); break;
       case 'biteProof': mp.progress = r.finished !== false && (r.crusherHits ?? 1) === 0 ? 1 : mp.progress; break;
@@ -56,6 +59,9 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       case 'scavenger': mp.progress = Math.max(mp.progress, r.salvage); break;
       case 'cleanRun': mp.progress = r.place <= 3 && r.hullFrac > 0.5 ? 1 : mp.progress; break;
       case 'hotLap': mp.progress += r.shortcuts; break;
+      case 'shortWay': mp.progress = Math.max(mp.progress, r.shortcuts); break;
+      case 'loveTap': mp.progress = Math.max(mp.progress, r.shoves ?? 0); break;
+      case 'mapMaker': { const found = new Set([...(mp.found ?? []), ...(r.routes ?? [])]); mp.found = [...found]; mp.progress = found.size; break; }
     }
     if (mp.progress >= m.goal) {
       mp.progress = m.goal;

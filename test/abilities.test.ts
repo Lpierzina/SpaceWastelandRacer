@@ -114,15 +114,17 @@ describe('flying rewards', () => {
       !track.obstacles.some(p => p !== o && Math.abs(p.s - o.s) < 18)).slice(0, 4);
     expect(lonely.length).toBe(4);
     const collide = (sh: Ship) => (race as unknown as { collideDebris(s: Ship): void }).collideDebris(sh);
-    const pays: number[] = [];
+    const pays: number[] = [], kicks: number[] = [];
     for (const o of lonely.slice(0, 3)) {
       const [ox, oy] = track.obstaclePos(o, race.time);
-      park(sh, o.s, ox + Race.reach(o) + FLIGHT.nearMissMargin / 2, oy);
+      park(sh, o.s, ox + Race.reach(o) + FLIGHT.nearMissMargin / 2, oy); sh.v = 200;
       collide(sh);
-      for (const e of race.drainEvents()) if (e.type === 'nearMiss') pays.push(e.credits);
+      for (const e of race.drainEvents()) if (e.type === 'nearMiss') { pays.push(e.credits); kicks.push(e.kick); expect(sh.v).toBeCloseTo(200 + e.kick); }
       race.time += 0.5;
     }
     expect(pays).toEqual([1, 2, 3].map(n => n * FLIGHT.nearMissCredits));
+    // each near miss is also a kick of speed, bigger up the combo
+    expect(kicks).toEqual([0, 1, 2].map(n => FLIGHT.nearMissKick + FLIGHT.nearMissKickCombo * n));
     expect(sh.combo).toBe(3);
     expect(sh.styleCredits).toBe(6 * FLIGHT.nearMissCredits);
     // fly straight into the next one: the chain breaks

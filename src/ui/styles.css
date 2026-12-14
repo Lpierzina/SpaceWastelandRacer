@@ -279,6 +279,7 @@ body.touch .hud .meter em.bk { display: none; }
 .hud .section.show { opacity: 1; }
 .hud .section.ahead { color: #ffc24a; text-shadow: 0 0 14px rgba(255, 150, 40, .9), 0 1px 2px #000; letter-spacing: .16em; font-size: calc(var(--u) * 2.3); }
 .hud .section.ahead small { display: block; margin-top: calc(var(--u) * .3); font-family: var(--mono); font-weight: 400; font-size: .7em; letter-spacing: .12em; color: #ffe2a8; }
+.hud .section.ahead small b { color: #ff8a3a; font-weight: 800; }
 /* corner pace note: chevrons on the side the track turns, more and redder the tighter the bend */
 .hud .callout { position: absolute; top: 37%; display: none; flex-direction: column; align-items: center; gap: calc(var(--u) * .3); font-family: var(--sans); font-weight: 900; text-align: center;
   --c: #9fe8ff; color: var(--c); text-shadow: 0 0 12px var(--c), 0 1px 3px #000; white-space: nowrap; }

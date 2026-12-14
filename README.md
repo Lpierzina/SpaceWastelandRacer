@@ -1,12 +1,13 @@
 # SpaceWasters: Wreck Racing
 
 Anti-gravity racing through the wreckage of old space battles. The fleets that left the wrecks behind call the people who race them **wasters**. The racers took the name. Buy your way into the **Veil Championship** one circuit at a time, race wrecks for prize money and parts, and piece together what really happened at the Battle of Lyra's Veil.
-This is the first playable slice. It has a campaign (5 of its 10 circuits are playable), five tracks, and four playable racers. (The game was called SpaceWaste Racer until December 2026. Saves from that version still load.)
+This is the first playable slice. It has a campaign (6 of its 10 circuits are playable), six tracks, and four playable racers. (The game was called SpaceWaste Racer until December 2026. Saves from that version still load.)
 - **Track 01: The Veil Graveyard.** A 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula.
 - **Track 02: Titan's Fall.** A 3-lap circuit through dreadnoughts blown apart in battle, under a gold-dust star field with comets passing overhead.
 - **Track 03: Jadeheart Siege.** A 3-lap circuit in orbit of a giant green gas giant, while two fleets fight a live battle all around the race.
 - **Track 04: Ashfall Belt.** A 3-lap circuit through Mining Ring 9, where the Veil's wrecks are broken up: ore-conveyor tunnels, crusher gates that slam shut, an ash storm that blows you off line and blinds your sensors, under a red sun.
 - **Track 05: Corvane Station.** A 3-lap circuit round the Coalition 7th Fleet's home anchorage, above a blue ocean world: docking spines, a hangar run through turning blast doors, tractor beams that drag you toward the wall, the Admiralty Archive, a picket line and the launch catapult.
+- **Track 06: Thrask Minor.** A 3-lap circuit over Grokk's heavyworld, home of the Clan Marr hauler yards. **Iron Haulers only**: everyone, you included, races a Hauler. The track keeps splitting: four forks, ten routes between divider walls, some short and risky (a scrap-choked slipway, the low, heavy-air Skim, the Hall of Names), some long and clear. The locals shove. It pays the biggest purse yet (×2.5).
 
 It runs in the browser for quick testing. It is built to ship on **Steam** (desktop via Electron, controller-first, Steam Deck sized).
 
@@ -52,7 +53,7 @@ Throttle is always on. Ships auto-accelerate, and you fly them: the stick turns 
 | Pause | Esc | Start |
 | Menus | Arrows + Enter / Esc, or mouse | D-pad/stick + A / B |
 
-On-screen button prompts switch to whichever device you used last. The boost meter shows its keys.
+On-screen button prompts switch to whichever device you used last. Controllers **rumble** on hits, scrapes, bumps, wall contact and near misses (and phones vibrate); turn it off with **Vibration** in Settings. The boost meter shows its keys.
 
 **Boost** burns the bar in about 2.5 s. It refills slowly by itself (about 22 s from empty), and faster from gates, boost pads and near misses. It needs a little charge to start (no flickering on an empty bar). Pressing boost when the bar is too low flashes the meter red with **EMPTY** and plays a short buzz, so it's clear why nothing happened.
 
@@ -93,9 +94,9 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 ## The game
 
 **Campaign: The Veil Championship.** The main mode. The first time you open it you **choose your people**: the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir. Your people give you your perk, a mentor (Vex, Nyla, Grokk or K-7), a home ship (+1 to every stat when you fly it) and your side of the story. A 36-second cut-scene then shows the Battle of Lyra's Veil twelve years ago, captioned your people's way: two fleets of detailed capital ships (Coalition carriers with flight pods and point-defence, Thrask bladed warships), a sky full of flak, and the Thrask torpedo whose blast breaks the flagship Dauntless in two. Five quick cards explain wreck racing, the controls for your device, earning, winning ships, and buying in. Both can be skipped and replayed.
-- **Circuit cut-scenes.** Circuits 4 and 5 open with their own cut-scenes. Circuit 5's, *The Inquiry* (about 38 seconds), gives the backstory of the Veil inquiry: Corvane Station over its ocean world, the fleet at anchor with half its berths empty, the Admiralty Archive going dark one day at a time, Nyla's Phantom alone on a pad under the finding that blamed her, a Halcyon courier loading forty humming crates at Hangar 3, the annex door coming down, *sealed 99 years*, then the honour guard's pink Phantoms thrown off the launch catapult and the grid coming through the gates with Nyla in front. Circuit 4 opens with *Ring Nine* (about 36 seconds), the first time you enter it: the ring turning in the ash, wreck salvage riding Line 4 into a Thrask crusher, a dock stacked with humming fire-control core crates, a white-and-gold Halcyon courier taking them away, the salvage exchange going up in flames as the ash storm rolls in, and the race gates lighting up into the ring. It's captioned your people's way, too. Replay it from the circuit screen.
-- **Ten circuits**, each a wreck site with an entry fee paid to the Veil Court (free, ₡4,000, ₡8,000, then rising to ₡45,000 for the final). Circuits 1–4 use the four tracks; 5–10 are planned and show as "coming soon".
-- **A different grid on every circuit:** 6 to 8 rivals plus you. Some legends race, and so do the crews who live there: Ring 9 riggers on the Ashfall Belt, Coalition patrol pilots at Jadeheart, a Halcyon works driver from circuit 3, and at Corvane Station the honour guard: five of the eight on the grid fly the Pink Phantom. Each circuit screen shows who's **on the grid**, and the buy-in screen says who the new faces are. Quick Race uses the same grid for each track. The standings compact on phones (the top two, then you and whoever is either side of you).
+- **Circuit cut-scenes.** Circuits 4, 5 and 6 open with their own cut-scenes. Circuit 6's, *Heavy Iron* (about 42 seconds), is a look into Grokk's world and where it sat in the war: Thrask Minor's crushing air, the Clan Marr yards with haulers on the slipways, a grey convoy of drafted haulers leaving for a Hegemony warship, a twenty-two-year-old Grokk waiting in an unarmed tug while the guns flash far off, three days of towing lifeboats out of the wreck (blue ones and red ones on the same line), the Hall of Names and the inquiry's finding, a Halcyon courier loading crates into a Hegemony hull under a sealed appendix, and the locals shoving each other through the clan's green gates. Circuit 5's, *The Inquiry* (about 38 seconds), gives the backstory of the Veil inquiry: Corvane Station over its ocean world, the fleet at anchor with half its berths empty, the Admiralty Archive going dark one day at a time, Nyla's Phantom alone on a pad under the finding that blamed her, a Halcyon courier loading forty humming crates at Hangar 3, the annex door coming down, *sealed 99 years*, then the honour guard's pink Phantoms thrown off the launch catapult and the grid coming through the gates with Nyla in front. Circuit 4 opens with *Ring Nine* (about 36 seconds), the first time you enter it: the ring turning in the ash, wreck salvage riding Line 4 into a Thrask crusher, a dock stacked with humming fire-control core crates, a white-and-gold Halcyon courier taking them away, the salvage exchange going up in flames as the ash storm rolls in, and the race gates lighting up into the ring. It's captioned your people's way, too. Replay it from the circuit screen.
+- **Ten circuits**, each a wreck site with an entry fee paid to the Veil Court (free, ₡4,000, ₡8,000, then rising to ₡45,000 for the final). Circuits 1–6 use the six tracks; 7–10 are planned and show as "coming soon".
+- **A different grid on every circuit:** 6 to 8 rivals plus you. Some legends race, and so do the crews who live there: Ring 9 riggers on the Ashfall Belt, Coalition patrol pilots at Jadeheart, a Halcyon works driver from circuit 3, and at Corvane Station the honour guard: five of the eight on the grid fly the Pink Phantom. On Thrask Minor it's the local scrap-iron haulers: every hull on the grid is an Iron Hauler, each in its own clan's paint and setup, and they lean on each other (and you) into the debris. Each circuit screen shows who's **on the grid**, and the buy-in screen says who the new faces are. Quick Race uses the same grid for each track. The standings compact on phones (the top two, then you and whoever is either side of you).
 - **Claim race:** finish a circuit's claim race on the podium to claim it, put the next circuit on sale, and recover your people's own Wreck Log for it.
 - **Ships:** everyone starts in a **Scrapper** (the Scrap Comet). Each other ship has a **trial**: fly it on loan and master its ability (for example, the Iron Hauler's trial on the Ashfall Belt: smash or shove five things with its Ram Charge and win the race; the Pink Phantom's at Corvane Station: phase through six things and win). Pass, and buy it in the **Hangar**: Iron Hauler ₡6,000, Echo Drone ₡10,000, Pink Phantom **₡28,000**, more than Corvane Station pays out, so you'll race for the rest. Every track suits one ability, which **charges twice a lap** there, and **specialist missions** need your own ship, so new ships send you back to old circuits.
 - **Side missions**, briefed by the racers, Pip (Vex's daughter, about to turn 14, on the pit channel) or Veil Court Race Control. Examples: collect 12 salvage pods; finish ahead of Starbreak; jam six rivals with the Echo Drone's EMP and finish on the podium; win Jadeheart without a hit in the Crossfire; cross the Ash Storm without a hit; get through the Crusher Gates clean and beat Grokk. Every campaign race still pays prize money and salvage. A mission's own reward (credits, sometimes a free part upgrade) is paid the first time it's completed.
@@ -161,15 +162,26 @@ Abilities recharge at each new lap. Every track suits one ability, which recharg
 - Launch Catapult: pink coil rings with chasing lights, boost pads firing in sequence.
 - The Anchorage: just before the line, you fly through the launch ring, with Corvane's hub turning across the infield.
 
+**Track 06 sections (Thrask Minor):** Iron Haulers only, clan purse ×2.5.
+- **Forks.** The tube splits between iron divider walls with hazard-striped noses (hitting a nose hurts). Route boards at the entry name each route and mark it **SHORT ×1.3** (orange) or **SAFE · LONG WAY** (green); the HUD calls the fork ahead with an arrow and a **SHORT** tag for each route, and the section banner shows the route you're in. A short route really is shorter: you cover more track per metre flown. Taking one counts as a **SHORTCUT**.
+- Yard Split: three ways through. Slipway (short, scrap-choked), Main Yard (clear, boost pads), Crane Alley (crane loads swinging across).
+- Hull Boneyard: a shard field of half-broken hauler hulls.
+- Heavy Air: High Road above, or The Skim below, the shortest route on the track (×1.4) but the thick air drags at you and wears the hull.
+- Tow Rail: tugs haul convoys along the rail beside the tube.
+- Clan Hall: the Hall of Names (short, between the name stones, which are solid) or the Outer Ring (clear).
+- Pod Field: Pod Line (salvage pods), Muster Lane (clear), Wreck Gap (the shortest, and the most scrap).
+- Clan Marr Yards: just before the line, slipways with haulers being built, cranes, and the clan banner.
+- **Locals shove.** On Thrask Minor aggressive pilots lean into anyone alongside them, you included. Bumps are weighted by armour, so a heavy setup knocks a light one further.
+
 **Quick Race** lets you pick any track and any racer (**Quick Race → Choose your track**). Track cards show which ability charges twice a lap there. The background flies through whichever track you have selected.
 
-You must pass through the gates. Each missed gate adds +2s.
+You must pass through the gates. Miss one and you lose speed and some boost on the spot. The finishing order is always the order racers cross the line: if you cross first, you win.
 
 **The finish line.** The start/finish is a thick checkered ring with strobing gold pylons, a holo banner across the top (**START · FINISH**, then a gold **FINISH** on the last lap) and a faint checkered curtain you fly through. Three checkered rings lead in to it. Each lap gets a big **LAP 2 / 3** banner, and the last one a gold **FINAL LAP**. On the final lap a **FINISH** bar at the top counts down the distance and seconds to the line and fills toward a checkered flag, glowing gold over the last stretch. Crossing it flashes the screen checkered and shows **FINISH** with your place and a fanfare. The minimap marks the line with a checkered flag.
 
 **Where the others are.** Rivals on screen carry a tag with their place, name and gap in metres; closer tags are bigger. Rivals close by but out of view (beside or behind you) show as arrows on the screen edge. The standings at the top left list every racer with the time gap to you, ⚡ when their ability is ready and **JAM** when they're jammed. The minimap labels each dot with the racer's initial.
 
-**Rivals.** Twelve pilots race beside the legends. Each flies one of the four hulls with that hull's ability and perk, in their own paint, with stats nudged to suit them:
+**Rivals.** Seventeen pilots race beside the legends. Each flies one of the four hulls with that hull's ability and perk, in their own paint, with stats nudged to suit them:
 
 | Rival | Hull | Side | Circuits |
 | --- | --- | --- | --- |
@@ -181,8 +193,13 @@ You must pass through the gates. Each missed gate adds +2s.
 | Sena Okoye "Rapier": leads Corvane's honour guard | Guard Phantom | Coalition | 5 |
 | Tomas Ilse "Vesper": flies the archive night patrol | Night Phantom | Coalition | 5 |
 | Cade Sterling "Aurelian": Halcyon works pilot, the fastest rival | Halcyon Aurelian (Phantom hull) | Halcyon Drive Systems | 3, 4 |
-| Varga Marr "Anvil": Grokk's cousin | Iron Hauler | Thrask Hegemony | 4 |
-| Tesk Ruul "Ironjaw": retired fleet tug pilot | Iron Hauler | Thrask Hegemony | 2, 3, 5 |
+| Varga Marr "Anvil": Grokk's cousin | Iron Hauler | Thrask Hegemony | 4, 6 |
+| Tesk Ruul "Ironjaw": retired fleet tug pilot | Iron Hauler | Thrask Hegemony | 2, 3, 5, 6 |
+| Vesh Tuvak "Oath": Admiral Tuvak's granddaughter | Iron Hauler (plum) | Thrask Hegemony | 6 |
+| Bruk Haddar "Slag": breaker's yard foreman, shoves the hardest | Iron Hauler (slag grey) | Thrask Hegemony | 6 |
+| Oma Drezz "Kettle": Clan Drezz pod-hauler | Iron Hauler (copper) | Thrask Hegemony | 6 |
+| Jask Marr "Bolt": Grokk's nephew, seventeen | Iron Hauler (yellow) | Thrask Hegemony | 6 |
+| Hesk Valo "Girder": crane jockey, Clan Marr yards | Iron Hauler (steel blue) | Thrask Hegemony | 6 |
 | Unit Nine "Nine": Choir mind from the Dauntless's guns | Echo Drone | The Choir | 3 |
 | Sister Twelve "Twelve": Choir mind from the Unbroken Oath | Echo Drone | The Choir | 4 |
 
@@ -203,7 +220,7 @@ Rivals live in `src/data/rivals.ts`, and each circuit's grid is `field` on its `
 - **Racing line:** most debris frames the path between gates. Some pieces sit in the lane to weave around, and Shard Rapids is the dense one.
 - **Scrapes vs crashes:** hit boxes are a little smaller than the rocks look. Clipping the edge of a rock is a *scrape*: small damage, and you keep most of your speed. Only a solid hit slows you hard.
 - **Grace period:** after any hit your ship blinks and can't be hit again for 0.8 s, so you can't chain-crash.
-- **Near misses pay:** passing close without touching gives a **NEAR MISS**: credits and boost charge. Near misses within 2.5 s of each other chain into a combo (up to ×6), and each one pays ₡10 × combo. A hit breaks the chain. The combo meter shows the chain and the time left to extend it.
+- **Near misses pay:** passing close without touching gives a **NEAR MISS**: credits, boost charge and a **speed kick** (▲ SPEED; bigger as the combo grows, capped a little over top speed), with a controller rumble. Near misses within 2.5 s of each other chain into a combo (up to ×6), and each one pays ₡10 × combo. A hit breaks the chain. The combo meter shows the chain and the time left to extend it.
 - **Perfect gates:** threading the centre of a gate pays ₡15 and a little boost.
 - The results screen shows your **flying bonus**: credits from near misses and perfect gates, best combo and perfect gates.
 - **Steering assist** (Settings, on by default): a gentle nudge away from debris you're about to clip. You can still hit things if you steer into them.
@@ -217,6 +234,7 @@ Rivals live in `src/data/rivals.ts`, and each circuit's grid is `field` on its `
 - Track 03: Distress Calls (recover all 3 beacons), Beam Dancer (finish without a hit in the Crossfire), Danger Close (15 near misses in one race), Siege Breaker (win on Jadeheart Siege).
 - Track 04: Core Crates (recover all 3), Bite Proof (finish without a hit in the Crusher Gates), Ore Breaker (smash 20 ore buckets or pieces of debris in one race), Belt Champion (win on the Ashfall Belt).
 - Track 05: Archive Drives (recover all 3), Doorman (finish without touching a blast door in the Hangar Run), Dead Centre (14 gates dead centre in one race), Home Port (win on Corvane Station).
+- Track 06: The Short Way (10 shortcuts in one race), Map Maker (fly all 10 routes, over any number of races), Love Tap (shove 5 rivals with Ram Charge in one race), Homeworld Hero (win on Thrask Minor).
 
 Rewards pay out once.
 
@@ -229,7 +247,7 @@ src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
   data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), factions, ships, cut-scene scripts, tracks  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), comets, the background battle, the campaign cut-scenes and their capital ships, effects
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), Thrask Minor (fork walls and route boards, the Hall of Names, cranes, the Skim, tow rail, Clan Marr yards), comets, the background battle, the campaign cut-scenes and their capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
   assets/    racer portraits (cropped from the concept sheets)
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
@@ -268,9 +286,9 @@ Remaining steps:
 ## Status
 
 **Done.** Playable in the browser:
-- Four tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
-- The Veil Championship campaign: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, 29 missions and 29 Wreck Logs over circuits 1–5 (plus a log per people per circuit), cut-scenes for circuits 4 and 5, and the plan for circuits 6–10.
-- Garage with persistent upgrades, 16 accomplishments (4 per track), results and prizes.
+- Six tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
+- The Veil Championship campaign: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, 35 missions and 35 Wreck Logs over circuits 1–6 (plus a log per people per circuit), cut-scenes for circuits 4, 5 and 6, and the plan for circuits 7–10.
+- Garage with persistent upgrades, 24 accomplishments (4 per track), results and prizes.
 - A clear finish line: checkered gate, lap / final-lap / finish banners, and a distance-to-finish bar.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
 - Unit tests.
@@ -280,7 +298,7 @@ Remaining steps:
 - Electron packaging.
 
 **Next ideas:**
-- Campaign circuits 6–10 (Thrask Minor, Cinder Crown Forge, The Silent Choir, Halcyon Yards, The Veil Heart); see `docs/CAMPAIGN.md`. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
+- Campaign circuits 7–10 (Cinder Crown Forge, The Silent Choir, Halcyon Yards, The Veil Heart); see `docs/CAMPAIGN.md`. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
 - Ghost replays.
 - Split-screen.
 - Cosmetic paint and patina options.

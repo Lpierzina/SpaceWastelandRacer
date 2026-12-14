@@ -1,7 +1,8 @@
 export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
   | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin'
   | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin'
-  | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin';
+  | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin'
+  | 'shortWay' | 'mapMaker' | 'loveTap' | 'thraskWin';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -63,6 +64,15 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 1800, rewardText: '₡1,800' },
   { id: 'corvaneWin', track: 'track05', name: 'Home Port', text: 'Win a race on Corvane Station.', goal: 1, perRace: true,
     rewardCredits: 5000, rewardText: '₡5,000' },
+  // Track 06: Thrask Minor
+  { id: 'shortWay', track: 'track06', name: 'The Short Way', text: 'Take 10 shortcuts through the forks in a single race.', goal: 10, perRace: true,
+    rewardCredits: 3000, rewardText: '₡3,000' },
+  { id: 'mapMaker', track: 'track06', name: 'Map Maker', text: 'Fly all 10 routes through Thrask Minor\'s four forks (over any number of races).', goal: 10, perRace: false,
+    rewardCredits: 3500, rewardText: '₡3,500' },
+  { id: 'loveTap', track: 'track06', name: 'Love Tap', text: 'Shove 5 rivals with Ram Charge in a single race.', goal: 5, perRace: true,
+    rewardCredits: 2500, rewardText: '₡2,500' },
+  { id: 'thraskWin', track: 'track06', name: 'Homeworld Hero', text: 'Win a race on Thrask Minor.', goal: 1, perRace: true,
+    rewardCredits: 7000, rewardText: '₡7,000' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
