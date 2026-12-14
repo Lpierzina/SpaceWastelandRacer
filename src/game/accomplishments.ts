@@ -38,6 +38,10 @@ export interface RaceSummary {
   dives?: number;
   plasmaRides?: number;
   launchBeats?: number;
+  /** championship salvage collected, Heart pulses taken, gravity slings round the Heart Orbit (Track 10 accomplishments) */
+  relics?: number;
+  pulseHits?: number;
+  gravitySlings?: number;
 }
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
@@ -52,7 +56,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
     const mp = accomplishments[m.id];
     if (mp.done || m.track !== r.trackId) continue;
     switch (m.id) {
-      case 'blackBox': case 'captainsLog': case 'distressCalls': case 'coreCrates': case 'archiveDrives': case 'salvageTags': case 'sisterCores': case 'salesLedger': {
+      case 'blackBox': case 'captainsLog': case 'distressCalls': case 'coreCrates': case 'archiveDrives': case 'salvageTags': case 'sisterCores': case 'salesLedger': case 'fireOrder': {
         const prefix = Object.keys(RECORDER_ACCOMPLISHMENTS).find(k => RECORDER_ACCOMPLISHMENTS[k] === m.id)!;
         const found = collect(mp.found, r.blackBoxes, prefix);
         mp.found = [...found];
@@ -61,7 +65,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       }
       case 'gunRunner': mp.progress = r.finished !== false && (r.gunDeckHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'cometRider': mp.progress = Math.max(mp.progress, r.pads ?? 0); break;
-      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': case 'forgeWin': case 'choirMaster': case 'yardsWin': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': case 'forgeWin': case 'choirMaster': case 'yardsWin': case 'veilChampion': mp.progress = r.place === 1 ? 1 : mp.progress; break;
       case 'beamDancer': mp.progress = r.finished !== false && (r.crossfireHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'dangerClose': mp.progress = Math.max(mp.progress, r.nearMisses ?? 0); break;
       case 'biteProof': mp.progress = r.finished !== false && (r.crusherHits ?? 1) === 0 ? 1 : mp.progress; break;
@@ -79,6 +83,9 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       case 'underTheHook': mp.progress = Math.max(mp.progress, r.dives ?? 0); break;
       case 'exhaustRider': mp.progress = Math.max(mp.progress, r.plasmaRides ?? 0); break;
       case 'launchWindow': mp.progress = Math.max(mp.progress, r.launchBeats ?? 0); break;
+      case 'relicHunter': mp.progress = Math.max(mp.progress, r.relics ?? 0); break;
+      case 'heartbeat': mp.progress = r.finished !== false && (r.pulseHits ?? 1) === 0 ? 1 : mp.progress; break;
+      case 'gravityWell': mp.progress = Math.max(mp.progress, r.gravitySlings ?? 0); break;
       case 'inTheShade': mp.progress = r.finished !== false && (r.flareBurns ?? 1) === 0 ? 1 : mp.progress; break;
       case 'mapMaker': { const found = new Set([...(mp.found ?? []), ...(r.routes ?? [])]); mp.found = [...found]; mp.progress = found.size; break; }
     }

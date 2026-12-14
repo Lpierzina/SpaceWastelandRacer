@@ -103,6 +103,7 @@ export const defaultSave = (): SaveData => ({
     salvageTags: { progress: 0, done: false, found: [] }, crownEye: { progress: 0, done: false }, inTheShade: { progress: 0, done: false }, forgeWin: { progress: 0, done: false },
     sisterCores: { progress: 0, done: false, found: [] }, gunShy: { progress: 0, done: false }, carrierWave: { progress: 0, done: false }, choirMaster: { progress: 0, done: false },
     salesLedger: { progress: 0, done: false, found: [] }, underTheHook: { progress: 0, done: false }, exhaustRider: { progress: 0, done: false }, launchWindow: { progress: 0, done: false }, yardsWin: { progress: 0, done: false },
+    fireOrder: { progress: 0, done: false, found: [] }, relicHunter: { progress: 0, done: false }, heartbeat: { progress: 0, done: false }, gravityWell: { progress: 0, done: false }, veilChampion: { progress: 0, done: false },
     dangerClose: { progress: 0, done: false },
     siegeWin: { progress: 0, done: false },
     coreCrates: { progress: 0, done: false, found: [] },

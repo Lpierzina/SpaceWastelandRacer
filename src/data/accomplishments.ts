@@ -7,7 +7,8 @@ export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' 
   | 'shortWay' | 'mapMaker' | 'loveTap' | 'thraskWin'
   | 'salvageTags' | 'crownEye' | 'inTheShade' | 'forgeWin'
   | 'sisterCores' | 'gunShy' | 'carrierWave' | 'choirMaster'
-  | 'salesLedger' | 'underTheHook' | 'exhaustRider' | 'launchWindow' | 'yardsWin';
+  | 'salesLedger' | 'underTheHook' | 'exhaustRider' | 'launchWindow' | 'yardsWin'
+  | 'fireOrder' | 'relicHunter' | 'heartbeat' | 'gravityWell' | 'veilChampion';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -109,9 +110,20 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 6000, rewardText: '₡6,000' },
   { id: 'yardsWin', track: 'track09', name: 'Works Champion', text: 'Win a race on Halcyon Yards.', goal: 1, perRace: true,
     rewardCredits: 10000, rewardInstall: ['engine', 'thrusters'], rewardText: '₡10,000 + Engine and Thrusters upgrades' },
+  // Track 10: The Veil Heart (the championship final)
+  { id: 'fireOrder', track: 'track10', name: 'The Fire Order', text: 'Recover the 3 pieces of the fire order, scattered through the Dauntless\'s bridge.', goal: 3, perRace: false,
+    rewardCredits: 6000, rewardInstall: ['armor'], rewardText: '₡6,000 + Armor upgrade' },
+  { id: 'relicHunter', track: 'track10', name: 'Relic Hunter', text: 'Collect 8 pieces of championship salvage in a single race.', goal: 8, perRace: true,
+    rewardCredits: 5000, rewardText: '₡5,000' },
+  { id: 'heartbeat', track: 'track10', name: 'On the Beat', text: 'Finish a race without being caught by a single Heart pulse.', goal: 1, perRace: true,
+    rewardCredits: 5000, rewardText: '₡5,000' },
+  { id: 'gravityWell', track: 'track10', name: 'Gravity Well', text: 'Gravity-sling round the Heart Orbit on every lap of a single race.', goal: 3, perRace: true,
+    rewardCredits: 5000, rewardText: '₡5,000' },
+  { id: 'veilChampion', track: 'track10', name: 'Champion of the Veil', text: 'Win the final at the Veil Heart.', goal: 1, perRace: true,
+    rewardCredits: 20000, rewardInstall: ['engine', 'thrusters', 'boost'], rewardText: '₡20,000 + Engine, Thrusters and Boost upgrades' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores', ledger: 'salesLedger' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores', ledger: 'salesLedger', order: 'fireOrder' };
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

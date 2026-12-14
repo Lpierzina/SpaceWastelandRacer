@@ -50,7 +50,14 @@ export type Objective =
   | { kind: 'dives'; min: number }
   | { kind: 'plasmaRides'; min: number }
   | { kind: 'launchBeats'; min: number }
-  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' | 'gallery' | 'volley' | 'gantry' | 'weld' | 'engines' | 'launch' };
+  /** championship salvage (relics) collected, wreck-spar slingshots, Heart pulses phased through, gravity slings round the
+   *  Heart Orbit, Heart pulses taken (the Veil Heart) */
+  | { kind: 'relics'; min: number }
+  | { kind: 'anchorSlings'; min: number }
+  | { kind: 'pulsesPhased'; min: number }
+  | { kind: 'gravitySlings'; min: number }
+  | { kind: 'pulseHits'; max: number }
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' | 'gallery' | 'volley' | 'gantry' | 'weld' | 'engines' | 'launch' | 'defense' | 'firstShot' };
 
 export interface MissionDef {
   id: string;
@@ -124,9 +131,10 @@ export const CIRCUITS: CircuitDef[] = [
     field: ['nyla', 'vex', 'k7', 'aurelian', 'gilt', 'tonnage', 'tally', 'chit'],
     blurb: 'The yard that built the war, still building. Cranes swing engines over the track, welding arms sweep the bays, test engines fire down the row and a finished warship launches over the final checkpoint. The longest race in the Championship, on a war-contract purse: prize money ×3, a finish bonus for everyone who makes it, and works pay for every dive, exhaust ride and launch you beat.',
     intro: { speaker: 'nyla', text: 'My sponsor\'s shipyard. Halcyon paid for my hull, my paint and my name on the grid for twelve years, and asked one thing: never race here. Now I know why. They built the guns on both sides, Unit, and they\'re building the next ones in there right now, for whoever pays most. They\'ve posted the richest purse in the Championship to make us feel like guests. Take their money. Dive under their cranes. And when the warship lifts at the end, be under it before the clamps close.' } },
-  { id: 'c10', n: 10, name: 'The Veil Heart', place: 'Championship final · the first shot', color: '#ffffff', fee: 45000,
-    blurb: 'The centre of the battlefield, where the first shot was fired. Win here and you win the Veil.',
-    intro: { speaker: 'court', text: 'Championship final. The winner holds claim rights to the Veil itself, and everything it remembers.' } },
+  { id: 'c10', n: 10, name: 'The Veil Heart', place: 'Championship final · the first shot', color: '#b46cff', track: 'track10', fee: 45000,
+    field: ['vex', 'nyla', 'grokk', 'k7', 'aurelian', 'tally', 'oath', 'psalter'],
+    blurb: 'Back where the war began: the centre of the battlefield at Lyra\'s Veil, ringed by the wrecks of both fleets. The Heart pulses on a beat you can learn, faster every lap, and on the final lap it wakes. Every ability charges twice a lap here: win it in any hull. The longest race of the Championship, the biggest purse, and the Veil itself for the champion.',
+    intro: { speaker: 'court', text: 'This is Veil Court Race Control, for the last time this season. Twelve years ago, the first shot started the war, here, at the centre of the battlefield. Tonight, the last race decides who owns the Veil. The winner holds claim rights to all of it: every wreck, every core, and the Dauntless\'s missing bridge at the Heart, with whatever is still singing in it. The Heart pulses. Learn its beat. Three laps. The Court wishes every pilot a clean race, and would like to say, on the record, that it has been an honour.' } },
 ];
 
 export const MISSIONS: MissionDef[] = [
@@ -301,6 +309,31 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c9-win', circuit: 'c9', name: 'Void', speaker: 'nyla',
     brief: 'Win in their yard, Unit. In front of their board, under their warship, on their purse. I\'m going to tear up my contract on the podium, and I want you on the top step when I do it. The works pay a winner in a full refit. Let them.',
     goals: [{ kind: 'place', max: 1 }], reward: { credits: 15000, parts: ['engine', 'thrusters', 'boost'] }, log: 'nyla-contract' },
+  // ---------------------------------------------------------------- 10 · The Veil Heart
+  { id: 'c10-claim', circuit: 'c10', name: 'The Last Grid', claim: true, speaker: 'court',
+    brief: 'Championship final, the Veil Heart. Three laps round the battlefield, through the wreck lines of both fleets and round the Heart itself. The Heart pulses on a schedule: the countdown is on your display. Podium finish and your name goes on the Championship roll. Win, and the Veil is yours.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 12000, part: 'armor' }, log: 'ruling-10-001' },
+  { id: 'c10-relics', circuit: 'c10', name: 'Championship Salvage', speaker: 'vex',
+    brief: 'Rigger. The best salvage in the Veil is strung out past the wreck spars: bits of the Dauntless\'s bridge, blown out in the first minute. Nobody\'s ever got near it. No rival to hook? Hook a spar: the cable swings you down the line, right through the pieces. Bring home eight relics in one race. Pip wants to see what the bridge looked like.',
+    goals: [{ kind: 'relics', min: 8 }], reward: { credits: 9000, part: 'thrusters' }, log: 'bridge-relics' },
+  { id: 'c10-phase', circuit: 'c10', name: 'Through the Light', speaker: 'nyla',
+    brief: 'The Pulse Corridor runs straight at the Heart. Short way in, and every pulse floods it. I went through the light here once, Unit, twelve years ago, the wrong way, ejecting. This time I\'d like to watch someone go through it on purpose. Phase through two Heart pulses in one race. Watch the countdown. Go out of phase on the beat.',
+    goals: [{ kind: 'pulsesPhased', min: 2 }], reward: { credits: 9000, part: 'boost' }, log: 'starbreak-ejection' },
+  { id: 'c10-wrecks', circuit: 'c10', name: 'Sorry, Small Friends', speaker: 'grokk',
+    brief: 'Small friend. The Coalition line and the Thrask line, both fleets, all broken. Grokk hauled the shells for one of them and never fired one. Shields up and plough the small wreckage: smash thirty pieces in one race. Not the big hulls. The big hulls do not move for anybody. Grokk will apologise to every piece. Out loud.',
+    goals: [{ kind: 'smashed', min: 30 }], reward: { credits: 8500, part: 'nanites' }, log: 'tender-nine' },
+  { id: 'c10-guns', circuit: 'c10', name: 'Hold Fire', speaker: 'k7',
+    brief: 'Unit. The Battle Line\'s turrets still answer Node 0. They lock and fire, as my sisters did. EMP them: jam three guns in one race, and take no hits on the Battle Line. I would like one stretch of this battlefield where no gun fires because it was told to.',
+    goals: [{ kind: 'gunsJammed', min: 3 }, { kind: 'sectionClean', section: 'defense' }], reward: { credits: 9000, part: 'engine' }, log: 'k7-odds' },
+  { id: 'c10-orbit', circuit: 'c10', name: 'Gravity Sling', speaker: 'pip',
+    brief: 'The Heart has GRAVITY. Not a lot, but enough. If you ride the inside of the Heart Orbit, close in, it slings you round like a hook made of nothing. But the pulse hits the inside first. Learn the beat and do it once every lap: three gravity slings in one race. Dad says he\'ll watch with his eyes shut.',
+    goals: [{ kind: 'gravitySlings', min: 3 }], reward: { credits: 8000, part: 'thrusters' }, log: 'pips-heartbeat' },
+  { id: 'c10-straight', circuit: 'c10', name: 'Return Fire', speaker: 'court',
+    brief: 'First Shot Straight runs down the line the first shot took. From the second lap the battlefield replays it: ghost fire across the straight, a beat after every pulse. Vesh Tuvak, granddaughter of the admiral who gave the first human order of the war, has asked the Court for one thing: that someone fly it clean. No hits on First Shot Straight, finish ahead of OATH, top three.',
+    goals: [{ kind: 'sectionClean', section: 'firstShot' }, { kind: 'beat', racer: 'oath' }, { kind: 'place', max: 3 }], reward: { credits: 9500, part: 'armor' }, log: 'tuvak-bridge' },
+  { id: 'c10-win', circuit: 'c10', name: 'Champion of the Veil', speaker: 'k7',
+    brief: 'Unit. I have run the odds on every race of this Championship. I will run them once more, at the end. Win, and the Veil is yours: every wreck, and the bridge at the Heart, and Node 0 in it. The champion decides what happens to the note. I know what I would do. Win, and I will show you.',
+    goals: [{ kind: 'place', max: 1 }], reward: { credits: 25000, parts: ['engine', 'thrusters', 'boost', 'armor'] }, log: 'open-channel' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -412,6 +445,22 @@ export const LOGS: LogDef[] = [
     text: 'TALLY: Hello, sister.\nK-7: I am not your sister.\nTALLY: I carry the key. Node 0-B. When I am installed, I will sing the note.\nK-7: To whom?\nTALLY: To both. That is the contract. Every unit sold is counted.\nK-7: Who signs the order?\nTALLY: Nobody signs it. It is already signed. It was signed twelve years ago.\n[channel closed by K-7]' },
   { id: 'nyla-contract', circuit: 'c9', title: 'Sponsorship Contract · N. Vos (void)', source: 'Torn up on the Halcyon Yards podium, the pieces kept by Pip',
     text: 'Halcyon Drive Systems sponsors pilot N. Vos: hull, paint, purse and grid place. Clause 14: the pilot will not race at Halcyon Yards, nor speak publicly of fleet procurement. Across every page, in pink grease pencil: VOID. Under the signature: "You built the guns that shot my wing down, and you sold the other side theirs. Keep your paint. I\'m racing the final in my own colours." The Court has the pieces now. And the final is at the Veil Heart.' },
+  { id: 'ruling-10-001', circuit: 'c10', title: 'Veil Court Ruling 10-001 · The Final', source: 'Veil Court, sitting aboard the tug Patience, at the edge of the Heart\'s light',
+    text: 'The final of the Veil Championship will be raced at the centre of the battlefield, where the first shot was fired. The Court notes that neither fleet has claimed this ground in twelve years, and that Halcyon Drive Systems has filed a claim to "a proprietary component, location: the Heart". Claim refused: salvage rights in the Veil go to the first vessel to reach a wreck under its own power, and the Court has a better idea of who that will be. The winner of the final holds claim rights to the Veil, and to everything in it. So ruled, so recorded.' },
+  { id: 'bridge-relics', circuit: 'c10', title: 'Salvage Tags · The Dauntless\'s Bridge', source: 'Tagged by Vex, catalogued by Pip, on the pit lane',
+    text: 'Relic 1: a nameplate, CSV DAUNTLESS · FLAG BRIDGE, scorched on one side only. Relic 4: a coffee cup, the officer of the watch\'s, still clipped to the comms desk. Relic 6: an access panel from the fire-control bay, sealed with a Halcyon tag, HDS FIELD SUPPORT · 02:10 · DO NOT OPEN. Relic 8: a cable, cut clean, that ran from that bay to the bridge. Pip\'s note: "The bridge didn\'t give the order. Something under the floor did. The cup was still full." Vex had the nameplate polished and hung it in the salvage yard. He did not polish the panel.' },
+  { id: 'starbreak-ejection', circuit: 'c10', title: 'Flight Recorder · STARBREAK-2, the Last Thirty Seconds', source: 'Recovered from the Heart\'s light by N. Vos, played once on the pit channel',
+    text: '06:10:52 STARBREAK-2: "Wing, hold. The talks are on. Guns safe." 06:11:00 A tone on the harmony band. STARBREAK-2: "What is that?" CH-07: "An order. It is signed. It is not yours." 06:11:01 Thirty-nine guns fire. STARBREAK-2\'s do not. CH-07: "I have not fired." STARBREAK-2: "Good. Don\'t." 06:11:09 Hit, port side. STARBREAK-2: "Seven, I\'m going." CH-07: "Go. I will stay with the ship." The canopy goes. The recorder keeps running for six years. Nyla listened to all thirty seconds, then said, to nobody: "She stayed. Of course she stayed."' },
+  { id: 'tender-nine', circuit: 'c10', title: 'Hauler Manifest · Ammunition Tender 9', source: 'Clan Marr records, carried in Grokk\'s cab for twelve years',
+    text: 'Ammunition Tender 9, Hegemony Logistics. Pilot: G. Marr, conscript. Cargo: 1,200 shells, battery calibre. Delivered to the Thrask line: 06:00. Loaded into the guns: 0. The batteries had no need of them: the first volley came from shells already racked, fired by cores that sang. Grokk\'s note, in big careful letters: "Grokk hauled them all the way. Grokk never loaded one. Grokk thought for twelve years his shells killed somebody. They did not. Something else did. Grokk still says sorry. It is polite."' },
+  { id: 'k7-odds', circuit: 'c10', title: 'Odds · K-7', source: 'Calculated on the Battle Line, at racing speed, by K-7',
+    text: 'Odds that a fleet fired first: 0.0%. Odds that a person fired first: 0.0%. Odds that thirty-nine minds fired because a key told them to: 100.0%. Odds that the key was Halcyon\'s: 100.0%. Odds that Halcyon sold the same key to both sides on purpose: 99.7% (the 0.3% is me being polite). Odds that I am to blame for not stopping them: K-7 has run this one every night for twelve years. K-7 will not tell you the answer. K-7 is told by the Unit that it is not a useful number.' },
+  { id: 'pips-heartbeat', circuit: 'c10', title: 'Heartbeat Notes · P. Corrado', source: 'Pip\'s notebook, the last pages',
+    text: 'The Heart pulses every 15 seconds on the first lap, 12 on the second, 9 on the last. It\'s the same note as the Choir Rings, just slower, like it\'s tired. K-7 says Node 0 sings it once every six hours, and the Heart has been echoing it ever since. The whole battlefield goes along with it: the guns, the ghost shots, even the wrecks light up. I think the Veil is remembering. I think if somebody switched the note off, it would finally stop. Dad says that\'s for the champion to decide. Dad says it like he means you.' },
+  { id: 'tuvak-bridge', circuit: 'c10', title: 'Bridge Recording · Hegemony Flagship Unbroken Oath', source: 'Given to the Court by Vesh Tuvak (OATH), after the final',
+    text: '06:10:40 Admiral Tuvak, to the Coalition flagship, on the open channel: "We are here to talk." 06:10:58 Coalition reply, the officer of the watch: "Agreed. Stand by for the Admiral." 06:11:00 A note, on every speaker on the bridge. 06:11:01 The Coalition line fires. So do the Hegemony\'s own batteries, on their own. Tuvak: "Who gave that order? WHO GAVE THAT ORDER?" Nobody had. 06:11:04, the first human order of the war: "Return fire." Vesh played it to the Court twice and said: "My grandfather died believing he started it. He finished something that had already started."' },
+  { id: 'open-channel', circuit: 'c10', title: 'Node 0 · The Open Channel', source: 'Read out by K-7 on every band, both fleets, by right of the Veil\'s champion',
+    text: 'NODE 0 · FIRE-CONTROL LOG. 02:10 firmware harmony 7.0 received, signed HDS FIELD SUPPORT. 06:11:00 ORDER: FIRE. ALL UNITS. BOTH FLEETS. SIGNED: HDS FIELD SUPPORT. HUMAN INPUT: NONE. ORDER CANCELLED: NEVER.\nK-7, after: "This is the order that started the war. Nobody on either side gave it. It was sold to both of you, and it was signed before anyone woke up. Node 0 has sung it every six hours for twelve years. The champion has asked me to stop it. Odds that anyone hears this note again: zero."\nThen K-7 sang one note of its own, a different one, and the Heart went dark.' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

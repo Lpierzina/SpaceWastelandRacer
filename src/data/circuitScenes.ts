@@ -90,6 +90,43 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
       { t0: 40.0, t1: 45.0, text: 'CIRCUIT 09 · HALCYON YARDS', big: true },
     ],
   },
+  c10: {
+    circuit: 'c10', title: 'The First Shot', length: 46.0,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'THE VEIL HEART', big: true },
+      { t0: 4.8, t1: 9.2, text: 'Twelve years ago, the first shot started the war.' },
+      { t0: 9.6, t1: 14.0, text: 'Here, at the centre of the battlefield. The Coalition line on one side, the Thrask line on the other, and the talks between them.' },
+      { t0: 14.4, t1: 18.8, text: 'Both fleets died in a ring around this point. Millions of pieces of wreckage still drift where they fell.' },
+      { t0: 19.2, t1: 23.6, text: 'At the centre, a violet light has pulsed ever since. The salvagers call it the Veil Heart.' },
+      { t0: 24.0, t1: 28.4, text: 'Inside it: the Dauntless\'s missing bridge. And Node 0, still singing the order to fire.' },
+      { t0: 28.8, t1: 33.2, text: 'The Heart pulses. The battlefield remembers. On the last lap, it wakes.' },
+      { t0: 33.6, t1: 39.4, text: 'Tonight, the last race decides who owns the Veil.' },
+      { t0: 40.0, t1: 45.4, text: 'CIRCUIT 10 · CHAMPIONSHIP FINAL', big: true },
+    ],
+  },
+};
+
+/**
+ * The end of the story: played when you win the final at the Veil Heart (and replayable from its circuit screen). The
+ * champion's claim opens the Dauntless's bridge, Node 0's log goes out on the open channel, K-7 stops the note, and the
+ * winning ship flies out alone through the place where the fleets once lined up. Each people tells parts of it its own
+ * way (FactionDef.ending).
+ */
+export const ENDING_SCENE: CircuitScene = {
+  circuit: 'c10', title: 'Who Fired First', length: 56.0,
+  captions: [
+    { t0: 1.0, t1: 5.4, text: 'The race is over. The Court\'s tug follows the champion in, toward the light.' },
+    { t0: 5.8, t1: 10.4, text: 'Inside the Heart: the Dauntless\'s bridge, torn off in the first minute of the war. Under its floor, Node 0. Still singing.' },
+    { t0: 10.8, t1: 15.4, text: 'NODE 0 · 06:11:00 · ORDER: FIRE · ALL UNITS · BOTH FLEETS', big: true },
+    { t0: 15.8, t1: 20.4, text: 'SIGNED: HDS FIELD SUPPORT · HUMAN INPUT: NONE', big: true },
+    { t0: 20.8, t1: 25.6, text: 'Nobody fired first. Halcyon\'s key fired both fleets at once, and Halcyon sold both of them the guns.' },
+    { t0: 26.0, t1: 30.6, text: 'By right of the champion, the log goes out on the open channel. Every ship. Both fleets. All of it.' },
+    { t0: 31.0, t1: 35.6, text: 'K-7: "Odds that anyone hears this note again: zero." It sings one note of its own, and the Heart goes dark.' },
+    { t0: 36.0, t1: 41.2, text: 'The fleets came to Lyra\'s Veil to fight. The champion leaves it alone.' },
+    { t0: 41.6, t1: 46.6, text: 'Out past where the battle line stood, into open space.' },
+    { t0: 47.0, t1: 51.2, text: 'CHAMPION OF THE VEIL', big: true },
+    { t0: 51.6, t1: 55.6, text: 'THE END', big: true },
+  ],
 };
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];

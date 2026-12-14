@@ -29,6 +29,8 @@ export interface AppApi {
   playIntro(done: () => void): void;
   /** A circuit's cut-scene, if it has one (marked seen when it ends), then `done`. */
   playCircuitScene(circuit: string, done: () => void): void;
+  /** The championship ending (marked seen as 'ending' when it ends), then `done`. */
+  playEnding(done: () => void): void;
   /** Menu sound cues. */
   cue(sound: 'buy' | 'locked'): void;
   persist(): void;
@@ -81,7 +83,7 @@ function trackMap(def: TrackDef) {
     ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
-const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a', cinder: '#ff6a3a', choir: '#7cc4ff', halcyon: '#c0a8ff' };
+const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a', cinder: '#ff6a3a', choir: '#7cc4ff', halcyon: '#c0a8ff', veilHeart: '#b46cff' };
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 
@@ -120,7 +122,7 @@ export class Screens {
       const best = this.save.bestLaps[t.id];
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
-        <div class="perk">${t.blurb}</div>${t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
+        <div class="perk">${t.blurb}</div>${t.everyAbility ? '<div class="perk ab">⚡ <b>Every ability</b> charges twice per lap here</div>' : t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
@@ -140,7 +142,7 @@ export class Screens {
     const track = trackById(this.save.lastTrack);
     const items: Item[] = RACERS.map(r => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
-      const suits = r.ability === track.affinity;
+      const suits = r.ability === track.affinity || !!track.everyAbility;
       c.innerHTML = `<img src="${shipImg(r.ship)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? 'Twice per lap on this track.' : 'Once per lap.'}</em></div>

@@ -1,6 +1,6 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
-import { CHOIR, DIVE, FLARE, FORK, IRIS, LAUNCH, LOCK, PLASMA, Track, gustScale, type Fork, type LockGun, type Obstacle, type Pickup, type Route } from './track';
+import { CHOIR, DIVE, FLARE, FORK, HEART, IRIS, LAUNCH, LOCK, PLASMA, RELIC, Track, WELL, gustScale, type Anchor, type Fork, type LockGun, type Obstacle, type Pickup, type Route } from './track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
@@ -59,7 +59,7 @@ export const FLIGHT = {
 /** Signature abilities: one use per lap each (see Race.useAbility). */
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
-  towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75 },
+  towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
   /** Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you */
   phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line */
@@ -130,6 +130,13 @@ export class Ship {
   dives = 0; plasmaRides = 0; plasmaBurns = 0; launchBeats = 0; worksCredits = 0;
   /** plasma bookkeeping: seconds riding the edge now, the firing last ridden / last burned by, and whether the launch belly is on you */
   plasmaT = 0; plasmaRideKey = -1; plasmaBurnKey = -1; crushing = false;
+  /** The Veil Heart: Heart pulses that caught you, pulses phased through in the Pulse Corridor, gravity slings round the
+   *  Heart Orbit, spar slingshots, championship salvage (relics) collected, and whether the Heart has woken for you */
+  pulseHits = 0; pulsesPhased = 0; gravitySlings = 0; anchorSlings = 0; relics = 0; awake = false;
+  /** Heart bookkeeping: the last pulse that hit (or was phased), distance flown in the orbit's inner lane, no pulse hit there */
+  heartKey = -1; wellDist = 0; wellClean = true; inWell = false;
+  /** the wreck spar the Tow Hook caught (no rival in range) */
+  hookAnchor: Anchor | null = null;
   readonly collected = new Set<string>();
   readonly hitCooldown = new Map<number, number>();
   wallTime = 0;
@@ -155,6 +162,10 @@ export class Ship {
   get weldHits() { return this.sectionHits.weld ?? 0; }
   get launchHits() { return this.sectionHits.launch ?? 0; }
   get engineHits() { return this.sectionHits.engines ?? 0; }
+  get wreckHits() { return this.sectionHits.wreckfield ?? 0; }
+  get defenseHits() { return this.sectionHits.defense ?? 0; }
+  get wellHits() { return this.sectionHits.well ?? 0; }
+  get firstShotHits() { return this.sectionHits.firstShot ?? 0; }
   /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
   gustX = 0; gustY = 0;
   /** Tractor Field: the pull this step (after armour), for the HUD */
@@ -257,6 +268,13 @@ export type RaceEvent =
   | { type: 'plasmaBurn'; ship: Ship }
   | { type: 'launchBeat'; ship: Ship; credits: number }
   | { type: 'launchCrush'; ship: Ship }
+  /** The Veil Heart: a pulse caught the ship (in the Pulse Corridor or the orbit's inner lane); it phased through one;
+   *  a gravity sling round the Heart Orbit; a slingshot off a wreck spar; the Heart woke for this ship (final lap) */
+  | { type: 'heartHit'; ship: Ship }
+  | { type: 'pulsePhased'; ship: Ship }
+  | { type: 'gravitySling'; ship: Ship }
+  | { type: 'anchorSling'; ship: Ship; anchor: Anchor }
+  | { type: 'heartWake'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
   | { type: 'abilityFail'; ship: Ship }
   /** boost pressed with too little charge to fire */
@@ -300,7 +318,7 @@ export class Race {
     const i = this.ships.length;
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
-    s.trackLen = this.track.length; s.abilityPerLap = this.track.def.affinity === racer.ability ? 2 : 1;
+    s.trackLen = this.track.length; s.abilityPerLap = this.track.def.everyAbility || this.track.def.affinity === racer.ability ? 2 : 1;
     this.ships.push(s); this.order.push(s);
     return s;
   }
@@ -326,7 +344,7 @@ export class Race {
       if (sh.grace > 0) sh.grace -= dt;
       if (sh.jammed > 0) sh.jammed -= dt;
       if (sh.respawn > 0) {
-        sh.respawn -= dt; sh.abilityT = 0; sh.hookTarget = null;
+        sh.respawn -= dt; sh.abilityT = 0; sh.hookTarget = null; sh.hookAnchor = null;
         if (sh.respawn <= 0) {
           sh.progress = sh.lastGateProgress; sh.x = sh.lastGateX; sh.y = sh.lastGateY; sh.resetHeading();
           sh.v = sh.st.maxSpeed * 0.35; sh.hull = sh.st.maxHull; sh.boost = Math.max(sh.boost, 0.3);
@@ -375,8 +393,11 @@ export class Race {
       if (tr.choirs.length) ds = this.carrier(sh, ds);
       // Engine Test Row: a lane's edge carries you, its core burns
       if (tr.engines.length) ds = this.plasma(sh, ds, dt);
+      // the Veil Heart: its pulses, the gravity well and the inner lane's sling
+      if (tr.def.heart) ds = this.heart(sh, ds, dt);
       const prev = sh.progress;
       sh.progress += ds;
+      if (tr.wakeS >= 0 && !sh.awake && sh.lap === this.laps - 1 && tr.delta(prev, tr.wakeS) > 0 && tr.delta(prev, tr.wakeS) <= ds + 1e-6) this.wake(sh);
       if (tr.doors.length) this.ringPass(sh, prev, ds);
       if (tr.flares.length) this.flareHeat(sh, dt);
       if (tr.guns.length) this.gunFire(sh, prev);
@@ -406,7 +427,7 @@ export class Race {
         const lt = this.time - sh.lapStart; sh.lapTimes.push(lt); sh.lapStart = this.time;
         this.events.push({ type: 'lap', ship: sh, lap: sh.lap, time: lt });
         if (sh.lap >= this.laps) {
-          sh.finished = true; sh.finishTime = this.time; this.finishedCount++; sh.abilityT = 0; sh.hookTarget = null;
+          sh.finished = true; sh.finishTime = this.time; this.finishedCount++; sh.abilityT = 0; sh.hookTarget = null; sh.hookAnchor = null;
           this.updateOrder();
           this.events.push({ type: 'finish', ship: sh, place: this.placeOf(sh) });
         }
@@ -547,6 +568,56 @@ export class Race {
       sh.launchBeats++; this.works(sh, LAUNCH.credits, LAUNCH.kick, LAUNCH.cap, LAUNCH.boost);
       this.events.push({ type: 'launchBeat', ship: sh, credits: LAUNCH.credits });
     }
+  }
+
+  /**
+   * The Veil Heart. In the Heart Orbit the well pulls toward the Heart (harder as a pulse charges, harder still once the
+   * Heart has woken), and the inner lane on the Heart's side is a gravity sling (a shortcut). When the Heart pulses it
+   * slams the inner lane and the whole Pulse Corridor: anyone there takes it, unless out of phase (a Ram Charge's shields
+   * soak the damage but not the shove); everyone else in the well is shoved outward.
+   */
+  private heart(sh: Ship, ds: number, dt: number): number {
+    if (sh.finished || sh.respawn > 0) return ds;
+    const tr = this.track, R = tr.def.radius, sec = tr.sectionAt(sh.progress), hs = Track.heartState(sh.lap, this.time);
+    const mul = sh.awake ? HEART.wakeMul : 1;
+    const inWell = sec?.kind === 'well', fk = tr.forkAt(sh.progress), inPulse = !!fk && Track.routeAt(fk, sh.x, sh.y).style === 'pulse';
+    let lane = false;
+    if (inWell) {
+      const [hx, hy] = tr.heartDir(sh.progress), toward = sh.x * hx + sh.y * hy, armor = Math.max(0.6, 1.15 - sh.st.stats.armor * 0.05);
+      const g = WELL.pull * (0.6 + hs.charge * 0.9) * mul * armor;
+      sh.vx += hx * g * dt; sh.vy += hy * g * dt;
+      lane = toward > R * WELL.lane;
+      if (lane) ds *= WELL.mult;
+    }
+    if (hs.on && (inPulse || inWell) && sh.heartKey !== hs.cycle) {
+      sh.heartKey = hs.cycle;
+      const [hx, hy] = inWell ? tr.heartDir(sh.progress) : [0, 0];
+      if (inPulse || lane) {
+        if (sh.phasing) { sh.pulsesPhased++; sh.abilityHits++; this.events.push({ type: 'pulsePhased', ship: sh }); }
+        else {
+          if (!sh.ramming) { sh.hull -= HEART.damage * mul * sh.st.damageMult; sh.v *= HEART.speedKeep; }
+          sh.vx -= hx * HEART.knock; sh.vy -= hy * HEART.knock; sh.combo = 0; sh.pulseHits++;
+          const k = inPulse ? 'fork' : 'well'; sh.sectionHits[k] = (sh.sectionHits[k] ?? 0) + 1;
+          if (inWell) sh.wellClean = false;
+          this.events.push({ type: 'heartHit', ship: sh });
+        }
+      } else if (inWell && !sh.phasing) { sh.vx -= hx * WELL.shove * mul; sh.vy -= hy * WELL.shove * mul; }
+    }
+    // a sling: most of the orbit flown in the inner lane, without a pulse catching you
+    if (inWell) { if (!sh.inWell) { sh.inWell = true; sh.wellDist = 0; sh.wellClean = true; } if (lane) sh.wellDist += ds; }
+    else if (sh.inWell) {
+      sh.inWell = false;
+      const w = tr.sections.find(x => x.kind === 'well')!;
+      if (sh.wellClean && sh.wellDist > (w.s1 - w.s0) * WELL.sling) { sh.gravitySlings++; sh.shortcuts++; sh.boost = Math.min(1, sh.boost + 0.3); this.events.push({ type: 'gravitySling', ship: sh }); }
+    }
+    return ds;
+  }
+
+  /** The final lap, past the Battle Line: the Heart wakes for this racer. A surge of speed and boost, and from here on it hits harder. */
+  private wake(sh: Ship) {
+    sh.awake = true; sh.boost = 1;
+    const cap = sh.st.maxSpeed * sh.aiSpeed * HEART.surgeCap; if (sh.v < cap) sh.v = Math.min(cap, sh.v + HEART.surge);
+    this.events.push({ type: 'heartWake', ship: sh });
   }
 
   /** Solar Flare Alley's armour plates are walls: a ship can't fly through one, only round its edges. */
@@ -771,8 +842,11 @@ export class Race {
         const H = ABILITY.towHook;
         let best = Infinity;
         for (const o of rivals) { const d = o.progress - sh.progress; if (d > H.minRange && d < H.range && d < best) { best = d; target = o; } }
-        if (!target) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
-        sh.hookTarget = target; sh.abilityT = H.time;
+        // no rival to hook: the Veil Heart's wreck spars will hold a cable
+        const an = target ? null : this.track.nextAnchor(sh.progress, H.minRange + 40, H.range);
+        if (!target && !an) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
+        if (target) sh.hookTarget = target; else sh.hookAnchor = an!.a;
+        sh.abilityT = H.time;
         break;
       }
       case 'empPulse': {
@@ -803,7 +877,18 @@ export class Race {
   private updateAbility(sh: Ship, dt: number) {
     if (sh.abilityT <= 0) return;
     sh.abilityT -= dt;
-    const t = sh.hookTarget;
+    const t = sh.hookTarget, an = sh.hookAnchor;
+    if (an) {
+      // reeled in toward the spar, then let go past it: slung down the line it marks (through the relics)
+      const H = ABILITY.towHook, gap = this.track.delta(sh.progress, an.s);
+      if (gap < H.catchGap || sh.abilityT <= 0) {
+        if (gap < H.catchGap && gap > -40) {
+          sh.v = Math.min(sh.v + H.sling, sh.st.maxSpeed * 1.5); sh.abilityHits++; sh.anchorSlings++;
+          this.events.push({ type: 'anchorSling', ship: sh, anchor: an });
+        }
+        sh.hookAnchor = null; sh.abilityT = 0;
+      } else { sh.vx += (an.x - sh.x) * H.pull * H.sparPull * dt; sh.vy += (an.y - sh.y) * H.pull * H.sparPull * dt; }
+    }
     if (t) {
       const H = ABILITY.towHook, gap = t.progress - sh.progress;
       if (t.respawn > 0 || t.finished || gap < H.catchGap || sh.abilityT <= 0) {
@@ -826,7 +911,7 @@ export class Race {
   private abilityDrive(sh: Ship): [number, number] {
     let top = 1, acc = 1;
     if (sh.abilityT > 0) {
-      if (sh.ability === 'towHook' && sh.hookTarget) { top = ABILITY.towHook.topMul; acc = ABILITY.towHook.accelMul; }
+      if (sh.ability === 'towHook' && (sh.hookTarget || sh.hookAnchor)) { top = ABILITY.towHook.topMul; acc = ABILITY.towHook.accelMul; }
       else if (sh.ability === 'phaseDash') { top = ABILITY.phaseDash.topMul; acc = ABILITY.phaseDash.accelMul; }
       else if (sh.ability === 'ramCharge') { top = ABILITY.ramCharge.topMul; acc = ABILITY.ramCharge.accelMul; }
     }
@@ -842,7 +927,7 @@ export class Race {
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
     const sw = tr.wrap(sh.progress);
     for (const o of near) {
-      if (this.smashed.has(o.id) || !Track.solid(o, this.time)) continue;
+      if (this.smashed.has(o.id) || !(o.echo !== undefined ? Track.echoLive(o, sh.lap, this.time) : Track.solid(o, this.time))) continue;
       const key = o.group ?? o.id; // pieces of one shape (a cannon barrel) count once
       const until = sh.hitCooldown.get(key); if (until !== undefined && until > this.time) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time);
@@ -864,7 +949,7 @@ export class Race {
         this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
-      if (sh.ramming) { // shields up: smash debris, shrug off barrels and beams
+      if (sh.ramming && !o.massive) { // shields up: smash debris, shrug off barrels and beams (not a hull too big to move)
         sh.hitCooldown.set(key, this.time + 1); sh.nearSeen.set(key, this.time);
         if (!o.hidden) { this.smashed.add(o.id); sh.smashCount++; sh.abilityHits++; sh.v *= 0.985; this.events.push({ type: 'hit', ship: sh, strength: 0.4, smashed: true, obstacle: o }); }
         continue;
@@ -900,7 +985,7 @@ export class Race {
   private phaseThrough(sh: Ship) {
     const tr = this.track, sw = tr.wrap(sh.progress);
     for (const o of tr.obstaclesNear(sh.progress, 14, this.near)) {
-      if (this.smashed.has(o.id) || !Track.solid(o, this.time)) continue;
+      if (this.smashed.has(o.id) || !(o.echo !== undefined ? Track.echoLive(o, sh.lap, this.time) : Track.solid(o, this.time))) continue;
       const key = o.group ?? o.id; if (sh.phasedSeen.has(key)) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time), dz = tr.delta(o.s, sw), reach = Race.reach(o);
       if (Math.hypot(sh.x - ox, sh.y - oy) ** 2 + dz * dz * 1.6 > reach * reach) continue;
@@ -917,7 +1002,7 @@ export class Race {
       if (this.smashed.has(o.id) || (sh.st.perk === 'ramPlow' && o.small)) continue;
       const ahead = tr.delta(sw, o.s); if (ahead <= 0) continue;
       const t = ahead / Math.max(sh.v * Math.cos(sh.yaw), 60);
-      if (!Track.solid(o, this.time + t)) continue;
+      if (!(o.echo !== undefined ? Track.echoLive(o, sh.lap, this.time + t) : Track.solid(o, this.time + t))) continue;
       const [ox, oy] = tr.obstaclePos(o, this.time + t);
       const px = sh.x + sh.latVx * t * 0.5, py = sh.y + sh.latVy * t * 0.5; // where we are heading
       const dx = px - ox, dy = py - oy, d = Math.hypot(dx, dy), zone = Race.reach(o) + 3;
@@ -939,7 +1024,7 @@ export class Race {
       const p = P[i];
       const key = p.kind === 'blackBox' ? p.tag! : `${sh.lap}:${p.id}`;
       if (sh.collected.has(key)) continue;
-      const r = p.kind === 'boostPad' ? 15 : p.kind === 'blackBox' ? 10 : reach;
+      const r = p.kind === 'boostPad' ? 15 : p.kind === 'blackBox' ? 10 : p.kind === 'relic' ? reach + 5 : reach;
       if (Math.hypot(sh.x - p.x, sh.y - p.y) > r || Math.abs(tr.delta(p.s, sw)) > 10) continue;
       if (p.kind === 'blackBox' && !sh.isPlayer) continue;
       sh.collected.add(key);
@@ -947,6 +1032,7 @@ export class Race {
       if (p.kind === 'salvage') { value = Math.round(SALVAGE_VALUE * (sh.st.perk === 'salvageMagnet' ? 1.25 : 1)); sh.credits += value; sh.salvage++; }
       else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + 0.3); sh.v = Math.min(sh.v + 70, sh.st.maxSpeed * 1.45); }
       else if (p.kind === 'blackBox') sh.blackBoxes.push(p.tag!);
+      else if (p.kind === 'relic') { value = Math.round(RELIC.value * (sh.st.perk === 'salvageMagnet' ? RELIC.magnet : 1)); sh.credits += value; sh.relics++; }
       this.events.push({ type: 'pickup', ship: sh, pickup: p, value });
     }
   }

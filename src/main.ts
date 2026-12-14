@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
+import { VEIL_TRANSMISSION } from './data/track10';
 import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { shipStats, type ShipStats } from './game/stats';
@@ -20,7 +21,7 @@ import { MenuHost, h } from './ui/menu';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
 import { applyMission, campaignRacer, gridFor, inHull, missionShip } from './game/campaign';
-import { captionsFor, sceneCaptionsFor } from './data/factions';
+import { captionsFor, endingCaptionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
 import { BeltCutscene } from './render/beltCutscene';
@@ -29,6 +30,7 @@ import { HalcyonCutscene } from './render/halcyonCutscene';
 import { ChoirCutscene } from './render/choirCutscene';
 import { CinderCutscene } from './render/cinderCutscene';
 import { ThraskCutscene } from './render/thraskCutscene';
+import { EndingCutscene, VeilHeartCutscene } from './render/veilCutscene';
 import { sceneFor } from './data/circuitScenes';
 import { CutsceneUi } from './ui/cutsceneUi';
 
@@ -206,7 +208,7 @@ class App implements AppApi {
       const now = performance.now();
       if (v > 0.04 && now - this.lastBoom > 160) { this.lastBoom = now; this.audio.boom(this.mode === 'race' ? v : v * 0.4); }
     };
-    this.audio.unlock();
+    this.audio.unlock(); this.resetRaceAudio();
     // called from the tap that starts the race, so iOS can show its motion-permission prompt here
     if (this.wantsTilt()) void this.ensureTilt();
     this.input.tilt.calibrate();
@@ -261,12 +263,26 @@ class App implements AppApi {
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
   playCircuitScene(circuit: string, done: () => void) {
     if (!sceneFor(circuit)) { done(); return; }
-    const { sky, env } = this.view.backdrop(circuit === 'c9' ? 8 : circuit === 'c8' ? 7 : circuit === 'c7' ? 6 : circuit === 'c6' ? 5 : circuit === 'c5' ? 4 : 3);
+    const { sky, env } = this.view.backdrop(circuit === 'c10' ? 9 : circuit === 'c9' ? 8 : circuit === 'c8' ? 7 : circuit === 'c7' ? 6 : circuit === 'c6' ? 5 : circuit === 'c5' ? 4 : 3);
     const q = this.view.quality, glow = this.view.glowTexture;
-    const cs = circuit === 'c9' ? new HalcyonCutscene(glow, sky, env, q) : circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
+    const cs = circuit === 'c10' ? new VeilHeartCutscene(glow, sky, env, q) : circuit === 'c9' ? new HalcyonCutscene(glow, sky, env, q) : circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
     const seen = this.save.campaign.scenes;
     this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
+      done();
+    });
+  }
+  /**
+   * The end of the story, after winning the final at the Veil Heart (and replayable from its circuit screen): your own
+   * ship, in your colours, flies out alone through the formation from the opening.
+   */
+  playEnding(done: () => void) {
+    const { sky, env } = this.view.backdrop(0);
+    const kind = this.save.campaign.ship, me = campaignRacer(this.save, kind);
+    const cs = new EndingCutscene(this.view.glowTexture, sky, env, this.view.quality, kind, me.color);
+    this.runScene(cs, endingCaptionsFor(this.save.campaign.faction), () => {
+      const seen = this.save.campaign.scenes;
+      if (!seen.includes('ending')) { seen.push('ending'); this.persist(); }
       done();
     });
   }
@@ -279,6 +295,7 @@ class App implements AppApi {
       if (v > 0.03 && now - this.lastBoom > 120) { this.lastBoom = now; this.audio.boom(v); }
     };
     cs.onClang = v => this.audio.clang(v);
+    cs.onNote = n => { if (n === 'pulse') this.audio.heartPulse(0.8); else if (n === 'great') this.audio.greatPulse(); else this.audio.note(n); };
     this.cutscene = cs; this.mode = 'cutscene';
     this.csUi.show(this.ui, caps, cs.length);
     this.afterCutscene = after;
@@ -289,7 +306,7 @@ class App implements AppApi {
     this.csUi.hide(); this.mode = 'menu';
     const next = this.afterCutscene; this.afterCutscene = null; next?.();
   }
-  quitToMenu() { screen.orientation?.unlock?.(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
+  quitToMenu() { screen.orientation?.unlock?.(); this.resetRaceAudio(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
 
   private pause() { if (this.mode !== 'race') return; this.touch.release(); this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
 
@@ -338,7 +355,7 @@ class App implements AppApi {
         if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); this.input.tilt.calibrate(); }
       }
       this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
-      if (this.mode === 'race') this.beamSounds(race, player);
+      if (this.mode === 'race') { this.beamSounds(race, player); this.heartSounds(race, player); }
       this.view.renderRace(race, player, this.acc / SIM_DT, dt, this.time);
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
@@ -372,12 +389,43 @@ class App implements AppApi {
     }
   }
 
+  /** the Veil Heart: a sound for every beat near the player (the heartbeat on the warning, the thump on the pulse) */
+  private heartKey = -1; private heartWarnKey = -1;
+  private heartSounds(race: Race, player: Ship) {
+    if (!race.track.def.heart || race.phase !== 'racing' || player.finished) return;
+    const hs = Track.heartState(player.lap, race.time);
+    if (hs.on && hs.cycle !== this.heartKey) { this.heartKey = hs.cycle; this.audio.heartPulse(player.awake ? 1 : 0.75); }
+    if (!hs.on && hs.charge > 0 && hs.cycle !== this.heartWarnKey) { this.heartWarnKey = hs.cycle; this.audio.heartWarn(Math.max(0.5, hs.next - 0.3)); }
+  }
+  /** The final lap at the Veil Heart: the music fades and the battle's last seventeen seconds play over the radio. */
+  private veilFinalLap() {
+    const T = VEIL_TRANSMISSION;
+    this.audio.musicFade(0, 2.4);
+    this.hud.transmission(T.title, T.lines, T.hold);
+    const end = Math.max(...T.lines.map(l => l.at)) + T.hold;
+    this.audio.transmission([...T.lines.map(l => ({ at: l.at, ...l.sound })), { at: T.volley.at, kind: 'fire', dur: T.volley.dur }], end);
+  }
+  /** ...and then it wakes: the great pulse, and the music comes back changed. */
+  private veilWake() {
+    this.audio.greatPulse(); this.buzz(1, 1, 900);
+    this.hud.toast('THE HEART IS AWAKE', '#e0b8ff');
+    this.audio.setProgression(VEIL_TRANSMISSION.awake.music, VEIL_TRANSMISSION.awake.tempo);
+    window.setTimeout(() => this.audio.musicFade(1, 3.5), 1800);
+  }
+  /** back to normal (a new race, the menus): no transmission, the music at full volume and the track's own loop */
+  private resetRaceAudio() { this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
+
   private handleEvents(events: RaceEvent[], race: Race) {
     if (!events.length) return;
     this.view.onEvents(events, race);
     for (const e of events) {
       switch (e.type) {
-        case 'go': this.audio.countdown(true); break;
+        case 'go': {
+          this.audio.countdown(true);
+          const names = race.track.def.lapNames;
+          if (names) window.setTimeout(() => { if (this.race === race && this.mode === 'race') this.hud.lapBanner(1, race.laps, names[0]); }, 900);
+          break;
+        }
         case 'hit': if (e.ship.isPlayer) {
           if (e.obstacle.pulse && e.obstacle.door) this.hud.toast('IRIS SHUT', '#ff6030');
           else if (e.obstacle.weld) this.hud.toast('WELD BEAM', '#bfe8ff');
@@ -411,6 +459,7 @@ class App implements AppApi {
         case 'pickup':
           if (!e.ship.isPlayer) break;
           if (e.pickup.kind === 'salvage') this.audio.pickup();
+          else if (e.pickup.kind === 'relic') { this.audio.relic(); this.hud.toast(`CHAMPIONSHIP RELIC ${e.ship.relics}  +${e.value}₡`, '#d6a8ff'); }
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
           else {
             this.audio.blackBox();
@@ -419,8 +468,16 @@ class App implements AppApi {
             this.hud.toast(`${def.recorderName} ${found.size} / 3`, '#ff5050');
           }
           break;
-        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) { this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps); } break;
-        case 'finish': if (e.ship.isPlayer) { this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length); } break;
+        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) {
+          this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps, race.track.def.lapNames?.[e.lap]);
+          if (race.track.def.heart && e.lap + 1 === race.laps) this.veilFinalLap();
+        } break;
+        case 'heartHit': if (e.ship.isPlayer) { this.audio.hit(0.7); this.buzz(0.8, 0.5, 340); this.hud.toast(e.ship.ramming ? 'PULSE · RAM SHIELD HOLDS' : 'CAUGHT BY THE HEART', '#c77dff'); } break;
+        case 'pulsePhased': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.1, 0.5, 140); this.hud.toast('PHASED THE PULSE ◆', '#ff8ad8'); } break;
+        case 'gravitySling': if (e.ship.isPlayer) { this.audio.sling(); this.buzz(0.2, 0.7, 240); this.hud.toast('GRAVITY SLING ▲  ROUND THE HEART', '#b98bff'); } break;
+        case 'anchorSling': if (e.ship.isPlayer) { this.audio.sling(); this.buzz(0.3, 0.6, 200); this.hud.toast('SLINGSHOT OFF THE WRECK', e.ship.racer.color); } break;
+        case 'heartWake': if (e.ship.isPlayer) this.veilWake(); break;
+        case 'finish': if (e.ship.isPlayer) { this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length, e.place === 1 && !!race.track.def.heart); } break;
         case 'destroyed':
           if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
@@ -478,6 +535,7 @@ class App implements AppApi {
       doorsHits: player.doorsHits, perfectGates: player.perfectGates, routes: [...player.routesTaken], shoves: player.shoves,
       irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits, lockHits: player.lockHits, choirRides: player.choirRides,
       dives: player.dives, plasmaRides: player.plasmaRides, launchBeats: player.launchBeats,
+      relics: player.relics, pulseHits: player.pulseHits, gravitySlings: player.gravitySlings,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -492,6 +550,8 @@ class App implements AppApi {
         galleryHits: player.galleryHits, volleyHits: player.volleyHits, lockHits: player.lockHits, gunsJammed: player.gunsJammed, choirRides: player.choirRides,
         gantryHits: player.gantryHits, weldHits: player.weldHits, engineHits: player.engineHits, launchHits: player.launchHits,
         dives: player.dives, plasmaRides: player.plasmaRides, launchBeats: player.launchBeats,
+        defenseHits: player.defenseHits, firstShotHits: player.firstShotHits, relics: player.relics, anchorSlings: player.anchorSlings,
+        pulsesPhased: player.pulsesPhased, pulseHits: player.pulseHits, gravitySlings: player.gravitySlings,
       });
       save = out.save;
       const { save: _s, ...rest } = out; void _s;
@@ -518,7 +578,14 @@ class App implements AppApi {
       styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
       works: race.track.def.theme === 'halcyon' ? { credits: player.worksCredits, dives: player.dives, rides: player.plasmaRides, launches: player.launchBeats, finishBonus } : undefined,
     };
-    setTimeout(() => { if (this.race === race) { this.hud.el.style.display = 'none'; this.screens.results(data); } }, 2800);
+    // the championship won: the end of the story first, then the results
+    const ending = !!this.mission && this.mission.circuit === 'c10' && place === 1;
+    const show = () => { this.mode = 'results'; this.screens.results(data); };
+    setTimeout(() => {
+      if (this.race !== race) return;
+      this.hud.el.style.display = 'none';
+      if (ending) { this.audio.engine(0, false, false); this.playEnding(show); } else this.screens.results(data);
+    }, ending ? 4200 : 2800);
   }
 }
 

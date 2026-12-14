@@ -83,4 +83,12 @@ export const THEMES: Record<TrackTheme, ThemePalette> = {
     debris: [0x4a4e58, 0x5a5e66, 0x3a3e48, 0x6a6a70, 0x4e5260, 0x7a6a50, 0x3e4450],
     windows: 'warm', comets: false, dust: true, dustColor: 0xffd890,
   },
+  // the Veil Heart: the Lyra Nebula where the war began, lit violet from the centre of the battlefield
+  veilHeart: {
+    sky: 9, hemiSky: 0xc8a8ff, hemiGround: 0x120818, hemiIntensity: 0.95, key: 0xe8d0ff, keyIntensity: 2.3, rim: 0xb070ff, rimIntensity: 1.6,
+    fog: 0x120824, fogDensity: 0.00024, veil: 0x2a1040, rimDir: [0, 0.4, 1],
+    railA: 0xc080ff, railB: 0xff7fd0, ring: 0xa060ff, ringOpacity: 0.12, beacon: 0xd090ff,
+    debris: [0x4a4658, 0x585466, 0x3c3848, 0x6a6474, 0x4e4a60, 0x5a4a56, 0x3e3a50],
+    windows: 'cool', comets: false, dust: true, dustColor: 0xd8b0ff,
+  },
 };

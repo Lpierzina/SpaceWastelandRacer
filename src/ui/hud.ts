@@ -1,5 +1,5 @@
 import { FLIGHT, type Race, type Ship } from '../game/race';
-import { DIVE, PLASMA, Track, type Bend } from '../game/track';
+import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
 import { h } from './menu';
@@ -18,7 +18,7 @@ export const fmtTime = (t: number) => {
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
 /** sections worth a heads-up before you fly into them */
-const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours', formation: 'parked interceptors · weave the ranks', gallery: 'gun locks · dodge the red line', cathedral: 'columns & arcing discharges', choir: 'carrier wave · ride the centre', volley: 'Node 0 · every gun fires at once', gantry: 'crane loads · dive under them', weld: 'welding beams sweep the bay', engines: 'plasma lanes · ride the blue edge', launch: 'warship launch · beat the clamps' };
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours', formation: 'parked interceptors · weave the ranks', gallery: 'gun locks · dodge the red line', cathedral: 'columns & arcing discharges', choir: 'carrier wave · ride the centre', volley: 'Node 0 · every gun fires at once', gantry: 'crane loads · dive under them', weld: 'welding beams sweep the bay', engines: 'plasma lanes · ride the blue edge', launch: 'warship launch · beat the clamps', wreckfield: 'great hulls · even a ram won\'t move them', defense: 'turrets lock on · ghost fire from lap 2', well: 'gravity well · ride the inside between pulses', firstShot: 'ghost fire from lap 2 · the line home' };
 /** which way a route lies on screen, from its angle in the cross-section (0 = right, counter-clockwise) */
 const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
 export const routeArrow = (a: number) => ARROWS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
@@ -68,9 +68,11 @@ export class Hud {
   /** corner calls and hazard heads-ups can be switched off in Settings */
   calls = true;
   private aheadKey = '';
+  /** the Veil Heart: its beat (always on screen there), and the transmission from the first battle on the final lap */
+  private beat = h('div', 'line beat'); private tx = h('div', 'transmission'); private txTimers: number[] = [];
 
   constructor() {
-    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.time, this.best, this.stand);
+    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.stand);
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
@@ -83,18 +85,36 @@ export class Hud {
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
     this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
-    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare);
+    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare, this.tx);
   }
 
   /** Crossed the line into lap `lap` (1-based). The last one gets a gold FINAL LAP banner. */
-  lapBanner(lap: number, laps: number) {
+  lapBanner(lap: number, laps: number, name?: [string, string]) {
     const final = lap === laps;
-    this.showBanner(final ? 'FINAL LAP' : `LAP ${lap} / ${laps}`, final ? 'next time through the checkered gate is the finish' : '', final ? 'final' : 'lap', 2.6);
+    const title = final ? 'FINAL LAP' : `LAP ${lap} / ${laps}`;
+    this.showBanner(name ? `${title} · ${name[0]}` : title, name ? name[1] : final ? 'next time through the checkered gate is the finish' : '', final ? 'final' : 'lap', name ? 3.4 : 2.6);
   }
 
+  /**
+   * A transmission from twelve years ago (the Veil Heart's final lap): lines typed out one after another in a box at the
+   * top of the screen, each at `at` seconds, then it fades. `who` is the speaker, `text` the line.
+   */
+  transmission(title: string, lines: { at: number; who: string; text: string }[], hold = 4) {
+    this.transmissionEnd();
+    this.tx.innerHTML = `<div class="th">${title}</div>`; this.tx.classList.add('show');
+    for (const l of lines) this.txTimers.push(window.setTimeout(() => {
+      const row = h('div', 'tl2', `<em>${l.who}</em><span>${l.text}</span>`); this.tx.append(row);
+    }, l.at * 1000));
+    const end = Math.max(0, ...lines.map(l => l.at)) + hold;
+    this.txTimers.push(window.setTimeout(() => this.tx.classList.remove('show'), end * 1000));
+  }
+  transmissionEnd() { for (const t of this.txTimers) clearTimeout(t); this.txTimers = []; this.tx.classList.remove('show'); }
+
   /** Crossed the finish line: checkered flash and a banner that stays up until the results. */
-  finishBanner(place: number, of: number) {
-    this.showBanner('FINISH', `${ord(place)} of ${of}`, `finish${place === 1 ? ' win' : ''}`, 0);
+  finishBanner(place: number, of: number, champion = false) {
+    // the championship final, won: the line on the roll instead of the place
+    if (champion) this.showBanner('CHAMPION', 'OF THE VEIL', 'finish win champ', 0);
+    else this.showBanner('FINISH', `${ord(place)} of ${of}`, `finish${place === 1 ? ' win' : ''}`, 0);
     this.flagFlash.classList.remove('go'); void this.flagFlash.offsetWidth; this.flagFlash.classList.add('go');
     this.bannerTimer = window.setTimeout(() => this.banner.classList.add('small'), 3000); // stay up, out of the way
   }
@@ -115,7 +135,7 @@ export class Hud {
   /** One tag per rival (call at race start). */
   setShips(ships: Ship[]) {
     this.markersEl.replaceChildren(); this.markers = [];
-    clearTimeout(this.bannerTimer); this.banner.className = 'banner'; this.flagFlash.classList.remove('go');
+    clearTimeout(this.bannerTimer); this.banner.className = 'banner'; this.flagFlash.classList.remove('go'); this.transmissionEnd();
     for (const ship of ships) {
       if (ship.isPlayer) continue;
       const el = h('div', 'mk'), name = h('b'), info = h('i');
@@ -278,6 +298,9 @@ export class Hud {
         }
       }
     }
+    // the Veil Heart: the Heart's beat, and what it means where you are (the corridor, the orbit, the ghost fire)
+    if (tr.def.heart && !player.finished) [flareTxt, flareCls] = this.heartCue(race, player, flareTxt, flareCls);
+    this.beat.style.display = tr.def.heart && !player.finished ? '' : 'none';
     this.flare.textContent = flareTxt; this.flare.className = `flare ${flareTxt ? 'show' : ''} ${flareCls}`;
     // near-miss combo meter: drains over the combo window
     const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
@@ -317,6 +340,40 @@ export class Hud {
     this.updateStandings(race, player);
     this.drawMap(race, player);
   }
+
+  /**
+   * The Veil Heart's beat, telegraphed: a countdown to the next pulse always shows under the lap counter, and where a
+   * pulse hits (the Pulse Corridor, the orbit's inner lane) the cue says what to do about it. A gun lock takes priority.
+   */
+  private heartCue(race: Race, player: Ship, txt: string, cls: string): [string, string] {
+    const tr = race.track, hs = Track.heartState(player.lap, race.time), sec = tr.sectionAt(player.progress);
+    this.beat.textContent = hs.on ? 'HEART ◆ PULSE' : `HEART ◆ ${hs.next.toFixed(1)}`;
+    this.beat.className = `line beat${hs.on ? ' b-on' : hs.charge > 0 ? ' b-warn' : ''}${player.awake ? ' b-awake' : ''}`;
+    if (txt && cls.startsWith('lk-')) return [txt, cls];
+    const fk = tr.forkAt(player.progress), inPulse = !!fk && Track.routeAt(fk, player.x, player.y).style === 'pulse';
+    const phase = player.ability === 'phaseDash' && player.abilityReady;
+    if (inPulse) {
+      if (hs.on) return [player.phasing ? 'PULSE · OUT OF PHASE' : 'HEART PULSE', player.phasing ? 'ch-ride' : 'fl-burn'];
+      if (hs.charge > 0) return [`PULSE IN ${hs.next.toFixed(1)}${phase ? ' · PHASE ON THE BEAT' : ' · FLOOR IT'}`, 'fl-warn'];
+      return ['PULSE CORRIDOR · BEAT THE NEXT PULSE', 've-heart'];
+    }
+    if (sec?.kind === 'well') {
+      const [hx, hy] = tr.heartDir(player.progress), lane = player.x * hx + player.y * hy > tr.def.radius * WELL.lane;
+      if (hs.on) return [lane ? (player.phasing ? 'PULSE · OUT OF PHASE' : 'HEART PULSE') : 'PULSE · THROWN OUTWARD', lane && !player.phasing ? 'fl-burn' : 'fl-shade'];
+      if (hs.charge > 0) return [`PULSE IN ${hs.next.toFixed(1)} · ${lane ? (phase ? 'PHASE OR GET OUT' : 'GET OUT OF THE LANE') : 'HOLD OUTSIDE'}`, 'fl-warn'];
+      return [lane ? (player.wellClean ? 'GRAVITY SLING · HOLD THE INSIDE' : 'INSIDE LANE') : 'GRAVITY WELL · RIDE THE INSIDE', 've-heart'];
+    }
+    if (txt) return [txt, cls];
+    if ((sec?.kind === 'defense' || sec?.kind === 'firstShot') && player.lap >= 1) {
+      const live = tr.obstaclesNear(player.progress + 160, 160, this.echoNear).some(o => o.echo !== undefined && Track.echoLive(o, player.lap, race.time));
+      const soon = tr.echoes.some(b => { const d = tr.delta(player.progress, b.s); return d > 0 && d < 400 && Track.echoCharge(b, player.lap, race.time) > 0; });
+      if (live) return ['GHOST FIRE', 'lk-lock'];
+      if (soon) return ['GHOST FIRE · THE BATTLE REMEMBERS', 'lk-track'];
+    }
+    if (player.awake) return ['THE HEART IS AWAKE', 've-awake'];
+    return ['', ''];
+  }
+  private echoNear: import('../game/track').Obstacle[] = [];
 
   /** The next bend within ~2.6 s: chevrons on the side it turns (more and redder the tighter it is), and how far. */
   private updateCallout(race: Race, player: Ship) {
@@ -461,6 +518,9 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'towRail') return '#b5d45a';
   if (sec.theme === 'corona') return '#ffd080';
   if (sec.theme === 'yardTunnel') return '#ffd890';
+  if (sec.theme === 'coalitionLine') return '#9ad8ff';
+  if (sec.theme === 'thraskLine') return '#ff7a50';
+  if (sec.theme === 'bridge') return '#c890ff';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
@@ -485,6 +545,10 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'weld': return '#bfe8ff';
     case 'engines': return '#5ad8ff';
     case 'launch': return '#ff5a3a';
+    case 'wreckfield': return '#a8a0b8';
+    case 'defense': return '#ff4050';
+    case 'well': return '#b46cff';
+    case 'firstShot': return '#ff5040';
     default: return '#ffb05a';
   }
 }

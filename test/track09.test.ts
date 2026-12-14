@@ -67,9 +67,10 @@ describe('Track 09: Halcyon Yards', () => {
     for (const e of track.engines) expect(inSec('engines', e.s)).toBe(true);
   });
 
-  it('is the longest lap in the Championship and pays the most, with a bonus for finishing', () => {
-    for (const t of TRACKS) if (t.id !== 'track09') expect(track.length).toBeGreaterThan(new Track(t).length);
-    expect(TRACK09.purse).toBe(Math.max(...TRACKS.map(t => t.purse ?? 1)));
+  it('is the longest lap before the final and pays the most before it, with a bonus for finishing', () => {
+    const before = TRACKS.filter(t => t.id !== 'track09' && t.id !== 'track10');
+    for (const t of before) expect(track.length).toBeGreaterThan(new Track(t).length);
+    expect(TRACK09.purse).toBeGreaterThan(Math.max(...before.map(t => t.purse ?? 1)));
     expect(prizeFor(1, TRACK09.purse)).toBe(15000);
     expect(TRACK09.finishBonus).toBe(3000);
     // and it has real corners to call
@@ -230,6 +231,6 @@ describe('Circuit 09: Halcyon Yards', () => {
       for (const i of Object.keys(f.scenes.c9 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
       expect(Object.keys(f.scenes.c9 ?? {}).length).toBe(2);
     }
-    expect(CIRCUITS.find(c => c.n === 10)?.track).toBeUndefined();
+    expect(CIRCUITS.find(c => c.n === 10)?.track).toBe('track10');
   });
 });

@@ -34,7 +34,7 @@ describe('factions', () => {
   it('each people has a mentor line and its own wreck log for every built circuit', () => {
     const built = CIRCUITS.filter(c => c.track).map(c => c.id);
     for (const f of FACTIONS) {
-      expect(Object.keys(f.circuits).sort()).toEqual(built);
+      expect(Object.keys(f.circuits).sort()).toEqual([...built].sort());
       for (const [cid, c] of Object.entries(f.circuits)) { expect(c.line.length).toBeGreaterThan(20); expect(c.log.circuit).toBe(cid); }
     }
     const ids = [...LOGS, ...FACTION_LOGS].map(l => l.id);
@@ -68,7 +68,7 @@ describe('factions', () => {
         for (const i of Object.keys(lines).map(Number)) expect(i).toBeLessThan(sc.captions.length);
       }
     }
-    expect(sceneCaptionsFor('c10', 'belt')).toEqual([]);
+    expect(sceneCaptionsFor('c11', 'belt')).toEqual([]);
   });
 });
 
@@ -90,7 +90,9 @@ describe('campaign ships', () => {
     }
   });
   it('every built track suits one ability, a different one each, so every ship has its track', () => {
-    for (const t of TRACKS) { expect(t.affinity).toBeTruthy(); expect(t.affinityWhy).toBeTruthy(); }
+    // (the final suits them all: the Veil Heart charges every ability twice a lap)
+    for (const t of TRACKS) { expect(t.affinity || t.everyAbility).toBeTruthy(); expect(t.affinityWhy).toBeTruthy(); }
+    expect(TRACKS.filter(t => !t.affinity).map(t => t.id)).toEqual(['track10']);
     // the first four tracks each suit a different ship; Corvane Station is the Phantom's home port too
     expect(new Set(TRACKS.slice(0, 4).map(t => t.affinity)).size).toBe(4);
     for (const r of RACERS) expect(TRACKS.some(t => t.affinity === r.ability)).toBe(true);

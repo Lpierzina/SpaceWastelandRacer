@@ -1,5 +1,5 @@
 import { ABILITY, steerToward, type Controls, type Race, type Ship } from './race';
-import { CHOIR, FORK, LOCK, PLASMA, Track, type Obstacle, type Route } from './track';
+import { CHOIR, FORK, LOCK, PLASMA, Track, WELL, type Obstacle, type Route } from './track';
 import { clamp, rng } from '../core/rng';
 
 /**
@@ -67,6 +67,8 @@ export class AiPilot {
     if (tr.choirs.length) [tx, ty] = this.carrier(race, tx, ty);
     // Halcyon Yards: crane loads, welding beams, plasma lanes, the launch corridor
     if (tr.gantries.length || tr.welds.length || tr.engines.length || tr.launches.length) [tx, ty] = this.yards(race, tx, ty);
+    // the Veil Heart: the orbit's inner lane, out of it when a pulse is due
+    if (tr.def.heart) [tx, ty] = this.heart(race, tx, ty);
     // forks: pick a route on the way in (aggressive and healthy pilots take the short ones), then fly down it
     let route: Route | null = null;
     const nf = tr.forks.length ? tr.nextFork(sh.progress, 700) : null;
@@ -84,9 +86,12 @@ export class AiPilot {
     }
     // debris avoidance (nothing to dodge while out of phase or shields-up)
     const sw = tr.wrap(sh.progress);
-    if (!sh.phasing && !sh.ramming) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, this.near)) {
+    if (!sh.phasing) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, this.near)) {
       if (race.smashed.has(o.id)) continue;
+      if (sh.ramming && !o.massive) continue; // shields up: only the great hulls are worth going round
       const ahead = tr.delta(sw, o.s); if (ahead < 0) continue;
+      // a battle echo: only dodged if it will be firing when we get there (and the pilot has learnt the rhythm)
+      if (o.echo !== undefined) { const at = race.time + ahead / Math.max(80, sh.v); if (![-0.3, 0, 0.3].some(k => Track.echoLive(o, sh.lap, at + k))) continue; }
       if (sh.racer.perk === 'ramPlow' && o.small) continue;
       if (o.door && tr.def.theme === 'cinder') continue; // the Crown Rings turn: aimed for above, by where the opening will be
       if (o.gantry || o.weld) continue; // the yard's moving machines: planned for above, by where they will be
@@ -207,12 +212,29 @@ export class AiPilot {
     return [tx, ty];
   }
 
+  /**
+   * The Veil Heart's Heart Orbit: the inner lane on the Heart's side is quicker (and a sling if you hold it), but a pulse
+   * slams it. Ride it while the Heart is quiet; with a pulse due, get out to the outer side (or stay, out of phase).
+   */
+  private heart(race: Race, tx: number, ty: number): [number, number] {
+    const sh = this.ship, tr = race.track, R = tr.def.radius, skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro;
+    const w = tr.sections.find(x => x.kind === 'well'); if (!w) return [tx, ty];
+    const p = tr.wrap(sh.progress), d = tr.delta(p, w.s0), inSec = p >= w.s0 && p <= w.s1;
+    if (!inSec && (d < 0 || d > 200)) return [tx, ty];
+    const hs = Track.heartState(sh.lap, race.time), phase = sh.phasing || (sh.ability === 'phaseDash' && sh.abilityReady);
+    const due = hs.on || hs.next < 0.9 + (1 - skill) * 0.8;
+    const [hx, hy] = tr.heartDir(inSec ? sh.progress : w.s0 + tr.length * Math.floor(sh.progress / tr.length));
+    const ride = sh.hullFrac > 0.3 && skill + aggro > 1.0 && (!due || phase);
+    const along = ride ? R * (WELL.lane + 0.2) : -R * 0.2 * (1 - skill * 0.3);
+    return [tx * 0.3 + hx * along, ty * 0.3 + hy * along];
+  }
+
   /** Score each route: how short it is against how risky, by temperament and hull; a little noise so the field splits. */
   private chooseRoute(routes: Route[]): Route {
     const sh = this.ship, aggro = sh.racer.aiAggro;
     let best = routes[0], bestScore = -Infinity;
     for (const rt of routes) {
-      const risk = rt.risk * (sh.racer.perk === 'ramPlow' && rt.style === 'scrap' ? 0.5 : 1);
+      const risk = rt.risk * (sh.racer.perk === 'ramPlow' && rt.style === 'scrap' ? 0.5 : 1) * (rt.style === 'pulse' && sh.ability === 'phaseDash' ? 0.25 : 1);
       const score = rt.mult - risk * (0.25 + 0.6 * (1 - aggro)) - (sh.hullFrac < 0.45 ? risk * 0.8 : 0) + (this.rand() - 0.5) * 0.3;
       if (score > bestScore) { bestScore = score; best = rt; }
     }
@@ -242,6 +264,17 @@ export class AiPilot {
     }
   }
 
+  /** Phase Dash timing on the Veil Heart: a pulse within half a second, and we're where it hits (corridor or inner lane). */
+  private pulseDue(race: Race): boolean {
+    const sh = this.ship, tr = race.track, hs = Track.heartState(sh.lap, race.time);
+    if (!(hs.next < 0.45 || hs.on)) return false;
+    const fk = tr.forkAt(sh.progress);
+    if (fk && Track.routeAt(fk, sh.x, sh.y).style === 'pulse') return true;
+    if (tr.sectionAt(sh.progress)?.kind !== 'well') return false;
+    const [hx, hy] = tr.heartDir(sh.progress);
+    return sh.x * hx + sh.y * hy > tr.def.radius * WELL.lane;
+  }
+
   /** Should the ship fire its ability now? Each racer looks for its own kind of moment, and uses it late in the lap anyway. */
   private wantAbility(race: Race): boolean {
     const sh = this.ship, tr = race.track, L = tr.length;
@@ -253,7 +286,10 @@ export class AiPilot {
     const rivals = race.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
     const gap = (o: Ship) => o.progress - sh.progress;
     switch (sh.ability) {
-      case 'towHook': return rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40);
+      case 'towHook':
+        if (rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40)) return true;
+        // the Veil Heart: nobody to hook, so hook a wreck spar and sling down the salvage line
+        return tr.anchors.length > 0 && !!tr.nextAnchor(sh.progress, 140, ABILITY.towHook.range - 60) && (late || sh.abilityPerLap > 1);
       case 'empPulse': {
         // the Silent Choir: jam the gun that has us, or a stretch of guns
         if (tr.guns.length && race.time > 6 && !sh.racer.kin) {
@@ -264,6 +300,11 @@ export class AiPilot {
         return race.time > 12 && (n >= 2 || (n >= 1 && late));
       }
       case 'phaseDash': {
+        if (tr.def.heart && this.pulseDue(race)) return true; // the Heart is about to slam the corridor (or the lane) we're in
+        if (tr.def.heart && this.pick?.route.style === 'pulse') { // saving it for the corridor
+          const nf = tr.nextFork(sh.progress, 2500);
+          if (nf && (nf.dist > 0 || Track.routeAt(nf.fork, sh.x, sh.y).style === 'pulse')) return false;
+        }
         if (rivals.some(o => gap(o) > 0 && gap(o) < 40 && Math.hypot(o.x - sh.x, o.y - sh.y) < 16)) return true; // blocked: phase through
         const k = tr.sectionAt(sh.progress + 120)?.kind;
         if ((k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'launch') && (late || sh.abilityPerLap > 1)) return true; // made for this
@@ -272,7 +313,8 @@ export class AiPilot {
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
-        return late && (k === 'shards' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'engines' || sec?.theme === 'conveyor');
+        if (k === 'wreckfield' && (sh.abilityPerLap > 1 || late)) return true; // the wreck lines: plough the small stuff
+        return late && (k === 'shards' || k === 'defense' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'engines' || sec?.theme === 'conveyor');
       }
     }
   }

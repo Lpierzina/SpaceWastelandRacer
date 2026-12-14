@@ -53,6 +53,15 @@ export interface RunSummary {
   dives?: number;
   plasmaRides?: number;
   launchBeats?: number;
+  /** the Veil Heart: hits on the Battle Line and First Shot Straight, championship salvage (relics), wreck-spar slingshots,
+   *  Heart pulses phased through and taken, gravity slings round the Heart Orbit; 0 if missing */
+  defenseHits?: number;
+  firstShotHits?: number;
+  relics?: number;
+  anchorSlings?: number;
+  pulsesPhased?: number;
+  pulseHits?: number;
+  gravitySlings?: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -108,15 +117,20 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
     case 'dives': return `Dive under ${o.min} crane loads`;
     case 'plasmaRides': return `Ride the plasma exhaust ${o.min} times`;
     case 'launchBeats': return o.min === 1 ? 'Beat the launch' : `Beat the launch on ${o.min} laps`;
+    case 'relics': return `Collect ${o.min} pieces of championship salvage`;
+    case 'anchorSlings': return `Slingshot off ${o.min} wreck spars with the Tow Hook`;
+    case 'pulsesPhased': return o.min === 1 ? 'Phase through a Heart pulse' : `Phase through ${o.min} Heart pulses`;
+    case 'gravitySlings': return o.min === 1 ? 'Gravity-sling round the Heart Orbit' : `Gravity-sling round the Heart Orbit ${o.min} times`;
+    case 'pulseHits': return o.max === 0 ? 'Don\'t get caught by a Heart pulse' : `Get caught by ${o.max} Heart pulses or fewer`;
   }
 }
 
 export interface Check { text: string; ok: boolean; got: string }
 
 type CleanSection = Extract<Objective, { kind: 'sectionClean' }>['section'];
-const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart', gallery: 'Killing Gallery', volley: 'Dead Command Straight', gantry: 'Gantry Gauntlet', weld: 'Welding Storm', engines: 'Engine Test Row', launch: 'Launch Corridor' };
+const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart', gallery: 'Killing Gallery', volley: 'Dead Command Straight', gantry: 'Gantry Gauntlet', weld: 'Welding Storm', engines: 'Engine Test Row', launch: 'Launch Corridor', defense: 'Battle Line', firstShot: 'First Shot Straight' };
 const sectionHits = (r: RunSummary, s: CleanSection) =>
-  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits, gallery: r.galleryHits, volley: r.volleyHits, gantry: r.gantryHits, weld: r.weldHits, engines: r.engineHits, launch: r.launchHits })[s] ?? 0;
+  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits, gallery: r.galleryHits, volley: r.volleyHits, gantry: r.gantryHits, weld: r.weldHits, engines: r.engineHits, launch: r.launchHits, defense: r.defenseHits, firstShot: r.firstShotHits })[s] ?? 0;
 
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {
@@ -149,6 +163,11 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
       case 'dives': return { text, ok: (r.dives ?? 0) >= o.min, got: `${r.dives ?? 0}` };
       case 'plasmaRides': return { text, ok: (r.plasmaRides ?? 0) >= o.min, got: `${r.plasmaRides ?? 0}` };
       case 'launchBeats': return { text, ok: (r.launchBeats ?? 0) >= o.min, got: `${r.launchBeats ?? 0}` };
+      case 'relics': return { text, ok: (r.relics ?? 0) >= o.min, got: `${r.relics ?? 0}` };
+      case 'anchorSlings': return { text, ok: (r.anchorSlings ?? 0) >= o.min, got: `${r.anchorSlings ?? 0}` };
+      case 'pulsesPhased': return { text, ok: (r.pulsesPhased ?? 0) >= o.min, got: `${r.pulsesPhased ?? 0}` };
+      case 'gravitySlings': return { text, ok: (r.gravitySlings ?? 0) >= o.min, got: `${r.gravitySlings ?? 0}` };
+      case 'pulseHits': return { text, ok: (r.pulseHits ?? 0) <= o.max, got: `${r.pulseHits ?? 0} hits` };
     }
   });
   if (m.ship) checks.unshift({ text: `Fly the ${shipOwner(m.ship).shipName}`, ok: r.ship === m.ship, got: shipOwner(r.ship).shipName });

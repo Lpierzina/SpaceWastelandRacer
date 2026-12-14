@@ -39,6 +39,8 @@ export interface CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null;
   /** a heavy machine slamming (0..1 loudness) */
   onClang?: ((volume: number) => void) | null;
+  /** the Veil Heart's sounds: Node 0's note, K-7's note, a pulse, the great pulse */
+  onNote?: ((sound: 'node' | 'k7' | 'pulse' | 'great') => void) | null;
   update(dt: number, viewH: number): void;
   dispose(): void;
 }

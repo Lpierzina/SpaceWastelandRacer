@@ -8,19 +8,23 @@ export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | '
   | 'formation' | 'gallery' | 'cathedral' | 'choir' | 'volley'
   /** Halcyon Yards: crane loads swinging across the tube, welding arms sweeping their beams, test-fired engines'
    *  plasma lanes, and the launch corridor under a warship that is leaving its dock */
-  | 'gantry' | 'weld' | 'engines' | 'launch';
+  | 'gantry' | 'weld' | 'engines' | 'launch'
+  /** The Veil Heart: fields of both fleets' wreckage (dense debris, hulls too big to ram, spars to hook), the Battle Line's
+   *  point-defence guns, the Heart's gravity well, and the final straight where the battle's echoes fire again */
+  | 'wreckfield' | 'defense' | 'well' | 'firstShot';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
 export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring'
   | 'tailings' | 'conveyor' | 'massDriver' | 'smelter' | 'spines' | 'archive' | 'picket' | 'catapult'
-  | 'boneyard' | 'towRail' | 'corona' | 'yardTunnel';
+  | 'boneyard' | 'towRail' | 'corona' | 'yardTunnel' | 'coalitionLine' | 'thraskLine' | 'bridge';
 
 /**
  * How a route through a fork flies (Thrask Minor): 'scrap' a tight debris run, 'clear' the long way round with boost
  * pads, 'heavy' a dive into thick air (drag, hull squeeze), 'crane' swinging crane loads, 'pods' drifting pods and
  * salvage, 'hall' statues to weave between, 'ribs' bulkhead frames with one hole each to thread (Cinder Crown's spine).
  */
-export type RouteStyle = 'scrap' | 'clear' | 'heavy' | 'crane' | 'pods' | 'hall' | 'ribs';
+export type RouteStyle = 'scrap' | 'clear' | 'heavy' | 'crane' | 'pods' | 'hall' | 'ribs' | 'pulse';
+/* ('pulse': the Veil Heart's Pulse Corridor, the spoke that runs straight at the Heart: every Heart pulse sweeps down it) */
 /* (Halcyon Yards' Assembly Canyon reuses them: 'ribs' are the hull frames of an unfinished battleship, 'crane' the scaffold's hanging cargo) */
 /** One way through a fork. `mult`: how far each unit flown counts along the track (above 1 = a shortcut). `risk` 0..1, for the AI. */
 export interface RouteDef { name: string; style: RouteStyle; mult: number; risk: number }
@@ -39,7 +43,7 @@ export interface SectionDef {
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask' | 'cinder' | 'choir' | 'halcyon';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask' | 'cinder' | 'choir' | 'halcyon' | 'veilHeart';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {
@@ -94,6 +98,12 @@ export interface TrackDef {
   partsPurse?: boolean;
   /** local rules: contact allowed. Every AI leans on rivals alongside and tries to put them into the debris */
   brawl?: boolean;
+  /** where the Veil Heart sits, in world space (the gravity well pulls toward it, its pulses come from it) */
+  heart?: [number, number, number];
+  /** every ability charges twice a lap here (the Veil Heart: the championship final favours no ship) */
+  everyAbility?: boolean;
+  /** a name and a line for each lap, shown on the lap banner (the Veil Heart's three laps escalate) */
+  lapNames?: [string, string][];
   /** the ability this track suits: it charges twice per lap here, for anyone flying it */
   affinity?: AbilityId;
   /** why, in one line */
