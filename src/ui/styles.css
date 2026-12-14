@@ -340,6 +340,8 @@ body.kbd-hidden .hud .k-key, body:not(.kbd-hidden) .hud .k-pad, body.touch .hud 
 .hud .flare.fl-shade { color: #8fe4ff; text-shadow: 0 0 10px rgba(80, 200, 255, .7); }
 .hud .flare.lk-track { color: #ff8090; background: rgba(30, 4, 8, .55); text-shadow: 0 0 10px rgba(255, 40, 60, .7); }
 .hud .flare.lk-lock { color: #fff0f0; background: rgba(220, 20, 40, .72); text-shadow: 0 0 10px #ff2a3a; animation: flicker .2s steps(2) infinite; }
+.hud .flare.hy-go { color: #eafff0; background: rgba(20, 120, 60, .62); text-shadow: 0 0 10px #6aff9a; }
+.hud .flare.hy-dive { color: #c8f4ff; background: rgba(4, 22, 34, .6); text-shadow: 0 0 10px rgba(90, 216, 255, .9); }
 .hud .flare.ch-ride { color: #bfe6ff; background: rgba(4, 14, 30, .55); text-shadow: 0 0 10px rgba(124, 196, 255, .8); }
 .hud .combo b { font-family: var(--sans); font-weight: 900; font-size: calc(var(--u) * 2.4); color: #7dffb0; text-shadow: 0 0 12px rgba(125, 255, 176, .7); letter-spacing: .08em; }
 .hud .combo .cbar { width: calc(var(--u) * 24); height: 4px; margin: 4px auto 0; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }

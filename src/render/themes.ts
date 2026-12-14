@@ -76,4 +76,11 @@ export const THEMES: Record<TrackTheme, ThemePalette> = {
     debris: [0x3a4250, 0x2a3240, 0x4a5262, 0x30384a, 0x22283a, 0x50586a, 0x3a3a48],
     windows: 'cool', comets: false, dust: true, dustColor: 0x9ab8e8,
   },
+  halcyon: {
+    sky: 8, hemiSky: 0xbcd8ff, hemiGround: 0x0a1418, hemiIntensity: 1.0, key: 0xfff0d8, keyIntensity: 2.6, rim: 0x6ad0ff, rimIntensity: 1.3,
+    fog: 0x081420, fogDensity: 0.00028, veil: 0x1a3040, rimDir: [-0.5, 0.3, 0.8],
+    railA: 0xffc860, railB: 0x6ad0ff, ring: 0x4ab0ff, ringOpacity: 0.12, beacon: 0xffb040,
+    debris: [0x4a4e58, 0x5a5e66, 0x3a3e48, 0x6a6a70, 0x4e5260, 0x7a6a50, 0x3e4450],
+    windows: 'warm', comets: false, dust: true, dustColor: 0xffd890,
+  },
 };

@@ -13,6 +13,7 @@ import type { Crusher } from '../game/track';
 import { forkPiece, marrYards, thraskMaterials, towRail, type ThraskMaterials } from './thrask';
 import { choirMaterials, choirRings, commandNode, graveyard, hollowCathedral, type ChoirMaterials } from './choir';
 import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, moltenHeart, ribcage, type CinderMaterials } from './cinder';
+import { assemblyCanyon, constructionTunnel, engineRow, gantryGauntlet, halcyonMaterials, halcyonYards, launchCorridor, weldingStorm, type HalcyonMaterials } from './halcyon';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -64,6 +65,7 @@ export class World {
   private thr: ThraskMaterials | null = null;
   private cin: CinderMaterials | null = null;
   private cho: ChoirMaterials | null = null;
+  private hal: HalcyonMaterials | null = null;
   /** the race and the player this frame, for set pieces that react to them (the Choir's guns watch you) */
   private view: { race: Race | null; player: Ship | null } = { race: null, player: null };
   private low = false;
@@ -85,6 +87,7 @@ export class World {
     if (track.def.theme === 'thrask') this.thr = thraskMaterials(env);
     if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env); }
     if (track.def.theme === 'choir') this.cho = choirMaterials(env);
+    if (track.def.theme === 'halcyon') { this.hal = halcyonMaterials(env); this.thr = thraskMaterials(env); }
     this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
@@ -347,9 +350,10 @@ export class World {
   }
 
   private buildDecor(quality: Quality, env: THREE.Texture | null, rand: () => number) {
-    const tr = this.track, R = tr.def.radius, n = quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000;
+    const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000) * (this.hal ? 0.5 : 1));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3 });
-    const geo = new THREE.DodecahedronGeometry(1, 0), plateGeo = new THREE.BoxGeometry(1, 0.2, 0.7);
+    // (Halcyon Yards has no rock: what drifts round a working yard is offcuts and cargo)
+    const geo = this.hal ? new THREE.BoxGeometry(1.4, 0.8, 1) : new THREE.DodecahedronGeometry(1, 0), plateGeo = new THREE.BoxGeometry(1, 0.2, 0.7);
     const chunks = new THREE.InstancedMesh(geo, mat, n), plates = new THREE.InstancedMesh(plateGeo, mat, Math.floor(n / 3));
     const col = new THREE.Color();
     const place = (mesh: THREE.InstancedMesh, i: number, plate: boolean) => {
@@ -381,6 +385,11 @@ export class World {
         const mats = wreckMaterials(31 + Math.floor(t.s), this.env);
         this.group.add(t.def.kind === 'split' ? splitTitan(tr, t, mats, this.glowTex, rand) : distantTitan(tr, t, mats, this.glowTex, rand));
       }
+      return;
+    }
+    if (this.hal) {
+      // Halcyon Yards: the dry docks over the planet, warships riding their assembly lines, the ring gate, the tugs
+      this.addPiece(halcyonYards(tr, this.hal, this.glowTex, rand, this.low));
       return;
     }
     if (this.cho) {
@@ -454,6 +463,22 @@ export class World {
         if (ch) { this.addPiece(choirRings(tr, ch, cho, this.glowTex, this.low)); continue; }
         if (sec.kind === 'volley') { this.addPiece(commandNode(tr, sec, tr.guns.filter(g => g.volley), cho, this.glowTex, rand)); continue; }
         if (sec.kind === 'formation' || sec.kind === 'gallery') continue;
+      }
+      const hal = this.hal;
+      if (hal) {
+        const inSec = <T extends { s: number }>(xs: T[]) => xs.filter(x => x.s >= sec.s0 && x.s <= sec.s1);
+        const flash = (p: THREE.Vector3, color: number, size: number, period: number, dur: number) => this.addFlasher(p, color, size, period, dur, rand);
+        const fork = sec.kind === 'fork' ? tr.forks.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
+        if (fork) {
+          this.addPiece(forkPiece(tr, fork, [], this.thr!, this.glowTex, this.low));
+          this.addPiece(assemblyCanyon(tr, fork, tr.bulkheads.filter(b => b.fork === fork.id), hal, this.glowTex, rand, this.low, flash)); continue;
+        }
+        if (sec.kind === 'gantry') { this.addPiece(gantryGauntlet(tr, sec, inSec(tr.gantries), hal, this.glowTex, this.low)); continue; }
+        if (sec.kind === 'weld') { this.addPiece(weldingStorm(tr, sec, inSec(tr.welds), hal, this.glowTex, rand, this.low)); continue; }
+        if (sec.kind === 'engines') { this.addPiece(engineRow(tr, sec, inSec(tr.engines), hal, this.glowTex, this.low)); continue; }
+        if (sec.kind === 'tunnel' && sec.theme === 'yardTunnel') { this.addPiece(constructionTunnel(tr, sec, hal, this.glowTex, rand, this.low)); continue; }
+        const launch = sec.kind === 'launch' ? tr.launches.find(l => Math.abs(l.s0 - sec.s0) < 1) : undefined;
+        if (launch) { this.addPiece(launchCorridor(tr, launch, hal, this.glowTex, rand, this.low)); continue; }
       }
       const cin = this.cin;
       if (cin) {

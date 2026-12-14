@@ -76,6 +76,20 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
       { t0: 40.8, t1: 45.6, text: 'CIRCUIT 08 · THE SILENT CHOIR', big: true },
     ],
   },
+  c9: {
+    circuit: 'c9', title: 'The Launch', length: 45.6,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'HALCYON YARDS', big: true },
+      { t0: 4.8, t1: 9.2, text: 'They built the weapons that destroyed the galaxy.' },
+      { t0: 9.6, t1: 14.0, text: 'Every gun at the Veil came off these lines. Batch 7, sold to both fleets.' },
+      { t0: 14.4, t1: 18.8, text: 'Twelve years on, the line has never stopped. Cranes swing engines over the track. Arms weld. Engines fire on test.' },
+      { t0: 19.2, t1: 23.6, text: 'Near the final straight, the race breaks out of a construction tunnel…' },
+      { t0: 24.0, t1: 28.4, text: '…beside the warship it has raced alongside all lap. Its engines light. The gantries pull back. It begins to move.' },
+      { t0: 28.8, t1: 33.2, text: 'The final checkpoint is under its hull, and the launch corridor is closing. Accelerate.' },
+      { t0: 33.6, t1: 39.4, text: 'Now race through the factory that\'s still making them.' },
+      { t0: 40.0, t1: 45.0, text: 'CIRCUIT 09 · HALCYON YARDS', big: true },
+    ],
+  },
 };
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];

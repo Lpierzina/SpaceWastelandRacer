@@ -45,6 +45,14 @@ export interface RunSummary {
   lockHits?: number;
   gunsJammed?: number;
   choirRides?: number;
+  /** Halcyon Yards: hits under the gantries, in the Welding Storm, plasma burns on Engine Test Row, clamp crushes in the Launch Corridor; dives, exhaust rides, launches beaten; 0 if missing */
+  gantryHits?: number;
+  weldHits?: number;
+  engineHits?: number;
+  launchHits?: number;
+  dives?: number;
+  plasmaRides?: number;
+  launchBeats?: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -97,15 +105,18 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
     case 'gunsJammed': return `Jam ${o.min} Choir guns with EMP`;
     case 'choirRides': return `Ride the carrier wave through the Choir Rings ${o.min} times`;
     case 'lockHits': return o.max === 0 ? 'Don\'t get hit by a locked gun' : `Take ${o.max} locked-gun hits or fewer`;
+    case 'dives': return `Dive under ${o.min} crane loads`;
+    case 'plasmaRides': return `Ride the plasma exhaust ${o.min} times`;
+    case 'launchBeats': return o.min === 1 ? 'Beat the launch' : `Beat the launch on ${o.min} laps`;
   }
 }
 
 export interface Check { text: string; ok: boolean; got: string }
 
 type CleanSection = Extract<Objective, { kind: 'sectionClean' }>['section'];
-const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart', gallery: 'Killing Gallery', volley: 'Dead Command Straight' };
+const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart', gallery: 'Killing Gallery', volley: 'Dead Command Straight', gantry: 'Gantry Gauntlet', weld: 'Welding Storm', engines: 'Engine Test Row', launch: 'Launch Corridor' };
 const sectionHits = (r: RunSummary, s: CleanSection) =>
-  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits, gallery: r.galleryHits, volley: r.volleyHits })[s] ?? 0;
+  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits, gallery: r.galleryHits, volley: r.volleyHits, gantry: r.gantryHits, weld: r.weldHits, engines: r.engineHits, launch: r.launchHits })[s] ?? 0;
 
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {
@@ -135,6 +146,9 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
       case 'gunsJammed': return { text, ok: (r.gunsJammed ?? 0) >= o.min, got: `${r.gunsJammed ?? 0}` };
       case 'choirRides': return { text, ok: (r.choirRides ?? 0) >= o.min, got: `${r.choirRides ?? 0}` };
       case 'lockHits': return { text, ok: (r.lockHits ?? 0) <= o.max, got: `${r.lockHits ?? 0} hits` };
+      case 'dives': return { text, ok: (r.dives ?? 0) >= o.min, got: `${r.dives ?? 0}` };
+      case 'plasmaRides': return { text, ok: (r.plasmaRides ?? 0) >= o.min, got: `${r.plasmaRides ?? 0}` };
+      case 'launchBeats': return { text, ok: (r.launchBeats ?? 0) >= o.min, got: `${r.launchBeats ?? 0}` };
     }
   });
   if (m.ship) checks.unshift({ text: `Fly the ${shipOwner(m.ship).shipName}`, ok: r.ship === m.ship, got: shipOwner(r.ship).shipName });

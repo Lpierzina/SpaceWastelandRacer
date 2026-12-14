@@ -1,5 +1,5 @@
 import { ABILITY, steerToward, type Controls, type Race, type Ship } from './race';
-import { CHOIR, FORK, LOCK, Track, type Obstacle, type Route } from './track';
+import { CHOIR, FORK, LOCK, PLASMA, Track, type Obstacle, type Route } from './track';
 import { clamp, rng } from '../core/rng';
 
 /**
@@ -65,6 +65,8 @@ export class AiPilot {
     // the Silent Choir: a gun locked on us, and the carrier channel
     if (tr.guns.length) [tx, ty] = this.sidestep(race, tx, ty);
     if (tr.choirs.length) [tx, ty] = this.carrier(race, tx, ty);
+    // Halcyon Yards: crane loads, welding beams, plasma lanes, the launch corridor
+    if (tr.gantries.length || tr.welds.length || tr.engines.length || tr.launches.length) [tx, ty] = this.yards(race, tx, ty);
     // forks: pick a route on the way in (aggressive and healthy pilots take the short ones), then fly down it
     let route: Route | null = null;
     const nf = tr.forks.length ? tr.nextFork(sh.progress, 700) : null;
@@ -87,6 +89,7 @@ export class AiPilot {
       const ahead = tr.delta(sw, o.s); if (ahead < 0) continue;
       if (sh.racer.perk === 'ramPlow' && o.small) continue;
       if (o.door && tr.def.theme === 'cinder') continue; // the Crown Rings turn: aimed for above, by where the opening will be
+      if (o.gantry || o.weld) continue; // the yard's moving machines: planned for above, by where they will be
       const [ox, oy] = tr.obstaclePos(o, race.time);
       const clear = o.r + 9 + (1 - skill) * 4;
       const dx = tx - ox, dy = ty - oy, d = Math.hypot(dx, dy);
@@ -167,6 +170,43 @@ export class AiPilot {
     return [0, 0];
   }
 
+  /**
+   * Halcyon Yards. Crane loads: go under where the load will be when we get there (the bold ones skim it for the DIVE).
+   * Welding beams: if the arm will be welding as we pass, stay on our side of where its beam will be. Plasma lanes:
+   * lit or about to light, get out of the core; the bold ride the edge. The launch corridor: under the belly, inside the clamps.
+   */
+  private yards(race: Race, tx: number, ty: number): [number, number] {
+    const sh = this.ship, tr = race.track, R = tr.def.radius, skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro, v = Math.max(80, sh.v);
+    if (sh.phasing) return [tx, ty];
+    const ng = tr.nextGantry(sh.progress, 70 + v * 1.1);
+    if (ng) {
+      const g = ng.g, at = race.time + Math.max(0, ng.dist) / v, gx = Track.gantryX(g, at), bottom = g.y - g.h;
+      if (Math.abs(tx - gx) < g.w + 14 && ty > bottom - 12) ty = Math.max(-R + 16, bottom - 11 - (1 - skill) * 8 - (aggro > 0.6 ? 0 : 5));
+    }
+    const nw = tr.nextWeld(sh.progress, 60 + v);
+    if (nw) {
+      const w = nw.w, at = race.time + Math.max(0, nw.dist) / v;
+      if ([-0.3, 0, 0.3].some(k => Track.pulseState(w.pulse, at + k).on || Track.pulseState(w.pulse, at + k).charge > 0.6)) {
+        const [ox, oy] = tr.weldMount(w), a = Track.weldAim(w, at), nx = -Math.sin(a), ny = Math.cos(a);
+        const side = nx * (sh.x - ox) + ny * (sh.y - oy) >= 0 ? 1 : -1, off = nx * (tx - ox) + ny * (ty - oy), want = side * (22 + (1 - skill) * 6);
+        if (off * side < Math.abs(want)) { tx += nx * (want - off); ty += ny * (want - off); }
+      }
+    }
+    if (tr.engines.length) for (const e of tr.enginesAt(sh.progress, 60 + v * 0.6)) {
+      const now = Track.pulseState(e.pulse, race.time), soon = Track.pulseState(e.pulse, race.time + 0.5);
+      if (!now.on && !soon.on && soon.charge < 0.5) continue;
+      const ride = skill + aggro > 1.3 && sh.hullFrac > 0.35;
+      const r = Math.hypot(tx - e.x, ty - e.y), want = ride ? PLASMA.core + PLASMA.edge * 0.55 : PLASMA.core + PLASMA.edge + 10;
+      if (r < want || (ride && r < want + 30)) { const ux = r > 0.5 ? (tx - e.x) / r : 1, uy = r > 0.5 ? (ty - e.y) / r : 0; tx = e.x + ux * want; ty = e.y + uy * want; }
+    }
+    const l = tr.launches.length ? tr.launchAt(sh.progress, v * 1.2) : null;
+    if (l) {
+      const st = Track.launchState(l, race.time + 0.7), half = st.half * R - 16;
+      ty = Math.min(ty, st.ceil * R - 16); tx = clamp(tx, -half, half);
+    }
+    return [tx, ty];
+  }
+
   /** Score each route: how short it is against how risky, by temperament and hull; a little noise so the field splits. */
   private chooseRoute(routes: Route[]): Route {
     const sh = this.ship, aggro = sh.racer.aiAggro;
@@ -226,13 +266,13 @@ export class AiPilot {
       case 'phaseDash': {
         if (rivals.some(o => gap(o) > 0 && gap(o) < 40 && Math.hypot(o.x - sh.x, o.y - sh.y) < 16)) return true; // blocked: phase through
         const k = tr.sectionAt(sh.progress + 120)?.kind;
-        if ((k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart') && (late || sh.abilityPerLap > 1)) return true; // made for this
+        if ((k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'launch') && (late || sh.abilityPerLap > 1)) return true; // made for this
         return late && tr.curvature(sh.progress, 250) < 0.1;
       }
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
-        return late && (k === 'shards' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || k === 'rings' || k === 'heart' || sec?.theme === 'conveyor');
+        return late && (k === 'shards' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'engines' || sec?.theme === 'conveyor');
       }
     }
   }

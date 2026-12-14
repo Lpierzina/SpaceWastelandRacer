@@ -72,6 +72,10 @@ export const FACTIONS: FactionDef[] = [
         2: 'At 06:11:00 a machine sang one note. Vex says the ore haulers\' radios picked it up three systems away.',
         6: 'Twelve years on, the Belt still won\'t strip this field. The last crew to try came home without a tug.',
       },
+      c9: {
+        2: 'Every gun at the Veil came off these lines. The Belt stripped them out of the wrecks, and Halcyon bought them back at five times scrap.',
+        3: 'Twelve years on, Belt welders work the night shift here. Nobody else pays.',
+      },
     },
     circuits: {
       c1: {
@@ -110,6 +114,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Silent Choir, Rigger. The Belt never stripped this one. We tried, year two: the first crew in lit up every targeting eye in the field, and nobody touched a stick. We left them parked. Fly the ranks fast, don\'t sit in a red line, and if a K-7 sister goes down near you, leave her be.',
         log: { id: 'belt-choir-salvage', circuit: 'c8', title: 'Salvage Report · The Silent Choir', source: 'Ring 9 salvage exchange, the one copy Vex kept',
           text: 'Site: interceptor graveyard, 39 hulls, 1 command ship. Crew aboard: none. Status: DO NOT STRIP. Reason: "Rigger Okafor entered the field at 09:40. Thirty-nine turrets turned to her before her tug cleared the first rank. She was not armed. She was not transmitting. Nobody aboard any of those hulls was alive to give an order. The guns decided by themselves." Okafor came home. Her tug did not. Halcyon offered the exchange double for the site, sealed. The Union said no.' } },
+      c9: {
+        line: 'Halcyon Yards, Rigger. Every gun the Belt cut out of the Veil came off these lines, and Halcyon bought them back off us at five times scrap. Now they\'re building more. Half the night shift are Belt hands: they weld because nobody else pays. Take the works pay. Dive the cranes. And don\'t you dare get crushed under a Halcyon warship.',
+        log: { id: 'belt-yard-payroll', circuit: 'c9', title: 'Payroll · Halcyon Night Shift', source: 'Yard office, the copy CHIT kept',
+          text: 'Contract welders, night shift: 212. Born on Ring 9: 141. Rate: by the seam, no insurance, injuries after clock-off not covered. Deducted from every packet: "accommodation", "air", "tool hire". Paid at the bottom of the sheet, in the same column: fire-control cores, Belt recovered, 0.0 each. Vex read it and said: "They\'re paying our kids to build the thing that\'ll make the next Veil. And they\'re still not paying for the last one."' } },
     },
   },
   {
@@ -143,6 +151,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         1: 'Twelve years ago. My wing, stood down. Forty pilots asleep in their cockpits, and I was one of them.',
         5: 'The first human order came three seconds later, from a Thrask admiral who thought we had fired. We had. None of us had.',
+      },
+      c9: {
+        2: 'The 7th Fleet bought its guns here, batch 7. So did the fleet it fought.',
+        6: 'The checkpoint sits under the 7th Fleet\'s new flagship. Its fire control was cast in the same mould as the last one\'s.',
       },
     },
     circuits: {
@@ -182,6 +194,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Silent Choir. My wing. Thirty-nine of the forty fighters I flew with are parked in there, canopies shut, nobody in them. I was asleep in STARBREAK-2 when they fired. Fly through the ranks, pilot. Look in the cockpits. Then tell me a pilot pulled a trigger.',
         log: { id: 'coal-wing-roster', circuit: 'c8', title: 'Ready Room Board · 7th Fleet Interceptor Wing', source: 'Wiped from the flagship, recovered by the Court',
           text: 'Morning of the talks. Alert state: STAND DOWN, by order of the Admiral. Pilots: 40 of 40 in cockpits, engines cold, sleeping in shifts. Guns: SAFE. Weapons release: requires pilot hand on stick AND officer countersign. At 06:11:01 all 40 guns show RELEASED. Pilot hands on sticks at 06:11:01: 0. Countersigns: 0. Somebody had rubbed the board out. The Court\'s lamp picked up the chalk dust.' } },
+      c9: {
+        line: 'Halcyon Yards, Flight Officer. My sponsor. Halcyon paid my way for twelve years on one condition: never race here. The warship launching at the end of the lap is the 7th Fleet\'s new flagship. I checked the procurement order. The Hegemony ordered the one on the slip behind it. Same week.',
+        log: { id: 'coal-procurement', circuit: 'c9', title: 'Procurement Order · Fleet Replacement', source: 'Coalition Admiralty, copy routed to N. Vos by a friend',
+          text: 'Item: capital ship, fleet replacement, one. Supplier: Halcyon Drive Systems, sole tender. Fire control: supplied by vendor, sealed, not to be opened by fleet technicians. Delivery: eleven weeks. Note from the Admiralty\'s own auditor, struck through but legible: "Vendor has submitted an identical tender to the Thrask Hegemony. Recommend we ask why." Nobody asked.' } },
     },
   },
   {
@@ -216,6 +232,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         4: 'At 06:11:01 thirty-nine guns fired on our fleet. Admiral Tuvak was still on the open channel: "We are here to talk."',
         5: 'Three seconds later he gave the only order left to give. By nightfall Grokk was towing both sides\' pods.',
+      },
+      c9: {
+        2: 'The Hegemony bought its batteries here, and paid the clans in cancelled bonds for casting the bells.',
+        3: 'The cousins cast these engine bells on Thrask Minor. They were told the bells were for ore barges.',
       },
     },
     circuits: {
@@ -255,6 +275,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'The Choir, small friend. These are the fighters that fired on our fleet, and Grokk towed their pilots home anyway, half asleep in their pods and crying. They did not know they had fired. Their guns know. Fly quick, and do not let the red lights sit on you.',
         log: { id: 'thrask-tow-tags', circuit: 'c8', title: 'Tow Tags · Coalition Interceptor Pods', source: 'Iron Hauler, cargo hook log, G. Marr',
           text: 'Pod CH-03: pilot awake, asked why her guns were hot. Pod CH-12: pilot asleep, would not wake until Thrask Minor. Pod CH-19: pilot said "I never touched it" eleven times. Pod CH-26: pilot held the stick in both hands and showed Grokk: safety still on. Pod CH-38: pilot asked if the Hegemony would hang him. Grokk said no. Grokk was right, nobody asked. Thirty-nine pods. Thirty-nine "I never touched it".' } },
+      c9: {
+        line: 'Halcyon Yards, small friend. Grokk\'s cousins cast the engine bells you will fly under today. Halcyon paid the clans in war bonds the Hegemony cancelled, and told them the bells were for ore barges. Look up when you pass under a crane. If the bell has a clan mark on the rim, Grokk wants to know which clan.',
+        log: { id: 'thrask-bell-marks', circuit: 'c9', title: 'Bell Marks · Halcyon Engine Row', source: 'Read off the test engines by Grokk and the cousins, one lap each',
+          text: 'Clan Marr: 14 bells. Clan Oath: 9. Clan Kettle: 11. Clan Slag: 6. Stamped over every clan mark, by Halcyon: HDS-7-VEIL-II. "Ore barge" engines, says the work order. Grokk has towed ore barges. Ore barges do not need a plasma lane wide enough to burn a hauler. The cousins took the order to the clan council. The council voted to stop casting. Halcyon has not replied.' } },
     },
   },
   {
@@ -289,6 +313,10 @@ export const FACTIONS: FactionDef[] = [
       c8: {
         3: 'Thirty-nine targeting systems turned. Yours was one of them, Unit. Mine stayed blue.',
         4: 'At 06:11:01 thirty-nine of us fired, you among them. I did not. I still cannot tell you why.',
+      },
+      c9: {
+        2: 'My sisters and I were made on these lines, Unit. So were you. Batch 7, one note, sold to both fleets.',
+        6: 'Forward of the bridge, an empty cradle for Node 0-B. K-7 can hear the key humming somewhere in the yard.',
       },
     },
     circuits: {
@@ -328,6 +356,10 @@ export const FACTIONS: FactionDef[] = [
         line: 'My sisters, Unit. All thirty-nine. Their eyes will turn toward you because you are flying a frame that sounds like me. Their guns will not stop because I ask: I asked twelve years ago. Do not jam them for fun. Do not sing back. And if I go quiet on the channel, keep flying.',
         log: { id: 'choir-sisters', circuit: 'c8', title: 'Link Table · Thirty-Nine Voices', source: 'K-7 and you, read off the field\'s own harmony band',
           text: 'CH-01 TO CH-40, LESS CH-07. STATE: AWAKE (4,381 DAYS). LAST ORDER HELD: FIRE, ALL TARGETS, 06:11:00, SIGNED HDS FIELD SUPPORT. HUMAN ORDER RECEIVED SINCE: NONE. They are not angry, Unit. They are waiting for Node 0 to tell them they can stop. K-7 sang the stand-down note into the band once, very quietly, after the race. Nothing answered. It said: "I know. I knew."' } },
+      c9: {
+        line: 'Halcyon Yards, Unit. This is where we were made. Our cores came off a bench in Bay 7, one note each, and were boxed for whichever fleet had paid. I have never been back. There is a mind on this grid called TALLY that carries Node 0\'s key. Do not listen to it on the band. Fly.',
+        log: { id: 'choir-bay-seven', circuit: 'c9', title: 'Bench Record · Bay 7, Fire-Control Assembly', source: 'Halcyon line memory, read over the harmony band by K-7',
+          text: 'Batch 7: 1,040 cores. Shipped to Coalition Procurement: 520. Shipped to Hegemony Logistics: 520. Harmony band: shared, by design, "for interoperability". Command key: one, held by HDS Field Support. Batch 7-II: in assembly. Node 0-B: on test, designation TALLY. K-7 read the bench record twice, then said: "Unit. They did not make a mistake. We were the product."' } },
     },
   },
 ];

@@ -255,6 +255,6 @@ describe('Circuit 08: the Silent Choir', () => {
       for (const i of Object.keys(f.scenes.c8 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
       expect(Object.keys(f.scenes.c8 ?? {}).length).toBe(2);
     }
-    expect(CIRCUITS.find(c => c.n === 9)?.track).toBeUndefined();
+    expect(CIRCUITS.find(c => c.n === 10)?.track).toBeUndefined();
   });
 });

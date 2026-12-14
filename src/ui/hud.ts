@@ -1,5 +1,5 @@
 import { FLIGHT, type Race, type Ship } from '../game/race';
-import { Track, type Bend } from '../game/track';
+import { DIVE, PLASMA, Track, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
 import { h } from './menu';
@@ -18,7 +18,7 @@ export const fmtTime = (t: number) => {
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
 /** sections worth a heads-up before you fly into them */
-const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours', formation: 'parked interceptors · weave the ranks', gallery: 'gun locks · dodge the red line', cathedral: 'columns & arcing discharges', choir: 'carrier wave · ride the centre', volley: 'Node 0 · every gun fires at once' };
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward', fork: 'pick a route', rings: 'turning rings · thread the iris', flare: 'flares · hide behind the plates', heart: 'pistons & molten pours', formation: 'parked interceptors · weave the ranks', gallery: 'gun locks · dodge the red line', cathedral: 'columns & arcing discharges', choir: 'carrier wave · ride the centre', volley: 'Node 0 · every gun fires at once', gantry: 'crane loads · dive under them', weld: 'welding beams sweep the bay', engines: 'plasma lanes · ride the blue edge', launch: 'warship launch · beat the clamps' };
 /** which way a route lies on screen, from its angle in the cross-section (0 = right, counter-clockwise) */
 const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
 export const routeArrow = (a: number) => ARROWS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
@@ -249,6 +249,35 @@ export class Hud {
         else { flareTxt = 'CARRIER WAVE · RIDE THE CENTRE'; flareCls = 'ch-ride'; }
       }
     }
+    // Halcyon Yards: plasma lanes, the launch countdown, welding arms and crane loads
+    if (!flareTxt && !player.finished && (tr.gantries.length || tr.welds.length || tr.engines.length || tr.launches.length)) {
+      const t = race.time, s = player.progress, v = Math.max(80, player.v);
+      const pz = tr.plasmaAt(s, player.x, player.y, t), la = tr.launchAt(s, 700);
+      if (pz?.zone === 'core' && !player.phasing) { flareTxt = 'PLASMA · GET OUT'; flareCls = 'fl-burn'; }
+      else if (player.crushing) { flareTxt = 'CLAMPS · GET CLEAR'; flareCls = 'fl-burn'; }
+      else if (la) {
+        const st = Track.launchState(la, t), eta = tr.delta(s, la.s1) / v, left = Track.launchDeadline - st.u;
+        if (st.stage === 'lift') { flareTxt = `WARSHIP AWAY · NEXT HULL IN ${st.left.toFixed(1)}`; flareCls = 'ch-ride'; }
+        else if (left > 0) { const beat = eta < left; flareTxt = `LAUNCH IN ${left.toFixed(1)} · ${beat ? 'BEAT THE LAUNCH' : 'CORRIDOR CLOSING'}`; flareCls = beat ? 'hy-go' : 'fl-warn'; }
+        else { flareTxt = st.stage === 'shut' ? 'CORRIDOR SHUT · STAY LOW' : 'CORRIDOR CLOSING · STAY LOW'; flareCls = 'fl-warn'; }
+      } else if (pz?.zone === 'edge') { flareTxt = player.plasmaT >= PLASMA.ride ? 'EXHAUST RIDE' : 'RIDING THE EDGE'; flareCls = 'hy-dive'; }
+      else {
+        const w = tr.nextWeld(s, 240), gn = tr.nextGantry(s, 260);
+        if (w && (!gn || w.dist < gn.dist)) {
+          const st = Track.pulseState(w.w.pulse, t);
+          if (st.on) { flareTxt = tr.weldMiss(w.w, t + w.dist / v, player.x, player.y) < 12 ? 'WELD BEAM · IN THE LINE' : 'WELD BEAM'; flareCls = 'fl-warn'; }
+          else if (st.charge > 0) { flareTxt = `WELD ARMED · ${((1 - st.charge) * w.w.pulse.warn).toFixed(1)}`; flareCls = 'lk-track'; }
+        } else if (gn) {
+          const g = gn.g, gx = Track.gantryX(g, t + gn.dist / v), under = Math.abs(player.x - gx) < g.w && player.y < g.y - g.h && player.y > g.y - g.h - DIVE.depth;
+          flareTxt = under ? 'CRANE LOAD · DIVE' : 'CRANE LOAD · DIVE UNDER IT'; flareCls = under ? 'hy-go' : 'hy-dive';
+        } else {
+          const lanes = tr.enginesAt(s, 400);
+          const hot = lanes.find(e => Track.pulseState(e.pulse, t).on), warm = lanes.find(e => Track.pulseState(e.pulse, t).charge > 0);
+          if (hot) { flareTxt = 'PLASMA LANE · RIDE THE BLUE EDGE'; flareCls = 'hy-dive'; }
+          else if (warm) { flareTxt = `PLASMA IN ${((1 - Track.pulseState(warm.pulse, t).charge) * warm.pulse.warn).toFixed(1)}`; flareCls = 'fl-warn'; }
+        }
+      }
+    }
     this.flare.textContent = flareTxt; this.flare.className = `flare ${flareTxt ? 'show' : ''} ${flareCls}`;
     // near-miss combo meter: drains over the combo window
     const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
@@ -431,6 +460,7 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'boneyard') return '#c89a70';
   if (sec.theme === 'towRail') return '#b5d45a';
   if (sec.theme === 'corona') return '#ffd080';
+  if (sec.theme === 'yardTunnel') return '#ffd890';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
@@ -451,6 +481,10 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'cathedral': return '#9ac8ff';
     case 'choir': return '#7cc4ff';
     case 'volley': return '#ff4050';
+    case 'gantry': return '#ffb040';
+    case 'weld': return '#bfe8ff';
+    case 'engines': return '#5ad8ff';
+    case 'launch': return '#ff5a3a';
     default: return '#ffb05a';
   }
 }

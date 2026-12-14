@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORK, Track, type Obstacle, type Route } from '../src/game/track';
+import { FORK, PLASMA, Track, type Obstacle, type Route } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
 import type { TrackDef } from '../src/data/trackTypes';
 import { Race, idleControls, steerToward, type Controls } from '../src/game/race';
@@ -50,9 +50,30 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
         if (off * side < 18) { tx += nx * (side * 20 - off); ty += ny * (side * 20 - off); }
       }
     }
+    // Halcyon Yards (Track 09): under the crane loads, off a welding arm's line, out of lit plasma cores; the launch
+    // corridor's belly and clamps are walls, so every pilot keeps under and inside them
+    if (horizon > 0) {
+      const v = Math.max(80, sh.v), ngt = tr.nextGantry(sh.progress, v * 1.2);
+      if (ngt) { const g = ngt.g, gx = Track.gantryX(g, race.time + Math.max(0, ngt.dist) / v), b = g.y - g.h; if (Math.abs(tx - gx) < g.w + 12 && ty > b - 10) ty = Math.max(-R + 14, b - 12); }
+      const nw = tr.nextWeld(sh.progress, v * 1.1);
+      if (nw) {
+        const at = race.time + Math.max(0, nw.dist) / v;
+        if ([-0.3, 0, 0.3].some(k => Track.pulseState(nw.w.pulse, at + k).on)) {
+          const [ox, oy] = tr.weldMount(nw.w), a = Track.weldAim(nw.w, at), nx = -Math.sin(a), ny = Math.cos(a);
+          const side = nx * (sh.x - ox) + ny * (sh.y - oy) >= 0 ? 1 : -1, off = nx * (tx - ox) + ny * (ty - oy);
+          if (off * side < 22) { tx += nx * (side * 22 - off); ty += ny * (side * 22 - off); }
+        }
+      }
+      for (const e of tr.enginesAt(sh.progress, v * 0.6)) {
+        if (!Track.pulseState(e.pulse, race.time + 0.4).on && !Track.pulseState(e.pulse, race.time).on) continue;
+        const r = Math.hypot(tx - e.x, ty - e.y); if (r < PLASMA.core + 8) { const k = (PLASMA.core + PLASMA.edge + 6) / Math.max(0.5, r); tx = e.x + (tx - e.x) * k; ty = e.y + (r > 0.5 ? (ty - e.y) * k : PLASMA.core + PLASMA.edge + 6); }
+      }
+    }
+    const lc = tr.launchAt(sh.progress, sh.v);
+    if (lc) { const st = Track.launchState(lc, race.time + 0.6); ty = Math.min(ty, st.ceil * R - 14); tx = clamp(tx, -st.half * R + 14, st.half * R - 14); }
     const look = sh.v * horizon, sw = tr.wrap(sh.progress);
     if (look > 0) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, near)) {
-      if (race.smashed.has(o.id) || tr.delta(sw, o.s) < 0) continue;
+      if (race.smashed.has(o.id) || tr.delta(sw, o.s) < 0 || o.gantry || o.weld) continue;
       const [ox, oy] = tr.obstaclePos(o, race.time);
       const clear = o.r + 8, dx = tx - ox, dy = ty - oy, d = Math.hypot(dx, dy);
       if (d < clear) { const k = (clear - d) / Math.max(d, 0.5); tx += (d > 0.5 ? dx : (sh.x >= ox ? 1 : -1)) * k * 1.2; ty += (d > 0.5 ? dy : 0) * k * 1.2; }

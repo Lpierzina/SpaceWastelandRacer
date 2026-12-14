@@ -137,7 +137,7 @@ describe('Circuit 06: Thrask Minor', () => {
     for (const m of ms) { expect(m.ship).toBe('hauler'); expect(m.loaner).toBe(true); expect(missionBlock({ ...defaultSave(), campaign: { ...defaultSave().campaign, entered: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] } }, m)).not.toBe('needShip'); }
     const best = (c: string) => Math.max(...missionsIn(c).map(m => m.reward.credits));
     const claimOf = (c: string) => missionsIn(c).find(m => m.claim)!.reward.credits;
-    for (const c of CIRCUITS.filter(c => c.track && c.id !== 'c6')) {
+    for (const c of CIRCUITS.filter(c => c.track && c.n < 6)) {
       expect(best('c6')).toBeGreaterThan(best(c.id));
       expect(claimOf('c6')).toBeGreaterThan(claimOf(c.id));
     }

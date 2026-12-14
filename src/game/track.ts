@@ -29,7 +29,42 @@ export interface Obstacle {
   door?: Door;
   /** a name stone in the Hall of Names (Thrask Minor): drawn by the hall, not as debris */
   stone?: boolean;
+  /** rides a crane load (Halcyon Yards): (x, y) is its offset from the load's centre */
+  gantry?: Gantry;
+  /** part of a welding beam (Halcyon Yards): x is the distance along the beam from the arm's mount */
+  weld?: WeldArm;
 }
+/**
+ * Halcyon Yards' Gantry Gauntlet: a crane load (an engine block or a hull section) hanging at height y in the
+ * cross-section at s, swung from side to side along the gantry rail: its centre is at x = span * sin(2PI (t + phase) / period),
+ * half-size w x h, and two hoist cables run up from it to the rail. Dive just under one as it passes: a DIVE.
+ */
+export interface Gantry { id: number; s: number; y: number; span: number; w: number; h: number; period: number; phase: number; load: 'engine' | 'hull' }
+/** Diving under a crane load: how far below it still counts, the speed kick (capped at `cap` x top speed), boost and the works bonus */
+export const DIVE = { depth: 30, kick: 45, cap: 1.25, boost: 0.12, credits: 120 };
+/**
+ * A welding arm on the tube wall at `angle` (the Welding Storm). While its pulse is on it welds: a beam from the mount
+ * across the tube, sweeping either side of the middle by `sweep` (aim = angle + PI + sweep * sin(speed * t + phase)).
+ */
+export interface WeldArm { id: number; s: number; angle: number; sweep: number; speed: number; phase: number; pulse: Pulse }
+/** A newly built engine on test (Engine Test Row): its nozzle at (x, y) at s fires a plasma lane `len` down the track while its pulse is on. */
+export interface TestEngine { id: number; s: number; x: number; y: number; len: number; pulse: Pulse }
+/**
+ * Plasma lanes: the core (radius `core`) burns (hull per second, before armour), slows and throws you out; the edge
+ * band (from core to core + edge) carries you (`mult` x the track per unit flown). Riding the edge for `ride` seconds
+ * of one firing is an EXHAUST RIDE: a kick, boost and the works bonus. The lane's front reaches its end `ignite` seconds in.
+ */
+export const PLASMA = { core: 12, edge: 13, heat: 55, slow: 0.4, push: 150, mult: 1.22, ride: 0.5, kick: 40, cap: 1.3, boost: 0.15, credits: 150, ignite: 0.35 };
+/**
+ * The Launch Corridor: a warship leaving its dock over the last stretch of the lap. Each cycle a new hull rolls in
+ * (`open`: its belly high over the corridor), then it lowers onto the launch rails and the side clamps close
+ * (`close`), holds (`shut`), and lifts away (`lift`). Its belly is a ceiling, the clamps are walls. Cross the final
+ * checkpoint at the end of the corridor while the belly is still above `beat` (x radius): BEAT THE LAUNCH.
+ */
+export interface Launch { id: number; s0: number; s1: number; phase: number }
+export const LAUNCH = { open: 6.5, close: 4.5, shut: 2.5, lift: 2.5, high: 0.72, low: -0.06, narrow: 0.44, wide: 1.25, beat: 0.3, kick: 70, cap: 1.35, boost: 0.25, credits: 600, crush: 28 };
+export type LaunchStage = 'open' | 'closing' | 'shut' | 'lift';
+export interface LaunchState { stage: LaunchStage; ceil: number; half: number; left: number; u: number; cycle: number }
 /**
  * A blast door across the tube (Hangar Run): a disc with one wide opening and a hub in the middle, turning about the
  * tube's axis. Fly through the opening. Its angle (the opening's direction) is `phase + speed * time`.
@@ -160,6 +195,11 @@ export class Track {
   readonly interceptors: Interceptor[] = [];
   readonly guns: LockGun[] = [];
   readonly choirs: ChoirChannel[] = [];
+  /** Halcyon Yards: crane loads, welding arms, engines on test, the launch corridor */
+  readonly gantries: Gantry[] = [];
+  readonly welds: WeldArm[] = [];
+  readonly engines: TestEngine[] = [];
+  readonly launches: Launch[] = [];
   private pullOut: [number, number] = [0, 0];
   /** bends to call out, in order along the lap */
   readonly bends: Bend[] = [];
@@ -352,6 +392,8 @@ export class Track {
     const kind = this.sectionAt(s)?.kind;
     if (kind === 'reactor') return [this.innerSign(s) * this.def.radius * 0.2, 0];
     // the Choir Rings: the gates run outside the carrier channel (the channel is the gamble)
+    // the launch corridor: the line runs low, along the launch rails, under the warship's belly
+    if (kind === 'launch') return [Math.sin(s * 0.0018) * 14 * k, -this.def.radius * 0.45];
     if (kind === 'choir') { const a = Math.PI / 2 + Math.sin(s * 0.0024) * 1.1, r = this.def.radius * 0.56; return [Math.cos(a) * r, Math.sin(a) * r]; }
     return [(Math.sin(s * 0.0021) * 13 + Math.sin(s * 0.0007) * 6) * k, Math.cos(s * 0.0016) * 9 * k];
   }
@@ -369,12 +411,83 @@ export class Track {
       const span = b.halfLen * 2, t = ((((b.offset + time * b.speed) % span) + span) % span) - b.halfLen;
       return [-Math.sin(b.angle) * b.c + Math.cos(b.angle) * t, Math.cos(b.angle) * b.c + Math.sin(b.angle) * t];
     }
+    if (o.gantry) return [Track.gantryX(o.gantry, time) + o.x, o.gantry.y + o.y];
+    if (o.weld) { const w = o.weld, R = this.def.radius + 4, a = Track.weldAim(w, time); return [Math.cos(w.angle) * R + Math.cos(a) * o.x, Math.sin(w.angle) * R + Math.sin(a) * o.x]; }
     if (o.door) { const a = Track.doorAngle(o.door, time), c = Math.cos(a), sn = Math.sin(a); return [o.x * c - o.y * sn, o.x * sn + o.y * c]; }
     return [o.x + o.ax * Math.sin(time * o.freq + o.phase), o.y + o.ay * Math.cos(time * o.freq * 0.8 + o.phase)];
   }
 
   /** which way a blast door's opening points at `time` (radians in the cross-section, 0 = +x) */
   static doorAngle(d: Door, time: number) { return d.phase + d.speed * time; }
+  /** where a crane load's centre is across the tube at `time` */
+  static gantryX(g: Gantry, time: number) { return g.span * Math.sin(2 * Math.PI * (time + g.phase) / g.period); }
+  /** which way a welding beam points at `time` (radians in the cross-section) */
+  static weldAim(w: WeldArm, time: number) { return w.angle + Math.PI + w.sweep * Math.sin(w.speed * time + w.phase); }
+  /** where a welding arm is mounted in the cross-section */
+  weldMount(w: WeldArm): [number, number] { const r = this.def.radius + 4; return [Math.cos(w.angle) * r, Math.sin(w.angle) * r]; }
+
+  /** The next crane load from s within `range` (one you are level with counts), or null. */
+  nextGantry(s: number, range: number): { g: Gantry; dist: number } | null {
+    for (const g of this.gantries) { const k = this.delta(s, g.s); if (k > -4 && k < range) return { g, dist: k }; }
+    return null;
+  }
+  /** The next welding arm from s within `range`, or null. */
+  nextWeld(s: number, range: number): { w: WeldArm; dist: number } | null {
+    for (const w of this.welds) { const k = this.delta(s, w.s); if (k > -4 && k < range) return { w, dist: k }; }
+    return null;
+  }
+  /** Distance from (x, y) to a welding beam's line at `time`. */
+  weldMiss(w: WeldArm, time: number, x: number, y: number): number {
+    const [ox, oy] = this.weldMount(w), a = Track.weldAim(w, time);
+    return Math.abs(Math.cos(a) * (y - oy) - Math.sin(a) * (x - ox));
+  }
+  /**
+   * The plasma lanes at (s, x, y): the engine whose lane covers s (fired, and its front past s), and whether the point
+   * is in its core or edge band. Null when no lane is near.
+   */
+  plasmaAt(s: number, x: number, y: number, time: number): { e: TestEngine; zone: 'core' | 'edge' } | null {
+    if (!this.engines.length) return null;
+    const w = this.wrap(s);
+    for (const e of this.engines) {
+      const d = w - e.s; if (d < 0 || d > e.len) continue;
+      if (!Track.plasmaReach(e, time, d)) continue;
+      const r = Math.hypot(x - e.x, y - e.y);
+      if (r < PLASMA.core) return { e, zone: 'core' };
+      if (r < PLASMA.core + PLASMA.edge) return { e, zone: 'edge' };
+    }
+    return null;
+  }
+  /** Is an engine's lane lit at distance d past its nozzle (it's firing and its front has got that far)? */
+  static plasmaReach(e: TestEngine, time: number, d: number) {
+    const st = Track.pulseState(e.pulse, time); if (!st.on) return false;
+    return d <= e.len * Math.min(1, st.u / PLASMA.ignite);
+  }
+  /** The engines whose lanes run past s (for the HUD and the AI). */
+  enginesAt(s: number, ahead = 0): TestEngine[] {
+    const w = this.wrap(s); return this.engines.filter(e => { const d = w - e.s; return d > -ahead && d < e.len; });
+  }
+
+  /** The launch corridor's cycle at `time`: its stage, the warship's belly height and the clamps' half-width (x radius), seconds left in the stage. */
+  static launchState(l: Launch, time: number): LaunchState {
+    const L = LAUNCH, P = L.open + L.close + L.shut + L.lift, t = time + l.phase, cycle = Math.floor(t / P), u = t - cycle * P;
+    if (u < L.open) return { stage: 'open', ceil: L.high, half: L.wide, left: L.open - u, u, cycle };
+    if (u < L.open + L.close) { const f = (u - L.open) / L.close, e = f * f * (3 - 2 * f); return { stage: 'closing', ceil: L.high + (L.low - L.high) * e, half: L.wide + (L.narrow - L.wide) * e, left: L.open + L.close - u, u, cycle }; }
+    if (u < L.open + L.close + L.shut) return { stage: 'shut', ceil: L.low, half: L.narrow, left: L.open + L.close + L.shut - u, u, cycle };
+    const f = (u - L.open - L.close - L.shut) / L.lift;
+    return { stage: 'lift', ceil: L.low + (1.6 - L.low) * f * f, half: L.narrow + (L.wide - L.narrow) * f, left: P - u, u, cycle };
+  }
+  /** Seconds into a launch cycle when the belly drops below LAUNCH.beat: the last moment to beat the launch. */
+  static readonly launchDeadline = (() => {
+    const e = (LAUNCH.high - LAUNCH.beat) / (LAUNCH.high - LAUNCH.low); let lo = 0, hi = 1;
+    for (let i = 0; i < 30; i++) { const f = (lo + hi) / 2; if (f * f * (3 - 2 * f) < e) lo = f; else hi = f; }
+    return LAUNCH.open + lo * LAUNCH.close;
+  })();
+  /** The launch corridor at s (with `before` units of run-in), or null. */
+  launchAt(s: number, before = 0): Launch | null {
+    const w = this.wrap(s);
+    for (const l of this.launches) if (w >= l.s0 - before && w <= l.s1) return l;
+    return null;
+  }
 
   /** The next blast door from s within `range` (for the AI and the HUD), or null. */
   nextDoor(s: number, range: number): { door: Door; dist: number } | null {
@@ -496,14 +609,16 @@ export class Track {
       this.gates.length = 0; keep.forEach((g, i) => this.gates.push({ ...g, index: i }));
     }
     const nearGate = (s: number, d: number) => this.gates.some(g => Math.abs(this.delta(g.s, s)) < d);
+    // Halcyon Yards' machines first (loose debris keeps out of the plasma lanes)
+    let id = this.generateYards(rand, nearGate, 0);
     // obstacles inside the tube
-    let id = 0;
     for (let s = 320; s < L - 120;) {
       const kind = this.sectionAt(s)?.kind;
       const theme = this.sectionAt(s)?.theme;
       const dense = kind === 'shards' ? (theme === 'plating' ? 52 : theme === 'tailings' ? 34 : 40) : kind === 'tunnel' ? (theme === 'conveyor' ? 210 : 150)
         : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : kind === 'rings' ? 330 : kind === 'flare' ? 190 : kind === 'heart' ? 280
-        : kind === 'formation' ? 150 : kind === 'gallery' ? 95 : kind === 'cathedral' ? 120 : kind === 'choir' ? 130 : kind === 'volley' ? 150 : 110;
+        : kind === 'formation' ? 150 : kind === 'gallery' ? 95 : kind === 'cathedral' ? 120 : kind === 'choir' ? 130 : kind === 'volley' ? 150
+        : kind === 'gantry' ? 150 : kind === 'weld' ? 120 : kind === 'engines' ? 150 : kind === 'launch' ? 400 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       if (this.forks.length && this.nextFork(s, 60)) continue; // forks lay out their own routes
@@ -528,9 +643,11 @@ export class Track {
       }
       const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
       if (kind === 'choir' && Math.hypot(px, py) < CHOIR.r + r + 6) continue; // the carrier channel stays clear
+      if (kind === 'launch') continue; // the launch corridor is the warship and its clamps: nothing loose in it
+      if (kind === 'engines' && this.engines.some(e => { const d = s - e.s; return d > -40 && d < e.len && Math.hypot(px - e.x, py - e.y) < PLASMA.core + PLASMA.edge + r; })) continue; // nor in a plasma lane
       const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
       const drift = rand() < 0.25;
-      const kr = rand(), plating = theme === 'plating' || theme === 'flak' || theme === 'spines';
+      const kr = rand(), plating = theme === 'plating' || theme === 'flak' || theme === 'spines' || this.def.theme === 'halcyon'; // (a shipyard's loose stuff is offcuts, not rock)
       this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
         kind: plating ? (kr < 0.3 ? 'chunk' : kr < 0.75 ? 'plate' : 'girder') : kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
         ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
@@ -550,12 +667,14 @@ export class Track {
     for (let s = 200; s < L - 100; s += 230 + rand() * 120) {
       const [gx, gy] = this.gateOffset(s, false);
       const pk = this.sectionAt(s)?.kind;
-      if (pk === 'ionRail' || pk === 'volley' || (this.forks.length && this.nextFork(s, 60))) continue;
+      if (pk === 'ionRail' || pk === 'volley' || pk === 'launch' || (this.forks.length && this.nextFork(s, 60))) continue;
       const ox = (rand() - 0.5) * 50 * k, oy = (rand() - 0.5) * 30 * k;
       this.pickups.push({ id: pid++, kind: 'salvage', s, x: Math.max(-R + 10, Math.min(R - 10, gx + ox)), y: Math.max(-R + 10, Math.min(R - 10, gy + oy)) });
     }
     for (const sec of this.sections) {
       if (sec.kind === 'volley') for (let s = sec.s0 + 60; s < sec.s1; s += 140) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.008) * 16 * k, y: -8 });
+      // the launch rails: pads along the bottom of the corridor, under the warship
+      if (sec.kind === 'launch') for (let s = sec.s0 + 120; s < sec.s1 - 60; s += 260) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.0018) * 14 * k, y: -R * 0.62 });
       if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12 * k, y: -6 });
       if (sec.kind === 'tunnel' || sec.kind === 'heart' || sec.kind === 'cathedral') { // recorders hide in the enclosed sections (the Molten Heart's are salvage tags, the Cathedral's sister cores)
         const len = sec.s1 - sec.s0;
@@ -810,6 +929,62 @@ export class Track {
   }
 
   /**
+   * Halcyon Yards. The Gantry Gauntlet: crane loads hung just over the racing line, swung across the tube (collision: a
+   * grid of hidden spheres over the load and a row up each hoist cable, all riding the load). The Welding Storm: arms on
+   * the wall, each a row of hidden spheres down its beam, solid while it welds. Engine Test Row: engines in the tube,
+   * their bodies solid, firing one after another down the row. The Launch Corridor: one launch cycle over the section.
+   */
+  private generateYards(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId;
+    const hidden = (s: number, x: number, y: number, r: number, group: number, extra: Partial<Obstacle> = {}): Obstacle =>
+      ({ id: id++, s, x, y, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, ...extra });
+    for (const sec of this.sections) {
+      if (sec.kind === 'gantry') {
+        for (let s = sec.s0 + 140; s < sec.s1 - 80; s += 210 + rand() * 60) {
+          while (nearGate(s, 40)) s += 15;
+          if (s >= sec.s1 - 80) break;
+          const [, ly] = this.gateOffset(s, false), engine = rand() < 0.6;
+          const w = engine ? 22 : 34, h = engine ? 14 : 9;
+          // hung so its underside is about level with the racing line: on the line you clip it, just under it you dive
+          const y = clampN(ly + h - 4 + rand() * 10, -R * 0.3, R * 0.42);
+          const g: Gantry = { id: this.gantries.length, s, y, span: R * (0.42 + rand() * 0.14), w, h, period: 4.6 + rand() * 1.8, phase: rand() * 6, load: engine ? 'engine' : 'hull' };
+          this.gantries.push(g);
+          const group = 1000000 + g.id;
+          for (let gx = -w + 4; gx <= w - 4 + 0.1; gx += (2 * w - 8) / Math.ceil((2 * w - 8) / 7)) for (let gy = -h + 4; gy <= h - 4 + 0.1; gy += Math.max(1, (2 * h - 8) / Math.ceil((2 * h - 8) / 7)))
+            this.obstacles.push(hidden(s, gx, gy, 5, group, { gantry: g }));
+          for (const cx of [-w * 0.6, w * 0.6]) for (let cy = h + 4; y + cy < R + 6; cy += 7) this.obstacles.push(hidden(s, cx, cy, 2.4, group, { gantry: g }));
+        }
+      }
+      if (sec.kind === 'weld') {
+        let side = rand() < 0.5 ? 1 : -1;
+        for (let s = sec.s0 + 130; s < sec.s1 - 60; s += 150 + rand() * 50) {
+          while (nearGate(s, 30)) s += 12;
+          if (s >= sec.s1 - 60) break;
+          side = -side;
+          const angle = (side > 0 ? 0 : Math.PI) + (rand() - 0.5) * 1.6;
+          const w: WeldArm = { id: this.welds.length, s, angle, sweep: 0.5 + rand() * 0.3, speed: 1.2 + rand() * 0.7, phase: rand() * 6,
+            pulse: { period: 2.6 + rand() * 0.8, on: 1.3 + rand() * 0.3, warn: 0.7, phase: rand() * 3 } };
+          this.welds.push(w);
+          for (let t = 8; t < 2 * R + 4; t += 4) this.obstacles.push(hidden(s, t, 0, 2.6 / 0.8, 1100000 + w.id, { weld: w, pulse: w.pulse }));
+        }
+      }
+      if (sec.kind === 'engines') {
+        const len = sec.s1 - sec.s0, n = Math.max(4, Math.floor((len - 300) / 230));
+        for (let i = 0; i < n; i++) {
+          let s = sec.s0 + 110 + i * (len - 360) / Math.max(1, n - 1); while (nearGate(s, 30)) s += 12;
+          const a = -Math.PI / 2 + (i % 2 ? 1 : -1) * (0.7 + rand() * 0.5) + (i % 3 === 2 ? Math.PI : 0), rr = R * (0.5 + rand() * 0.12);
+          const e: TestEngine = { id: this.engines.length, s, x: Math.cos(a) * rr, y: Math.sin(a) * rr, len: Math.min(430, sec.s1 + 120 - s),
+            pulse: { period: 5.4, on: 2.4, warn: 1.1, phase: 5.4 - i * 0.6 } }; // they light in sequence down the row
+          this.engines.push(e);
+          for (const ds of [0, -16, -32]) this.obstacles.push(hidden(s + ds, e.x, e.y, 12, 1200000 + e.id));
+        }
+      }
+      if (sec.kind === 'launch') this.launches.push({ id: this.launches.length, s0: sec.s0, s1: sec.s1, phase: rand() * 16 });
+    }
+    return id;
+  }
+
+  /**
    * Tractor Field: emitters on the tube wall lock on in turn and drag ships toward the wall, where loose cargo they
    * have already caught hangs in the beam. Each hums (charges) before it locks on. The emitter heads are solid.
    */
@@ -913,9 +1088,11 @@ export class Track {
               this.obstacles.push({ ...junk('girder', s, Math.cos(ang) * rr, Math.sin(ang) * rr, 8.5), small: false, spin: 0, hidden: true, stone: true }); // drawn as a name stone
             }
             break;
-          case 'ribs': // the titan's spine: bulkhead frames across the route, one hole in each, high then low
-            for (let s = a + 60, k = 0; s < b - 30; s += 190 + rand() * 50, k++) {
-              const hr = 20, [hx, hy] = this.inRoute(rand, rt, hr + 6, k % 2 ? 0.55 : 0.05, k % 2 ? 0.95 : 0.45);
+          case 'ribs': { // the titan's spine: bulkhead frames across the route, one hole in each, high then low
+            // (Halcyon's Frame Gap: an unfinished battleship's hull frames, wider apart, with bigger gaps that wander less)
+            const yard = this.def.theme === 'halcyon', gap = yard ? 260 : 190, hr = yard ? 25 : 20;
+            for (let s = a + 60, k = 0; s < b - 30; s += gap + rand() * 50, k++) {
+              const [hx, hy] = this.inRoute(rand, rt, hr + 6, k % 2 ? (yard ? 0.4 : 0.55) : 0.05, k % 2 ? 0.95 : (yard ? 0.6 : 0.45));
               const bh: Bulkhead = { id: this.bulkheads.length, fork: f.id, route: rt.index, s, x: hx, y: hy, r: hr };
               this.bulkheads.push(bh);
               const span = rt.a1 - rt.a0;
@@ -929,6 +1106,7 @@ export class Track {
               }
             }
             break;
+          }
           case 'heavy': // thick air: a little rock, and the drag
             for (let s = a; s < b; s += 95 + rand() * 50) {
               const r = 3 + rand() * 4, [x, y] = this.inRoute(rand, rt, r);
