@@ -29,6 +29,8 @@ export interface Line { text: string; color?: string; size?: number; weight?: nu
  * A glowing display: a canvas that can be redrawn (progress bars, alarms) on a plane. `draw` gets the 2D context
  * already cleared to the background; call `refresh` after drawing again.
  */
+/** a screen's brightness: full white on a screen lands just under the bloom threshold (0.72), so text reads instead of glowing */
+export const SCREEN_LEVEL = 0.7;
 export class Screen {
   readonly mesh: THREE.Mesh; readonly ctx: CanvasRenderingContext2D; readonly tex: THREE.CanvasTexture;
   readonly W: number; readonly H: number;
@@ -36,6 +38,7 @@ export class Screen {
     const c = document.createElement('canvas'); this.W = c.width = px; this.H = c.height = Math.round(px * h / w);
     this.ctx = c.getContext('2d')!; this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false, fog: false }));
+    (this.mesh.material as THREE.MeshBasicMaterial).color.setScalar(SCREEN_LEVEL); // white text sits just under the bloom threshold
   }
   /** clear, then write lines top to bottom (sizes in canvas px) */
   lines(lines: Line[], border?: string) {

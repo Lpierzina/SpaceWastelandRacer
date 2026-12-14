@@ -7,7 +7,7 @@ import { HEAR_LEN } from '../data/circuitScenes';
 import type { FactionId } from '../data/factions';
 import type { CutscenePlayer } from './cutscene';
 import { NYLA, character, crewLook, pose, rigOf, type Look } from './characters';
-import { Cues, Screen, V, block, lerpV, room, smooth, sprite, starfield, std } from './sceneKit';
+import { Cues, SCREEN_LEVEL, Screen, V, block, lerpV, room, smooth, sprite, starfield, std } from './sceneKit';
 
 /**
  * "Who Hears It": twelve seconds inside the ending (data/circuitScenes.ts HEAR_AT), between the Heart going dark and
@@ -102,7 +102,7 @@ function unionHall({ scene, glow, rand }: Ctx): Vignette {
   const pip = character({ ...crewLook('belt', rand, 0x3a8a8a), style: 'messy', hair: 0x8a3a1e, stubble: false, age: 0, marks: 0.6 }, { scale: 0.82 }); g.add(pip);
   return {
     update(t) {
-      screen.mesh.material instanceof THREE.MeshBasicMaterial && screen.mesh.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 3.1));
+      screen.mesh.material instanceof THREE.MeshBasicMaterial && screen.mesh.material.color.setScalar(SCREEN_LEVEL * (0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 3.1)));
       crowd.forEach((p, i) => { p.rotation.x = Math.sin(t * 0.6 + i) * 0.02; });
       // Pip walks up the aisle, reaches up, pins it, steps back
       const walk = smooth((t - B + 1.2) / 1.6);

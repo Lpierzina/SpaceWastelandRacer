@@ -152,22 +152,29 @@ const CAP = (thrask: boolean, theta: number) => geo(`cap${thrask}${theta}`, () =
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 function mat(color: number, rough = 0.7, metal = 0.05, extra?: THREE.MeshStandardMaterialParameters, key = '') {
   const k = `${color}|${rough}|${metal}|${key}`; let m = mats.get(k);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra }); m.userData.noDetail = true; painted(m); mats.set(k, m); }
+  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra }); m.userData.noDetail = true; painted(m, !extra?.emissiveMap); mats.set(k, m); }
   return m;
 }
 /**
  * The hand-painted look: light baked in from above (tops of heads and shoulders brighter, undersides darker, whatever
  * the scene's lights do) and a little of the colour always showing, so characters read in dark rooms.
  */
-function painted(m: THREE.MeshStandardMaterial) {
+function painted(m: THREE.MeshStandardMaterial, cap = true) {
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWN;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvCWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWN;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.6, 1.08, smoothstep(-0.75, 0.9, normalize(vCWN).y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.07;');
+    // keep lit surfaces under the bloom threshold (0.72): a soft knee from 0.42 that never passes 0.62, so white
+    // suits, hair, tusks and steel read as bright paint instead of glowing; only real lights (glow materials) bloom
+    if (cap) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+      float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+      if (lum > 0.42) outgoingLight *= (0.42 + 0.2 * (1.0 - exp(-(lum - 0.42) / 0.2))) / lum;
+    }
+    #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'painted1';
+  m.customProgramCacheKey = () => cap ? 'painted2c' : 'painted2';
 }
 const glowMat = (color: number) => { const k = `glow${color}`; let m = mats.get(k) as unknown as THREE.MeshBasicMaterial | undefined;
   if (!m) { m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.6), toneMapped: false }); m.userData.noDetail = true; mats.set(k, m as unknown as THREE.MeshStandardMaterial); } return m; };
