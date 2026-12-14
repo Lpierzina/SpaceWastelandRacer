@@ -177,8 +177,45 @@ vec3 corvaneSky(vec3 d) {
   }
   return col;
 }
+// Thrask Minor: low orbit over a heavyworld. The planet fills the lower sky: rust and tan bands of crushing air, dust
+// storms, the orange glow of foundry cities on the night side and a thick hazy limb. Above, a dim red sun in brown space.
+uniform vec3 uHeavy;
+vec3 thraskSky(vec3 d) {
+  vec3 col = vec3(0.018, 0.010, 0.008);
+  col += vec3(0.08, 0.04, 0.02) * smoothstep(0.45, 0.85, fbm(d * 2.2 + 9.0));
+  col += vec3(1.0, 0.9, 0.8) * star(d, 300.0, 0.997);
+  col += vec3(1.0, 0.8, 0.6) * star(d, 800.0, 0.993) * 0.3;
+  vec3 S = normalize(uCore);
+  float sd = max(0.0, dot(d, S));
+  col += vec3(1.0, 0.7, 0.45) * pow(sd, 500.0) * 3.0 + vec3(1.0, 0.5, 0.25) * pow(sd, 24.0) * 0.4 + vec3(0.8, 0.35, 0.15) * pow(sd, 4.0) * 0.08;
+  vec3 C = normalize(uHeavy); const float HR = 0.94;
+  float b = dot(d, C), disc = HR * HR - (1.0 - b * b);
+  float ang = acos(clamp(b, -1.0, 1.0)), edge = asin(HR);
+  if (disc > 0.0 && b > 0.0) {
+    vec3 X = d * (b - sqrt(disc)), N = normalize(X - C);
+    float lat = N.y + 0.35 * N.x;
+    float w = lat * 22.0 + fbm(N * 5.0) * 4.0 + fbm(N * 14.0) * 1.2;
+    float t = 0.5 + 0.5 * sin(w);
+    vec3 pc = mix(vec3(0.30, 0.13, 0.05), vec3(0.72, 0.48, 0.26), smoothstep(0.15, 0.85, t));
+    pc = mix(pc, vec3(0.85, 0.72, 0.52), smoothstep(0.75, 1.0, t) * 0.6);
+    float storm = smoothstep(0.62, 0.8, fbm(N * 9.0 + vec3(fbm(N * 4.0) * 3.0)));
+    pc = mix(pc, vec3(0.9, 0.78, 0.6), storm * 0.5);
+    float lam = dot(N, S), day = smoothstep(-0.15, 0.35, lam), mu = max(0.0, dot(N, -d));
+    vec3 lit = pc * (0.05 + 1.1 * day) * (0.55 + 0.45 * pow(mu, 0.5));
+    float city = star(N, 220.0, 0.9) * smoothstep(0.4, 0.6, fbm(N * 6.0 + 5.0)) * (1.0 - day);
+    lit += vec3(1.0, 0.55, 0.2) * city * 1.1;
+    // the thick air: haze toward the horizon
+    lit = mix(lit, vec3(0.85, 0.55, 0.3) * (0.15 + 0.8 * day), pow(1.0 - mu, 2.5) * 0.85);
+    col = lit;
+  } else {
+    float glow = exp(-max(0.0, ang - edge) * 9.0) * step(edge, ang);
+    col += vec3(1.0, 0.6, 0.3) * glow * 0.55 + vec3(0.6, 0.35, 0.2) * exp(-max(0.0, ang - edge) * 2.5) * 0.12;
+  }
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 4.5) { gl_FragColor = vec4(thraskSky(d), 1.0); return; }
   if (uTheme > 3.5) { gl_FragColor = vec4(corvaneSky(d), 1.0); return; }
   if (uTheme > 2.5) { gl_FragColor = vec4(ashSky(d), 1.0); return; }
   if (uTheme > 1.5) { gl_FragColor = vec4(gasSky(d), 1.0); return; }
@@ -210,13 +247,15 @@ export const PLANET_DIR = new THREE.Vector3(-0.2, 0.08, -0.98).normalize();
 
 /** Corvane, the ocean world under the anchorage (Track 05; sky direction) */
 export const WORLD_DIR = new THREE.Vector3(0.1, -0.62, -0.78).normalize();
-/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane */
-export type SkyId = 0 | 1 | 2 | 3 | 4;
+/** Thrask Minor, the heavyworld under Track 06 (sky direction of its centre: almost straight down) */
+export const HEAVY_DIR = new THREE.Vector3(0.12, -0.96, 0.25).normalize();
+/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor */
+export type SkyId = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** Render a sky into a cubemap once; returns it for scene.background and lighting. */
 export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
   const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR } } });
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR } } });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));
   const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.1, 100, rt);
