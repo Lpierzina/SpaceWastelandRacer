@@ -24,6 +24,7 @@ import { captionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
 import { BeltCutscene } from './render/beltCutscene';
+import { CorvaneCutscene } from './render/corvaneCutscene';
 import { sceneFor } from './data/circuitScenes';
 import { CutsceneUi } from './ui/cutsceneUi';
 
@@ -245,8 +246,8 @@ class App implements AppApi {
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
   playCircuitScene(circuit: string, done: () => void) {
     if (!sceneFor(circuit)) { done(); return; }
-    const { sky, env } = this.view.backdrop(3);
-    const cs = new BeltCutscene(this.view.glowTexture, sky, env, this.view.quality);
+    const { sky, env } = this.view.backdrop(circuit === 'c5' ? 4 : 3);
+    const cs = circuit === 'c5' ? new CorvaneCutscene(this.view.glowTexture, sky, env, this.view.quality) : new BeltCutscene(this.view.glowTexture, sky, env, this.view.quality);
     const seen = this.save.campaign.scenes;
     this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
