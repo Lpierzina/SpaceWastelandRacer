@@ -23,5 +23,7 @@ jobs:
       - run: npm ci
       - name: Type-check and build
         run: npm run build
+      - name: Shadw config (the committed site/ must match this build)
+        run: npm run check:shadw
       - name: Unit tests
         run: npm test

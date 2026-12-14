@@ -44,6 +44,29 @@ Dev helpers:
 - `?laps=1` in the URL runs a short race.
 - `F3` (or the pad's **View/Back** button) toggles the debug overlay (fps, draw calls, triangles).
 
+## Deploy on Shadw (and Vercel)
+
+The game is a static site: Shadw runs no install or build on its host, so the built game is committed in `site/` and served as it is. Address: `https://spacewastelandracer.shadw.app`.
+
+| File | What it does |
+| --- | --- |
+| `fluid.json` | Shadw: `static_dir` is `site`, one route `/` to the static folder (the only route shape Shadw accepts) |
+| `vercel.json`, `site/vercel.json` | Vercel and Shadw's Vercel mode: no framework, no install or build command, output folder `site` (or `.` when `site/` is the root directory) |
+| `.vercelignore` | Keeps the source, tests, docs and Electron files out of the upload; every entry is anchored at the root |
+| `public/og.jpg` | The social card, absolute on the Shadw address in `index.html` |
+
+After any change to the game, rebuild the committed copy and commit it:
+
+```bash
+npm run build:site
+```
+
+```bash
+npm run check:shadw
+```
+
+`check:shadw` checks the config files, that `site/index.html` uses only relative paths that exist, that no tracked path is longer than 100 bytes (Shadw packs the checkout into archives that cannot hold one), and, after a build, that `site/` is byte-for-byte what `dist/` holds. CI runs it, so a stale `site/` fails the build. The root `index.html` is the Vite entry, so there is no redirect page here.
+
 ## Controls
 
 Throttle is always on. Ships auto-accelerate, and you fly them: the stick turns the nose (yaw and pitch) and the ship goes where it points. You also control braking, boost and your racer's ability.

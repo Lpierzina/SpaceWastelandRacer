@@ -1,0 +1,9 @@
+/node_modules/
+/dist/
+/release/
+/src/
+/test/
+/electron/
+/docs/
+/scripts/
+/.github/
