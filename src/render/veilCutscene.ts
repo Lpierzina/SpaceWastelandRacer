@@ -7,7 +7,9 @@ import type { ShipKind } from '../data/racers';
 import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES, ENDING_SCENE } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, ENDING_SCENE, HEAR_AT, HEAR_LEN } from '../data/circuitScenes';
+import type { FactionId } from '../data/factions';
+import { HearItScene } from './hearIt';
 import type { CutscenePlayer } from './cutscene';
 
 /**
@@ -20,7 +22,7 @@ import type { CutscenePlayer } from './cutscene';
  *   in, and a great pulse to end on.
  * - EndingCutscene, "Who Fired First" (after winning the final): the champion and the Court's tug fly into the Heart;
  *   Node 0's log; the volley replayed; the log going out on the open channel; K-7's note and the Heart going dark;
- *   then the champion's own ship flying alone through the formation from the opening, out past the battle line and
+ *   twelve seconds somewhere else, where your own people hear it (render/hearIt.ts, "Who Hears It"); then the champion's own ship flying alone through the formation from the opening, out past the battle line and
  *   into open space.
  *
  * Captions are DOM (ui/cutsceneUi.ts). `onNote` lets the app play the notes and pulses.
@@ -350,35 +352,45 @@ const E = { arrive: 0, inside: 5.6, node: 10.6, wide: 20.6, channel: 25.8, k7: 3
 const ALONE_Z = -560, ALONE_Y = 60;
 
 export class EndingCutscene implements CutscenePlayer {
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 60000);
+  private world = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(50, 16 / 9, 1, 60000);
   readonly length = END;
   onBlast: ((volume: number, big: boolean) => void) | null = null;
+  onClang: ((volume: number) => void) | null = null;
   onNote: ((s: VeilSound) => void) | null = null;
+  /** the whole cut-scene's clock (captions run on it); `st` is the story's, which stops while your people hear it */
   time = 0;
+  private st = 0;
+  /** "Who Hears It": your people's twelve seconds, between the Heart going dark and the lone flight */
+  private hear: HearItScene;
+  private hearing() { return this.time >= HEAR_AT && this.time < HEAR_AT + HEAR_LEN; }
+  get scene() { return this.hearing() ? this.hear.scene : this.world; }
+  get camera() { return this.hearing() ? this.hear.camera : this.cam; }
   private field: Battlefield;
   private champ: ShipModel; private tug: ShipModel; private k7: ShipModel;
   private beacon: THREE.Sprite; private trail: Particles;
   private lights: ReturnType<typeof setUp>;
   private cues = new Set<string>();
 
-  constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high', kind: ShipKind, livery?: string) {
+  constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high', kind: ShipKind, livery?: string, faction?: FactionId | null) {
     const low = quality === 'low';
-    this.lights = setUp(this.scene, sky);
-    this.field = new Battlefield(glow, low); this.scene.add(this.field.group);
+    this.hear = new HearItScene(glow, null, env, quality, faction);
+    this.hear.onNote = n => this.onNote?.(n); this.hear.onClang = v => this.onClang?.(v);
+    this.lights = setUp(this.world, sky);
+    this.field = new Battlefield(glow, low); this.world.add(this.field.group);
     for (const p of [1.5, 8]) this.field.ring(VIOLET, p, 3.2, 150, 6000);
     for (const p of [6.5, 8.2, 9.9, 11.6, 13.3, 15.0, 16.7, 18.4]) this.field.ring(0xffffff, p, 1.4, 10, 180, 0.85, 0.9); // Node 0, singing
     for (let i = 0; i < 4; i++) this.field.ring(SIGNAL, E.channel + 0.4 + i * 1.1, 4.2, 120, 9000, 0.7, 0.985); // the open channel
     this.field.ring(K7, E.k7 + 1.6, 3.6, 20, 2600, 0.95, 0.93); // K-7's note
-    this.champ = buildShip(kind, glow, env, livery); this.champ.group.scale.setScalar(4); this.scene.add(this.champ.group);
-    this.tug = buildShip('hauler', glow, env, '#9a948a'); this.tug.group.scale.setScalar(8); this.scene.add(this.tug.group);
-    this.k7 = buildShip('drone', glow, env); this.k7.group.scale.setScalar(3.6); this.scene.add(this.k7.group);
-    this.beacon = sprite(glow, 0xfff2e0, 120, 0); this.scene.add(this.beacon);
-    this.trail = new Particles(low ? 900 : 2000, glow, true, 0.5); this.scene.add(this.trail.points);
+    this.champ = buildShip(kind, glow, env, livery); this.champ.group.scale.setScalar(4); this.world.add(this.champ.group);
+    this.tug = buildShip('hauler', glow, env, '#9a948a'); this.tug.group.scale.setScalar(8); this.world.add(this.tug.group);
+    this.k7 = buildShip('drone', glow, env); this.k7.group.scale.setScalar(3.6); this.world.add(this.k7.group);
+    this.beacon = sprite(glow, 0xfff2e0, 120, 0); this.world.add(this.beacon);
+    this.trail = new Particles(low ? 900 : 2000, glow, true, 0.5); this.world.add(this.trail.points);
     this.update(0, 800);
   }
   get done() { return this.time >= END; }
-  private cue(id: string, at: number, fn: () => void) { if (this.time >= at && !this.cues.has(id)) { this.cues.add(id); fn(); } }
+  private cue(id: string, at: number, fn: () => void) { if (this.st >= at && !this.cues.has(id)) { this.cues.add(id); fn(); } }
 
   /** how bright the Heart is: lit, then dimming after K-7's note, dark by E.alone */
   private heartK(t: number) { return t < E.dark ? 1 : Math.max(0.03, 1 - smooth((t - E.dark) / 2.4)); }
@@ -393,7 +405,9 @@ export class EndingCutscene implements CutscenePlayer {
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    const T = (this.time += dt);
+    if (this.hearing()) { this.hear.update(T - HEAR_AT - this.hear.time, viewH); return; }
+    const t = (this.st = T < HEAR_AT ? T : T - HEAR_LEN);
     for (const p of [1.5, 8]) this.cue(`p${p}`, p, () => this.onNote?.('pulse'));
     this.cue('node', 6.5, () => this.onNote?.('node'));
     this.cue('k7', E.k7 + 1.6, () => this.onNote?.('k7'));
@@ -431,7 +445,7 @@ export class EndingCutscene implements CutscenePlayer {
     this.champ.flames.forEach((f, k) => { const b = this.champ.baseFlame[k]; f.scale.set(b, b, b * 7 * burn); });
     if (burn > 0.5 || this.rand() < 0.3) for (const s of this.champ.glows) this.trail.emit(s.getWorldPosition(_v), t < E.alone ? 6 : 9, this.champ.engineColor, t, t < E.alone ? 0.5 : 1.2);
     // the beacon: so the lone ship can still be seen against the nebula from far off
-    const far = p.distanceTo(this.camera.position);
+    const far = p.distanceTo(this.cam.position);
     this.beacon.position.copy(p); this.beacon.material.opacity = t > E.alone ? Math.min(0.9, Math.max(0, (far - 500) / 1500)) : 0;
     this.beacon.scale.setScalar(60 + far * 0.02);
     // the Court's tug: follows the champion in, then holds station by the bridge
@@ -445,7 +459,7 @@ export class EndingCutscene implements CutscenePlayer {
   private rand = rng(5110);
 
   private updateCamera(t: number) {
-    const cam = this.camera, look = _w, ship = this.champ.group.position;
+    const cam = this.cam, look = _w, ship = this.champ.group.position;
     if (t < E.inside) { // chase: the champion and the tug, into the light
       _v.copy(ship).add(_s.set(-180, 70, -150)); cam.position.copy(_v); look.copy(HEART);
     } else if (t < E.node) { // inside: the bridge, Node 0 under the floor
@@ -466,12 +480,12 @@ export class EndingCutscene implements CutscenePlayer {
       const k = (t - E.out) / (E.gone - E.out);
       _v.copy(ship).add(_s.set(-260 - k * 300, 70 + k * 60, -60)); cam.position.copy(_v); look.copy(ship).add(_s.set(800, 0, 0));
     } else { // the camera stops; the ship goes on alone, until it is a star
-      cam.position.copy(this.stop ??= this.camera.position.clone()); look.copy(ship);
+      cam.position.copy(this.stop ??= this.cam.position.clone()); look.copy(ship);
     }
     cam.up.set(0, 1, 0); cam.lookAt(look);
   }
   private stop: THREE.Vector3 | undefined;
 
-  dispose() { disposeTree(this.scene, [this.glow, this.scene.background as THREE.Texture, this.env]); }
+  dispose() { this.hear.dispose(); disposeTree(this.world, [this.glow, this.world.background as THREE.Texture, this.env]); }
 }
 const _c = new THREE.Color();

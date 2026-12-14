@@ -1,6 +1,7 @@
 import { CAMPAIGN_NAME, CIRCUITS, SPEAKERS, circuitById, logById, missionById, missionsIn, type CircuitDef, type MissionDef } from '../data/campaign';
 import { FACTIONS, factionById } from '../data/factions';
 import { sceneFor } from '../data/circuitScenes';
+import { FIELD_SUPPORT, seatFor } from '../data/storyScenes';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
 import { RACERS, type RacerDef, type ShipKind } from '../data/racers';
 import { anyRacer, rivalById, type RivalDef } from '../data/rivals';
@@ -38,7 +39,7 @@ export interface MenuNav { title(): void }
 
 const STATE_LABEL: Record<CircuitState, string> = { claimed: '★ CLAIMED', entered: 'ENTERED', forSale: 'ENTRY', locked: 'LOCKED', planned: 'COMING SOON' };
 /** map menu entries after the ten circuits */
-const M_HANGAR = CIRCUITS.length, M_LOGS = M_HANGAR + 1, M_PEOPLE = M_HANGAR + 2, M_INTRO = M_HANGAR + 3;
+const M_HANGAR = CIRCUITS.length, M_LOGS = M_HANGAR + 1, M_PEOPLE = M_HANGAR + 2, M_INTRO = M_HANGAR + 3, M_SEAT = M_HANGAR + 4;
 const shipName = (k: ShipKind) => shipOwner(k).shipName;
 /** the mission that is a ship's trial, if this one is */
 const trialShip = (m: MissionDef) => SHIPS.find(sd => sd.trial === m.id && sd.price > 0 && !sd.sellsAt);
@@ -146,8 +147,11 @@ export class CampaignScreens {
     const logs = button('Wreck Log', `${got} / ${total} recovered${unread ? ` · ${unread} new` : ''}`, () => this.logbook());
     const people = button('Your people', f ? `${f.name} · ${f.title}` : 'Choose who you fly for', () => this.people(() => this.map(M_PEOPLE), () => this.map(M_PEOPLE)));
     const intro = button('Replay opening', 'The Battle of Lyra\'s Veil, told your people\'s way', () => this.app.playIntro(() => this.map(M_INTRO)));
+    // your people's Seat, once you have seen it: the minute the war began, from inside one of your own ships
+    const seat = seatFor(this.save.campaign.faction), seen = seat && this.save.campaign.scenes.includes(seat.id);
+    const mine = seat && seen ? button('Replay your people\'s minute', `${seat.title} · 06:10:40, from inside your own people's ship`, () => this.app.playSeat(() => this.map(M_SEAT))) : null;
     const back = button('Back', '', () => this.nav.title());
-    for (const b of [hangar, logs, people, intro, back]) { items.push(b); rows.append(b.el); }
+    for (const b of [hangar, logs, people, intro, mine, back]) if (b) { items.push(b); rows.append(b.el); }
     if (unread) logs.el.classList.add('new');
     split.append(rows, side); el.append(split);
     const reach = Math.max(0, states.reduce((a, s, i) => (s === 'entered' || s === 'forSale' ? i : a), 0));
@@ -159,8 +163,14 @@ export class CampaignScreens {
 
   circuit(id: string, focus = 0) {
     const c = circuitById(id)!; const st = circuitState(this.save, c);
+    const seen = this.save.campaign.scenes, inside = st === 'entered' || st === 'claimed';
+    // your people's Seat, the first time you open a circuit with a people (again whenever you switch people)
+    const seat = seatFor(this.save.campaign.faction);
+    if (inside && seat && !seen.includes(seat.id)) { this.app.playSeat(() => this.circuit(id, focus)); return; }
+    // Field Support, 02:10: once circuit 7 is claimed, the next time you open a circuit
+    if (inside && circuitState(this.save, circuitById('c7')!) === 'claimed' && !seen.includes(FIELD_SUPPORT.id)) { this.app.playFieldSupport(() => this.circuit(id, focus)); return; }
     // the circuit's cut-scene plays the first time you come in (once the entry fee is paid)
-    if ((st === 'entered' || st === 'claimed') && sceneFor(c.id) && !this.save.campaign.scenes.includes(c.id)) { this.app.playCircuitScene(c.id, () => this.circuit(id, focus)); return; }
+    if (inside && sceneFor(c.id) && !seen.includes(c.id)) { this.app.playCircuitScene(c.id, () => this.circuit(id, focus)); return; }
     if (c.track) this.app.previewTrack(c.track);
     const el = h('div', 'screen solid camp'); el.style.setProperty('--c', c.color);
     const top = h('div', 'topbar'); top.append(h('h2', '', `${two(c.n)} · ${c.name.toUpperCase()}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
@@ -207,6 +217,10 @@ export class CampaignScreens {
     if (scene) {
       const replay = button('Replay cut-scene', `${scene.title}, told your people's way`, () => this.app.playCircuitScene(c.id, () => this.circuit(c.id, items.indexOf(replay))));
       items.push(replay); rows.append(replay.el);
+    }
+    if (c.id === 'c7' && this.save.campaign.scenes.includes(FIELD_SUPPORT.id)) {
+      const fs = button('Replay Field Support', `${FIELD_SUPPORT.title} · four hours before the talks`, () => this.app.playFieldSupport(() => this.circuit(c.id, items.indexOf(fs))));
+      items.push(fs); rows.append(fs.el);
     }
     if (c.id === 'c10' && this.save.campaign.scenes.includes('ending')) {
       const end = button('Replay the ending', 'Who Fired First · Champion of the Veil', () => this.app.playEnding(() => this.circuit(c.id, items.indexOf(end))));

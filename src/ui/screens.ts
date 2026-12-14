@@ -31,6 +31,10 @@ export interface AppApi {
   playCircuitScene(circuit: string, done: () => void): void;
   /** The championship ending (marked seen as 'ending' when it ends), then `done`. */
   playEnding(done: () => void): void;
+  /** your people's Seat: the minute the war began, from inside one of your people's ships */
+  playSeat(done: () => void): void;
+  /** "Field Support, 02:10" (after claiming circuit 7) */
+  playFieldSupport(done: () => void): void;
   /** Menu sound cues. */
   cue(sound: 'buy' | 'locked'): void;
   persist(): void;

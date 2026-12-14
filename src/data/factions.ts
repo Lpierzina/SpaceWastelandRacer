@@ -47,7 +47,11 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'vex', homeShip: 'scrap', perk: 'salvageMagnet', title: 'Rigger',
     view: 'The fleets fought it. The Belt cleaned it up, and got called wasters for it.',
     pitch: 'Born on a mining ring in the Ashfall Belt. Your family stripped the Veil\'s wrecks for the fleets that left them there: triple pay, no insurance. Vex Corrado taught half the Belt to fly. Now he\'s teaching you.',
-    ending: { 7: 'The fleets came to fight. The Belt came to clean up. The champion leaves it alone.' },
+    ending: {
+      9: 'The fleets came to fight. The Belt came to clean up. The champion leaves it alone.',
+      7: 'Ring 9, the union hall. The log plays on the big screen, and nobody says a word.',
+      8: 'Pip pins Vex\'s union card under it. WASTER. He had it laminated for this.',
+    },
     captions: {
       1: 'Two fleets met at Lyra\'s Veil. Nobody asked the Belt. They never do.',
       2: 'Somebody fired first. The fleets still argue who. The Belt only knows who cleaned up.',
@@ -136,7 +140,11 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'nyla', homeShip: 'phantom', perk: 'slipstream', title: 'Flight Officer',
     view: 'We came to keep the peace. The inquiry says one of ours fired first. Nobody who flew that day believes it.',
     pitch: 'You graduated into a fleet with no war left to fly and a great deal it won\'t talk about. Your instructors flew at Lyra\'s Veil. Nyla Vos was the best of them, until the inquiry named her ship. She races now. She\'ll take you on, if you can keep up.',
-    ending: { 5: 'By right of the champion, the log goes out on the open channel, and to a court-martial that will finally call its witness.' },
+    ending: {
+      5: 'By right of the champion, the log goes out on the open channel, and to a court-martial that will finally call its witness.',
+      7: 'Corvane Station. The court-martial of STARBREAK-2 is reopened, with the log in evidence.',
+      8: '"Call Lieutenant Nyla Vos." Twelve years late, she stands.',
+    },
     captions: {
       1: 'The 7th Fleet came to Lyra\'s Veil to keep the peace. So did the Thrask, they said.',
       2: 'The inquiry says one of ours fired first. Nobody who flew that day believes it.',
@@ -225,7 +233,11 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'grokk', homeShip: 'hauler', perk: 'ramPlow', title: 'Hauler',
     view: 'We came under a flag of parley. They opened fire. The Hegemony still waits for an apology.',
     pitch: 'Thraskan, born on a 3.1 g world, built to carry things. Your clan served in the Logistics Corps at the Veil, towing escape pods out of the fire. Grokk Marr towed both sides and was demoted for it. In your family, that makes him a hero.',
-    ending: { 4: 'Nobody fired first. One key fired both fleets. Grokk says sorry to both, and means it.' },
+    ending: {
+      4: 'Nobody fired first. One key fired both fleets. Grokk says sorry to both, and means it.',
+      7: 'Thrask Minor, the Hall of Names. A mason begins to carve Appendix 4.',
+      8: 'Under the finding, the witness list gains a line: G. MARR. CALLED.',
+    },
     captions: {
       1: 'The Hegemony fleet came to Lyra\'s Veil under a flag of parley. We came to talk.',
       2: 'For two days they locked their guns on us. On the third morning, every one of them fired.',
@@ -315,7 +327,11 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'k7', homeShip: 'drone', perk: 'ghostLine', title: 'Unit',
     view: 'Forty of us aimed for the fleets. Node 0 sang, and thirty-nine fired. We want to know who wrote the song.',
     pitch: 'You are a fire-control mind pulled out of a wreck, the way K-7 was. Ruling 3-114 says you own yourself. The fleets say you\'re salvage. K-7 says you\'re a sister. You have a hull, a claim licence, and no memory of what you used to aim at.',
-    ending: { 6: 'K-7 sings one note of its own, to every core still listening: stand down. The Heart goes dark.' },
+    ending: {
+      6: 'K-7 sings one note of its own, to every core still listening: stand down. The Heart goes dark.',
+      7: 'Across the Veil, every core still listening hears the log, and K-7\'s note.',
+      8: 'One by one, the red eyes turn blue. Stand down.',
+    },
     captions: {
       1: 'Forty fire-control minds flew at Lyra\'s Veil. The pilots called us the Choir.',
       2: 'Node 0 sang a note none of us knew. Thirty-nine of us fired. One did not.',

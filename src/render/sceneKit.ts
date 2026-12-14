@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+
+/**
+ * Small pieces shared by the story scenes (render/seat*.ts, render/fieldSupport.ts, render/hearIt.ts): easing,
+ * glows, canvas screens with text, simple people, rooms. The story scenes go indoors (cockpits, bridges, halls), so
+ * these work at human scale, a few units across, where the battle scenes work in hundreds.
+ */
+
+export const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+/** 0 before `a`, 1 from a + inS to b - outS, 0 after `b` */
+export const win = (t: number, a: number, b: number, inS = 0.4, outS = 0.4) => Math.min(smooth((t - a) / inS), 1 - smooth((t - b + outS) / outS));
+export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const lerpV = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3) => out.copy(a).lerp(b, k);
+
+export const additive = (color: number, opacity = 1) =>
+  new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+export function sprite(glow: THREE.Texture, color: number, scale: number, opacity = 1) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  s.scale.setScalar(scale); return s;
+}
+export const std = (color: number, rough = 0.6, metal = 0.4, emissive = 0) =>
+  new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, emissive, flatShading: true });
+export function block(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m;
+}
+
+export interface Line { text: string; color?: string; size?: number; weight?: number; align?: 'left' | 'center' }
+/**
+ * A glowing display: a canvas that can be redrawn (progress bars, alarms) on a plane. `draw` gets the 2D context
+ * already cleared to the background; call `refresh` after drawing again.
+ */
+export class Screen {
+  readonly mesh: THREE.Mesh; readonly ctx: CanvasRenderingContext2D; readonly tex: THREE.CanvasTexture;
+  readonly W: number; readonly H: number;
+  constructor(w: number, h: number, private bg = '#02060a', px = 512) {
+    const c = document.createElement('canvas'); this.W = c.width = px; this.H = c.height = Math.round(px * h / w);
+    this.ctx = c.getContext('2d')!; this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false, fog: false }));
+  }
+  /** clear, then write lines top to bottom (sizes in canvas px) */
+  lines(lines: Line[], border?: string) {
+    const x = this.ctx; x.fillStyle = this.bg; x.fillRect(0, 0, this.W, this.H);
+    if (border) { x.strokeStyle = border; x.lineWidth = 4; x.strokeRect(6, 6, this.W - 12, this.H - 12); }
+    let y = 22;
+    for (const l of lines) {
+      const size = l.size ?? 30; y += size;
+      x.font = `${l.weight ?? 700} ${size}px system-ui, sans-serif`; x.fillStyle = l.color ?? '#8fe8ff';
+      x.textAlign = l.align ?? 'left'; x.shadowColor = x.fillStyle; x.shadowBlur = 10;
+      x.fillText(l.text, l.align === 'center' ? this.W / 2 : 24, y, this.W - 48);
+      x.shadowBlur = 0; y += size * 0.45;
+    }
+    this.refresh();
+  }
+  bar(y: number, k: number, color: string) {
+    const x = this.ctx, w = this.W - 48; x.fillStyle = '#0c1820'; x.fillRect(24, y, w, 22);
+    x.fillStyle = color; x.fillRect(24, y, w * Math.min(1, Math.max(0, k)), 22); this.refresh();
+  }
+  refresh() { this.tex.needsUpdate = true; }
+}
+
+/** A person, as a dark silhouette with a lit visor or face: about 1.8 units tall standing, 1.3 seated. */
+export function person(body: THREE.Material, face: THREE.Material, seated = false, scale = 1) {
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), body); torso.position.y = seated ? 0.75 : 1.15; g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), body); head.position.y = seated ? 1.25 : 1.65; g.add(head);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI), face); visor.position.set(0, head.position.y + 0.01, -0.07); visor.rotation.y = Math.PI; visor.scale.set(1, 0.7, 0.8); g.add(visor);
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.5, 3, 6), body); arm.position.set(s * 0.3, torso.position.y, 0); arm.rotation.z = s * 0.12; g.add(arm);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, seated ? 0.4 : 0.7, 3, 6), body);
+    if (seated) { leg.position.set(s * 0.12, 0.45, -0.25); leg.rotation.x = Math.PI / 2; } else leg.position.set(s * 0.12, 0.45, 0);
+    g.add(leg);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/** An inside-out box: a room's walls, floor and ceiling. */
+export function room(w: number, h: number, d: number, mat: THREE.MeshStandardMaterial) {
+  mat.side = THREE.BackSide;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.y = h / 2; return m;
+}
+
+/** A starry black backdrop, for scenes that do not use a circuit's sky. */
+export function starfield(n: number, radius: number, rand: () => number, color = 0xffffff) {
+  const pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = rand() * 2 - 1, a = rand() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+    pos.set([Math.cos(a) * r * radius, u * radius, Math.sin(a) * r * radius], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color, size: 1.6, sizeAttenuation: false, fog: false }));
+}
+
+/** One-shot cues on a clock: `cue(id, at, fn)` runs `fn` the first frame `time` passes `at`. */
+export class Cues {
+  private fired = new Set<string>();
+  run(time: number, id: string, at: number, fn: () => void) { if (time >= at && !this.fired.has(id)) { this.fired.add(id); fn(); } }
+}
+
+/** Glowing words that always face the camera: `height` world units tall, as wide as the text needs. */
+export function textSprite(text: string, color: string, height: number, weight = 800) {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!, px = 96;
+  x.font = `${weight} ${px}px system-ui, sans-serif`;
+  c.width = Math.ceil(x.measureText(text).width + px); c.height = Math.round(px * 1.5);
+  x.font = `${weight} ${px}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.shadowColor = color; x.shadowBlur = 18; x.fillStyle = color; x.fillText(text, c.width / 2, c.height / 2);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+  s.scale.set(height * c.width / c.height, height, 1); s.renderOrder = 10;
+  return s;
+}
