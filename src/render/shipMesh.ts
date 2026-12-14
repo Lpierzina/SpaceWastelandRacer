@@ -110,6 +110,7 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 }));
     flame.position.set(ex * K, 0.2, ey * K + 0.5); flame.scale.set(sz, sz, 1); group.add(flame); flames.push(flame); baseFlame.push(sz);
   }
+  group.userData.engine = { kind: 'small', ref: 6 };
   return { group, flames, glows, baseFlame, engineColor: color };
 }
 

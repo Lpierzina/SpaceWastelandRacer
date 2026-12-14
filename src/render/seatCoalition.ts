@@ -28,6 +28,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4
 interface Wingmate { home: THREE.Vector3; eye: THREE.Sprite; delay: number; next: number; dead: boolean }
 
 export class CoalitionSeat implements CutscenePlayer {
+  readonly ambience = 'cockpit' as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 60000);
   readonly length = S.length;

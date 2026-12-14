@@ -27,6 +27,7 @@ const TICK = 0x3ff0ff, ZERO_B = 0xe8d8ff;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3();
 
 export class FieldSupportScene implements CutscenePlayer {
+  readonly ambience = 'interior' as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(48, 16 / 9, 1, 60000);
   readonly length = S.length;

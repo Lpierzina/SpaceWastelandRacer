@@ -53,5 +53,6 @@ export function halcyonCourier(glow: THREE.Texture, env: THREE.Texture | null): 
     const s = glowSprite(glow, 0x3ff0ff, 18, 0.6); s.position.set(-26 + i * 15, -16, 0); cargo.add(s); crateGlows.push(s);
   }
   cargo.visible = false; g.add(cargo);
+  g.userData.engine = { kind: 'small', ref: 10 };
   return { group: g, flames, glows, cargo, crateGlows };
 }

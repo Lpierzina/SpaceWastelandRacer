@@ -173,6 +173,7 @@ export function coalitionCapital(len: number, f: Faction, mats: CapitalMats, glo
   // running lights: pod tips, tower top, the stern, the prow
   const L0 = [[pX1, -H * 0.06 + podH * 0.5, podZ], [pX1, -H * 0.06 + podH * 0.5, -podZ], [-0.23 * L, H * 2.65, 0], [-0.52 * L, H * 0.6, B * 0.5], [-0.52 * L, H * 0.6, -B * 0.5], [0.44 * L, H * 0.7, B * 0.6], [0.44 * L, H * 0.7, -B * 0.6]];
   L0.forEach(([x, y, z], i) => { const sp = sprite(glow, i === 2 ? 0xff4040 : i % 2 ? 0xffffff : f.accent, B * 0.22, x, y, z); group.add(sp); lights.push({ sp, ph: rand() * 6, rate: 1.2 + rand() * 1.5 }); });
+  group.userData.engine = { kind: 'big', ref: len * 0.6 };
   return { group, turrets, pd, lights };
 }
 
@@ -237,6 +238,7 @@ export function thraskCapital(len: number, f: Faction, mats: CapitalMats, glow: 
     const ang = Math.PI / 2 + b * Math.PI * 2 / 3, sp = sprite(glow, 0xff3a2a, R * 0.9, -0.36 * L, R * 3.8 * Math.cos(ang), R * 3.8 * Math.sin(ang));
     group.add(sp); lights.push({ sp, ph: b * 0.7, rate: 1.6 });
   }
+  group.userData.engine = { kind: 'big', ref: len * 0.6 };
   return { group, turrets, pd, lights };
 }
 

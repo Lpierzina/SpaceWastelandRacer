@@ -27,6 +27,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4
 const AMBER = '#ffb050', RED = '#ff4a3a';
 
 export class ThraskSeat implements CutscenePlayer {
+  readonly ambience = 'interior' as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 60000);
   readonly length = S.length;

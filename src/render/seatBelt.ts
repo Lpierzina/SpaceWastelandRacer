@@ -28,6 +28,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3
 const SPARK = new THREE.Color(0xffc070);
 
 export class BeltSeat implements CutscenePlayer {
+  readonly ambience = 'interior' as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 80000);
   readonly length = S.length;

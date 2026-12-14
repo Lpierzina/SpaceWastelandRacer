@@ -28,6 +28,7 @@ interface Vignette { update(t: number, dt: number): void; shot(t: number, cam: T
 interface Ctx { scene: THREE.Scene; glow: THREE.Texture; env: THREE.Texture; rand: () => number; low: boolean; cues: Cues; hear: HearItScene }
 
 export class HearItScene implements CutscenePlayer {
+  readonly ambience = 'interior' as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 20000);
   readonly length = HEAR_LEN;
