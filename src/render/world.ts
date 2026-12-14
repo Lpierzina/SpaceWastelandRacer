@@ -11,6 +11,7 @@ import { anchorage, blastDoors, catapult, corvaneMaterials, dockingSpines, moore
 import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
 import type { Crusher } from '../game/track';
 import { forkPiece, marrYards, thraskMaterials, towRail, type ThraskMaterials } from './thrask';
+import { choirMaterials, choirRings, commandNode, graveyard, hollowCathedral, type ChoirMaterials } from './choir';
 import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, moltenHeart, ribcage, type CinderMaterials } from './cinder';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -62,6 +63,9 @@ export class World {
   private corv: CorvaneMaterials | null = null;
   private thr: ThraskMaterials | null = null;
   private cin: CinderMaterials | null = null;
+  private cho: ChoirMaterials | null = null;
+  /** the race and the player this frame, for set pieces that react to them (the Choir's guns watch you) */
+  private view: { race: Race | null; player: Ship | null } = { race: null, player: null };
   private low = false;
   /** a crusher's jaws just slammed shut (for sound and camera shake) */
   onSlam: ((c: Crusher, distance: number) => void) | null = null;
@@ -80,6 +84,7 @@ export class World {
     if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
     if (track.def.theme === 'thrask') this.thr = thraskMaterials(env);
     if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env); }
+    if (track.def.theme === 'choir') this.cho = choirMaterials(env);
     this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
@@ -378,6 +383,11 @@ export class World {
       }
       return;
     }
+    if (this.cho) {
+      // the Silent Choir: the 39, the dead battle drifting round them, the wing's broken relay wheel
+      this.addPiece(graveyard(tr, this.cho, this.glowTex, rand, this.low, () => this.view));
+      return;
+    }
     if (this.cin) {
       // Cinder Crown Forge: the forge's truss ring round the star and the titan burning below the circuit
       this.addPiece(cinderForge(tr, this.cin, this.glowTex, rand, this.low));
@@ -432,6 +442,18 @@ export class World {
         if (sec.kind === 'tractor') { this.addPiece(tractorField(tr, sec, tr.tractors.filter(t => t.s >= sec.s0 && t.s <= sec.s1), corv, this.glowTex)); continue; }
         if (sec.kind === 'shards' && sec.theme === 'spines') this.group.add(dockingSpines(tr, sec, corv, this.glowTex, rand));
         if (sec.kind === 'ionRail' && sec.theme === 'catapult') { this.addPiece(catapult(tr, sec, corv, this.glowTex)); continue; }
+      }
+      const cho = this.cho;
+      if (cho) {
+        const inSec = <T extends { s: number }>(xs: T[]) => xs.filter(x => x.s >= sec.s0 && x.s <= sec.s1);
+        if (sec.kind === 'cathedral') {
+          this.addPiece(hollowCathedral(tr, sec, inSec(tr.barrels), inSec(tr.beams), cho, this.glowTex, rand, this.low, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
+          continue;
+        }
+        const ch = sec.kind === 'choir' ? tr.choirs.find(c => Math.abs(c.s0 - sec.s0) < 1) : undefined;
+        if (ch) { this.addPiece(choirRings(tr, ch, cho, this.glowTex, this.low)); continue; }
+        if (sec.kind === 'volley') { this.addPiece(commandNode(tr, sec, tr.guns.filter(g => g.volley), cho, this.glowTex, rand)); continue; }
+        if (sec.kind === 'formation' || sec.kind === 'gallery') continue;
       }
       const cin = this.cin;
       if (cin) {
@@ -729,6 +751,7 @@ export class World {
 
   update(time: number, race: Race | null, player: Ship | null, foundBoxes: string[]) {
     const tr = this.track;
+    this.view.race = race; this.view.player = player;
     // gates: highlight the next gate for the player
     if (player) {
       this.gateMats.forEach((m, i) => {

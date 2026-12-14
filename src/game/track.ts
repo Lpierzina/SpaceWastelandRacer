@@ -50,6 +50,29 @@ export interface Flare { id: number; s0: number; s1: number; angle: number; puls
 export interface CoverPlate { id: number; s0: number; s1: number; angle: number; d: number; half: number }
 /** Flare heat (hull per second out of the shade, before armour), speed lost per second, the wave's length and speed; Scrap Comets take half. */
 export const FLARE = { heat: 60, slow: 0.45, band: 420, sweep: 1500, scrapShield: 0.5, plateThick: 3 };
+/**
+ * The Silent Choir: one of the wing's interceptors. Parked in the Final Formation they are solid wrecks (a body and two
+ * wings, rolled by `roll`); the rest are guns on the tube wall (see LockGun). `serial`: CH-01 to CH-40, without K-7's 07.
+ */
+export interface Interceptor { id: number; serial: number; s: number; x: number; y: number; roll: number; gun?: number }
+/**
+ * A gun that locks on (the Killing Gallery, and the Dead Command Straight, where they fire in concert): on the tube wall
+ * at `angle`, at s. Each cycle it picks a racer arriving while it fires (Echo Drones first: it hears their harmony band),
+ * sweeps a red targeting line onto them, locks (the aim freezes) and fires down the line. The race keeps its aim: Race.gunLocks.
+ */
+export interface LockGun { id: number; s: number; angle: number; pulse: Pulse; volley: boolean; serial: number }
+/**
+ * Locks: beam half-width, hull damage (before armour; x `drone` on an Echo Drone), speed kept and knock on a hit, how fast
+ * the aim swings (rad/s), and the share of the warning after which the aim freezes. An EMP jams guns within `jamRange`.
+ */
+export const LOCK = { width: 3.2, damage: 30, drone: 1.5, speedKeep: 0.74, knock: 30, turn: 2.6, freeze: 0.55, jamRange: 420, jamTime: 3.4 };
+/**
+ * The Choir Rings: a carrier-wave channel down the middle of the tube, radius CHOIR.r. Inside it a ship is carried
+ * (`mult` x the track per unit flown: a shortcut), but every `pulse.period` a pulse runs back down the channel toward
+ * the racers (from s1 to s0, `band` long, at `sweep`): caught in the channel by one, it's a hit.
+ */
+export interface ChoirChannel { id: number; s0: number; s1: number; r: number; pulse: Pulse; rings: number[] }
+export const CHOIR = { r: 22, mult: 1.4, sweep: 1600, band: 150, damage: 16, speedKeep: 0.7, ride: 0.6 };
 /** Threading a Crown Ring's iris: speed kick (up to `cap` x top speed) and boost */
 export const IRIS = { kick: 55, cap: 1.3, boost: 0.15 };
 /**
@@ -133,6 +156,10 @@ export class Track {
   readonly bulkheads: Bulkhead[] = [];
   readonly flares: Flare[] = [];
   readonly plates: CoverPlate[] = [];
+  /** The Silent Choir: the 39 interceptors, the guns among them, the carrier-wave channel */
+  readonly interceptors: Interceptor[] = [];
+  readonly guns: LockGun[] = [];
+  readonly choirs: ChoirChannel[] = [];
   private pullOut: [number, number] = [0, 0];
   /** bends to call out, in order along the lap */
   readonly bends: Bend[] = [];
@@ -322,7 +349,10 @@ export class Track {
     const k = this.def.radius / BASE_RADIUS;
     if (inTunnel) return [Math.sin(s * 0.004) * 10 * (k - 1), 0];
     // reactor: the line leans to the infield, so the gates cover both the safe side and the hot shortcut lane
-    if (this.sectionAt(s)?.kind === 'reactor') return [this.innerSign(s) * this.def.radius * 0.2, 0];
+    const kind = this.sectionAt(s)?.kind;
+    if (kind === 'reactor') return [this.innerSign(s) * this.def.radius * 0.2, 0];
+    // the Choir Rings: the gates run outside the carrier channel (the channel is the gamble)
+    if (kind === 'choir') { const a = Math.PI / 2 + Math.sin(s * 0.0024) * 1.1, r = this.def.radius * 0.56; return [Math.cos(a) * r, Math.sin(a) * r]; }
     return [(Math.sin(s * 0.0021) * 13 + Math.sin(s * 0.0007) * 6) * k, Math.cos(s * 0.0016) * 9 * k];
   }
 
@@ -378,6 +408,34 @@ export class Track {
       if (along < p.d - FLARE.plateThick && Math.abs(perp) < p.half) return true;
     }
     return false;
+  }
+
+  /** The next lock gun from s within `range` (one you are level with counts), or null. */
+  nextGun(s: number, range: number): { gun: LockGun; dist: number } | null {
+    for (const g of this.guns) { const k = this.delta(s, g.s); if (k > -2 && k < range) return { gun: g, dist: k }; }
+    return null;
+  }
+  /** Where a lock gun sits in the cross-section (on the wall). */
+  gunMount(g: LockGun): [number, number] { const r = this.def.radius + 2; return [Math.cos(g.angle) * r, Math.sin(g.angle) * r]; }
+  /** Distance from (x, y) to a gun's line of fire along aim angle `aim` (radians in the cross-section). */
+  gunMiss(g: LockGun, aim: number, x: number, y: number): number {
+    const [ox, oy] = this.gunMount(g);
+    return Math.abs(Math.cos(aim) * (y - oy) - Math.sin(aim) * (x - ox));
+  }
+  /**
+   * The Choir Rings at s: whether the section is here, and the pulse: running now (`on`), its warning charge, and the
+   * stretch it covers [hot0, hot1] (empty when it isn't running). Null outside the channel's section.
+   */
+  choirAt(s: number, time: number): { ch: ChoirChannel; on: boolean; charge: number; hot0: number; hot1: number; front: number } | null {
+    if (!this.choirs.length) return null;
+    const w = this.wrap(s);
+    for (const ch of this.choirs) {
+      if (w < ch.s0 - 500 || w > ch.s1) continue;
+      const st = Track.pulseState(ch.pulse, time), len = ch.s1 - ch.s0;
+      const front = st.on ? ch.s1 - (len + CHOIR.band) * (st.u / ch.pulse.on) : 1e9;
+      return { ch, on: st.on, charge: st.charge, front, hot0: front, hot1: st.on ? front + CHOIR.band : -1e9 };
+    }
+    return null;
   }
 
   /**
@@ -444,7 +502,8 @@ export class Track {
       const kind = this.sectionAt(s)?.kind;
       const theme = this.sectionAt(s)?.theme;
       const dense = kind === 'shards' ? (theme === 'plating' ? 52 : theme === 'tailings' ? 34 : 40) : kind === 'tunnel' ? (theme === 'conveyor' ? 210 : 150)
-        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : kind === 'rings' ? 330 : kind === 'flare' ? 190 : kind === 'heart' ? 280 : 110;
+        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : kind === 'rings' ? 330 : kind === 'flare' ? 190 : kind === 'heart' ? 280
+        : kind === 'formation' ? 150 : kind === 'gallery' ? 95 : kind === 'cathedral' ? 120 : kind === 'choir' ? 130 : kind === 'volley' ? 150 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       if (this.forks.length && this.nextFork(s, 60)) continue; // forks lay out their own routes
@@ -468,6 +527,7 @@ export class Track {
         }
       }
       const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
+      if (kind === 'choir' && Math.hypot(px, py) < CHOIR.r + r + 6) continue; // the carrier channel stays clear
       const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
       const drift = rand() < 0.25;
       const kr = rand(), plating = theme === 'plating' || theme === 'flak' || theme === 'spines';
@@ -482,19 +542,22 @@ export class Track {
     id = this.generateTractors(rand, nearGate, id);
     id = this.generateConveyors(rand, nearGate, id);
     id = this.generateFlares(rand, id);
+    id = this.generateChoir(rand, nearGate, id);
     this.generateForks(rand, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
     let pid = 0;
     for (let s = 200; s < L - 100; s += 230 + rand() * 120) {
       const [gx, gy] = this.gateOffset(s, false);
-      if (this.sectionAt(s)?.kind === 'ionRail' || (this.forks.length && this.nextFork(s, 60))) continue;
+      const pk = this.sectionAt(s)?.kind;
+      if (pk === 'ionRail' || pk === 'volley' || (this.forks.length && this.nextFork(s, 60))) continue;
       const ox = (rand() - 0.5) * 50 * k, oy = (rand() - 0.5) * 30 * k;
       this.pickups.push({ id: pid++, kind: 'salvage', s, x: Math.max(-R + 10, Math.min(R - 10, gx + ox)), y: Math.max(-R + 10, Math.min(R - 10, gy + oy)) });
     }
     for (const sec of this.sections) {
+      if (sec.kind === 'volley') for (let s = sec.s0 + 60; s < sec.s1; s += 140) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.008) * 16 * k, y: -8 });
       if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12 * k, y: -6 });
-      if (sec.kind === 'tunnel' || sec.kind === 'heart') { // recorders hide in the enclosed sections (the Molten Heart's are salvage tags)
+      if (sec.kind === 'tunnel' || sec.kind === 'heart' || sec.kind === 'cathedral') { // recorders hide in the enclosed sections (the Molten Heart's are salvage tags, the Cathedral's sister cores)
         const len = sec.s1 - sec.s0;
         [[0.25, -28, 20], [0.55, 30, -22], [0.82, -10, 32]].forEach(([f, x, y], i) =>
           this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x: x * k, y: y * k, tag: `${this.def.recorderTag}${i + 1}` }));
@@ -512,21 +575,22 @@ export class Track {
    */
   private generateBarrels(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
     const R = this.def.radius; let id = firstId, bid = 0, side = 1;
-    const BARREL_R = 2.8, HIT_R = BARREL_R / 0.8; // collision spheres shrink by FLIGHT.obstacleHitScale (0.8)
+    const BARREL_R = 2.8; // collision spheres are radius / 0.8: they shrink by FLIGHT.obstacleHitScale (0.8)
     for (const sec of this.sections) {
-      if (sec.kind !== 'gunDeck') continue;
-      for (let s = sec.s0 + 60; s < sec.s1 - 40; s += 140 + rand() * 50) {
+      if (sec.kind !== 'gunDeck' && sec.kind !== 'cathedral') continue;
+      const nave = sec.kind === 'cathedral'; // the Hollow Cathedral: the flagship's columns, standing across the nave
+      for (let s = sec.s0 + (nave ? 140 : 60); s < sec.s1 - 40; s += nave ? 190 + rand() * 50 : 140 + rand() * 50) {
         if (nearGate(s, 28)) continue;
-        const angle = (rand() - 0.5) * 0.7, nx = -Math.sin(angle), ny = Math.cos(angle);
+        const angle = nave ? Math.PI / 2 + (rand() - 0.5) * 0.6 : (rand() - 0.5) * 0.7, nx = -Math.sin(angle), ny = Math.cos(angle);
         const [lx, ly] = this.gateOffset(s, false);
         side = -side;
-        const c = lx * nx + ly * ny + side * (4.5 + rand() * 5.5); // just off the racing line, alternating sides
+        const c = lx * nx + ly * ny + side * (nave ? 14 + rand() * 8 : 4.5 + rand() * 5.5); // off the racing line, alternating sides
         const halfLen = Math.sqrt(Math.max(0, R * R - c * c));
-        const b: Barrel = { id: bid++, s, angle, c, halfLen, radius: BARREL_R };
+        const b: Barrel = { id: bid++, s, angle, c, halfLen, radius: nave ? 3.6 : BARREL_R };
         this.barrels.push(b);
         const group = 100000 + b.id;
         for (let t = -halfLen + 2; t <= halfLen - 2; t += 4) {
-          this.obstacles.push({ id: id++, s, x: nx * c + Math.cos(angle) * t, y: ny * c + Math.sin(angle) * t, r: HIT_R, kind: 'girder', small: false,
+          this.obstacles.push({ id: id++, s, x: nx * c + Math.cos(angle) * t, y: ny * c + Math.sin(angle) * t, r: b.radius / 0.8, kind: 'girder', small: false,
             ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group });
         }
       }
@@ -543,15 +607,17 @@ export class Track {
     const R = this.def.radius; let id = firstId, bid = 0;
     const BEAM_R = 2.6, HIT_R = BEAM_R / 0.8;
     for (const sec of this.sections) {
-      if (sec.kind !== 'crossfire' && sec.kind !== 'heart') continue;
+      if (sec.kind !== 'crossfire' && sec.kind !== 'heart' && sec.kind !== 'cathedral') continue;
       const heart = sec.kind === 'heart'; // the Molten Heart: molten metal pours down across the tube, between the pistons
-      for (let s = sec.s0 + (heart ? 230 : 70); s < sec.s1 - 50; s += heart ? 280 + rand() * 60 : 165 + rand() * 70) {
-        if (nearGate(s, 26)) continue;
+      const arc = sec.kind === 'cathedral'; // the Hollow Cathedral: discharges jump across the nave, short and sudden
+      for (let s = sec.s0 + (heart ? 230 : arc ? 250 : 70); s < sec.s1 - 50; s += heart ? 280 + rand() * 60 : arc ? 140 + rand() * 50 : 165 + rand() * 70) {
+        if (nearGate(s, 26) || (arc && this.barrels.some(b => Math.abs(b.s - s) < 40))) continue;
         const angle = heart ? Math.PI / 2 + (rand() - 0.5) * 0.5 : rand() * Math.PI, nx = -Math.sin(angle), ny = Math.cos(angle);
         const [lx, ly] = this.gateOffset(s, false);
-        const c = lx * nx + ly * ny + (rand() - 0.5) * 16; // right across the racing line
+        const c = lx * nx + ly * ny + (rand() - 0.5) * (arc ? 30 : 16); // across the racing line
         const halfLen = Math.sqrt(Math.max(0, R * R - c * c));
-        const pulse: Pulse = { period: 2.3 + rand() * 0.8, on: 0.85 + rand() * 0.3, warn: 0.75, phase: rand() * 3 };
+        const pulse: Pulse = arc ? { period: 1.9 + rand() * 0.7, on: 0.45 + rand() * 0.15, warn: 0.55, phase: rand() * 3 }
+          : { period: 2.3 + rand() * 0.8, on: 0.85 + rand() * 0.3, warn: 0.75, phase: rand() * 3 };
         const b: Beam = { id: bid++, s, angle, c, halfLen, radius: BEAM_R, pulse };
         this.beams.push(b);
         const group = 200000 + b.id;
@@ -680,6 +746,64 @@ export class Track {
         for (let t = -half; t <= half; t += 7) // the front edge
           this.obstacles.push({ id: id++, s: s + 1, x: c * d - sn * t, y: sn * d + c * t, r: 4, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 700000 + p.id });
         s += l + 100 + rand() * 60;
+      }
+    }
+    return id;
+  }
+
+  /**
+   * The Silent Choir. The Final Formation: six ranks of four parked interceptors across the tube, the gap between them
+   * on the racing line. The Killing Gallery and the Dead Command Straight: the rest of the 39 as guns on the wall (the
+   * straight's all share one rhythm: they fire in concert). The Choir Rings: the carrier channel and its rings.
+   */
+  private generateChoir(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId;
+    const serials = Array.from({ length: 40 }, (_, i) => i + 1).filter(n => n !== 7); // 39 of them: K-7 is not here
+    let next = 0;
+    for (const sec of this.sections) {
+      if (sec.kind === 'formation') {
+        const ranks = 6, step = (sec.s1 - sec.s0 - 200) / ranks;
+        for (let k = 0; k < ranks; k++) {
+          let s = sec.s0 + 120 + k * step; while (nearGate(s, 45)) s += 15;
+          const [lx, ly] = this.gateOffset(s, false), rot = rand() * Math.PI * 2;
+          for (let j = 0; j < 4; j++) {
+            // four round the tube, kept off the line: the corridor runs through the gap
+            let a = rot + j * Math.PI / 2 + (rand() - 0.5) * 0.4, rr = R * (0.42 + rand() * 0.28);
+            let x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+            // one of each rank noses into the corridor (wings lying along it): the line weaves round it
+            const gap = j === 0 ? 8 : 30, d = Math.hypot(x - lx, y - ly), ux = (x - lx) / (d || 1), uy = (y - ly) / (d || 1);
+            if (d < gap || j === 0) { x = lx + ux * gap; y = ly + uy * gap; }
+            const lim = R - 14, m = Math.hypot(x, y); if (m > lim) { x *= lim / m; y *= lim / m; }
+            a = j === 0 ? Math.atan2(uy, ux) + Math.PI / 2 : rand() * Math.PI; // its roll: which way the wings lie
+            const ic: Interceptor = { id: this.interceptors.length, serial: serials[next++], s: s + (rand() - 0.5) * 20, x, y, roll: a };
+            this.interceptors.push(ic);
+            const group = 900000 + ic.id, ca = Math.cos(a), sa = Math.sin(a);
+            const part = (px: number, py: number, r: number) => this.obstacles.push({ id: id++, s: ic.s, x: px, y: py, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group });
+            part(x, y, 6.5);
+            for (const w of [-1, 1]) { part(x + ca * 9 * w, y + sa * 9 * w, 4); part(x + ca * 15 * w, y + sa * 15 * w, 3); }
+          }
+        }
+      }
+      if (sec.kind === 'gallery' || sec.kind === 'volley') {
+        const volley = sec.kind === 'volley', n = volley ? 8 : 7, len = sec.s1 - sec.s0;
+        // the straight's guns share one rhythm (Node 0 conducts); the gallery's each keep their own
+        const concert: Pulse = { period: 4.0, on: 0.6, warn: 1.7, phase: rand() * 4 };
+        let side = rand() < 0.5 ? 1 : -1;
+        for (let i = 0; i < n; i++) {
+          let s = sec.s0 + (i + (volley ? 0.7 : 0.5)) * len / (n + (volley ? 0.2 : 0)); while (nearGate(s, 30)) s += 12;
+          side = -side;
+          const angle = (side > 0 ? 0 : Math.PI) + (rand() - 0.5) * 1.4;
+          const pulse: Pulse = volley ? concert : { period: 2.5 + rand() * 0.6, on: 0.45, warn: 1.3, phase: rand() * 3 };
+          const g: LockGun = { id: this.guns.length, s, angle, pulse, volley, serial: serials[next++] };
+          this.guns.push(g);
+          this.interceptors.push({ id: this.interceptors.length, serial: g.serial, s, x: Math.cos(angle) * (R + 30), y: Math.sin(angle) * (R + 30), roll: angle + Math.PI / 2, gun: g.id });
+          this.obstacles.push({ id: id++, s, x: Math.cos(angle) * (R - 3), y: Math.sin(angle) * (R - 3), r: 6, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 950000 + g.id });
+        }
+      }
+      if (sec.kind === 'choir') {
+        const len = sec.s1 - sec.s0, on = (len + CHOIR.band) / CHOIR.sweep;
+        const rings: number[] = []; for (let s = sec.s0 + 40; s < sec.s1; s += 120) rings.push(s);
+        this.choirs.push({ id: this.choirs.length, s0: sec.s0, s1: sec.s1, r: CHOIR.r, pulse: { period: on + 3.8, on, warn: 1.0, phase: rand() * 3 }, rings });
       }
     }
     return id;

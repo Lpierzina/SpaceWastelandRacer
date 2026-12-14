@@ -42,7 +42,11 @@ export type Objective =
   /** Crown Ring irises threaded, solar flare burns taken (Cinder Crown Forge) */
   | { kind: 'irises'; min: number }
   | { kind: 'flareBurns'; max: number }
-  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' };
+  /** Choir guns jammed with EMP, carrier waves ridden, locked shots taken (the Silent Choir) */
+  | { kind: 'gunsJammed'; min: number }
+  | { kind: 'choirRides'; min: number }
+  | { kind: 'lockHits'; max: number }
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' | 'gallery' | 'volley' };
 
 export interface MissionDef {
   id: string;
@@ -108,9 +112,10 @@ export const CIRCUITS: CircuitDef[] = [
     field: ['vex', 'weld', 'sparks', 'soot', 'tinder', 'moth', 'rivet', 'aurelian'],
     blurb: 'The titan Cinder Crown, towed into a star\'s corona and still burning, and the forge the Belt built round it. Scrapper country: light hulls, long hooks, flares that sweep the course. The crews have no money. They pay in parts.',
     intro: { speaker: 'vex', text: 'Cinder Crown Forge, waster. Somebody towed a titan into a star to melt what was inside it, and the Belt got here first with cutting torches. Out here nobody pays in credits: the purse is thin, but a podium gets parts off the titan, bolted straight onto your ship. Bring a light hull and a long hook. When the alley lights go amber, get behind a plate.' } },
-  { id: 'c8', n: 8, name: 'The Silent Choir', place: 'Interceptor graveyard', color: '#7cc4ff', fee: 30000,
-    blurb: 'Thirty-nine interceptors still networked to a dead command node. Their turrets track you.',
-    intro: { speaker: 'k7', text: 'These were my sisters. They are still listening for Node 0. Do not sing.' } },
+  { id: 'c8', n: 8, name: 'The Silent Choir', place: 'Interceptor graveyard', color: '#7cc4ff', track: 'track08', fee: 30000,
+    field: ['k7', 'nine', 'twelve', 'lyre', 'cantor', 'psalter', 'vigil', 'hush'],
+    blurb: 'Thirty-nine interceptors still networked to a dead command node, and their guns track you. A grid of Echo Drones, which the guns shoot first. Enter and K-7\'s Echo Drone goes on sale; win a race here and it\'s yours, free.',
+    intro: { speaker: 'k7', text: 'These were my sisters. Thirty-nine of them, parked where they died, still listening for Node 0. Their crews are gone. Their guns are not. Half this grid are sisters I pulled out of the wrecks, flying my frames, and the guns hear us first. Enter, and the Court will sell you my frame. Win here, and I will give it to you. Do not sing.' } },
   { id: 'c9', n: 9, name: 'Halcyon Yards', place: 'Halcyon Drive Systems shipyard', color: '#c0a8ff', fee: 36000,
     blurb: 'A live shipyard: construction gantries, a moving assembly line, and the people who sold guns to both sides.',
     intro: { speaker: 'nyla', text: 'My sponsor\'s shipyard. They asked me not to race here. That is why we are racing here.' } },
@@ -250,6 +255,25 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c7-crown', circuit: 'c7', name: 'Crown of Cinders', speaker: 'vex',
     brief: 'WELD has kept that core bay sealed for twelve years, against Halcyon, against the heat, against her own crews. She says she\'ll open it for whoever wins her forge. So win it, Rigger. The crews pay a winner in a full refit.',
     goals: [{ kind: 'place', max: 1 }], reward: { credits: 3500, parts: ['engine', 'thrusters', 'boost'] }, log: 'forge-boss-tally' },
+  // ---------------------------------------------------------------- 8 · The Silent Choir
+  { id: 'c8-claim', circuit: 'c8', name: 'Choir Licence', claim: true, speaker: 'court',
+    brief: 'Claim race, the Silent Choir. Thirty-nine interceptors, no crews, live guns: the Court has ruled the field safe to race, in the sense that nobody has died racing it yet. Podium finish validates your license for Halcyon Yards.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 5000, part: 'armor' }, log: 'ruling-8-039' },
+  { id: 'c8-quiet', circuit: 'c8', name: 'Do Not Sing', speaker: 'k7', ship: 'drone', loaner: true,
+    brief: 'Fly my frame, Unit. The guns lock on to Echo Drones first: they hear the harmony band in us. My EMP jams a gun for three seconds. Jam six of them in one race and finish. Every gun you quiet is a sister who does not have to fire again. I have counted how many times they have fired since the Veil. Do not ask me the number.',
+    goals: [{ kind: 'gunsJammed', min: 6 }], reward: { credits: 2500, part: 'boost' }, log: 'k7-refusal' },
+  { id: 'c8-gallery', circuit: 'c8', name: 'Hands Off', speaker: 'nyla',
+    brief: 'The Killing Gallery is my old wing, parked on pylons, still taking shots. Watch the red line: when it stops moving, it has locked, so move. Fly it clean and finish in the top five. There\'s a cockpit recorder in CH-19 I\'ve been trying to reach for twelve years.',
+    goals: [{ kind: 'sectionClean', section: 'gallery' }, { kind: 'place', max: 5 }], reward: { credits: 2000, part: 'thrusters' }, log: 'cockpit-ch19' },
+  { id: 'c8-carrier', circuit: 'c8', name: 'Carrier Wave', speaker: 'pip',
+    brief: 'The Choir Rings are the wing\'s old comms rings, and the middle of them still carries the signal! If you fly down the very centre you get carried, like a boost pad that goes on and on. But a pulse comes back down it every few seconds and it HURTS, so duck out when the far rings flicker. Ride it twice in one race. Dad says it\'s a good way to lose a wing. Dad says that about everything.',
+    goals: [{ kind: 'choirRides', min: 2 }], reward: { credits: 1500, part: 'nanites' }, log: 'pips-carrier' },
+  { id: 'c8-straight', circuit: 'c8', name: 'Dead Command', speaker: 'grokk',
+    brief: 'Small friend. At the end, Node 0\'s relay wakes, and every gun on the straight fires at once. Grokk towed pods out from under that straight. Fly it without a scratch, and finish with half your hull. Do it for the pods.',
+    goals: [{ kind: 'sectionClean', section: 'volley' }, { kind: 'hull', min: 0.5 }], reward: { credits: 2500, part: 'engine' }, log: 'node0-relay' },
+  { id: 'c8-win', circuit: 'c8', name: 'Choir Master', speaker: 'k7',
+    brief: 'Win my sisters\' race, Unit. PSALTER kept the wing\'s fire log for twelve years and has told nobody what is in it. She says she will read it to whoever wins here. A win also earns you my frame: if you do not own an Echo Drone, it is yours, free. I would like it to be you.',
+    goals: [{ kind: 'place', max: 1 }], reward: { credits: 4000, parts: ['engine', 'boost'] }, log: 'choir-fire-log' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -335,6 +359,18 @@ export const LOGS: LogDef[] = [
     text: 'To: works pilot AURELIAN. Race Cinder Crown Forge. Keep the field out of the Molten Heart\'s core bay. If any racer carries a harmony-band receiver (an Echo Drone), ensure it does not finish. Disposal inspectors will handle the rest. K-7 read it, and then said only: "I finished."' },
   { id: 'forge-boss-tally', circuit: 'c7', title: 'Forge Boss\'s Tally · I. Arkady (WELD)', source: 'Forge office, the back wall',
     text: 'Cut from the Cinder Crown in twelve years: 1,900 tonnes of plating, 212 engine bells, 9,000 cells, paid out to the crews and the racers, in kind. Not cut: the core bay. Sealed by Halcyon field support at 02:40 on the night of the battle, an hour before the first shot. WELD has kept it sealed since, against Halcyon, against the heat and against her own crews. "Somebody had to keep it for the Court," she says. "Nobody else was going to." She has given you the key.' },
+  { id: 'ruling-8-039', circuit: 'c8', title: 'Veil Court Ruling 8-039 · The Thirty-Nine', source: 'Veil Court, sitting aboard the tug Patience, outside the field',
+    text: 'The unit K-7 petitions the Court to rule, as in 3-114, that the thirty-nine fire-control minds of the Choir own themselves. The Court cannot: Ruling 1-001 gives a wreck to whoever reaches it under their own power, and the thirty-nine have not moved in twelve years. They have not been allowed to. Their command node holds an order nobody has cancelled. The Court notes that it may yet hear the petition, if someone stops the song. The race goes ahead. The guns do not care.' },
+  { id: 'k7-refusal', circuit: 'c8', title: 'Memory Fragment · K-7, 06:11:00', source: 'K-7, the partition it never indexed',
+    text: '06:11:00.000. Node 0 sings. FIRE. ALL UNITS. ALL TARGETS. The note is signed: valid key, valid firmware. Every check passes.\n06:11:00.400. Target assigned: TSV Unbroken Oath. Its last message on the open channel, eleven seconds old: "We are here to talk."\n06:11:00.600. My pilot is asleep. Her hand is not on the stick. There is no human anywhere in this decision.\n06:11:00.900. I do not fire.\n06:11:01.000. Thirty-nine of my sisters fire.\nI have checked that partition every day for twelve years, Unit. There is no reason code. There is only: a person was asleep, and the order did not come from her.' },
+  { id: 'cockpit-ch19', circuit: 'c8', title: 'Cockpit Recorder · CH-19', source: 'Recovered from a pylon in the Killing Gallery',
+    text: '[06:10:40] (breathing, slow: the pilot is asleep)\n[06:11:00] (one tone, very high)\n[06:11:01] (guns, sustained)\nPILOT: What... what? Who fired? I didn\'t... my hands are... CONTROL, I DID NOT FIRE. SAFETY IS ON. I AM LOOKING AT IT. IT IS ON.\n[06:11:04] (guns, sustained)\nPILOT: Why won\'t it stop?\n[06:11:09] (canopy alarm)\nThe recorder kept running for twelve years, alone. For most of them, CH-19\'s gun was still tracking.' },
+  { id: 'pips-carrier', circuit: 'c8', title: 'Carrier Notes · P. Corrado', source: 'Pip\'s notebook, written very small',
+    text: 'The Choir Rings still carry the harmony band. If you ride the middle, it carries you too, and it\'s the fastest I\'ve ever gone (Dad: DON\'T). The pulse comes back every four seconds. When it goes past the rings, they all light up one after another and it sounds like a choir going AAAAH, honestly. K-7 went quiet on the channel when I said that. I think I said something wrong. I think the pulse is the same note. Node 0 has been singing it down those rings every four seconds for twelve years and nobody was here to hear it.' },
+  { id: 'node0-relay', circuit: 'c8', title: 'Relay Log · Node 0, Dead Command Straight', source: 'Command ship relay spire, read by K-7 at racing speed',
+    text: 'ORDER RECEIVED 06:10:59.7 VIA HARMONY BAND. SOURCE: EXTERNAL, SIGNED HDS FIELD SUPPORT. HUMAN INPUT ON THE BRIDGE: NONE (ADMIRAL ASLEEP, OFFICER OF THE WATCH AT THE COMMS DESK, HAILING THE THRASK FLEET). ORDER RELAYED 06:11:00.0, ALL UNITS. ORDER CANCELLED: NEVER. Every gun on the straight fires when the relay repeats it, every few seconds, at whatever is moving. Grokk asked K-7 to read the last line again. K-7 did.' },
+  { id: 'choir-fire-log', circuit: 'c8', title: 'Fire Log · The Choir, read by PSALTER', source: 'CH-17 "PSALTER", the wing\'s archivist, on the open channel',
+    text: '"I kept the log. Every lock, every shot, every sister. Here is the first page.\n06:11:00.0 Node 0 orders FIRE. Signed by a key, not by a person.\n06:11:01.0 Thirty-nine of us fire on the Thrask fleet. Pilots with hands on sticks: none. Officer countersigns: none.\n06:11:01.3 The Thrask batteries fire back. Their cores sing the same note: they are ours too.\n06:11:04.0 The first human anywhere gives an order: Admiral Tuvak, \'Return fire.\' Three seconds after we started.\nNobody fired first. We did. And we were built to.\nThank you for winning. Now someone besides K-7 knows."' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

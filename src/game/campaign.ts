@@ -39,6 +39,12 @@ export interface RunSummary {
   /** Crown Ring irises threaded and solar flare burns taken (Cinder Crown Forge); 0 if missing */
   irises?: number;
   flareBurns?: number;
+  /** the Silent Choir: hits in the Killing Gallery and on Dead Command Straight, locked shots taken, guns jammed with EMP, carrier waves ridden; 0 if missing */
+  galleryHits?: number;
+  volleyHits?: number;
+  lockHits?: number;
+  gunsJammed?: number;
+  choirRides?: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -88,15 +94,18 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
     case 'routes': return `Fly ${o.min} different routes through the forks`;
     case 'irises': return `Thread ${o.min} Crown Ring irises`;
     case 'flareBurns': return o.max === 0 ? 'Don\'t get burned by a solar flare' : `Take ${o.max} flare burns or fewer`;
+    case 'gunsJammed': return `Jam ${o.min} Choir guns with EMP`;
+    case 'choirRides': return `Ride the carrier wave through the Choir Rings ${o.min} times`;
+    case 'lockHits': return o.max === 0 ? 'Don\'t get hit by a locked gun' : `Take ${o.max} locked-gun hits or fewer`;
   }
 }
 
 export interface Check { text: string; ok: boolean; got: string }
 
 type CleanSection = Extract<Objective, { kind: 'sectionClean' }>['section'];
-const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart' };
+const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart', gallery: 'Killing Gallery', volley: 'Dead Command Straight' };
 const sectionHits = (r: RunSummary, s: CleanSection) =>
-  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits })[s] ?? 0;
+  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits, gallery: r.galleryHits, volley: r.volleyHits })[s] ?? 0;
 
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {
@@ -123,6 +132,9 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
       case 'routes': return { text, ok: (r.routes ?? 0) >= o.min, got: `${r.routes ?? 0}` };
       case 'irises': return { text, ok: (r.irises ?? 0) >= o.min, got: `${r.irises ?? 0}` };
       case 'flareBurns': return { text, ok: (r.flareBurns ?? 0) <= o.max, got: `${r.flareBurns ?? 0} burns` };
+      case 'gunsJammed': return { text, ok: (r.gunsJammed ?? 0) >= o.min, got: `${r.gunsJammed ?? 0}` };
+      case 'choirRides': return { text, ok: (r.choirRides ?? 0) >= o.min, got: `${r.choirRides ?? 0}` };
+      case 'lockHits': return { text, ok: (r.lockHits ?? 0) <= o.max, got: `${r.lockHits ?? 0} hits` };
     }
   });
   if (m.ship) checks.unshift({ text: `Fly the ${shipOwner(m.ship).shipName}`, ok: r.ship === m.ship, got: shipOwner(r.ship).shipName });
@@ -196,10 +208,29 @@ export interface MissionOutcome {
   factionLog?: FactionLog;
   /** a passed trial: this ship can now be bought in the Hangar */
   unlockedShip?: ShipKind;
+  /** won outright: a race won at the ship's prize circuit puts it in your hangar, free (the Echo Drone at the Silent Choir) */
+  wonShip?: ShipKind;
 }
 
+/**
+ * A ship given to whoever wins a race at its prize circuit (ShipDef.prizeAt), whatever the mission: added to your
+ * ships, free, once. Pure. Undefined if this race wins nothing.
+ */
+export function shipPrize(save: SaveData, m: MissionDef, r: RunSummary): ShipKind | undefined {
+  if (!r.finished || r.place !== 1) return undefined;
+  return SHIPS.find(sd => sd.prizeAt === m.circuit && !save.campaign.ships.includes(sd.kind))?.kind;
+}
+const giveShip = (save: SaveData, kind: ShipKind): SaveData => ({ ...save, campaign: { ...save.campaign, ships: [...save.campaign.ships, kind] } });
+
 /** Apply a finished race to a mission. Rewards are paid once, the first time it is completed. Pure. */
-export function applyMission(save: SaveData, m: MissionDef, r: RunSummary): MissionOutcome {
+export function applyMission(save0: SaveData, m: MissionDef, r: RunSummary): MissionOutcome {
+  // a prize ship is won by the race, whatever the mission's goals: apply it first, then the mission
+  const wonShip = shipPrize(save0, m, r), save = wonShip ? giveShip(save0, wonShip) : save0;
+  const out = applyMissionGoals(save, m, r);
+  return wonShip ? { ...out, wonShip, unlockedShip: out.unlockedShip === wonShip ? undefined : out.unlockedShip } : out;
+}
+
+function applyMissionGoals(save: SaveData, m: MissionDef, r: RunSummary): MissionOutcome {
   const { met, checks } = checkMission(m, r);
   if (!met) return { save, met, checks, first: false };
   // a claim race also recovers your people's log for the circuit (again after a change of people, if you win it again)
@@ -223,7 +254,7 @@ export function applyMission(save: SaveData, m: MissionDef, r: RunSummary): Miss
     out.claimed = c; out.next = CIRCUITS.find(n => n.n === c.n + 1);
   }
   const trialOf = SHIPS.find(sd => sd.trial === m.id);
-  if (trialOf && !save.campaign.ships.includes(trialOf.kind)) out.unlockedShip = trialOf.kind;
+  if (trialOf && !trialOf.sellsAt && !save.campaign.ships.includes(trialOf.kind)) out.unlockedShip = trialOf.kind;
   return out;
 }
 
@@ -259,6 +290,8 @@ export type ShipState = 'owned' | 'forSale' | 'trial' | 'locked';
 export function shipState(save: SaveData, kind: ShipKind): ShipState {
   if (save.campaign.ships.includes(kind)) return 'owned';
   const d = shipDef(kind);
+  const at = d.sellsAt ? circuitById(d.sellsAt) : undefined, cs = at && circuitState(save, at);
+  if (cs === 'entered' || cs === 'claimed') return 'forSale';
   if (save.campaign.done.includes(d.trial) || (d.legacyTrial && save.campaign.done.includes(d.legacyTrial))) return 'forSale';
   const m = missionById(d.trial);
   return m && missionOpen(save, m) ? 'trial' : 'locked';
