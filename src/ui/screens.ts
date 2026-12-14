@@ -56,6 +56,8 @@ export interface ResultData {
   partsPurse?: boolean;
   forgeParts?: string[];
   salvageCredits: number;
+  /** Halcyon Yards pays the works bonus (dives, exhaust rides, launches beaten) and a bonus for every finisher */
+  works?: { credits: number; dives: number; rides: number; launches: number; finishBonus: number };
   /** credits earned by flying well: near-miss combos and perfect gates */
   styleCredits: number; nearMisses: number; bestCombo: number; perfectGates: number;
   accomplishmentsDone: AccomplishmentDef[];
@@ -79,7 +81,7 @@ function trackMap(def: TrackDef) {
     ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
-const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a', cinder: '#ff6a3a', choir: '#7cc4ff' };
+const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a', cinder: '#ff6a3a', choir: '#7cc4ff', halcyon: '#c0a8ff' };
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 
@@ -121,6 +123,7 @@ export class Screens {
         <div class="perk">${t.blurb}</div>${t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
+        ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
         <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
@@ -267,7 +270,9 @@ export class Screens {
     t.innerHTML = r.rows.map((row, i) => `<tr class="${row.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td style="color:${row.color}">●</td><td>${row.name}</td><td class="n">${fmtTime(row.time)}</td></tr>`).join('');
     const earn = h('div', 'panel earn');
     const forge = r.partsPurse ? (r.forgeParts?.length ? `⚙ Forge prize: <b>${r.forgeParts.join(', ')}</b> installed<br>` : r.place <= 3 ? '⚙ Forge prize: every part line is maxed, paid in credits<br>' : '<span class="dim">⚙ Forge prize: parts for the podium only</span><br>') : '';
-    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b>${r.purse && r.purse > 1 ? ` <span class="dim">(clan purse ×${r.purse})</span>` : r.partsPurse ? ' <span class="dim">(the forge pays in parts)</span>' : ''}<br>${forge}Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
+    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b>${r.purse && r.purse > 1 ? ` <span class="dim">(${r.works ? 'war-contract purse' : 'clan purse'} ×${r.purse})</span>` : r.partsPurse ? ' <span class="dim">(the forge pays in parts)</span>' : ''}<br>${forge}Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
+      ${r.works ? `Works bonus: <b>${credits(r.works.credits)}</b> <span class="dim">(${r.works.dives} dives · ${r.works.rides} exhaust rides · ${r.works.launches} launches beaten)</span><br>
+      Finish bonus: <b>${credits(r.works.finishBonus)}</b> <span class="dim">${r.works.finishBonus ? '(Halcyon pays every finisher)' : '(finishers only)'}</span><br>` : ''}
       Flying bonus: <b>${credits(r.styleCredits)}</b> <span class="dim">(${r.nearMisses} near misses · best combo ×${r.bestCombo} · ${r.perfectGates} perfect gates)</span><br>
       ${r.accomplishmentsDone.map(m => `★ Accomplishment: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>

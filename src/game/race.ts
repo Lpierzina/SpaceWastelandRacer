@@ -1,6 +1,6 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
-import { CHOIR, FLARE, FORK, IRIS, LOCK, Track, gustScale, type Fork, type LockGun, type Obstacle, type Pickup, type Route } from './track';
+import { CHOIR, DIVE, FLARE, FORK, IRIS, LAUNCH, LOCK, PLASMA, Track, gustScale, type Fork, type LockGun, type Obstacle, type Pickup, type Route } from './track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
@@ -125,6 +125,11 @@ export class Ship {
   lockHits = 0; locksDodged = 0; gunsJammed = 0; choirRides = 0; choirHits = 0;
   /** carrier-channel bookkeeping: in the Choir Rings' section, track covered in the channel, no pulse hit, the last pulse that hit */
   inChoir = false; choirDist = 0; choirClean = true; choirWave = -1;
+  /** Halcyon Yards: dives under crane loads, exhaust rides along a plasma lane's edge, plasma burns, launches beaten
+   *  (crossed the final checkpoint before the corridor closed), and the works bonus those paid (credits) */
+  dives = 0; plasmaRides = 0; plasmaBurns = 0; launchBeats = 0; worksCredits = 0;
+  /** plasma bookkeeping: seconds riding the edge now, the firing last ridden / last burned by, and whether the launch belly is on you */
+  plasmaT = 0; plasmaRideKey = -1; plasmaBurnKey = -1; crushing = false;
   readonly collected = new Set<string>();
   readonly hitCooldown = new Map<number, number>();
   wallTime = 0;
@@ -146,6 +151,10 @@ export class Ship {
   get heartHits() { return this.sectionHits.heart ?? 0; }
   get galleryHits() { return this.sectionHits.gallery ?? 0; }
   get volleyHits() { return this.sectionHits.volley ?? 0; }
+  get gantryHits() { return this.sectionHits.gantry ?? 0; }
+  get weldHits() { return this.sectionHits.weld ?? 0; }
+  get launchHits() { return this.sectionHits.launch ?? 0; }
+  get engineHits() { return this.sectionHits.engines ?? 0; }
   /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
   gustX = 0; gustY = 0;
   /** Tractor Field: the pull this step (after armour), for the HUD */
@@ -242,6 +251,12 @@ export type RaceEvent =
   /** a pulse caught the ship in the carrier channel; a clean ride down it (a shortcut) */
   | { type: 'choirHit'; ship: Ship }
   | { type: 'choirRide'; ship: Ship }
+  /** Halcyon Yards: dived under a crane load; rode a plasma lane's edge; burned in its core; beat the launch; the warship's belly came down on you */
+  | { type: 'dive'; ship: Ship; credits: number }
+  | { type: 'plasmaRide'; ship: Ship; credits: number }
+  | { type: 'plasmaBurn'; ship: Ship }
+  | { type: 'launchBeat'; ship: Ship; credits: number }
+  | { type: 'launchCrush'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
   | { type: 'abilityFail'; ship: Ship }
   /** boost pressed with too little charge to fire */
@@ -358,12 +373,16 @@ export class Race {
       if (sh.trackFork(fk, rt)) this.events.push({ type: 'shortcut', ship: sh });
       // the Choir Rings: the carrier channel carries you (a shortcut) while you're in it
       if (tr.choirs.length) ds = this.carrier(sh, ds);
+      // Engine Test Row: a lane's edge carries you, its core burns
+      if (tr.engines.length) ds = this.plasma(sh, ds, dt);
       const prev = sh.progress;
       sh.progress += ds;
       if (tr.doors.length) this.ringPass(sh, prev, ds);
       if (tr.flares.length) this.flareHeat(sh, dt);
       if (tr.guns.length) this.gunFire(sh, prev);
       if (tr.choirs.length) this.choirPulse(sh);
+      if (tr.gantries.length) this.gantryDive(sh, prev);
+      if (tr.launches.length) this.launchLine(sh, prev);
       // gates: through the middle is a perfect gate
       while (!sh.finished) {
         const g = tr.gates[sh.nextGate];
@@ -445,6 +464,89 @@ export class Race {
     this.flightEdge(sh, dt);
     this.forkWalls(sh);
     this.plateWalls(sh);
+    if (this.track.launches.length) this.launchWalls(sh, dt);
+  }
+
+  /** a bonus paid by the yard for a stunt (Halcyon Yards' works bonus): credits, a kick of speed up to `cap` x top speed, boost */
+  private works(sh: Ship, credits: number, kick: number, cap: number, boost: number) {
+    sh.credits += credits; sh.worksCredits += credits;
+    const top = sh.st.maxSpeed * sh.aiSpeed * cap; if (sh.v < top) sh.v = Math.min(top, sh.v + kick);
+    sh.boost = Math.min(1, sh.boost + boost);
+  }
+
+  /** The Gantry Gauntlet: passing a crane load just underneath it (within its width, less than DIVE.depth below) is a DIVE. */
+  private gantryDive(sh: Ship, prev: number) {
+    const tr = this.track, ds = sh.progress - prev;
+    for (const g of tr.gantries) {
+      const d0 = tr.delta(prev, g.s); if (d0 <= 0 || d0 > ds) continue;
+      if ((sh.hitCooldown.get(1000000 + g.id) ?? -1) > this.time) continue; // it just hit you: no bonus for that
+      const gx = Track.gantryX(g, this.time), bottom = g.y - g.h;
+      if (Math.abs(sh.x - gx) > g.w + 2 || sh.y > bottom || sh.y < bottom - DIVE.depth) continue;
+      sh.dives++; this.works(sh, DIVE.credits, DIVE.kick, DIVE.cap, DIVE.boost);
+      this.events.push({ type: 'dive', ship: sh, credits: DIVE.credits });
+    }
+  }
+
+  /**
+   * Engine Test Row: in a lit lane's core the plasma burns (hull, speed) and throws you out; along its edge it carries you
+   * (a shortcut) and riding it long enough is an EXHAUST RIDE. Shields-up and out-of-phase ships don't burn.
+   */
+  private plasma(sh: Ship, ds: number, dt: number): number {
+    if (sh.finished || sh.respawn > 0) return ds;
+    const p = this.track.plasmaAt(sh.progress, sh.x, sh.y, this.time);
+    if (!p) { sh.plasmaT = 0; return ds; }
+    const e = p.e, key = e.id * 100000 + Math.floor((this.time + e.pulse.phase) / e.pulse.period);
+    if (p.zone === 'core') {
+      sh.plasmaT = 0;
+      if (sh.phasing || sh.ramming) return ds;
+      sh.hull -= PLASMA.heat * sh.st.damageMult * dt; sh.v -= sh.v * PLASMA.slow * dt;
+      const dx = sh.x - e.x, dy = sh.y - e.y, d = Math.hypot(dx, dy);
+      const ux = d > 0.3 ? dx / d : 0, uy = d > 0.3 ? dy / d : 1;
+      sh.vx += ux * PLASMA.push * dt; sh.vy += uy * PLASMA.push * dt;
+      if (sh.plasmaBurnKey !== key) {
+        sh.plasmaBurnKey = key; sh.plasmaBurns++; sh.combo = 0;
+        sh.sectionHits.engines = (sh.sectionHits.engines ?? 0) + 1;
+        this.events.push({ type: 'plasmaBurn', ship: sh });
+      }
+      return ds;
+    }
+    sh.plasmaT += dt;
+    if (sh.plasmaT >= PLASMA.ride && sh.plasmaRideKey !== key && sh.plasmaBurnKey !== key) {
+      sh.plasmaRideKey = key; sh.plasmaRides++; sh.shortcuts++;
+      this.works(sh, PLASMA.credits, PLASMA.kick, PLASMA.cap, PLASMA.boost);
+      this.events.push({ type: 'plasmaRide', ship: sh, credits: PLASMA.credits });
+    }
+    return ds * PLASMA.mult;
+  }
+
+  /**
+   * The Launch Corridor: the warship's belly is a ceiling and its clamps are walls (they come in over the first stretch
+   * of the corridor, so you are pressed down rather than hitting a wall). While they close on you they crush: hull and
+   * speed. A Phase Dash slips through them.
+   */
+  private launchWalls(sh: Ship, dt: number) {
+    const tr = this.track, l = tr.launchAt(sh.progress);
+    const was = sh.crushing; sh.crushing = false;
+    if (!l || sh.phasing || sh.finished) return;
+    const R = tr.def.radius, st = Track.launchState(l, this.time), k = Math.min(1, tr.delta(l.s0, sh.progress) / 140);
+    const top = (1.3 + (st.ceil - 1.3) * k) * R - SHIP_RADIUS, half = (1.3 + (st.half - 1.3) * k) * R - SHIP_RADIUS;
+    const closing = st.stage === 'closing';
+    if (sh.y > top) { sh.y = top; this.wallContact(sh, 0, 1); if (closing) sh.crushing = true; }
+    if (Math.abs(sh.x) > half) { const side = sh.x > 0 ? 1 : -1; sh.x = side * half; this.wallContact(sh, side, 0); if (closing) sh.crushing = true; }
+    if (sh.crushing && !sh.ramming) { sh.hull -= LAUNCH.crush * sh.st.damageMult * dt; sh.v -= sh.v * 0.35 * dt; }
+    if (sh.crushing && !was) { sh.sectionHits.launch = (sh.sectionHits.launch ?? 0) + 1; sh.combo = 0; this.events.push({ type: 'launchCrush', ship: sh }); }
+  }
+
+  /** The final checkpoint under the warship: cross it before the corridor closes (the belly still high) and you BEAT THE LAUNCH. */
+  private launchLine(sh: Ship, prev: number) {
+    const tr = this.track, ds = sh.progress - prev;
+    for (const l of tr.launches) {
+      const d0 = tr.delta(prev, l.s1); if (d0 <= 0 || d0 > ds) continue;
+      const st = Track.launchState(l, this.time);
+      if (st.stage === 'lift' || st.ceil < LAUNCH.beat) continue;
+      sh.launchBeats++; this.works(sh, LAUNCH.credits, LAUNCH.kick, LAUNCH.cap, LAUNCH.boost);
+      this.events.push({ type: 'launchBeat', ship: sh, credits: LAUNCH.credits });
+    }
   }
 
   /** Solar Flare Alley's armour plates are walls: a ship can't fly through one, only round its edges. */

@@ -5,12 +5,15 @@ export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | '
   | 'rings' | 'flare' | 'heart'
   /** The Silent Choir: ranks of parked interceptors, a gallery of guns that lock on, the command ship's hollow nave,
    *  the choir's carrier-wave channel, and the final straight where every gun fires in concert */
-  | 'formation' | 'gallery' | 'cathedral' | 'choir' | 'volley';
+  | 'formation' | 'gallery' | 'cathedral' | 'choir' | 'volley'
+  /** Halcyon Yards: crane loads swinging across the tube, welding arms sweeping their beams, test-fired engines'
+   *  plasma lanes, and the launch corridor under a warship that is leaving its dock */
+  | 'gantry' | 'weld' | 'engines' | 'launch';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
 export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring'
   | 'tailings' | 'conveyor' | 'massDriver' | 'smelter' | 'spines' | 'archive' | 'picket' | 'catapult'
-  | 'boneyard' | 'towRail' | 'corona';
+  | 'boneyard' | 'towRail' | 'corona' | 'yardTunnel';
 
 /**
  * How a route through a fork flies (Thrask Minor): 'scrap' a tight debris run, 'clear' the long way round with boost
@@ -18,6 +21,7 @@ export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak'
  * salvage, 'hall' statues to weave between, 'ribs' bulkhead frames with one hole each to thread (Cinder Crown's spine).
  */
 export type RouteStyle = 'scrap' | 'clear' | 'heavy' | 'crane' | 'pods' | 'hall' | 'ribs';
+/* (Halcyon Yards' Assembly Canyon reuses them: 'ribs' are the hull frames of an unfinished battleship, 'crane' the scaffold's hanging cargo) */
 /** One way through a fork. `mult`: how far each unit flown counts along the track (above 1 = a shortcut). `risk` 0..1, for the AI. */
 export interface RouteDef { name: string; style: RouteStyle; mult: number; risk: number }
 
@@ -35,7 +39,7 @@ export interface SectionDef {
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask' | 'cinder' | 'choir';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane' | 'thrask' | 'cinder' | 'choir' | 'halcyon';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {
@@ -84,6 +88,8 @@ export interface TrackDef {
   hull?: ShipKind;
   /** prize money multiplier for racing here (Thrask Minor: the clans put up the richest purse in the Championship) */
   purse?: number;
+  /** paid to every racer who finishes, on top of the prize (Halcyon Yards: the works bonus) */
+  finishBonus?: number;
   /** prize paid in parts as well (Cinder Crown Forge: the scrappers have no money, so a podium also installs a part) */
   partsPurse?: boolean;
   /** local rules: contact allowed. Every AI leans on rivals alongside and tries to put them into the debris */

@@ -263,8 +263,50 @@ vec3 choirSky(vec3 d) {
   col += vec3(1.0, 0.15, 0.2) * star(d, 140.0, 0.9985) * 0.9 * (0.5 + band);
   return col;
 }
+// Halcyon Yards: a teal ocean world below, its night side crowded with the yards' city lights, and the sun just
+// breaking over its limb: a hard white star, a gold streak along the horizon and a blue atmosphere rim. Deep blue
+// space with a faint galactic band above.
+uniform vec3 uYard; uniform vec3 uYardSun;
+vec3 halcyonSky(vec3 d) {
+  vec3 col = vec3(0.004, 0.008, 0.022);
+  float mw = exp(-pow(dot(d, normalize(vec3(0.35, 1.0, -0.25))), 2.0) / 0.05);
+  col += vec3(0.18, 0.2, 0.36) * mw * smoothstep(0.35, 0.8, fbm(d * 5.0 + 3.0)) * 0.6;
+  col += vec3(0.03, 0.06, 0.14) * smoothstep(0.45, 0.85, fbm(d * 1.7 + 50.0));
+  col += vec3(0.85, 0.92, 1.0) * star(d, 320.0, 0.9962);
+  col += vec3(0.7, 0.8, 1.0) * star(d, 820.0, 0.991) * (0.35 + mw * 0.5);
+  vec3 S = normalize(uYardSun); float sd = max(0.0, dot(d, S));
+  vec3 C = normalize(uYard); const float WR = 0.64;
+  float b = dot(d, C), disc = WR * WR - (1.0 - b * b);
+  if (disc > 0.0 && b > 0.0) {
+    vec3 X = d * (b - sqrt(disc)), N = normalize(X - C);
+    float land = smoothstep(0.55, 0.62, fbm(N * 3.6 + 9.0));
+    float cloud = smoothstep(0.52, 0.78, fbm(N * 6.5 + vec3(fbm(N * 2.5) * 2.4)));
+    vec3 sea = mix(vec3(0.01, 0.12, 0.16), vec3(0.04, 0.34, 0.38), fbm(N * 10.0));
+    vec3 pc = mix(sea, mix(vec3(0.10, 0.16, 0.10), vec3(0.32, 0.30, 0.22), fbm(N * 14.0)), land);
+    pc = mix(pc, vec3(0.9, 0.95, 1.0), cloud * 0.8);
+    float lam = dot(N, S), day = smoothstep(-0.12, 0.45, lam), mu = max(0.0, dot(N, -d));
+    vec3 lit = pc * (0.02 + 1.25 * day) * (0.5 + 0.5 * pow(mu, 0.4));
+    // the yards' cities: dense gold lights on the land and the coasts, on the night side
+    float city = (star(N, 300.0, 0.86) + star(N, 640.0, 0.9) * 0.6) * smoothstep(0.45, 0.62, fbm(N * 3.6 + 9.0)) * (1.0 - cloud * 0.8) * (1.0 - day);
+    lit += vec3(1.0, 0.72, 0.35) * city * 1.2;
+    // sunlight glinting off the sea near the terminator
+    lit += vec3(1.0, 0.85, 0.6) * pow(max(0.0, dot(reflect(d, N), S)), 60.0) * (1.0 - land) * (1.0 - cloud) * 1.4;
+    lit += vec3(0.3, 0.7, 1.0) * pow(1.0 - mu, 3.0) * (0.25 + 0.9 * day);
+    col = lit;
+  } else {
+    float ang = acos(clamp(b, -1.0, 1.0)), edge = asin(WR), e = max(0.0, ang - edge);
+    col += vec3(0.25, 0.6, 1.0) * exp(-e * 22.0) * step(edge, ang) * step(0.0, b) * 0.85;
+    col += vec3(1.0, 0.8, 0.45) * exp(-e * 40.0) * step(0.0, b) * pow(max(0.0, dot(d, S)), 6.0) * 1.4;
+  }
+  // the sun on the limb: a hard white star, a warm halo and a streak along the horizon
+  vec3 T = normalize(cross(C, S)); float along = abs(dot(d - S * dot(d, S), T)), across = abs(dot(d, normalize(cross(S, T))));
+  col += vec3(1.0, 0.97, 0.9) * pow(sd, 1500.0) * 4.0 + vec3(1.0, 0.78, 0.42) * pow(sd, 60.0) * 0.6 + vec3(1.0, 0.6, 0.3) * pow(sd, 8.0) * 0.12;
+  col += vec3(1.0, 0.75, 0.4) * exp(-across * 140.0) * exp(-along * 3.0) * step(0.0, dot(d, S)) * 0.5;
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 7.5) { gl_FragColor = vec4(halcyonSky(d), 1.0); return; }
   if (uTheme > 6.5) { gl_FragColor = vec4(choirSky(d), 1.0); return; }
   if (uTheme > 5.5) { gl_FragColor = vec4(cinderSky(d), 1.0); return; }
   if (uTheme > 4.5) { gl_FragColor = vec4(thraskSky(d), 1.0); return; }
@@ -303,13 +345,16 @@ export const WORLD_DIR = new THREE.Vector3(0.1, -0.62, -0.78).normalize();
 export const HEAVY_DIR = new THREE.Vector3(0.12, -0.96, 0.25).normalize();
 /** Lyra B, the star the Cinder Crown burns in (Track 07; sky direction of its centre) */
 export const STAR_DIR = new THREE.Vector3(0.55, 0.22, -0.8).normalize();
-/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor, 6 Lyra B's corona */
-export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+/** Halcyon's ocean world under the yards (Track 09; sky direction of its centre), and its sun, just over the limb */
+export const YARD_DIR = new THREE.Vector3(0.15, -0.62, -0.77).normalize();
+export const YARD_SUN = YARD_DIR.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0.2).normalize(), 0.74).normalize();
+/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor, 6 Lyra B's corona, 7 the Silent Choir, 8 Halcyon Yards */
+export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 /** Render a sky into a cubemap once; returns it for scene.background and lighting. */
 export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
   const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR } } });
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR }, uYard: { value: YARD_DIR }, uYardSun: { value: YARD_SUN } } });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));
   const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.1, 100, rt);

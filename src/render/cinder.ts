@@ -49,7 +49,7 @@ const points = (pos: number[], color: number, size: number, glow: THREE.Texture,
   return new THREE.Points(g, new THREE.PointsMaterial({ color, size, map: glow, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog }));
 };
 /** a ring sector (annulus between rIn and rOut, from angle a0 to a1) with optional circular holes, extruded `depth` */
-function sector(rIn: number, rOut: number, a0: number, a1: number, depth: number, holes: [number, number, number][] = []) {
+export function sector(rIn: number, rOut: number, a0: number, a1: number, depth: number, holes: [number, number, number][] = []) {
   const sh = new THREE.Shape();
   sh.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
   sh.absarc(0, 0, rOut, a0, a1, false);

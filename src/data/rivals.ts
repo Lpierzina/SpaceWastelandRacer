@@ -186,6 +186,31 @@ export const RIVALS: RivalDef[] = [
     quote: 'Is it loud for you too? The song?',
     bio: 'Fitted the week before the battle. Fired once, in her whole life. Does not want to talk about it.',
   }),
+  // Halcyon Yards: the works team and the yard's own crews. Halcyon builds every hull in the Championship, under licence.
+  rival('phantom', {
+    id: 'gilt', name: 'Ines Calloway', nick: 'GILT', role: 'Halcyon test pilot, works number two', color: '#e8c0ff', faction: 'halcyon',
+    shipName: 'Halcyon Gilt', shipClass: 'Factory needle · Halcyon works build', tune: { speed: 1, handling: 1, armor: -1 }, aiSkill: 0.9, aiAggro: 0.8,
+    quote: 'I fly whatever comes off the line first. This year it was this. Next year it\'s a warship.',
+    bio: 'Halcyon\'s chief test pilot. Has flown every hull the yard sold, on both sides of the war, before either side got it.',
+  }),
+  rival('hauler', {
+    id: 'tonnage', name: 'Bram Hollis', nick: 'TONNAGE', role: 'Halcyon yard tug, gantry crew', color: '#d8b060', faction: 'halcyon',
+    shipName: 'Yard Hauler', shipClass: 'Iron Hauler · built under licence at Halcyon', tune: { armor: 1, speed: 1, handling: -1 }, aiSkill: 0.82, aiAggro: 0.9,
+    quote: 'I move engines for a living. You\'re lighter than an engine.',
+    bio: 'Twenty years towing warship engines across the gantries. Knows every crane\'s swing by heart, and leans on anyone in the way.',
+  }),
+  rival('drone', {
+    id: 'tally', name: 'HDS-0B', nick: 'TALLY', role: 'Halcyon factory core, on test', color: '#a090ff', faction: 'halcyon',
+    shipName: 'Halcyon Tally', shipClass: 'Echo frame · Halcyon factory core', tune: { speed: 1, boost: 1, armor: -1 }, aiSkill: 0.86, aiAggro: 0.7,
+    quote: 'Every unit sold is counted. Every unit is sold.',
+    bio: 'A fire-control mind straight off Halcyon\'s line, racing to prove it. K-7 will not stay on a channel it is on.',
+  }),
+  rival('scrap', {
+    id: 'chit', name: 'Lou Ferris', nick: 'CHIT', role: 'Contract welder, Halcyon night shift', color: '#ffa860', faction: 'belt',
+    shipName: 'Night-Shift Comet', tune: { handling: 1, speed: -1 }, aiSkill: 0.78, aiAggro: 0.55,
+    quote: 'They pay by the seam. I don\'t ask what the seams are for.',
+    bio: 'Belt-born, welds warships on contract because nobody else pays. Races for the works bonus and sends it home to Ring 9.',
+  }),
 ];
 
 /** every pilot who can be on a grid: the four legends, then the rivals */

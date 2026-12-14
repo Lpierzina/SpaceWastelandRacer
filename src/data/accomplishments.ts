@@ -6,7 +6,8 @@ export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' 
   | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin'
   | 'shortWay' | 'mapMaker' | 'loveTap' | 'thraskWin'
   | 'salvageTags' | 'crownEye' | 'inTheShade' | 'forgeWin'
-  | 'sisterCores' | 'gunShy' | 'carrierWave' | 'choirMaster';
+  | 'sisterCores' | 'gunShy' | 'carrierWave' | 'choirMaster'
+  | 'salesLedger' | 'underTheHook' | 'exhaustRider' | 'launchWindow' | 'yardsWin';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -97,9 +98,20 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 3000, rewardText: '₡3,000' },
   { id: 'choirMaster', track: 'track08', name: 'Choir Master', text: 'Win a race on the Silent Choir.', goal: 1, perRace: true,
     rewardCredits: 7500, rewardText: '₡7,500' },
+  // Track 09: Halcyon Yards (the richest accomplishments in the Championship)
+  { id: 'salesLedger', track: 'track09', name: 'Sales Ledger', text: 'Recover 3 pages of Halcyon\'s sales ledger, blown loose in the Construction Tunnel.', goal: 3, perRace: false,
+    rewardCredits: 5000, rewardInstall: ['armor'], rewardText: '₡5,000 + Armor upgrade' },
+  { id: 'underTheHook', track: 'track09', name: 'Under the Hook', text: 'Dive under 6 crane loads in the Gantry Gauntlet in a single race.', goal: 6, perRace: true,
+    rewardCredits: 4500, rewardText: '₡4,500' },
+  { id: 'exhaustRider', track: 'track09', name: 'Exhaust Rider', text: 'Ride the plasma exhaust on Engine Test Row 3 times in a single race.', goal: 3, perRace: true,
+    rewardCredits: 4500, rewardText: '₡4,500' },
+  { id: 'launchWindow', track: 'track09', name: 'Launch Window', text: 'Beat the launch on every lap of a single race.', goal: 3, perRace: true,
+    rewardCredits: 6000, rewardText: '₡6,000' },
+  { id: 'yardsWin', track: 'track09', name: 'Works Champion', text: 'Win a race on Halcyon Yards.', goal: 1, perRace: true,
+    rewardCredits: 10000, rewardInstall: ['engine', 'thrusters'], rewardText: '₡10,000 + Engine and Thrusters upgrades' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores', ledger: 'salesLedger' };
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

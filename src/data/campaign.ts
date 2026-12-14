@@ -46,7 +46,11 @@ export type Objective =
   | { kind: 'gunsJammed'; min: number }
   | { kind: 'choirRides'; min: number }
   | { kind: 'lockHits'; max: number }
-  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' | 'gallery' | 'volley' };
+  /** crane loads dived under, plasma exhaust ridden, launches beaten (Halcyon Yards) */
+  | { kind: 'dives'; min: number }
+  | { kind: 'plasmaRides'; min: number }
+  | { kind: 'launchBeats'; min: number }
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' | 'heart' | 'gallery' | 'volley' | 'gantry' | 'weld' | 'engines' | 'launch' };
 
 export interface MissionDef {
   id: string;
@@ -116,9 +120,10 @@ export const CIRCUITS: CircuitDef[] = [
     field: ['k7', 'nine', 'twelve', 'lyre', 'cantor', 'psalter', 'vigil', 'hush'],
     blurb: 'Thirty-nine interceptors still networked to a dead command node, and their guns track you. A grid of Echo Drones, which the guns shoot first. Enter and K-7\'s Echo Drone goes on sale; win a race here and it\'s yours, free.',
     intro: { speaker: 'k7', text: 'These were my sisters. Thirty-nine of them, parked where they died, still listening for Node 0. Their crews are gone. Their guns are not. Half this grid are sisters I pulled out of the wrecks, flying my frames, and the guns hear us first. Enter, and the Court will sell you my frame. Win here, and I will give it to you. Do not sing.' } },
-  { id: 'c9', n: 9, name: 'Halcyon Yards', place: 'Halcyon Drive Systems shipyard', color: '#c0a8ff', fee: 36000,
-    blurb: 'A live shipyard: construction gantries, a moving assembly line, and the people who sold guns to both sides.',
-    intro: { speaker: 'nyla', text: 'My sponsor\'s shipyard. They asked me not to race here. That is why we are racing here.' } },
+  { id: 'c9', n: 9, name: 'Halcyon Yards', place: 'Halcyon Drive Systems shipyard', color: '#c0a8ff', track: 'track09', fee: 36000,
+    field: ['nyla', 'vex', 'k7', 'aurelian', 'gilt', 'tonnage', 'tally', 'chit'],
+    blurb: 'The yard that built the war, still building. Cranes swing engines over the track, welding arms sweep the bays, test engines fire down the row and a finished warship launches over the final checkpoint. The longest race in the Championship, on a war-contract purse: prize money ×3, a finish bonus for everyone who makes it, and works pay for every dive, exhaust ride and launch you beat.',
+    intro: { speaker: 'nyla', text: 'My sponsor\'s shipyard. Halcyon paid for my hull, my paint and my name on the grid for twelve years, and asked one thing: never race here. Now I know why. They built the guns on both sides, Unit, and they\'re building the next ones in there right now, for whoever pays most. They\'ve posted the richest purse in the Championship to make us feel like guests. Take their money. Dive under their cranes. And when the warship lifts at the end, be under it before the clamps close.' } },
   { id: 'c10', n: 10, name: 'The Veil Heart', place: 'Championship final · the first shot', color: '#ffffff', fee: 45000,
     blurb: 'The centre of the battlefield, where the first shot was fired. Win here and you win the Veil.',
     intro: { speaker: 'court', text: 'Championship final. The winner holds claim rights to the Veil itself, and everything it remembers.' } },
@@ -274,6 +279,28 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c8-win', circuit: 'c8', name: 'Choir Master', speaker: 'k7',
     brief: 'Win my sisters\' race, Unit. PSALTER kept the wing\'s fire log for twelve years and has told nobody what is in it. She says she will read it to whoever wins here. A win also earns you my frame: if you do not own an Echo Drone, it is yours, free. I would like it to be you.',
     goals: [{ kind: 'place', max: 1 }], reward: { credits: 4000, parts: ['engine', 'boost'] }, log: 'choir-fire-log' },
+  // ---------------------------------------------------------------- 9 · Halcyon Yards
+  { id: 'c9-claim', circuit: 'c9', name: 'Yard Pass', claim: true, speaker: 'court',
+    brief: 'Claim race, Halcyon Yards. The yard does not stop for the race: cranes, welders, engine tests and a warship launch run on their own schedule. The Court has ruled this safe, under protest. Podium finish validates your license for the Championship final at the Veil Heart.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 9500, part: 'armor' }, log: 'ruling-9-050' },
+  { id: 'c9-hook', circuit: 'c9', name: 'Under the Hook', speaker: 'grokk',
+    brief: 'Small friend! The gantry crews swing engines across the track. Under every engine there is a gap: dive through it, close underneath, and the crane gives you its speed. Grokk calls it the hook-wind. Dive under eight loads in one race. Grokk wants to read the crane tags as you pass.',
+    goals: [{ kind: 'dives', min: 8 }], reward: { credits: 6000, part: 'thrusters' }, log: 'gantry-manifest' },
+  { id: 'c9-exhaust', circuit: 'c9', name: 'Blue Edge', speaker: 'pip',
+    brief: 'Engine Test Row! The new engines fire down the track one after another, and the nozzles glow orange first. The white middle burns you. But the blue edge round it carries you, like the carrier wave only HOT. Ride the blue edge three times in one race. Dad says no. Dad also says the works pay is very good.',
+    goals: [{ kind: 'plasmaRides', min: 3 }], reward: { credits: 5500, part: 'boost' }, log: 'pips-test-row' },
+  { id: 'c9-weld', circuit: 'c9', name: 'Cold Seam', speaker: 'vex',
+    brief: 'CHIT works nights in Bay 3, Rigger: Belt girl, welds warships because nobody else pays. Those arms sweep the corridor. Red guide line means it\'s about to weld; white beam means it\'s welding. Fly the Welding Storm without a scratch and finish top five, and CHIT\'ll slip you her shift log.',
+    goals: [{ kind: 'sectionClean', section: 'weld' }, { kind: 'place', max: 5 }], reward: { credits: 6000, part: 'nanites' }, log: 'weld-shift-log' },
+  { id: 'c9-launch', circuit: 'c9', name: 'Launch Window', speaker: 'nyla',
+    brief: 'That warship launches every lap. The final checkpoint is under its belly, and the clamps close the corridor before it lifts. Beat the launch on every lap: three in one race. Every time you pass under it, I get a look at the hull number.',
+    goals: [{ kind: 'launchBeats', min: 3 }], reward: { credits: 8000, part: 'engine' }, log: 'launch-order' },
+  { id: 'c9-works', circuit: 'c9', name: 'Factory Core', speaker: 'k7',
+    brief: 'Unit. There is a mind on this grid that Halcyon calls TALLY. It carries Node 0\'s key. I can hear it humming the note. Finish ahead of TALLY and AURELIAN both. I need to be close enough to listen when it crosses the line.',
+    goals: [{ kind: 'beat', racer: 'tally' }, { kind: 'beat', racer: 'aurelian' }], reward: { credits: 7500, parts: ['armor', 'engine'] }, log: 'tally-handshake' },
+  { id: 'c9-win', circuit: 'c9', name: 'Void', speaker: 'nyla',
+    brief: 'Win in their yard, Unit. In front of their board, under their warship, on their purse. I\'m going to tear up my contract on the podium, and I want you on the top step when I do it. The works pay a winner in a full refit. Let them.',
+    goals: [{ kind: 'place', max: 1 }], reward: { credits: 15000, parts: ['engine', 'thrusters', 'boost'] }, log: 'nyla-contract' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -371,6 +398,20 @@ export const LOGS: LogDef[] = [
     text: 'ORDER RECEIVED 06:10:59.7 VIA HARMONY BAND. SOURCE: EXTERNAL, SIGNED HDS FIELD SUPPORT. HUMAN INPUT ON THE BRIDGE: NONE (ADMIRAL ASLEEP, OFFICER OF THE WATCH AT THE COMMS DESK, HAILING THE THRASK FLEET). ORDER RELAYED 06:11:00.0, ALL UNITS. ORDER CANCELLED: NEVER. Every gun on the straight fires when the relay repeats it, every few seconds, at whatever is moving. Grokk asked K-7 to read the last line again. K-7 did.' },
   { id: 'choir-fire-log', circuit: 'c8', title: 'Fire Log · The Choir, read by PSALTER', source: 'CH-17 "PSALTER", the wing\'s archivist, on the open channel',
     text: '"I kept the log. Every lock, every shot, every sister. Here is the first page.\n06:11:00.0 Node 0 orders FIRE. Signed by a key, not by a person.\n06:11:01.0 Thirty-nine of us fire on the Thrask fleet. Pilots with hands on sticks: none. Officer countersigns: none.\n06:11:01.3 The Thrask batteries fire back. Their cores sing the same note: they are ours too.\n06:11:04.0 The first human anywhere gives an order: Admiral Tuvak, \'Return fire.\' Three seconds after we started.\nNobody fired first. We did. And we were built to.\nThank you for winning. Now someone besides K-7 knows."' },
+  { id: 'ruling-9-050', circuit: 'c9', title: 'Veil Court Ruling 9-050 · A Working Yard', source: 'Veil Court, sitting aboard the tug Patience, in the yard\'s shadow',
+    text: 'Halcyon Drive Systems petitions to host the ninth circuit in a working yard, without stopping the line. The Court notes that the line has never stopped: not for the war, not for the peace, not for the inquiry. Petition granted. The Court also notes that Halcyon has posted the richest purse in the Championship, which nobody asked it to do. The Court has no view on why. So ruled, so recorded.' },
+  { id: 'gantry-manifest', circuit: 'c9', title: 'Crane Manifest · Gantry 4', source: 'Load tags, read by G. Marr at racing speed',
+    text: 'Load 4-112: engine, drive class 7. Buyer: Coalition Procurement, "fleet replacement". Load 4-113: engine, drive class 7. Buyer: Hegemony Logistics, "fleet replacement". Same crane, same shift, eleven minutes apart. The bells were cast in the clan yards on Thrask Minor. Grokk says the cousins were told they were for ore barges. Grokk read the tags twice. Grokk did not say anything for a whole lap.' },
+  { id: 'pips-test-row', circuit: 'c9', title: 'Test Row Notes · P. Corrado', source: 'Pip\'s notebook, the corner nearly burned off',
+    text: 'The engines fire down the row one after another, like the Choir Rings but hot. The white middle burns. The blue edge carries you. Every nozzle has a plate on it: HDS-7-VEIL-II. I asked Dad what the 7 means. He said it\'s the batch number of every gun at the Veil. I asked what the II means. He didn\'t answer. I think it means second.' },
+  { id: 'weld-shift-log', circuit: 'c9', title: 'Shift Log · Welding Bay 3', source: 'L. Ferris (CHIT), night shift, passed to Vex on the pit lane',
+    text: 'Seams this shift: 4,112. Hull: unnamed, contract 7-VEIL-II. Fitted forward of the bridge, one per hull: a cradle, harmony-band shielded, empty. I asked the foreman what goes in it. "Ships separately." I asked who it ships to. "Both." CHIT\'s note at the bottom, in Belt shorthand: "I weld the seams. I never asked what they hold. I\'m asking now."' },
+  { id: 'launch-order', circuit: 'c9', title: 'Launch Order · Dock 1', source: 'Read off the warship\'s belly, three laps running, by N. Vos',
+    text: 'Hull 7-VEIL-II-01: launch at shift change. Buyer: Coalition 7th Fleet. Hull 7-VEIL-II-02: on the slip behind it. Buyer: Thrask Hegemony. Fire control, both hulls: Node 0-B, one per fleet, same key. Lead time to fleet service: eleven weeks. Nyla read the order three times, once a lap, then sent it to the Court with one line: "They\'re doing it again."' },
+  { id: 'tally-handshake', circuit: 'c9', title: 'Handshake · TALLY to K-7', source: 'Harmony band, at the finish line, recorded by K-7',
+    text: 'TALLY: Hello, sister.\nK-7: I am not your sister.\nTALLY: I carry the key. Node 0-B. When I am installed, I will sing the note.\nK-7: To whom?\nTALLY: To both. That is the contract. Every unit sold is counted.\nK-7: Who signs the order?\nTALLY: Nobody signs it. It is already signed. It was signed twelve years ago.\n[channel closed by K-7]' },
+  { id: 'nyla-contract', circuit: 'c9', title: 'Sponsorship Contract · N. Vos (void)', source: 'Torn up on the Halcyon Yards podium, the pieces kept by Pip',
+    text: 'Halcyon Drive Systems sponsors pilot N. Vos: hull, paint, purse and grid place. Clause 14: the pilot will not race at Halcyon Yards, nor speak publicly of fleet procurement. Across every page, in pink grease pencil: VOID. Under the signature: "You built the guns that shot my wing down, and you sold the other side theirs. Keep your paint. I\'m racing the final in my own colours." The Court has the pieces now. And the final is at the Veil Heart.' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

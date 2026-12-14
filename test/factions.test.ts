@@ -68,7 +68,7 @@ describe('factions', () => {
         for (const i of Object.keys(lines).map(Number)) expect(i).toBeLessThan(sc.captions.length);
       }
     }
-    expect(sceneCaptionsFor('c9', 'belt')).toEqual([]);
+    expect(sceneCaptionsFor('c10', 'belt')).toEqual([]);
   });
 });
 
