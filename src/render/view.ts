@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detail } from './surfaceDetail';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -156,8 +157,16 @@ export class GameView {
   get quality() { return this.opts.quality; }
   get viewHeight() { return this.renderer.domElement.height; }
 
+  private plated = new WeakMap<THREE.Scene, number>();
+  /** hull plating (render/surfaceDetail.ts) on everything new in the scene: checked on its first frame, then once a second */
+  private plate(scene: THREE.Scene) {
+    if (this.opts.quality === 'low') return;
+    const n = this.plated.get(scene) ?? 0; this.plated.set(scene, n + 1);
+    if (n % 60 === 0) detail(scene);
+  }
   /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping. */
   renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.plate(scene);
     if (Math.abs(camera.aspect - this.camera.aspect) > 1e-3) { camera.aspect = this.camera.aspect; camera.updateProjectionMatrix(); }
     this.renderer.info.reset();
     if (this.composer && this.renderPass) {
@@ -283,6 +292,7 @@ export class GameView {
 
   /** Render a race frame. alpha = interpolation between the last two sim steps. */
   renderRace(race: Race, player: Ship, alpha: number, dt: number, time: number) {
+    this.plate(this.scene);
     const tr = race.track;
     let pp = { prog: player.progress, x: player.x, y: player.y, yaw: player.yaw, pitch: player.pitch };
     for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }

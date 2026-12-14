@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { greeble } from './greeble';
 import { box, glowSprite } from './ashfall';
 import { bannerTexture } from './textures';
 
@@ -44,6 +45,7 @@ export function halcyonCourier(glow: THREE.Texture, env: THREE.Texture | null): 
     const f = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: 0xfff0c8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
     f.position.set(-54, 0, z); f.scale.set(6, 4, 4); g.add(f); flames.push(f);
   }
+  g.add(greeble(g, { count: 150, size: 1.9, seed: 5, lights: 0.12, lightColors: [0xffd890, 0x8ae8ff, 0xff5040] }));
   // the cradle and its cargo (loaded during the cut to the courier)
   const cargo = new THREE.Group();
   cargo.add(box(64, 2, 2, gold, -4, -12, 11), box(64, 2, 2, gold, -4, -12, -11));

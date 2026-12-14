@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { greeble } from './greeble';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Faction } from './battle';
 import { windowTexture } from './textures';
@@ -169,6 +170,7 @@ export function coalitionCapital(len: number, f: Faction, mats: CapitalMats, glo
     else { const s = rand() < 0.5 ? -1 : 1; kit.box(m, w, h, d, pX0 + rand() * podLen, -H * 0.06 + podH / 2 + h / 2 + podH * 0.06, s * podZ + (rand() - 0.5) * podB * 0.7); }
   }
   const group = kit.build(mats);
+  group.add(greeble(group, { count: low ? 240 : 560, size: B * 0.05, seed: Math.floor(rand() * 1e4), lights: 0.16, lightColors: [f.accent, 0xffd08a, 0xffffff] }));
   for (const e of extras) group.add(e);
   // running lights: pod tips, tower top, the stern, the prow
   const L0 = [[pX1, -H * 0.06 + podH * 0.5, podZ], [pX1, -H * 0.06 + podH * 0.5, -podZ], [-0.23 * L, H * 2.65, 0], [-0.52 * L, H * 0.6, B * 0.5], [-0.52 * L, H * 0.6, -B * 0.5], [0.44 * L, H * 0.7, B * 0.6], [0.44 * L, H * 0.7, -B * 0.6]];
@@ -226,6 +228,7 @@ export function thraskCapital(len: number, f: Faction, mats: CapitalMats, glow: 
   // the eye: a burning ring and core near the bow
   kit.add('accent', new THREE.TorusGeometry(R * 0.74, R * 0.09, 6, 24), 0.4 * L, 0, 0, 0, Math.PI / 2, 0);
   const group = kit.build(mats);
+  group.add(greeble(group, { count: low ? 200 : 460, size: R * 0.09, seed: Math.floor(rand() * 1e4), lights: 0.14, lightColors: [f.accent, 0xff7040] }));
   group.add(sprite(glow, 0xff3020, R * 2.6, 0.41 * L, 0, 0, 0.9));
   // engine ring
   for (let i = 0; i < 6; i++) {
