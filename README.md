@@ -1,11 +1,12 @@
 # SpaceWasters: Wreck Racing
 
 Anti-gravity racing through the wreckage of old space battles. The fleets that left the wrecks behind call the people who race them **wasters**. The racers took the name. Buy your way into the **Veil Championship** one circuit at a time, race wrecks for prize money and parts, and piece together what really happened at the Battle of Lyra's Veil.
-This is the first playable slice. It has a campaign (4 of its 10 circuits are playable), four tracks, and four playable racers. (The game was called SpaceWaste Racer until December 2026. Saves from that version still load.)
+This is the first playable slice. It has a campaign (5 of its 10 circuits are playable), five tracks, and four playable racers. (The game was called SpaceWaste Racer until December 2026. Saves from that version still load.)
 - **Track 01: The Veil Graveyard.** A 3-lap circuit through the graveyard of the Battle of Lyra's Veil, beside a purple-and-pink nebula.
 - **Track 02: Titan's Fall.** A 3-lap circuit through dreadnoughts blown apart in battle, under a gold-dust star field with comets passing overhead.
 - **Track 03: Jadeheart Siege.** A 3-lap circuit in orbit of a giant green gas giant, while two fleets fight a live battle all around the race.
 - **Track 04: Ashfall Belt.** A 3-lap circuit through Mining Ring 9, where the Veil's wrecks are broken up: ore-conveyor tunnels, crusher gates that slam shut, an ash storm that blows you off line and blinds your sensors, under a red sun.
+- **Track 05: Corvane Station.** A 3-lap circuit round the Coalition 7th Fleet's home anchorage, above a blue ocean world: docking spines, a hangar run through turning blast doors, tractor beams that drag you toward the wall, the Admiralty Archive, a picket line and the launch catapult.
 
 It runs in the browser for quick testing. It is built to ship on **Steam** (desktop via Electron, controller-first, Steam Deck sized).
 
@@ -92,11 +93,11 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 ## The game
 
 **Campaign: The Veil Championship.** The main mode. The first time you open it you **choose your people**: the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir. Your people give you your perk, a mentor (Vex, Nyla, Grokk or K-7), a home ship (+1 to every stat when you fly it) and your side of the story. A 36-second cut-scene then shows the Battle of Lyra's Veil twelve years ago, captioned your people's way: two fleets of detailed capital ships (Coalition carriers with flight pods and point-defence, Thrask bladed warships), a sky full of flak, and the Thrask torpedo whose blast breaks the flagship Dauntless in two. Five quick cards explain wreck racing, the controls for your device, earning, winning ships, and buying in. Both can be skipped and replayed.
-- **Circuit cut-scenes.** Circuit 4 opens with its own cut-scene, *Ring Nine* (about 36 seconds), the first time you enter it: the ring turning in the ash, wreck salvage riding Line 4 into a Thrask crusher, a dock stacked with humming fire-control core crates, a white-and-gold Halcyon courier taking them away, the salvage exchange going up in flames as the ash storm rolls in, and the race gates lighting up into the ring. It's captioned your people's way, too. Replay it from the circuit screen.
+- **Circuit cut-scenes.** Circuits 4 and 5 open with their own cut-scenes. Circuit 5's, *The Inquiry* (about 38 seconds), gives the backstory of the Veil inquiry: Corvane Station over its ocean world, the fleet at anchor with half its berths empty, the Admiralty Archive going dark one day at a time, Nyla's Phantom alone on a pad under the finding that blamed her, a Halcyon courier loading forty humming crates at Hangar 3, the annex door coming down, *sealed 99 years*, then the honour guard's pink Phantoms thrown off the launch catapult and the grid coming through the gates with Nyla in front. Circuit 4 opens with *Ring Nine* (about 36 seconds), the first time you enter it: the ring turning in the ash, wreck salvage riding Line 4 into a Thrask crusher, a dock stacked with humming fire-control core crates, a white-and-gold Halcyon courier taking them away, the salvage exchange going up in flames as the ash storm rolls in, and the race gates lighting up into the ring. It's captioned your people's way, too. Replay it from the circuit screen.
 - **Ten circuits**, each a wreck site with an entry fee paid to the Veil Court (free, ₡4,000, ₡8,000, then rising to ₡45,000 for the final). Circuits 1–4 use the four tracks; 5–10 are planned and show as "coming soon".
-- **A different grid on every circuit:** 6 or 7 rivals plus you. Some legends race, and so do the crews who live there: Ring 9 riggers on the Ashfall Belt, Coalition patrol pilots at Jadeheart, and a Halcyon works driver from circuit 3. Each circuit screen shows who's **on the grid**, and the buy-in screen says who the new faces are. Quick Race uses the same grid for each track. The standings compact on phones (the top two, then you and whoever is either side of you).
+- **A different grid on every circuit:** 6 to 8 rivals plus you. Some legends race, and so do the crews who live there: Ring 9 riggers on the Ashfall Belt, Coalition patrol pilots at Jadeheart, a Halcyon works driver from circuit 3, and at Corvane Station the honour guard: five of the eight on the grid fly the Pink Phantom. Each circuit screen shows who's **on the grid**, and the buy-in screen says who the new faces are. Quick Race uses the same grid for each track. The standings compact on phones (the top two, then you and whoever is either side of you).
 - **Claim race:** finish a circuit's claim race on the podium to claim it, put the next circuit on sale, and recover your people's own Wreck Log for it.
-- **Ships:** everyone starts in a **Scrapper** (the Scrap Comet). Each other ship has a **trial**: fly it on loan and master its ability (for example, the Iron Hauler's trial on the Ashfall Belt: smash or shove five things with its Ram Charge and win the race). Pass, and buy it in the **Hangar**: Iron Hauler ₡6,000, Echo Drone ₡10,000, Pink Phantom ₡16,000. Every track suits one ability, which **charges twice a lap** there, and **specialist missions** need your own ship, so new ships send you back to old circuits.
+- **Ships:** everyone starts in a **Scrapper** (the Scrap Comet). Each other ship has a **trial**: fly it on loan and master its ability (for example, the Iron Hauler's trial on the Ashfall Belt: smash or shove five things with its Ram Charge and win the race; the Pink Phantom's at Corvane Station: phase through six things and win). Pass, and buy it in the **Hangar**: Iron Hauler ₡6,000, Echo Drone ₡10,000, Pink Phantom **₡28,000**, more than Corvane Station pays out, so you'll race for the rest. Every track suits one ability, which **charges twice a lap** there, and **specialist missions** need your own ship, so new ships send you back to old circuits.
 - **Side missions**, briefed by the racers, Pip (Vex's daughter, about to turn 14, on the pit channel) or Veil Court Race Control. Examples: collect 12 salvage pods; finish ahead of Starbreak; jam six rivals with the Echo Drone's EMP and finish on the podium; win Jadeheart without a hit in the Crossfire; cross the Ash Storm without a hit; get through the Crusher Gates clean and beat Grokk. Every campaign race still pays prize money and salvage. A mission's own reward (credits, sometimes a free part upgrade) is paid the first time it's completed.
 - **Wreck Logs:** every mission recovers a story slice: court rulings, flight recorders, captain's logs, a hauler manifest, a sponsor contract, K-7's memory, an unsent letter. Your people find their own logs too: a union strike notice, a sealed inquiry annex, an admiral's last order, a decoded song. Every side starts from its own grievance and works toward who really fired the first shot. Read them in the **Wreck Log** on the campaign map.
 - The full plan for all ten circuits, the four peoples, the ships and the story is in [`docs/CAMPAIGN.md`](docs/CAMPAIGN.md).
@@ -110,7 +111,7 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 | Grokk Marr "Bulkhead" | Iron Hauler | Ram Plow: smashes small debris without damage | **Ram Charge:** 3 s of shields-up charging that smashes any debris and shoves rivals off their line |
 | K-7 "Whisper" | Echo Drone | Ghost Line: always shows the ideal line through the next gates | **EMP Pulse:** jams every rival close by, with no boost and sluggish engines for 2.6 s |
 
-Abilities recharge at each new lap. Every track suits one ability, which recharges **twice a lap** there (at the line and at half distance): EMP Pulse on Track 01, Tow Hook on Track 02, Phase Dash on Track 03, Ram Charge on Track 04. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
+Abilities recharge at each new lap. Every track suits one ability, which recharges **twice a lap** there (at the line and at half distance): EMP Pulse on Track 01, Tow Hook on Track 02, Phase Dash on Tracks 03 and 05, Ram Charge on Track 04. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
 
 **Track 01 sections:**
 - Launch Straight.
@@ -151,6 +152,15 @@ Abilities recharge at each new lap. Every track suits one ability, which recharg
 - Smelter Run: a smelter's crucibles and pour streams. The inner lane is a shortcut, but the heat drains your hull.
 - Mining Ring 9: just before the line, you fly through the turning station ring, past docked ore barges and the burned-out salvage exchange.
 
+**Track 05 sections (Corvane Station):**
+- Docking Spines: long spines cross above and below the tube, with frigates clamped to them, and debris drifting between.
+- Hangar Run: inside the station's hangar deck. Four blast doors turn across the tube, each a heavy disc with one wide opening outlined in pink. Fly the opening; the rest of the door is solid. Doors turn opposite ways, one after the other. Phase Dash slips straight through.
+- Tractor Field: emitters on the wall lock on (their dish flickers), then fire a mint-green beam and **pull you toward their wall** while it lasts. Heavier armour resists the pull; a TRACTOR gauge shows which way you're being dragged. Phasing ships can't be held.
+- Admiralty Archive: a tunnel along the archive where the inquiry sat. Three archive drives are hidden here.
+- Picket Line: the honour guard's picket ships, guns live.
+- Launch Catapult: pink coil rings with chasing lights, boost pads firing in sequence.
+- The Anchorage: just before the line, you fly through the launch ring, with Corvane's hub turning across the infield.
+
 **Quick Race** lets you pick any track and any racer (**Quick Race → Choose your track**). Track cards show which ability charges twice a lap there. The background flies through whichever track you have selected.
 
 You must pass through the gates. Each missed gate adds +2s.
@@ -159,18 +169,20 @@ You must pass through the gates. Each missed gate adds +2s.
 
 **Where the others are.** Rivals on screen carry a tag with their place, name and gap in metres; closer tags are bigger. Rivals close by but out of view (beside or behind you) show as arrows on the screen edge. The standings at the top left list every racer with the time gap to you, ⚡ when their ability is ready and **JAM** when they're jammed. The minimap labels each dot with the racer's initial.
 
-**Rivals.** Ten pilots race beside the legends. Each flies one of the four hulls with that hull's ability and perk, in their own paint, with stats nudged to suit them:
+**Rivals.** Twelve pilots race beside the legends. Each flies one of the four hulls with that hull's ability and perk, in their own paint, with stats nudged to suit them:
 
 | Rival | Hull | Side | Circuits |
 | --- | --- | --- | --- |
 | Moth Okafor "Moth": Belt rookie, Vex's apprentice | Scrap Comet | Ashfall Belt Union | 1, 2 |
 | Juno Pell "Jackal": claim-jumper who races dirty | Scrap Comet | Independent | 1, 4 |
 | Dessa Kain "Rivet": Ring 9 rigging crew boss | Scrap Comet | Ashfall Belt Union | 4 |
-| Arlo Hale "Lancer": Coalition academy washout | Pink Phantom | Coalition | 2 |
-| Imani Rook "Picket": Coalition patrol ace | Pink Phantom | Coalition | 3 |
+| Arlo Hale "Lancer": Coalition academy washout | Pink Phantom | Coalition | 2, 5 |
+| Imani Rook "Picket": Coalition patrol ace, Nyla's old wingman | Pink Phantom | Coalition | 3, 5 |
+| Sena Okoye "Rapier": leads Corvane's honour guard | Guard Phantom | Coalition | 5 |
+| Tomas Ilse "Vesper": flies the archive night patrol | Night Phantom | Coalition | 5 |
 | Cade Sterling "Aurelian": Halcyon works pilot, the fastest rival | Halcyon Aurelian (Phantom hull) | Halcyon Drive Systems | 3, 4 |
 | Varga Marr "Anvil": Grokk's cousin | Iron Hauler | Thrask Hegemony | 4 |
-| Tesk Ruul "Ironjaw": retired fleet tug pilot | Iron Hauler | Thrask Hegemony | 2, 3 |
+| Tesk Ruul "Ironjaw": retired fleet tug pilot | Iron Hauler | Thrask Hegemony | 2, 3, 5 |
 | Unit Nine "Nine": Choir mind from the Dauntless's guns | Echo Drone | The Choir | 3 |
 | Sister Twelve "Twelve": Choir mind from the Unbroken Oath | Echo Drone | The Choir | 4 |
 
@@ -204,6 +216,7 @@ Rivals live in `src/data/rivals.ts`, and each circuit's grid is `field` on its `
 - Track 02: Captain's Logs (recover all 3), Gun Runner (finish without a single hit in the Gun Deck), Comet Rider (12 boost pads in one race), Titan Slayer (win on Titan's Fall).
 - Track 03: Distress Calls (recover all 3 beacons), Beam Dancer (finish without a hit in the Crossfire), Danger Close (15 near misses in one race), Siege Breaker (win on Jadeheart Siege).
 - Track 04: Core Crates (recover all 3), Bite Proof (finish without a hit in the Crusher Gates), Ore Breaker (smash 20 ore buckets or pieces of debris in one race), Belt Champion (win on the Ashfall Belt).
+- Track 05: Archive Drives (recover all 3), Doorman (finish without touching a blast door in the Hangar Run), Dead Centre (14 gates dead centre in one race), Home Port (win on Corvane Station).
 
 Rewards pay out once.
 
@@ -216,7 +229,7 @@ src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
   data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), factions, ships, cut-scene scripts, tracks  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), comets, the background battle, the campaign cut-scenes and their capital ships, effects
+  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), comets, the background battle, the campaign cut-scenes and their capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
   assets/    racer portraits (cropped from the concept sheets)
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
@@ -256,7 +269,7 @@ Remaining steps:
 
 **Done.** Playable in the browser:
 - Four tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
-- The Veil Championship campaign: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, 23 missions and 23 Wreck Logs over circuits 1–4 (plus a log per people per circuit), circuit 4's own cut-scene, and the plan for circuits 5–10.
+- The Veil Championship campaign: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, 29 missions and 29 Wreck Logs over circuits 1–5 (plus a log per people per circuit), cut-scenes for circuits 4 and 5, and the plan for circuits 6–10.
 - Garage with persistent upgrades, 16 accomplishments (4 per track), results and prizes.
 - A clear finish line: checkered gate, lap / final-lap / finish banners, and a distance-to-finish bar.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
@@ -267,7 +280,7 @@ Remaining steps:
 - Electron packaging.
 
 **Next ideas:**
-- Campaign circuits 4–10 (Ashfall Belt, Corvane Station, Thrask Minor, Cinder Crown Forge, The Silent Choir, Halcyon Yards, The Veil Heart); see `docs/CAMPAIGN.md`. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
+- Campaign circuits 6–10 (Thrask Minor, Cinder Crown Forge, The Silent Choir, Halcyon Yards, The Veil Heart); see `docs/CAMPAIGN.md`. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
 - Ghost replays.
 - Split-screen.
 - Cosmetic paint and patina options.
