@@ -27,6 +27,8 @@ export interface Obstacle {
   belt?: Belt;
   /** turns with a blast door about the tube's axis: (x, y) is where it sits when the door's angle is 0 */
   door?: Door;
+  /** a name stone in the Hall of Names (Thrask Minor): drawn by the hall, not as debris */
+  stone?: boolean;
 }
 /**
  * A blast door across the tube (Hangar Run): a disc with one wide opening and a hub in the middle, turning about the
@@ -650,11 +652,11 @@ export class Track {
         for (let r = FORK.hub; r < R + 2; r += 6) this.obstacles.push({ id: id++, s: f.s0 + 2, x: Math.cos(a) * r, y: Math.sin(a) * r, r: 5,
           kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: group + i });
       });
-      const a = f.s0 + 70, b = f.s1 - 50;
+      const a = f.s0 + 70, b = f.s1 - 50; // routes start clear of the noses
       for (const rt of f.routes) {
         switch (rt.style) {
           case 'scrap': // packed: something every few lengths, mostly small (a ram plow eats it), now and then a slab
-            for (let s = a; s < b; s += 26 + rand() * 18) {
+            for (let s = a; s < b; s += 30 + rand() * 20) {
               const big = rand() < 0.2, r = big ? 6 + rand() * 3 : 2.8 + rand() * 2.6, [x, y] = this.inRoute(rand, rt, r);
               this.obstacles.push(junk(big ? (rand() < 0.5 ? 'plate' : 'girder') : 'chunk', s, x, y, r, rand() < 0.3 ? 3 + rand() * 4 : 0));
             }
@@ -675,7 +677,7 @@ export class Track {
             for (let s = a + 60, k = 0; s < b; s += 150 + rand() * 30, k++) {
               const rr = FORK.hub + 18 + (k % 2 ? 0.55 : 0.15) * (R - FORK.hub - 30), m = (FORK.wall + 14) / rr;
               const ang = rt.a0 + m + (rt.a1 - rt.a0 - 2 * m) * (0.3 + 0.4 * rand());
-              this.obstacles.push({ ...junk('girder', s, Math.cos(ang) * rr, Math.sin(ang) * rr, 8.5), small: false, spin: 0 });
+              this.obstacles.push({ ...junk('girder', s, Math.cos(ang) * rr, Math.sin(ang) * rr, 8.5), small: false, spin: 0, hidden: true, stone: true }); // drawn as a name stone
             }
             break;
           case 'heavy': // thick air: a little rock, and the drag

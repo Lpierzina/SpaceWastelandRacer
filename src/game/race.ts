@@ -25,6 +25,8 @@ export const FLIGHT = {
   scrapeSpeedKeep: 0.94, scrapeKnock: 22, scrapeDamage: 0.3,
   /** passing this close (beyond contact distance) without touching counts as a near miss */
   nearMissMargin: 6, nearMissBoost: 0.07,
+  /** a near miss also kicks the speed up (units/s, more with the combo), up to this share over top speed; it fades like any overspeed */
+  nearMissKick: 10, nearMissKickCombo: 3, nearMissKickCap: 1.15,
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
@@ -208,7 +210,7 @@ export type RaceEvent =
   | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean }
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
-  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number }
+  | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number; kick: number }
   | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number }
@@ -550,7 +552,10 @@ export class Race {
         const credits = FLIGHT.nearMissCredits * sh.combo;
         sh.credits += credits; sh.styleCredits += credits;
         sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost * (1 + 0.15 * (sh.combo - 1)));
-        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits });
+        // and a kick of speed: threading debris is the fast way through it
+        const cap = sh.st.maxSpeed * sh.aiSpeed * FLIGHT.nearMissKickCap, was = sh.v;
+        if (sh.v < cap) sh.v = Math.min(cap, sh.v + FLIGHT.nearMissKick + FLIGHT.nearMissKickCombo * (sh.combo - 1));
+        this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
       if (sh.ramming) { // shields up: smash debris, shrug off barrels and beams

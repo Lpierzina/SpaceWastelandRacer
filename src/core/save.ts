@@ -19,6 +19,8 @@ export interface Settings {
   raceSpeed: number;
   /** HUD pace notes for the bends ahead and heads-ups before hazard sections */
   cornerCalls: boolean;
+  /** controller rumble (and phone vibration) on near misses, hits and bumps */
+  vibration: boolean;
 }
 
 /** the race speed settings, slowest first */
@@ -76,7 +78,7 @@ export const defaultSettings = (): Settings => ({
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
-  raceSpeed: 0.9, cornerCalls: true,
+  raceSpeed: 0.9, cornerCalls: true, vibration: true,
 });
 
 export const defaultSave = (): SaveData => ({
@@ -154,6 +156,7 @@ export function migrate(raw: unknown): SaveData {
   // saves from before race speed existed fly at the new default (standard); anything unknown does too
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
+  out.settings.vibration = out.settings.vibration !== false;
   return out;
 }
 
