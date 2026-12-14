@@ -2,7 +2,7 @@
 
 The campaign is the main way through the game. You are a new outfit with no fleet, no sponsor and no money, buying your way into the Veil Championship one circuit at a time. Each circuit is a wreck site from the Battle of Lyra's Veil. Racing it earns money and parts. Its missions also recover **Wreck Logs**: short pieces of the story of that battle, building toward the question nobody can answer: *who fired first?*
 
-Content lives in `src/data/campaign.ts` (circuits, missions, logs, speakers), `src/data/factions.ts` (the four peoples, their captions, lines and logs) and `src/data/ships.ts` (prices and trials). The rules are in `src/game/campaign.ts` (pure, unit-tested in `test/campaign.test.ts` and `test/factions.test.ts`). The menus are in `src/ui/campaignScreens.ts`. The opener is `src/render/cutscene.ts` (warships in `src/render/capitalShips.ts`, script in `src/data/cutsceneScript.ts`) with its captions overlay in `src/ui/cutsceneUi.ts`. Circuit cut-scenes have their scripts in `src/data/circuitScenes.ts`; circuit 4's is `src/render/beltCutscene.ts`, built from the Ashfall Belt's own set pieces in `src/render/ashfall.ts`, and circuit 5's is `src/render/corvaneCutscene.ts`, built from Corvane Station's in `src/render/corvane.ts` (the Halcyon courier both use is `src/render/courier.ts`).
+Content lives in `src/data/campaign.ts` (circuits, missions, logs, speakers), `src/data/factions.ts` (the four peoples, their captions, lines and logs) and `src/data/ships.ts` (prices and trials). The rules are in `src/game/campaign.ts` (pure, unit-tested in `test/campaign.test.ts` and `test/factions.test.ts`). The menus are in `src/ui/campaignScreens.ts`. The opener is `src/render/cutscene.ts` (warships in `src/render/capitalShips.ts`, script in `src/data/cutsceneScript.ts`) with its captions overlay in `src/ui/cutsceneUi.ts`. Circuit cut-scenes have their scripts in `src/data/circuitScenes.ts`; circuit 4's is `src/render/beltCutscene.ts`, built from the Ashfall Belt's own set pieces in `src/render/ashfall.ts`, circuit 5's is `src/render/corvaneCutscene.ts`, built from Corvane Station's in `src/render/corvane.ts`, and circuit 6's is `src/render/thraskCutscene.ts`, using Thrask Minor's materials from `src/render/thrask.ts` (the Halcyon courier both use is `src/render/courier.ts`).
 
 ## Wasters
 
@@ -18,7 +18,7 @@ Keep it affectionate and defiant: outsiders use it as an insult, wasters use it 
 
 - **Choose your people.** The first time you open Campaign you pick who you fly for: the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir (see *Your people* below). You can change later from the map; circuits, ships and credits carry over.
 - **Opening.** Then a 36-second cut-scene plays (skippable), told your people's way: the standoff at Lyra's Veil, the volley, Nyla Vos ejecting without K-7, the Thrask torpedo that breaks the Dauntless in two, and the salvagers who came after. Five short cards follow: wreck racing, controls for your device, earning credits, winning ships, and buying in. Both can be replayed from the campaign map.
-- **Circuit cut-scenes.** A circuit can open with its own cut-scene, played the first time you enter it (after paying the fee) and replayable from its circuit screen. Circuits 4 and 5 have one: *Ring Nine* and *The Inquiry* (below).
+- **Circuit cut-scenes.** A circuit can open with its own cut-scene, played the first time you enter it (after paying the fee) and replayable from its circuit screen. Circuits 4, 5 and 6 have one: *Ring Nine*, *The Inquiry* and *Heavy Iron* (below).
 - **Entry fees.** Each circuit costs an entry fee paid to the Veil Court. Circuit 1 is free. A circuit goes on sale once the one before it is claimed.
 - **The grid.** Each circuit has its own field of 6 to 8 rivals (`CircuitDef.field`): some of the four legends, plus pilots from `src/data/rivals.ts` who belong there. Ring 9's riggers race the Ashfall Belt; Coalition patrol pilots race Jadeheart; Halcyon's works driver, Cade Sterling "Aurelian", turns up from circuit 3 as the company starts to take an interest. At Corvane Station the honour guard races: five of the eight on the grid fly the Pink Phantom (Nyla, Rapier, Vesper, Picket, Lancer). A racer a mission says to beat is always on that circuit's grid. Your ship is painted in your people's colours, and every rival in their own.
 - **Claim race.** Every circuit has one claim race: finish on the podium. Winning it claims the circuit, opens the next one for purchase, and recovers your people's own Wreck Log for that circuit.
@@ -67,17 +67,17 @@ The Phantom costs more than all of Corvane Station's missions pay, so most pilot
 | 3 | Jadeheart Siege | Jadeheart, gas giant orbit | ₡8,000 | **built** (Track 03) | The battle never stopped: automated batteries, the Crossfire, the Iron Psalm, distress beacons. |
 | 4 | Ashfall Belt | Mining Ring 9 | ₡12,000 | **built** (Track 04) | Vex's home ring and Thrask-built machinery: the Ore Line's buckets, seven crusher gates, an ash storm whose wind shoves you and blanks the minimap, the mass driver, the smelter, Ring 9 itself. Ram Charge country. |
 | 5 | Corvane Station | Coalition naval anchorage | ₡16,000 | **built** (Track 05) | Nyla's home port, above an ocean world: docking spines, a hangar run through turning blast doors, tractor beams that drag you to the wall, the Admiralty Archive, a picket line, the launch catapult. Half the grid flies pink. Phase Dash country, and the Phantom's trial. |
-| 6 | Thrask Minor | Hegemony heavyworld, 3.1 g | ₡20,000 | planned | Grokk's homeworld: a low-orbit run where heavy gravity drags you toward the planet, and his family's hauler yards. |
+| 6 | Thrask Minor | Hegemony heavyworld, 3.1 g | ₡20,000 | **built** (Track 06) | Grokk's homeworld and the Clan Marr hauler yards. **Iron Haulers only** (the clans lend you one). Four forks with ten routes, each fork with a short way and a safe way; the locals shove. Clan purse ×2.5, the richest race in the Championship. |
 | 7 | Cinder Crown Forge | Corona of Lyra B | ₡25,000 | planned | The titan Cinder Crown, towed into a star's corona and still burning; solar flares sweep the course in waves. |
 | 8 | The Silent Choir | Interceptor graveyard | ₡30,000 | planned | Thirty-nine dead interceptors still networked to Node 0; their turrets track the leader. K-7's past. |
 | 9 | Halcyon Yards | Halcyon Drive Systems shipyard | ₡36,000 | planned | A live shipyard: construction gantries, a moving assembly line, welding arcs. The people who sold guns to both sides. |
 | 10 | The Veil Heart | Championship final | ₡45,000 | planned | The centre of the battlefield, where the first shot was fired; the Dauntless's missing bridge. Win here and you win the Veil. |
 
-Fees rise steadily. A podium finish pays ₡1,500 to ₡5,000 plus salvage, and the first four circuits' missions pay ₡800 to ₡4,500 each, so every new circuit takes a few races of earning. Players who also spend in the Garage have to choose.
+Fees rise steadily. A podium finish pays ₡1,500 to ₡5,000 plus salvage (×2.5 on Thrask Minor, with its clan purse), and the first four circuits' missions pay ₡800 to ₡4,500 each, so every new circuit takes a few races of earning. Players who also spend in the Garage have to choose.
 
 ## Story spine
 
-What the campaign reveals, circuit by circuit. Circuits 1 to 4 are written and in the game. The shared logs (from missions) tell the same story whatever your people; your people's logs (from claim races) come at it from their side.
+What the campaign reveals, circuit by circuit. Circuits 1 to 6 are written and in the game. The shared logs (from missions) tell the same story whatever your people; your people's logs (from claim races) come at it from their side.
 
 1. **The Open Qualifier.** Why wreck racing exists (Veil Court Ruling 1-001: first ship to the wreck owns it). Vex's union card: he lost his arm stripping the Dauntless, and his claim was denied. Nyla's flight recorder: she ejected, and K-7 told her it had been an honour to aim for her. Pip's notebook. The Scrap Comet's build sheet. STARBREAK-2's wreck: guns never fired.
 2. **Titan's Fall.** Captain Ferreira of the Sovereign: nobody wanted to start it. Grokk's hauler manifest: he towed pods from both sides and was demoted for it. Nyla's Halcyon sponsor contract forbids her to talk about STARBREAK's fire-control supplier. The Unbroken Oath's black box: the weapons lock came from the Coalition fighters, all at once, not from their ships. A Gun Deck turret serviced by Halcyon the night before the battle.
@@ -112,7 +112,38 @@ What the campaign reveals, circuit by circuit. Circuits 1 to 4 are written and i
    | 33.6–38.4 s | Gates light up pink; Nyla leads the grid past the camera, the station behind | CIRCUIT 05 · CORVANE STATION |
 
    Each people retells two lines: the Belt never got through the front gate, and Vex's statement is in the sealed annex too; the Coalition was taught not to ask about the other half of the fleet, and knows Annex B said her guns were cold; the Thrask say Tuvak offered the inquiry his recordings and no Thrask ship has docked here in twelve years; the Choir say the inquiry examined the guns but not the song.
-6. **Thrask Minor.** *Planned.* The Thrask side: Admiral Tuvak's family, the pods Grokk saved, the Hegemony's own inquiry, which blamed "the Coalition machines".
+6. **Thrask Minor.** Ruling 6-031: on Thrask Minor contact between hulls is permitted (the stewards are all Thraskan), and the clans refused the Admiralty's request to keep the race out of the Hall of Names. Clan Marr's yard book: Hull 4471 and nineteen others were requisitioned with their crews, Grokk among them at twenty-two, and paid in war bonds that were cancelled; 4471 came home towing eleven lifeboats, none of them Thrask. SLAG's breakers' tally: the Iron Psalm's fire-control cores carry a Halcyon plate and were sold, through the same Belt broker, to the Hegemony in the first place ("we bought our own guns back"). Vesh Tuvak, the admiral's granddaughter, writes to Nyla: our inquiry blamed your machines; ours were the same machines. Win at home and you read the stone nobody reads: the Hegemony's finding, and Appendix 4, sealed "for the pride of the fleet": its own batteries were harmony-linked too, and fired in concert within four seconds. Witness list: G. Marr. Not called.
+
+   **The grid.** Everyone flies an Iron Hauler (`TrackDef.hull`): Grokk and the local scrap-iron haulers (Oath, Slag, Kettle, Bolt, Girder, plus Anvil and Ironjaw), each in their own clan's paint and stats. A legend or campaign rival who normally flies something else is put into a Hauler in their own colours (`inHull` in `src/game/campaign.ts`); Quick Race on Thrask Minor does the same. Every c6 mission is flown in a Hauler: your own if you have bought one, otherwise a clan loaner. On `brawl` tracks aggressive AI pilots lean into whoever is alongside them.
+
+   **The money.** `TrackDef.purse` multiplies the prize money: Thrask Minor's clan purse is ×2.5, so a win there pays more than any other race, and its missions pay ₡6,000 to ₡12,000.
+
+   | Mission | Goals | Reward |
+   |---|---|---|
+   | Clan Marr Claim (claim) | podium | ₡9,000 |
+   | Yard Rat | 8 shortcuts + podium | ₡7,000 + Engine |
+   | Every Way Home | fly 8 different routes in one race | ₡6,000 + Nanites |
+   | Love Taps | Ram Charge mastery 8 + finish ahead of Slag | ₡6,500 |
+   | The Oath's Colours | finish ahead of Oath with the hull above 50% | ₡7,500 |
+   | Homeworld | win | ₡12,000 |
+
+   New goal types: `shortcuts` (short routes taken through the forks) and `routes` (different routes flown).
+
+   **Heavy Iron**, circuit 6's cut-scene (about 42 seconds, a look into Grokk's world and where it sat in the war):
+
+   | Time | Shot | Caption (base) |
+   |---|---|---|
+   | 0–4.6 s | High over the Clan Marr yards, the heavyworld's amber air below | THRASK MINOR · 3.1 G |
+   | 4.6–9.2 s | Along the slipways: haulers being built, gantries riding the rails, welding sparks | A heavyworld. The air can crush a hull, so the Thrask learned to build hulls it can't. |
+   | 9.2–13.8 s | Down one slipway, under the gantry, the CLAN MARR YARDS sign above | Clan Marr has built haulers here for nine hundred years. Tugs, ore-movers, lifeboat towers. |
+   | 13.8–18.4 s | A grey convoy of drafted haulers lifting off for a Hegemony warship | When the Hegemony sailed for Lyra's Veil, it took the haulers too, and drafted their crews. |
+   | 18.4–23 s | Grokk's green tug holding station alone; the battle flashing far off | Grokk Marr was twenty-two. A Logistics Corps tug: no guns, a tow line, orders to wait. |
+   | 23–27.6 s | The tug crawling out of the wreck, towing lifeboats on glowing lines, blue ones and red ones | When the guns stopped, he towed lifeboats out of the wreckage for three days. Both sides' lifeboats. |
+   | 27.6–32.2 s | The Hall of Names: name stones, the admiral's statue, FINDING · COALITION MACHINES FIRED FIRST | The Hegemony's inquiry found that the Coalition's machines fired first. The matter was closed. |
+   | 32.2–37 s | A Halcyon courier's cyan crates floating into a Hegemony hull: FIRE CONTROL · HALCYON, APPENDIX 4 · SEALED | It never asked who sold the Hegemony its own guns, or why they sang the same song. |
+   | 37–42.4 s | The clan's gates light green; the local haulers come through shoving each other, sparks flying | CIRCUIT 06 · THRASK MINOR |
+
+   Each people retells two lines: the Belt says the bonds were cancelled and that the Belt knows which broker sold the guns; the Coalition says he towed six hundred and twelve of theirs and the Admiralty took the credit; the Thrask call it home and say they carved the finding in the Hall but not Appendix 4; the Choir says his tug had no guns, which is the only reason it did not sing.
 7. **Cinder Crown Forge.** *Planned.* Someone towed a titan into a star to melt the evidence inside it. A Halcyon salvage contract.
 8. **The Silent Choir.** *Planned.* The thirty-nine are still listening for Node 0. Node 0's last order. Why K-7 did not fire: Nyla was asleep, and K-7 would not fire without her.
 9. **Halcyon Yards.** *Planned.* Halcyon sold the Choir to the Coalition and the counter-fire systems to the Hegemony. A war was good business. Nyla tears up the contract.
