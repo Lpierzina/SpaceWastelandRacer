@@ -7,6 +7,7 @@ import { bannerTexture, checkerTexture, flagTexture, windowTexture } from './tex
 import { THEMES, type ThemePalette } from './themes';
 import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
 import { disposeTree } from './dispose';
+import { anchorage, blastDoors, catapult, corvaneMaterials, dockingSpines, mooredFleet, tractorField, PINK, type CorvaneMaterials } from './corvane';
 import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
 import type { Crusher } from '../game/track';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -56,6 +57,8 @@ export class World {
   /** moving set pieces (Ashfall Belt): updated every frame with race time */
   private animators: Animator[] = [];
   private beltMats: BeltMaterials | null = null;
+  private corv: CorvaneMaterials | null = null;
+  private low = false;
   /** a crusher's jaws just slammed shut (for sound and camera shake) */
   onSlam: ((c: Crusher, distance: number) => void) | null = null;
   private slamFrom = { s: 0 };
@@ -70,6 +73,8 @@ export class World {
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
     this.pal = THEMES[track.def.theme]; this.env = env;
     if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
+    if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
+    this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
     this.buildBendBoards();
@@ -367,6 +372,13 @@ export class World {
       }
       return;
     }
+    const corv = this.corv;
+    if (corv) {
+      // Corvane Station: a working anchorage, no wrecks. The hub off the start straight, the fleet at anchor.
+      if (tr.def.anchorage) this.addPiece(anchorage(tr, tr.def.anchorage.at / tr.def.points.length * tr.length, corv, this.glowTex, rand, this.low));
+      this.group.add(mooredFleet(tr, this.glowTex, rand, this.low));
+      return;
+    }
     const ash = this.beltMats;
     if (ash) {
       // the Ashfall Belt: its rocks, Mining Ring 9 (the track threads it), and wrecks being cut up for scrap
@@ -400,6 +412,13 @@ export class World {
         this.group.add(gunDeck(tr, sec, tr.barrels.filter(b => b.s >= sec.s0 && b.s <= sec.s1), wreckMaterials(61, this.env), this.glowTex, rand));
         continue;
       }
+      const corv = this.corv;
+      if (corv) {
+        if (sec.kind === 'doors') { this.addPiece(blastDoors(tr, sec, tr.doors.filter(d => d.s >= sec.s0 && d.s <= sec.s1), corv, this.glowTex)); continue; }
+        if (sec.kind === 'tractor') { this.addPiece(tractorField(tr, sec, tr.tractors.filter(t => t.s >= sec.s0 && t.s <= sec.s1), corv, this.glowTex)); continue; }
+        if (sec.kind === 'shards' && sec.theme === 'spines') this.group.add(dockingSpines(tr, sec, corv, this.glowTex, rand));
+        if (sec.kind === 'ionRail' && sec.theme === 'catapult') { this.addPiece(catapult(tr, sec, corv, this.glowTex)); continue; }
+      }
       if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand)); continue; }
       const ash = this.beltMats ?? (this.beltMats = beltMaterials(this.env));
       if (sec.kind === 'tunnel' && sec.theme === 'conveyor') { this.addPiece(oreLine(tr, sec, tr.conveyors.filter(b => b.s >= sec.s0 && b.s <= sec.s1), ash, this.glowTex, rand)); continue; }
@@ -418,7 +437,8 @@ export class World {
       if (sec.kind === 'tunnel') {
         // CSV Dauntless: the track runs through the inside of its broken hull
         const step = 22, n = Math.ceil((sec.s1 - sec.s0) / step), frigate = sec.theme === 'frigate';
-        const mat = frigate ? this.frigateMaterial() : this.hullMaterial(5, [3, 1]);
+        const archive = sec.theme === 'archive' && this.corv; // Corvane: the Admiralty archive, white halls lit pink
+        const mat = archive ? this.corv!.hull : frigate ? this.frigateMaterial() : this.hullMaterial(5, [3, 1]);
         const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * 4);
         const W = R * 2 + 16;
         let k = 0;
@@ -444,14 +464,14 @@ export class World {
           tr.toWorld(s, (rand() - 0.5) * 30, R + 20 + rand() * 20, b.position); frameQuat(tr, s, b.quaternion); this.group.add(b);
         }
         for (const s of [sec.s0, sec.s1]) {
-          const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff6a20, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+          const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: archive ? 0x7fb8ff : 0xff6a20, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
           tr.toWorld(s, 0, 0, f.position); f.scale.setScalar(R * 4.5); this.group.add(f);
         }
         // interior strip lights
         const lp: number[] = [];
         for (let s = sec.s0; s < sec.s1; s += 7) for (const [x, y] of [[R + 5, R + 5], [-R - 5, R + 5], [R + 5, -R - 5], [-R - 5, -R - 5]]) { tr.toWorld(s, x * 0.98, y * 0.98, _p); lp.push(_p.x, _p.y, _p.z); }
         const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: frigate ? 0x9affd0 : 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+        this.group.add(new THREE.Points(lg, new THREE.PointsMaterial({ color: archive ? PINK : frigate ? 0x9affd0 : 0xffa040, size: 3, map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
       }
       if (sec.kind === 'veil') {
         const cloud = sec.theme === 'cloud'; // Jadeheart's upper atmosphere: green cloud tops lit by lightning

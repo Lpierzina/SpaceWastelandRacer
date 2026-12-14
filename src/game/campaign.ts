@@ -26,6 +26,9 @@ export interface RunSummary {
   /** hits in the Crusher Gates and the Ash Storm (Ashfall Belt) */
   crusherHits: number;
   stormHits: number;
+  /** hits in the Hangar Run's blast doors and the Tractor Field (Corvane Station) */
+  doorsHits: number;
+  tractorHits: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -77,9 +80,9 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
 export interface Check { text: string; ok: boolean; got: string }
 
 type CleanSection = Extract<Objective, { kind: 'sectionClean' }>['section'];
-const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm' };
+const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field' };
 const sectionHits = (r: RunSummary, s: CleanSection) =>
-  s === 'crossfire' ? r.crossfireHits : s === 'gunDeck' ? r.gunDeckHits : s === 'crusher' ? r.crusherHits : r.stormHits;
+  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits })[s] ?? 0;
 
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {

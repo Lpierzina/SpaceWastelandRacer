@@ -36,7 +36,7 @@ export type Objective =
   /** the ability did its job this many times (slingshots, rivals jammed, things smashed or shoved, obstacles phased through) */
   | { kind: 'mastery'; min: number }
   | { kind: 'smashed'; min: number }
-  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' };
+  | { kind: 'sectionClean'; section: 'crossfire' | 'gunDeck' | 'crusher' | 'storm' | 'doors' | 'tractor' };
 
 export interface MissionDef {
   id: string;
@@ -89,9 +89,10 @@ export const CIRCUITS: CircuitDef[] = [
   { id: 'c4', n: 4, name: 'Ashfall Belt', place: 'Mining Ring 9', color: '#ff9a5a', track: 'track04', fee: 12000, field: ['vex', 'grokk', 'anvil', 'rivet', 'jackal', 'aurelian', 'twelve'],
     blurb: 'Vex\'s home ring: ore-conveyor tunnels, crusher gates and an ash storm that eats your sensors. Win here and Grokk\'s Iron Hauler is yours to buy.',
     intro: { speaker: 'vex', text: 'Welcome to Ring 9. My ring. Every wreck the Veil ever coughed up came through here to be broken: ore lines, crushers, smelters, and an ash storm that eats your sensors for breakfast. Last week somebody burned our salvage exchange, and twelve years of sale records with it. The Court says the race goes ahead. So: mind the crushers, mind the ash, and if anyone asks, Pip is not entered in this race.' } },
-  { id: 'c5', n: 5, name: 'Corvane Station', place: 'Coalition naval anchorage', color: '#ff7fb8', fee: 16000,
-    blurb: 'Nyla\'s home port: docking spines, a hangar run, and the archive that holds the inquiry into the Veil.',
-    intro: { speaker: 'nyla', text: 'They held the inquiry here. Twelve days, no witnesses called. Race well and the archive guards look the other way.' } },
+  { id: 'c5', n: 5, name: 'Corvane Station', place: 'Coalition naval anchorage', color: '#ff7fb8', track: 'track05', fee: 16000,
+    field: ['nyla', 'rapier', 'vesper', 'picket', 'lancer', 'k7', 'vex', 'ironjaw'],
+    blurb: 'Nyla\'s home port: docking spines, blast doors, tractor beams, and the archive that holds the inquiry into the Veil. Half the grid flies pink. Win here and the Pink Phantom is yours to buy, if you can afford her.',
+    intro: { speaker: 'nyla', text: 'Corvane. I learned to fly off that catapult. They held the inquiry here: twelve days, no witnesses called, and the finding was that my ship fired first. Half this grid flies Phantoms, and the honour guard has been told what I am. Mind the blast doors, they don\'t stop turning for anyone. And if the archive patrol looks the other way, don\'t ask why.' } },
   { id: 'c6', n: 6, name: 'Thrask Minor', place: 'Hegemony heavyworld, 3.1 g', color: '#b5d45a', fee: 20000,
     blurb: 'Grokk\'s homeworld. A low-orbit run through crushing air and his family\'s hauler yards.',
     intro: { speaker: 'grokk', text: 'Thirty-one cousins will be watching. Eleven of them are betting against you. I am not.' } },
@@ -158,9 +159,9 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c3-psalm', circuit: 'c3', name: 'Iron Psalm', speaker: 'nyla',
     brief: 'The Iron Psalm is still shooting at the ghosts of my squadron. Fly it the way we used to: no tricks, no ability, hull above 40%.',
     goals: [{ kind: 'noAbility' }, { kind: 'hull', min: 0.4 }], reward: { credits: 3000 }, log: 'unsent-letter' },
-  { id: 'c3-phantom', circuit: 'c3', name: 'Phantom Trial', speaker: 'nyla', ship: 'phantom', loaner: true,
-    brief: 'Fine. You can borrow her. Phase Dash straight through six pieces of debris or beams in one race, and I\'ll tell Halcyon to sell you one. They\'ll charge you everything you have.',
-    goals: [{ kind: 'mastery', min: 6 }], reward: { credits: 2000 }, log: 'halcyon-test' },
+  { id: 'c3-phantom', circuit: 'c3', name: 'Wing Check', speaker: 'nyla',
+    brief: 'Imani Rook flew my wing at the Veil. PICKET, now. She thinks I\'ve gone soft racing for Halcyon. Show her what my wingman flies like: finish ahead of her, and thread eight gates dead centre on the way. If you want to borrow my Phantom one day, start here.',
+    goals: [{ kind: 'beat', racer: 'picket' }, { kind: 'perfectGates', min: 8 }], reward: { credits: 2500 }, log: 'halcyon-test' },
   { id: 'c3-ghost', circuit: 'c3', name: 'Crossfire Ghost', speaker: 'nyla', ship: 'phantom',
     brief: 'Your own Phantom. Now fly the Crossfire the way I used to: win the race, and take no hits in the Crossfire. Not one.',
     goals: [{ kind: 'sectionClean', section: 'crossfire' }, { kind: 'place', max: 1 }], reward: { credits: 5000 }, log: 'node-zero' },
@@ -183,6 +184,25 @@ export const MISSIONS: MissionDef[] = [
   { id: 'c4-demo', circuit: 'c4', name: 'Demolition Run', speaker: 'grokk', ship: 'hauler',
     brief: 'Your own Hauler! Grokk is so proud. Ring 9 has too much ore lying around and the buckets never stop coming. Smash fifteen things in one race. Grokk will bring snacks.',
     goals: [{ kind: 'smashed', min: 15 }], reward: { credits: 3500 }, log: 'line4-still' },
+  // ---------------------------------------------------------------- 5 · Corvane Station
+  { id: 'c5-claim', circuit: 'c5', name: 'Anchorage Claim', claim: true, speaker: 'court',
+    brief: 'Claim race, Corvane Station. The Admiralty has lent the Court its anchorage and asked that the race not stop near the archive. The Court has noted the request. Podium finish validates your license for Thrask Minor.',
+    goals: [{ kind: 'place', max: 3 }], reward: { credits: 5500 }, log: 'ruling-5-007' },
+  { id: 'c5-phantom', circuit: 'c5', name: 'Phantom Trial', speaker: 'nyla', ship: 'phantom', loaner: true,
+    brief: 'This is my home port, so you fly my Phantom here or nowhere. Phase straight through six things in one race: doors, plates, beams, whatever turns up. And WIN. In front of the honour guard. Win, and I\'ll tell Halcyon to sell you one. Fair warning: they\'ve put the price up since I asked. They don\'t want wasters flying her.',
+    goals: [{ kind: 'mastery', min: 6 }, { kind: 'place', max: 1 }], reward: { credits: 3000 }, log: 'phantom-pricing' },
+  { id: 'c5-doors', circuit: 'c5', name: 'Hangar Rat', speaker: 'vex',
+    brief: 'Rigged on a carrier\'s hangar deck for a year, me. Those doors cycle on a clock, waster, they don\'t care who\'s in the way. Read the gap, not the door. No hits in the Hangar Run and a podium, and I\'ll tell you what came through those doors the night after the battle.',
+    goals: [{ kind: 'sectionClean', section: 'doors' }, { kind: 'place', max: 3 }], reward: { credits: 4000, part: 'thrusters' }, log: 'hangar-door-log' },
+  { id: 'c5-archive', circuit: 'c5', name: 'Records Request', speaker: 'pip',
+    brief: 'I filed a records request with the Admiralty Archive! For the inquiry! They said it\'s sealed. So I filed another one. They said a records request needs a sponsor with a podium at Corvane. That\'s you. Score ten near misses and finish on the podium, so they can\'t say no. They\'ll say no anyway. But then I\'ll know.',
+    goals: [{ kind: 'nearMisses', min: 10 }, { kind: 'place', max: 3 }], reward: { credits: 3000, part: 'boost' }, log: 'archive-index' },
+  { id: 'c5-guard', circuit: 'c5', name: 'Choir Practice', speaker: 'k7', ship: 'drone',
+    brief: 'The honour guard flies Phantoms. Each one has a phase emitter. Each emitter is tuned to the harmony link: my old song. Bring your own Echo Drone, rookie, and jam five of them in one race. Beat RAPIER across the line. I calculate the Admiralty will not enjoy this. I will.',
+    goals: [{ kind: 'mastery', min: 5 }, { kind: 'beat', racer: 'rapier' }], reward: { credits: 5000 }, log: 'choir-register' },
+  { id: 'c5-home', circuit: 'c5', name: 'Homecoming', speaker: 'nyla', ship: 'phantom',
+    brief: 'Your own Phantom. In my home port. They never let me give evidence, so let\'s give them some: win, and take three hits or fewer. Fly it like the inquiry is watching. It is.',
+    goals: [{ kind: 'place', max: 1 }, { kind: 'maxHits', max: 3 }], reward: { credits: 7000 }, log: 'sealed-annex' },
 ];
 
 export const LOGS: LogDef[] = [
@@ -232,6 +252,18 @@ export const LOGS: LogDef[] = [
     text: 'Account: HDS field support. Task: process 40 crates through Line 4 jaws. Instructions: no inventory, no Union inspector, crusher logs off. Operator note, in pencil: "The crates were humming when they went in. All the same note. They stopped when the jaws closed. I am not working nights any more."' },
   { id: 'line4-still', circuit: 'c4', title: 'Security Still · Line 4, 03:12', source: 'Ring 9 dock camera, recovered by Grokk',
     text: 'One frame from the night the exchange burned. Docked at Line 4: a courier, white hull, gold trim, no transponder. Crates going in, empty crates coming out. On the courier\'s flank, half scraped off: the Halcyon wing. Grokk found the camera in a bucket of ore. He says the bucket found him.' },
+  { id: 'ruling-5-007', circuit: 'c5', title: 'Veil Court Ruling 5-007', source: 'Veil Court, sitting at Corvane Station',
+    text: 'The Coalition Admiralty has lent its anchorage for the fifth circuit, on three conditions: no race traffic within two kilometres of the Admiralty Archive, no broadcast of the archive annex, and no entry for Lt. N. Vos. The Court accepts the first two. On the third: Ruling 1-001 does not ask who a pilot used to be. Lt. Vos is entered. The Admiralty has withdrawn the condition. It has not withdrawn the honour guard.' },
+  { id: 'phantom-pricing', circuit: 'c5', title: 'Price Notice · PINK PHANTOM', source: 'Halcyon Racing Division, sales',
+    text: 'Effective immediately, civilian Phantom hulls are listed at 28,000 credits, up from 16,000. Reason given to the press: "materials". Reason given internally: "The phase emitter is a harmony-link derivative. Every unit sold to a claim racer is one more unit we cannot account for when someone opens it up. Price accordingly." Handwritten on the copy Nyla left in your cockpit: "Buy her anyway."' },
+  { id: 'hangar-door-log', circuit: 'c5', title: 'Door Log · Hangar Deck 3', source: 'Corvane Station, automated door controller',
+    text: 'Day 2 after Lyra\'s Veil, 03:40. Doors cycled for: unregistered courier, white hull, gold trim. Authority: ADMIRALTY, code withheld. Cargo in: 40 crates, labelled HARMONY CORES, RETURNED FOR ANALYSIS. Cargo out: 0. Day 14, 02:10: doors cycled for the same courier. Cargo out: 40 crates, to HDS field support. Analysis on file: none. Vex says the controller kept the log because nobody thought to tell it not to.' },
+  { id: 'archive-index', circuit: 'c5', title: 'Index Card · Inquiry 7-VEIL', source: 'Admiralty Archive, public index',
+    text: 'BOARD OF INQUIRY into the loss of the 7th Fleet at Lyra\'s Veil. Sat: 12 days. Witnesses called: 0. Witnesses requesting to give evidence: 1 (Lt. N. Vos, STARBREAK-2). Request: denied, "witness has a personal interest". Finding: published. Annex: SEALED, 99 YEARS. Records requests on file: 1 (P. Corrado, age 14). Status: under review. In Pip\'s writing, on the back of the printout: "they never even asked her."' },
+  { id: 'choir-register', circuit: 'c5', title: 'Equipment Register · The Choir', source: 'Admiralty Archive, fleet equipment register',
+    text: 'Fire-control intelligences, 7th Fleet interceptor wing: 40 units, serials CH-01 to CH-40. Supplier: Halcyon Drive Systems. Command node: NODE 0, aboard the flagship. Node 0 supplier: [this field is listed HALCYON PROPRIETARY, NOT FOR INQUIRY]. Node 0 firmware updated: the night before the battle, by HDS field support. K-7 read the register twice, then asked you to read it aloud. It wanted to hear it in someone else\'s voice.' },
+  { id: 'sealed-annex', circuit: 'c5', title: 'Inquiry Finding · Annex Summary', source: 'Admiralty Archive, sealed annex (copied)',
+    text: 'The Board finds that the first shot at Lyra\'s Veil was fired by interceptor STARBREAK-2, Lt. N. Vos. Evidence relied upon: the fire-control log of STARBREAK-2, as supplied by Halcyon Drive Systems. Evidence not examined: STARBREAK-2\'s guns (not recovered); Node 0 (proprietary). Recommendation: no further inquiry. Somebody slid this copy under Nyla\'s door the night you won. On the back, unsigned, in an honour-guard pen: "her guns were full. we checked."' },
 ];
 
 export const circuitById = (id: string) => CIRCUITS.find(c => c.id === id);

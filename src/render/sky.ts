@@ -141,8 +141,45 @@ vec3 ashSky(vec3 d) {
   col += vec3(1.0, 0.85, 0.75) * star(d, 300.0, 0.997) * (1.0 - smoke) * (1.0 - band * 0.8);
   return col;
 }
+// Corvane: clean, cold navy space over the blue-white ocean world the anchorage orbits. Its night side glitters with
+// coastal cities; a hard white-blue sun; far off, the pink smudge of Lyra's Veil, where the fleet went to die.
+uniform vec3 uWorld;
+vec3 corvaneSky(vec3 d) {
+  vec3 col = vec3(0.006, 0.010, 0.028);
+  col += vec3(0.03, 0.06, 0.14) * smoothstep(0.42, 0.85, fbm(d * 2.0 + 17.0));
+  vec3 V = normalize(vec3(-0.75, 0.32, 0.58));                  // Lyra's Veil, far away
+  float vd = max(0.0, dot(d, V));
+  float veil = pow(vd, 10.0) * (0.4 + 0.9 * fbm(d * 6.0 + 3.0));
+  col += vec3(0.75, 0.2, 0.5) * veil * 0.55 + vec3(0.4, 0.15, 0.6) * pow(vd, 3.0) * 0.08;
+  col += vec3(0.85, 0.92, 1.0) * star(d, 320.0, 0.9955);
+  col += vec3(0.7, 0.8, 1.0) * star(d, 900.0, 0.991) * 0.4;
+  vec3 S = normalize(uCore);
+  float sd = max(0.0, dot(d, S));
+  col += vec3(0.9, 0.95, 1.0) * pow(sd, 900.0) * 3.0 + vec3(0.6, 0.8, 1.0) * pow(sd, 40.0) * 0.35 + vec3(0.3, 0.5, 0.9) * pow(sd, 5.0) * 0.06;
+  vec3 C = normalize(uWorld); const float WR = 0.55;
+  float b = dot(d, C), disc = WR * WR - (1.0 - b * b);
+  if (disc > 0.0 && b > 0.0) {
+    vec3 X = d * (b - sqrt(disc)), N = normalize(X - C);
+    float land = smoothstep(0.52, 0.6, fbm(N * 4.0 + 2.0));
+    float cloud = smoothstep(0.5, 0.75, fbm(N * 7.0 + vec3(fbm(N * 3.0) * 2.0)));
+    vec3 sea = mix(vec3(0.02, 0.10, 0.28), vec3(0.05, 0.22, 0.45), fbm(N * 12.0));
+    vec3 pc = mix(sea, mix(vec3(0.22, 0.3, 0.2), vec3(0.6, 0.62, 0.58), fbm(N * 16.0)), land);
+    pc = mix(pc, vec3(0.92, 0.95, 1.0), cloud * 0.85);
+    float lam = dot(N, S), day = smoothstep(-0.1, 0.4, lam), mu = max(0.0, dot(N, -d));
+    vec3 lit = pc * (0.03 + 1.2 * day) * (0.5 + 0.5 * pow(mu, 0.4));
+    float city = star(N, 260.0, 0.93) * land * (1.0 - cloud) * (1.0 - day);
+    lit += vec3(1.0, 0.75, 0.45) * city * 0.9;
+    lit += vec3(0.35, 0.65, 1.0) * pow(1.0 - mu, 3.0) * (0.15 + 0.85 * day);
+    col = lit;
+  } else {
+    float ang = acos(clamp(b, -1.0, 1.0)), edge = asin(WR);
+    col += vec3(0.3, 0.6, 1.0) * exp(-max(0.0, ang - edge) * 26.0) * step(edge, ang) * step(0.0, b) * 0.6;
+  }
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
+  if (uTheme > 3.5) { gl_FragColor = vec4(corvaneSky(d), 1.0); return; }
   if (uTheme > 2.5) { gl_FragColor = vec4(ashSky(d), 1.0); return; }
   if (uTheme > 1.5) { gl_FragColor = vec4(gasSky(d), 1.0); return; }
   if (uTheme > 0.5) { gl_FragColor = vec4(goldSky(d), 1.0); return; }
@@ -171,10 +208,15 @@ export const CORE_DIR = new THREE.Vector3(0.6, 0.35, -0.7).normalize();
 /** Jadeheart, the gas giant of Track 03 (sky direction) */
 export const PLANET_DIR = new THREE.Vector3(-0.2, 0.08, -0.98).normalize();
 
-/** Render a sky (0 = Lyra nebula, 1 = Aurum gold dust, 2 = Jadeheart gas giant, 3 = Ashfall Belt) into a cubemap once; returns it for scene.background and lighting. */
-export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: 0 | 1 | 2 | 3 = 0): THREE.CubeTexture {
+/** Corvane, the ocean world under the anchorage (Track 05; sky direction) */
+export const WORLD_DIR = new THREE.Vector3(0.1, -0.62, -0.78).normalize();
+/** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane */
+export type SkyId = 0 | 1 | 2 | 3 | 4;
+
+/** Render a sky into a cubemap once; returns it for scene.background and lighting. */
+export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
   const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR } } });
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR } } });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));
   const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cam = new THREE.CubeCamera(0.1, 100, rt);

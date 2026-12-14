@@ -7,7 +7,7 @@ import type { Track } from '../game/track';
 import type { Race, RaceEvent, Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
-import { makeSky, CORE_DIR } from './sky';
+import { makeSky, CORE_DIR, type SkyId } from './sky';
 import { glowTexture } from './textures';
 import { buildShip, disposeShip, type ShipModel } from './shipMesh';
 import { World } from './world';
@@ -136,8 +136,8 @@ export class GameView {
     if (!pal.dust && this.dust) { this.scene.remove(this.dust.points); this.dust.dispose(); this.dust = null; }
   }
 
-  /** Sky cube and environment map for a backdrop (0 nebula, 1 gold dust, 2 gas giant, 3 ash belt), built on first use and kept. */
-  backdrop(theme: 0 | 1 | 2 | 3) {
+  /** Sky cube and environment map for a backdrop (see SkyId), built on first use and kept. */
+  backdrop(theme: SkyId) {
     let sk = this.skies.get(theme);
     if (!sk) {
       const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);

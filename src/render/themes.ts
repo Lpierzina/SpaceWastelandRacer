@@ -1,8 +1,9 @@
 import type { TrackTheme } from '../data/trackTypes';
+import type { SkyId } from './sky';
 
 /** Colours and lighting for a track's backdrop. Gameplay colours (gates, boost pads, hazards) stay the same everywhere. */
 export interface ThemePalette {
-  sky: 0 | 1 | 2 | 3;
+  sky: SkyId;
   hemiSky: number; hemiGround: number; hemiIntensity: number;
   key: number; keyIntensity: number; rim: number; rimIntensity: number;
   fog: number; fogDensity: number;
@@ -46,5 +47,12 @@ export const THEMES: Record<TrackTheme, ThemePalette> = {
     railA: 0xff9a3a, railB: 0xffe6c0, ring: 0xd08040, ringOpacity: 0.14, beacon: 0xffa040,
     debris: [0x5a4434, 0x6e4a30, 0x4a3a30, 0x7a5a3a, 0x3c3430, 0x604a3e, 0x8a6040],
     windows: 'warm', comets: false, dust: true, dustColor: 0xc8b4a0,
+  },
+  corvane: {
+    sky: 4, hemiSky: 0xcfe0ff, hemiGround: 0x081428, hemiIntensity: 1.1, key: 0xf2f6ff, keyIntensity: 2.6, rim: 0xff8fd0, rimIntensity: 1.0,
+    fog: 0x0a1226, fogDensity: 0.00032, veil: 0x2a3a6a, rimDir: [-0.75, 0.32, 0.58],
+    railA: 0xff6fb8, railB: 0x9fd8ff, ring: 0x6a9aff, ringOpacity: 0.15, beacon: 0xff7fc8,
+    debris: [0x6a7488, 0x4a5468, 0x8a94a8, 0x3a4458, 0x5a6478, 0x707a8e, 0x4e3a52],
+    windows: 'cool', comets: false, dust: false,
   },
 };

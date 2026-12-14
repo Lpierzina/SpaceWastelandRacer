@@ -1,6 +1,7 @@
 export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
   | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin'
-  | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin';
+  | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin'
+  | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -53,9 +54,18 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 1500, rewardText: '₡1,500' },
   { id: 'beltWin', track: 'track04', name: 'Belt Champion', text: 'Win a race on the Ashfall Belt.', goal: 1, perRace: true,
     rewardCredits: 4000, rewardText: '₡4,000' },
+  // Track 05: Corvane Station
+  { id: 'archiveDrives', track: 'track05', name: 'Archive Drives', text: 'Recover 3 archive drives spilling out of the Admiralty Archive.', goal: 3, perRace: false,
+    rewardCredits: 3000, rewardText: '₡3,000' },
+  { id: 'doorman', track: 'track05', name: 'Doorman', text: 'Finish a race without touching a single blast door in the Hangar Run.', goal: 1, perRace: true,
+    rewardCredits: 2000, rewardText: '₡2,000' },
+  { id: 'deadCentre', track: 'track05', name: 'Dead Centre', text: 'Fly through 14 gates dead centre in a single race.', goal: 14, perRace: true,
+    rewardCredits: 1800, rewardText: '₡1,800' },
+  { id: 'corvaneWin', track: 'track05', name: 'Home Port', text: 'Win a race on Corvane Station.', goal: 1, perRace: true,
+    rewardCredits: 5000, rewardText: '₡5,000' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives' };
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

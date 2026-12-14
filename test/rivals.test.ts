@@ -39,12 +39,12 @@ describe('rivals', () => {
 describe('circuit grids', () => {
   const built = CIRCUITS.filter(c => c.track);
 
-  it('every built circuit has its own field of 6 or 7 known racers', () => {
+  it('every built circuit has its own field of 6 to 8 known racers', () => {
     const seen = new Set<string>();
     for (const c of built) {
       expect(c.field, c.id).toBeDefined();
       const f = c.field!;
-      expect(f.length).toBeGreaterThanOrEqual(6); expect(f.length).toBeLessThanOrEqual(7);
+      expect(f.length).toBeGreaterThanOrEqual(6); expect(f.length).toBeLessThanOrEqual(8);
       expect(new Set(f).size).toBe(f.length);
       for (const id of f) expect(anyRacer(id), `${c.id}: ${id}`).toBeDefined();
       expect(f.some(id => RIVALS.some(r => r.id === id)), c.id).toBe(true);
