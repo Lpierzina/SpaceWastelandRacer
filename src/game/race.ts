@@ -66,7 +66,8 @@ export const ABILITY = {
   empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5 },
 };
 const RESPAWN_TIME = 3;
-const GATE_PENALTY = 2;
+/** a missed gate costs you on the spot: speed and boost (the finishing order is the order ships cross the line) */
+export const GATE_MISS = { speed: 0.8, boost: 0.2 };
 
 export class Ship {
   readonly id: number;
@@ -94,7 +95,6 @@ export class Ship {
   lastGateX = 0; lastGateY = 0;
   finished = false;
   finishTime = 0;
-  penalty = 0;
   lapStart = 0;
   lapTimes: number[] = [];
   respawn = 0;
@@ -159,7 +159,8 @@ export class Ship {
     this.hull = st.maxHull; this.shield = st.shieldHits;
   }
   get hullFrac() { return this.hull / this.st.maxHull; }
-  get totalTime() { return this.finishTime + this.penalty; }
+  /** race time at the line (missed gates cost speed during the race, not time after it) */
+  get totalTime() { return this.finishTime; }
 
   /** called by Race; separate method so the reactor bookkeeping stays private */
   trackReactor(inside: boolean, inLane: boolean, ds: number, sectionLen: number): boolean {
@@ -308,7 +309,7 @@ export class Race {
           if (perfect) { sh.perfectGates++; sh.credits += credits; sh.styleCredits += credits; }
           sh.boost = Math.min(1, sh.boost + 0.07 + (perfect ? FLIGHT.perfectGateBoost : 0));
           this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits });
-        } else { sh.penalty += GATE_PENALTY; sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
+        } else { sh.v *= GATE_MISS.speed; sh.boost = Math.max(0, sh.boost - GATE_MISS.boost); sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
         sh.lastGateProgress = gp; sh.lastGateX = g.cx; sh.lastGateY = g.cy;
         sh.nextGate++;
         if (sh.nextGate >= tr.gates.length) { sh.nextGate = 0; sh.gateLap++; }

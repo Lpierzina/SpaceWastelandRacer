@@ -381,7 +381,7 @@ class App implements AppApi {
         case 'wall': if (e.ship.isPlayer) this.audio.wall(); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
         case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE  +${e.credits}₡`, '#9ffcff'); } break;
-        case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED  +2s', '#ff6070'); } break;
+        case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;
           if (e.pickup.kind === 'salvage') this.audio.pickup();

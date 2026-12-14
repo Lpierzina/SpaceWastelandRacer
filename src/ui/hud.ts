@@ -229,7 +229,7 @@ export class Hud {
     this.lap.classList.toggle('gold', final);
     this.updateFinishBar(race, player, final);
     const lapT = player.finished ? player.lapTimes[player.lapTimes.length - 1] ?? 0 : race.time - player.lapStart;
-    this.time.textContent = `TIME ${fmtTime(race.time)}  ${player.penalty ? `+${player.penalty}s` : ''}`;
+    this.time.textContent = `TIME ${fmtTime(race.time)}`;
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
     this.cr.textContent = `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;

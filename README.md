@@ -163,7 +163,7 @@ Abilities recharge at each new lap. Every track suits one ability, which recharg
 
 **Quick Race** lets you pick any track and any racer (**Quick Race → Choose your track**). Track cards show which ability charges twice a lap there. The background flies through whichever track you have selected.
 
-You must pass through the gates. Each missed gate adds +2s.
+You must pass through the gates. Miss one and you lose speed and some boost on the spot. The finishing order is always the order racers cross the line: if you cross first, you win.
 
 **The finish line.** The start/finish is a thick checkered ring with strobing gold pylons, a holo banner across the top (**START · FINISH**, then a gold **FINISH** on the last lap) and a faint checkered curtain you fly through. Three checkered rings lead in to it. Each lap gets a big **LAP 2 / 3** banner, and the last one a gold **FINAL LAP**. On the final lap a **FINISH** bar at the top counts down the distance and seconds to the line and fills toward a checkered flag, glowing gold over the last stretch. Crossing it flashes the screen checkered and shows **FINISH** with your place and a fanfare. The minimap marks the line with a checkered flag.
 
