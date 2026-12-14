@@ -21,6 +21,19 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
       { t0: 32.9, t1: 36.2, text: 'CIRCUIT 04 · ASHFALL BELT', big: true },
     ],
   },
+  c5: {
+    circuit: 'c5', title: 'The Inquiry', length: 38.4,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'CORVANE STATION · 7TH FLEET ANCHORAGE', big: true },
+      { t0: 4.8, t1: 9.0, text: 'Home port of the fleet that went to Lyra\'s Veil. Half of it came back.' },
+      { t0: 9.4, t1: 13.6, text: 'The inquiry sat here, in the Admiralty Archive. Twelve days. No witnesses called.' },
+      { t0: 14.0, t1: 18.2, text: 'It found that STARBREAK-2 fired the first shot. Lt. Nyla Vos was never asked.' },
+      { t0: 18.6, t1: 22.9, text: 'The night it closed, a white courier docked at Hangar 3. Forty crates went aboard.' },
+      { t0: 23.4, t1: 27.8, text: 'The annex was sealed for ninety-nine years. Node 0\'s maker is listed: proprietary.' },
+      { t0: 28.2, t1: 33.4, text: 'The honour guard flies Phantoms. Half the grid is pink, and Nyla Vos is racing home.' },
+      { t0: 33.8, t1: 38.2, text: 'CIRCUIT 05 · CORVANE STATION', big: true },
+    ],
+  },
 };
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];

@@ -5,6 +5,11 @@ import { Race, idleControls } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
+import { circuitById, missionById, missionsIn } from '../src/data/campaign';
+import { anyRacer } from '../src/data/rivals';
+import { SHIPS, shipDef } from '../src/data/ships';
+import { buyShip, shipState } from '../src/game/campaign';
+import { PHANTOM_V5_TRIAL, defaultSave, migrate } from '../src/core/save';
 
 const track = new Track(TRACK05);
 const R = TRACK05.radius;
@@ -71,5 +76,36 @@ describe('Track 05: Corvane Station', () => {
       expect(sh.sectionHits.doors ?? 0).toBeLessThan(8);
       console.log(sh.racer.id, sh.lapTimes.map(t => t.toFixed(1)).join(' '), 'hits', sh.hits, 'doors', sh.sectionHits.doors ?? 0, 'tractor', sh.sectionHits.tractor ?? 0, 'missed', sh.missedGates);
     }
+  });
+});
+
+describe('Circuit 5: Corvane Station', () => {
+  it('is built on Track 05, and half its grid or more flies the Pink Phantom', () => {
+    const c = circuitById('c5')!;
+    expect(c.track).toBe('track05');
+    const hulls = c.field!.map(id => anyRacer(id)!.ship);
+    expect(hulls.filter(h => h === 'phantom').length * 2).toBeGreaterThanOrEqual(hulls.length);
+  });
+  it('the Phantom trial is a loaner win at Corvane, and she costs more than anything else', () => {
+    const d = shipDef('phantom'), trial = missionById(d.trial)!;
+    expect(trial.circuit).toBe('c5'); expect(trial.loaner).toBe(true); expect(trial.ship).toBe('phantom');
+    expect(trial.goals).toContainEqual({ kind: 'place', max: 1 });
+    expect(Math.max(...SHIPS.filter(s => s.kind !== 'phantom').map(s => s.price)) * 2).toBeLessThan(d.price);
+    // what Corvane pays out on its own isn't enough: you'll have to race for the rest
+    const c5Pay = missionsIn('c5').reduce((a, m) => a + m.reward.credits, 0);
+    expect(c5Pay).toBeLessThan(d.price);
+    let s = defaultSave();
+    expect(shipState(s, 'phantom')).toBe('locked');
+    s = { ...s, campaign: { ...s.campaign, done: [...s.campaign.done, 'c5-phantom'] }, credits: d.price - 1 };
+    expect(shipState(s, 'phantom')).toBe('forSale');
+    expect(buyShip(s, 'phantom').ok).toBe(false);
+    expect(buyShip({ ...s, credits: d.price }, 'phantom').ok).toBe(true);
+  });
+  it('a v5 pilot who passed the old Jadeheart trial can still buy her, at the new price; the new c3 mission is something else', () => {
+    const m = migrate({ version: 5, campaign: { done: ['c3-phantom'] } });
+    expect(m.campaign.done).toContain(PHANTOM_V5_TRIAL);
+    expect(shipState(m, 'phantom')).toBe('forSale');
+    expect(shipState(migrate({ version: 6, campaign: { done: ['c3-phantom'] } }), 'phantom')).toBe('locked');
+    expect(missionById('c3-phantom')!.ship).toBeUndefined();
   });
 });

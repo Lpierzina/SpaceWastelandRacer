@@ -126,6 +126,8 @@ export class Ship {
   get crossfireHits() { return this.sectionHits.crossfire ?? 0; }
   get crusherHits() { return this.sectionHits.crusher ?? 0; }
   get stormHits() { return this.sectionHits.storm ?? 0; }
+  get doorsHits() { return this.sectionHits.doors ?? 0; }
+  get tractorHits() { return this.sectionHits.tractor ?? 0; }
   /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
   gustX = 0; gustY = 0;
   /** Tractor Field: the pull this step (after armour), for the HUD */

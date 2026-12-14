@@ -3,7 +3,7 @@ import type { AccomplishmentId } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -51,6 +51,8 @@ export interface CampaignSave {
 const SHIP_KINDS: ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone'];
 /** marker in `done` for a pilot who passed the Iron Hauler's trial when it was flown at Titan's Fall (saves before v5) */
 export const HAULER_V4_TRIAL = 'v4:hauler-trial';
+/** marker in `done` for a pilot who passed the Pink Phantom's trial when it was flown at Jadeheart (saves before v6) */
+export const PHANTOM_V5_TRIAL = 'v5:phantom-trial';
 const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir'];
 
 export interface SaveData {
@@ -99,6 +101,10 @@ export const defaultSave = (): SaveData => ({
     biteProof: { progress: 0, done: false },
     oreBreaker: { progress: 0, done: false },
     beltWin: { progress: 0, done: false },
+    archiveDrives: { progress: 0, done: false, found: [] },
+    doorman: { progress: 0, done: false },
+    deadCentre: { progress: 0, done: false },
+    corvaneWin: { progress: 0, done: false },
   },
   campaign: { introSeen: false, entered: [], done: [], logs: [], unread: [], faction: null, ships: ['scrap'], ship: 'scrap', scenes: [] },
   bestLaps: {},
@@ -155,6 +161,8 @@ export function migrate(raw: unknown): SaveData {
  * v4 added factions and ships; older campaigns pick a faction next time and own just the Scrapper.
  * v5 moved the Iron Hauler's trial to the Ashfall Belt (c2-tow is now the Tow Line): a v4 pilot who passed the old
  * trial keeps the right to buy her (HAULER_V4_TRIAL), and circuit cut-scenes are remembered in `scenes`.
+ * v6 moved the Pink Phantom's trial to Corvane Station (c3-phantom is now Wing Check): a v5 pilot who passed the old
+ * trial keeps the right to buy her (PHANTOM_V5_TRIAL), at the new price.
  */
 function migrateCampaign(c: Record<string, unknown>, strings: (v: unknown) => string[], version: number): CampaignSave {
   const ships = strings(c.ships).filter((k): k is ShipKind => SHIP_KINDS.includes(k as ShipKind));
@@ -163,6 +171,7 @@ function migrateCampaign(c: Record<string, unknown>, strings: (v: unknown) => st
   const faction = FACTION_IDS.includes(c.faction as FactionId) ? c.faction as FactionId : null;
   const done = strings(c.done);
   if (version < 5 && done.includes('c2-tow') && !done.includes(HAULER_V4_TRIAL)) done.push(HAULER_V4_TRIAL);
+  if (version < 6 && done.includes('c3-phantom') && !done.includes(PHANTOM_V5_TRIAL)) done.push(PHANTOM_V5_TRIAL);
   return { introSeen: c.introSeen === true, entered: strings(c.entered), done, logs: strings(c.logs), unread: strings(c.unread), faction, ships: [...new Set(ships)], ship, scenes: strings(c.scenes) };
 }
 

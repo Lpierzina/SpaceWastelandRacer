@@ -16,7 +16,7 @@ import { shipStats } from '../src/game/stats';
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
   place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
-  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, crusherHits: 0, stormHits: 0, ship: 'scrap',
+  abilityHits: 0, smashed: 0, crossfireHits: 0, gunDeckHits: 0, crusherHits: 0, stormHits: 0, doorsHits: 0, tractorHits: 0, ship: 'scrap',
   order: ['nyla', 'you', 'vex', 'grokk', 'k7'], racerId: 'you', ...o,
 });
 const enter = (s: SaveData, ...ids: string[]): SaveData => ({ ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, ...ids] } });
@@ -90,11 +90,16 @@ describe('campaign ships', () => {
   });
   it('every built track suits one ability, a different one each, so every ship has its track', () => {
     for (const t of TRACKS) { expect(t.affinity).toBeTruthy(); expect(t.affinityWhy).toBeTruthy(); }
-    expect(new Set(TRACKS.map(t => t.affinity)).size).toBe(TRACKS.length);
+    // the first four tracks each suit a different ship; Corvane Station is the Phantom's home port too
+    expect(new Set(TRACKS.slice(0, 4).map(t => t.affinity)).size).toBe(4);
     for (const r of RACERS) expect(TRACKS.some(t => t.affinity === r.ability)).toBe(true);
     // the Ashfall Belt is the Thrask's ground: it suits the Iron Hauler, and winning there is the Hauler's trial
     expect(trackById('track04').affinity).toBe('ramCharge');
     expect(missionById(shipDef('hauler').trial)!.circuit).toBe('c4');
+    // Corvane Station is the Phantom's home port: it suits the Phantom, and winning there is her trial
+    expect(trackById('track05').affinity).toBe('phaseDash');
+    expect(missionById(shipDef('phantom').trial)!.circuit).toBe('c5');
+    expect(missionById(shipDef('phantom').trial)!.goals).toContainEqual({ kind: 'place', max: 1 });
   });
   it('locked, then trial, then for sale, then owned', () => {
     let s = defaultSave();

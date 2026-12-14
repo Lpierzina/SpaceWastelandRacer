@@ -423,6 +423,7 @@ class App implements AppApi {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
       shortcuts: player.shortcuts, pads: player.pads, gunDeckHits: player.gunDeckHits, finished: player.finished,
       crossfireHits: player.crossfireHits, nearMisses: player.nearMisses, crusherHits: player.crusherHits, smashed: player.smashCount,
+      doorsHits: player.doorsHits, perfectGates: player.perfectGates,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -431,7 +432,7 @@ class App implements AppApi {
         place, finished: player.finished, hullFrac: player.hullFrac, hits: player.hits, salvage: player.salvage, nearMisses: player.nearMisses,
         bestCombo: player.bestCombo, perfectGates: player.perfectGates, pads: player.pads, abilityUses: player.abilityUses,
         abilityHits: player.abilityHits, smashed: player.smashCount, crossfireHits: player.crossfireHits, gunDeckHits: player.gunDeckHits,
-        crusherHits: player.crusherHits, stormHits: player.stormHits,
+        crusherHits: player.crusherHits, stormHits: player.stormHits, doorsHits: player.doorsHits, tractorHits: player.tractorHits,
         ship: player.racer.ship, order: race.order.map(s => s.racer.id), racerId: player.racer.id,
       });
       save = out.save;

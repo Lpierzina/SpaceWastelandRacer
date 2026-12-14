@@ -29,8 +29,8 @@ export const SHIPS: ShipDef[] = [
     suitedNote: 'Ashfall Belt: ore buckets, crusher jaws and the ash storm can\'t stop a Ram Charge.' },
   { kind: 'drone', owner: 'k7', faction: 'choir', price: 10000, trial: 'c3-odds',
     suitedNote: 'Veil Graveyard: the pack bunches up in the Dauntless Tunnel, and one EMP catches the lot.' },
-  { kind: 'phantom', owner: 'nyla', faction: 'coalition', price: 16000, trial: 'c3-phantom',
-    suitedNote: 'Jadeheart Siege: phase straight through the Crossfire\'s beams.' },
+  { kind: 'phantom', owner: 'nyla', faction: 'coalition', price: 28000, trial: 'c5-phantom', legacyTrial: 'v5:phantom-trial',
+    suitedNote: 'Corvane Station: phase straight through the Hangar Run\'s blast doors and out of a tractor lock.' },
 ];
 
 export const shipDef = (kind: ShipKind): ShipDef => SHIPS.find(s => s.kind === kind) ?? SHIPS[0];

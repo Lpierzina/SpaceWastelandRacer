@@ -62,6 +62,18 @@ export const RIVALS: RivalDef[] = [
     quote: 'Halcyon builds the engines in half this field. We\'d like the trophy to match.',
     bio: 'Halcyon\'s factory driver, in a hull the company calls a prototype and everyone else calls an advert.',
   }),
+  rival('phantom', {
+    id: 'rapier', name: 'Sena Okoye', nick: 'RAPIER', role: 'Corvane honour guard, 7th Fleet', color: '#ff5fa2', faction: 'coalition',
+    shipName: 'Guard Phantom', shipClass: 'Honour-guard needle · Corvane Station', tune: { speed: 1, armor: -1 }, aiSkill: 0.88, aiAggro: 0.75,
+    quote: 'The Admiralty asked us to fly today. It did not ask us to let her win.',
+    bio: 'Leads Corvane\'s honour-guard flight. Was nine when the fleet came home half empty, and grew up on the official story.',
+  }),
+  rival('phantom', {
+    id: 'vesper', name: 'Tomas Ilse', nick: 'VESPER', role: 'Corvane night-patrol pilot', color: '#ffa8d8', faction: 'coalition',
+    shipName: 'Night Phantom', tune: { handling: 1, boost: -1 }, aiSkill: 0.8, aiAggro: 0.5,
+    quote: 'I fly the archive patrol. Nobody has opened that annex in twelve years. Somebody tried last week.',
+    bio: 'Flies the dull shift round the Admiralty Archive, and has started keeping his own logs.',
+  }),
   rival('hauler', {
     id: 'anvil', name: 'Varga Marr', nick: 'ANVIL', role: 'Clan Marr hauler, Grokk\'s cousin', color: '#d4a24a', faction: 'thrask',
     shipName: 'Marr Ore Tug', tune: { speed: 1, handling: -1 }, aiSkill: 0.78, aiAggro: 0.65,

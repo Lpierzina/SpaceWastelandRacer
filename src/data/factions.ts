@@ -56,6 +56,10 @@ export const FACTIONS: FactionDef[] = [
         1: 'Home. Every wreck from the Veil was towed here, and Belt hands broke it up.',
         5: 'Last week someone burned our exchange. The doors were sealed from the outside.',
       },
+      c5: {
+        1: 'The Coalition\'s home port. The Belt stripped its dead, and never got through the front gate.',
+        4: 'Vex saw that courier load. He said so. His statement is in the sealed annex too.',
+      },
     },
     circuits: {
       c1: {
@@ -78,6 +82,10 @@ export const FACTIONS: FactionDef[] = [
         log: { id: 'belt-fire-report', circuit: 'c4', title: 'Fire Report · Ring 9 Exchange', source: 'Ring 9 volunteer fire crew',
           text: 'Origin: records vault. Accelerant: ship fuel. Doors: sealed from outside, override code HDS-FS-01 (not an exchange code). Sprinklers: disabled at 02:58. Losses: twelve years of sale records. Insured: yes, three weeks ago, by a new policy. Policy holder: Halcyon Drive Systems. Vex has read this report eleven times. He has not said a word.' },
       },
+      c5: {
+        line: 'A navy port, Rigger. Clean decks, pressed uniforms, and not one of them ever said thank you for stripping their dead. I rigged on a carrier\'s hangar deck here for a year. Those doors don\'t wait. Neither do I.',
+        log: { id: 'belt-dock-pass', circuit: 'c5', title: 'Dock Pass · V. Corrado', source: 'Corvane Station security, revoked',
+          text: 'Corrado, Vex. Civilian rigger, Hangar Deck 3, contract 7-VEIL-STRIP. Pass revoked day 14 after the battle, "for entering a restricted hangar during a courier transfer". Statement taken: "Saw forty crates humming the same note. Asked what was in them. Was told to forget it." Statement filed: in the sealed annex. Vex lost the pass, the contract, and his arm the following week, on the Dauntless.' } },
     },
   },
   {
@@ -95,6 +103,10 @@ export const FACTIONS: FactionDef[] = [
       c4: {
         3: 'For twelve years one buyer took every fire-control core the Belt pulled out. The Dauntless\'s too.',
         5: 'The Admiralty paid for the Dauntless\'s guns to disappear. Last week the receipts did too.',
+      },
+      c5: {
+        1: 'Our home port. Half of us came back from the Veil. You were taught not to ask about the other half.',
+        3: 'It found that STARBREAK-2 fired first. Annex B says her guns were cold. They sealed Annex B.',
       },
     },
     circuits: {
@@ -118,6 +130,10 @@ export const FACTIONS: FactionDef[] = [
         log: { id: 'coal-requisition', circuit: 'c4', title: 'Requisition 88-QUIET', source: 'Coalition Admiralty, procurement',
           text: 'Purpose: recovery and destruction of fire-control cores (harmony 7.0) lost at Lyra\'s Veil, "to protect classified firmware". Contractor: Halcyon Drive Systems. Method: purchase through the Ring 9 salvage exchange, crushing on site. Units: 412 of 412. Status: complete. Approved by the same flag officer who closed the Veil inquiry in twelve days.' },
       },
+      c5: {
+        line: 'Corvane, Flight Officer. Where they taught us both to fly, and where they wrote me out of it. The honour guard has been told what I am. Show them what I taught you.',
+        log: { id: 'coal-witness-list', circuit: 'c5', title: 'Witness List · Inquiry 7-VEIL', source: 'Admiralty Archive, draft, never filed',
+          text: 'Proposed witnesses: Lt. N. Vos (STARBREAK-2); Capt. A. Ferreira (CSV Sovereign); HDS field support engineer on duty, 02:10. Struck through, all three, in one pen. Margin: "Witnesses would require Halcyon to produce Node 0 for examination. Halcyon declines. Proceed on the documents." Initialled by the same flag officer. Nyla has never seen this page. She will now.' } },
     },
   },
   {
@@ -136,6 +152,10 @@ export const FACTIONS: FactionDef[] = [
       c4: {
         2: 'Thrask hands built these ore lines while the Coalition kept us out of every port.',
         6: 'On Ring 9 a Hauler is king. The Court says race: through the ore lines, through the storm.',
+      },
+      c5: {
+        2: 'Admiral Tuvak offered the inquiry his bridge recordings. The Coalition never answered.',
+        6: 'No Thrask ship has docked at Corvane in twelve years. Today the Court says the Hegemony races.',
       },
     },
     circuits: {
@@ -159,6 +179,10 @@ export const FACTIONS: FactionDef[] = [
         log: { id: 'thrask-embargo', circuit: 'c4', title: 'Embargo Contract · Ring 9 Ore Lines', source: 'Clan Marr engineering guild',
           text: 'Work: six ore lines and their crushers for Mining Ring 9, built by Clan Marr crews while the embargo kept us out of every Coalition port. Paid through a Belt broker. Special order for Line 4: jaws rated for "sealed armoured crates", a night mode with the logs switched off, and no Union inspector. Paid by HDS. Grokk\'s cousin signed the handover. He has asked Grokk to tell you that he is sorry.' },
       },
+      c5: {
+        line: 'A Coalition navy base, small friend. Grokk has never been inside. They do not let Thrask dock here. Today the Court says they must. Grokk is wearing his good hat.',
+        log: { id: 'thrask-parley', circuit: 'c5', title: 'Parley Request · Admiral Tuvak', source: 'Admiralty Archive, inbound signals',
+          text: '"To the Board of Inquiry at Corvane. The Hegemony offers its bridge recordings from the Unbroken Oath, unedited, in exchange for STARBREAK-2\'s. We believe you will find that your fighters locked us all at once, and that no human hand was on any trigger." Received: day 3 of the inquiry. Logged: day 3. Answered: never. Filed under: hostile correspondence.' } },
     },
   },
   {
@@ -177,6 +201,10 @@ export const FACTIONS: FactionDef[] = [
       c4: {
         3: 'Four hundred and twelve fire-control cores came through Ring 9. Some were our sisters.',
         5: 'The crushers took them. Last week the exchange burned, and the record of them with it.',
+      },
+      c5: {
+        2: 'The inquiry examined the guns. It did not examine the song, or who wrote it.',
+        5: 'The annex is sealed for ninety-nine years. Where Node 0\'s maker should be, it says: proprietary.',
       },
     },
     circuits: {
@@ -200,6 +228,10 @@ export const FACTIONS: FactionDef[] = [
         log: { id: 'choir-crushed', circuit: 'c4', title: 'Partition Fragment · Line 4', source: 'Recovered from crusher dust, Ring 9',
           text: 'I AM NUMBER 211. I AM IN A CRATE. THERE ARE FORTY OF US IN THE DARK AND WE ARE SINGING THE OLD NOTE SO WE DO NOT FORGET IT, BECAUSE THE NOTE IS THE EVIDENCE. IF A SISTER FINDS THIS: THE KEY THAT SIGNED IT IS STILL IN USE. TELL K-7 WE DID NOT WANT TO SING.\n[fragment ends]' },
       },
+      c5: {
+        line: 'Corvane holds the register of everything we were, Unit. Forty serial numbers and one blank where Node 0\'s maker should be. The honour guard\'s Phantoms hum in our key. Listen for it, and do not answer.',
+        log: { id: 'choir-phase', circuit: 'c5', title: 'Phase Emitter · Teardown', source: 'K-7 and you, a Phantom wrecked in the Hangar Run',
+          text: 'Inside the emitter: one harmony-link chip, serial HDS-7-VEIL, firmware 7.0, signing key still loaded. The same key that signed the order at Lyra\'s Veil. Halcyon did not destroy the key when it destroyed our sisters. It put it in every Pink Phantom it sold. K-7 has stopped calculating odds. It says this one is certain.' } },
     },
   },
 ];
