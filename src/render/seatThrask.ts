@@ -73,7 +73,7 @@ export class ThraskSeat implements CutscenePlayer {
     this.main = new Screen(5, 1.2, '#100404'); this.main.mesh.position.set(0, 4.0, -5.7); b.add(this.main.mesh);
     this.tuvak = character(TUVAK); this.tuvak.position.set(0, 0.3, 0.6); b.add(this.tuvak);
     for (let i = -3; i <= 3; i += 2) { const sp = sprite(glow, 0xffffff, 0.5, 0.1); sp.position.set(i * 2, 4.95, -1); b.add(sp); this.speakers.push(sp); }
-    this.warm = new THREE.PointLight(0xff9a60, 30, 20, 1.6); this.warm.position.set(0, 4.5, 1); b.add(this.warm);
+    this.warm = new THREE.PointLight(0xff9a60, 22, 20, 1.6); this.warm.position.set(0, 4.5, 1); b.add(this.warm);
     this.alarm = new THREE.PointLight(0xff2010, 0, 22, 1.4); this.alarm.position.set(0, 4.6, -2); b.add(this.alarm);
     this.flashL = new THREE.PointLight(0xffe0c0, 0, 30, 1.2); this.flashL.position.set(0, 3, -8); b.add(this.flashL);
     scene.add(b);
@@ -220,7 +220,7 @@ export class ThraskSeat implements CutscenePlayer {
     } else if (t < T.who) { // the window: their guns, and ours, firing on their own
       const k = (t - T.fire) / 4.8; cam.position.set(-1.2 + k * 0.6, 2.0, -3.2); look.set(0, 1.4, -60);
     } else if (t < T.ret) { // Tuvak
-      const k = smooth((t - T.who) / 4.8); cam.position.copy(lerpV(V(0.5, 2.25, -4.6), V(0.3, 2.2, -3.9), k, _v)); look.set(0, 2.08, -1.8); // his face, at Thraskan height
+      const k = smooth((t - T.who) / 4.8); cam.position.copy(lerpV(V(0.5, 2.0, -4.4), V(0.3, 1.95, -3.7), k, _v)); look.set(0, 1.8, -1.8); // his face, at Thraskan height
     } else if (t < T.tender) { // outside: the torpedo
       scene = 'out'; const k = smooth((t - T.ret) / 4.6);
       cam.position.copy(OATH).add(lerpV(V(900, 600, 3400), V(300, 800, 3800), k, _v)); look.copy(OATH).add(_s.set(-300 - k * 900, 150, -1600 - k * 2600));

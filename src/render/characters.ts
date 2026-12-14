@@ -29,6 +29,7 @@ export interface Look {
   outfit: Outfit; main: number; accent: number; legs?: number; boots?: number; trim?: number;
   /** Nyla: shaved right side, in this colour */ undercut?: number;
   scar?: boolean; stubble?: boolean; goggles?: boolean; prosthetic?: boolean;
+  /** a beard, in this colour */ beard?: number;
   /** Thraskans */ plate?: boolean; topknot?: number; rings?: boolean;
   /** shoulder width and limb thickness, about 1 */ build?: number;
   /** a skin with spots (Thraskans) or freckles (humans), 0..1 */ marks?: number;
@@ -58,7 +59,7 @@ export const GROKK: Look = {
 };
 export const TUVAK: Look = {
   people: 'thrask', skin: 0x66745e, eyes: 0xffc060, hair: 0x9a9a96, style: 'none', outfit: 'uniform', main: 0x5a1a18, accent: 0xd8a830,
-  legs: 0x2a1614, boots: 0x161210, trim: 0xd8a830, topknot: 0x9a9a96, rings: true, marks: 0.4, age: 0.7,
+  legs: 0x2a1614, boots: 0x161210, trim: 0xd8a830, topknot: 0x9a9a96, rings: true, marks: 0.4, age: 0.7, beard: 0xb8b4ac,
 };
 export const K7: Look = {
   people: 'k7', skin: 0x0c0e14, eyes: 0x3ff0ff, hair: 0, style: 'none', outfit: 'k7', main: 0x14161c, accent: 0x3ff0ff, legs: 0x14161c, boots: 0x0a0a0e,
@@ -83,7 +84,7 @@ export function crewLook(people: 'coalition' | 'belt' | 'thrask', rand: () => nu
   const fem = rand() < 0.5, style = pick(STYLES, rand);
   const base = { people: 'human' as const, skin: pick(SKINS, rand), eyes: pick([0x3a2a1a, 0x4a6a8a, 0x3a5a3a, 0x5a3a1e], rand), hair: pick(HAIRS, rand),
     style: fem && style === 'buzz' ? 'bun' as const : style, feminine: fem, build: fem ? 0.92 : 1 + rand() * 0.1, stubble: !fem && rand() < 0.3, marks: rand() < 0.2 ? 0.5 : 0, age: rand() * 0.7 };
-  if (people === 'coalition') return { ...base, outfit: 'uniform', main: main ?? pick([0x1a2236, 0x3a4252, 0x4a5262], rand), accent: 0xd8b060, legs: 0x1a1e28, boots: 0x101216, trim: 0x8fe8ff };
+  if (people === 'coalition') return { ...base, outfit: 'uniform', main: main ?? pick([0x1a2236, 0x3a4252, 0x4a5262], rand), accent: 0xd8b060, legs: 0x1a1e28, boots: 0x101216, trim: 0x5aa8c0 };
   return { ...base, outfit: 'work', main: main ?? pick([0x9a5a2a, 0xb06a30, 0x6a4a30, 0x4a4a46, 0xd07030], rand), accent: 0xf0e060, legs: pick([0x3e3a36, 0x2e3440, 0x4a3a2a], rand), boots: 0x2a1e16, trim: 0x8a8a86 };
 }
 
@@ -93,6 +94,8 @@ const geo = (k: string, make: () => THREE.BufferGeometry) => { let g = cache.get
 const SPH = () => geo('sph', () => new THREE.SphereGeometry(1, 18, 12));
 const SPH_LO = () => geo('sphlo', () => new THREE.SphereGeometry(1, 10, 6));
 /** a limb segment hanging down from its joint: radius 1 at the top, 0.78 at the bottom, length 1 */
+/** the same, flaring: 0.82 at the top, 1 at the bottom (forearms, boot shafts) */
+const LIMB_REV = () => geo('limbrev', () => new THREE.CylinderGeometry(0.82, 1, 1, 12, 1).translate(0, -0.5, 0));
 const LIMB = () => geo('limb', () => new THREE.CylinderGeometry(1, 0.78, 1, 12, 1).translate(0, -0.5, 0));
 const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 10, 1));
 const BOX = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
@@ -115,9 +118,9 @@ const TORSO = (fem: boolean) => geo('torso' + fem, () => {
 function shape(v: THREE.Vector3, thrask: boolean) {
   if (v.y < 0) {
     const d = -v.y;
-    v.x *= thrask ? 1 + 0.22 * d : 1 - 0.3 * Math.pow(d, 1.3);
+    v.x *= thrask ? 1 + 0.22 * d : 1 - 0.2 * Math.pow(d, 1.3);
     if (thrask) v.y *= 1 + 0.15 * d; // a heavy, low jaw
-    if (v.z < 0) v.z *= 1 + (thrask ? 0.12 : 0.06) * d;
+    if (v.z < 0) v.z *= 1 + (thrask ? 0.12 : 0.1) * d;
   }
   if (v.z > 0) v.z *= 1.08;
   if (thrask && v.y > 0.2 && v.z < 0) v.y *= 0.9; // a low forehead
@@ -137,8 +140,22 @@ const CAP = (thrask: boolean, theta: number) => geo(`cap${thrask}${theta}`, () =
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 function mat(color: number, rough = 0.7, metal = 0.05, extra?: THREE.MeshStandardMaterialParameters, key = '') {
   const k = `${color}|${rough}|${metal}|${key}`; let m = mats.get(k);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra }); m.userData.noDetail = true; mats.set(k, m); }
+  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra }); m.userData.noDetail = true; painted(m); mats.set(k, m); }
   return m;
+}
+/**
+ * The hand-painted look: light baked in from above (tops of heads and shoulders brighter, undersides darker, whatever
+ * the scene's lights do) and a little of the colour always showing, so characters read in dark rooms.
+ */
+function painted(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWN;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvCWN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWN;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.6, 1.08, smoothstep(-0.75, 0.9, normalize(vCWN).y));')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.07;');
+  };
+  m.customProgramCacheKey = () => 'painted1';
 }
 const glowMat = (color: number) => { const k = `glow${color}`; let m = mats.get(k) as unknown as THREE.MeshBasicMaterial | undefined;
   if (!m) { m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.6), toneMapped: false }); m.userData.noDetail = true; mats.set(k, m as unknown as THREE.MeshStandardMaterial); } return m; };
@@ -335,8 +352,8 @@ function k7Emissive(l: Look) {
 function head(l: Look, h: THREE.Group) {
   const thrask = l.people === 'thrask', k7 = l.people === 'k7';
   // the skull's size, and where its centre sits above the top of the neck
-  const S = thrask ? new THREE.Vector3(0.125, 0.125, 0.13) : k7 ? new THREE.Vector3(0.098, 0.128, 0.11) : new THREE.Vector3(l.feminine ? 0.088 : 0.092, 0.116, 0.104);
-  const cy = thrask ? 0.1 : 0.105;
+  const S = (thrask ? new THREE.Vector3(0.125, 0.125, 0.13) : k7 ? new THREE.Vector3(0.098, 0.128, 0.11) : new THREE.Vector3(l.feminine ? 0.088 : 0.094, 0.116, 0.104)).multiplyScalar(thrask ? 1.08 : 1.16);
+  const cy = thrask ? 0.11 : 0.12;
   const at = (a: number, e: number, out = 1) => shape(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)), thrask)
     .multiply(S).multiplyScalar(out).add(new THREE.Vector3(0, cy, 0));
 
@@ -366,9 +383,24 @@ function head(l: Look, h: THREE.Group) {
   const skin = mat(0xffffff, thrask ? 0.75 : 0.55, 0, { map: faceTexture(l) }, 'face' + JSON.stringify(l));
   part(HEAD(thrask), skin, h, 0, cy, 0, S.x, S.y, S.z);
   const plain = mat(l.skin, thrask ? 0.75 : 0.55, 0);
+  /** a full beard over the jaw and cheeks, and a moustache that droops past the mouth */
+  const beard = (color: number) => {
+    const bm = mat(color, 0.85, 0, undefined, 'beard');
+    const g = geo('beard' + thrask, () => { const b = new THREE.SphereGeometry(1, 20, 10, Math.PI, Math.PI, Math.PI * 0.56, Math.PI * 0.4), p = b.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { shape(v.fromBufferAttribute(p, i), thrask); p.setXYZ(i, v.x, v.y * 1.12, v.z); } b.computeVertexNormals(); return b; });
+    if (thrask) { // a long chin beard hanging under the jaw, bound in gold, and whiskers along the cheeks
+      const j = at(0, -0.6, 0.86);
+      part(SPH(), bm, h, 0, j.y - 0.065, j.z - 0.04, S.x * 0.55, 0.07, 0.06);
+      part(CONE(), bm, h, 0, j.y - 0.16, j.z - 0.04, 0.042, 0.12, 0.038, Math.PI);
+      part(RING(), mat(0xe8b840, 0.25, 0.6, { emissive: 0x3a2808 }, 'gold'), h, 0, j.y - 0.14, j.z - 0.04, 0.03, 0.25, 0.028);
+      return;
+    }
+    const m = new THREE.Mesh(g, bm); m.position.y = cy; m.scale.set(S.x * 1.1, S.y * 1.08, S.z * 1.15); h.add(m);
+    for (const s of [-1, 1]) { const q = at(s * 0.16, -0.3, 1.04); part(SPH(), bm, h, q.x, q.y - 0.012, q.z, 0.05, 0.016, 0.022, 0, 0, s * 0.55); }
+  };
   // eyes: white, iris, pupil, and a lid of skin over the top
   const white = mat(thrask ? 0xd8c890 : 0xf4f0ea, 0.2, 0), iris = mat(l.eyes, 0.25, 0, { emissive: thrask ? l.eyes : 0, emissiveIntensity: thrask ? 0.35 : 0 }, 'iris'), pupil = mat(0x060606, 0.1, 0);
-  const er = thrask ? 0.014 : 0.0165;
+  const er = thrask ? 0.015 : 0.0175;
   for (const s of [-1, 1]) {
     const c = at(s * (thrask ? 0.36 : 0.33), 0.06, thrask ? 0.95 : 0.93);
     const eye = new THREE.Group(); eye.position.copy(c); h.add(eye);
@@ -377,27 +409,30 @@ function head(l: Look, h: THREE.Group) {
     part(SPH_LO(), pupil, eye, 0, 0, -er * 0.95, er * 0.28, er * 0.28, er * 0.12);
     const lid = new THREE.Mesh(geo('lid', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3)), plain);
     lid.scale.setScalar(er * 1.1); lid.rotation.x = thrask ? -0.45 : -0.25; eye.add(lid);
-    if (thrask) part(BOX(), plain, h, c.x, c.y + 0.016, c.z + 0.004, 0.05, 0.016, 0.03, 0.25, 0, s * 0.18); // the brow ridge
+    if (thrask) part(BOX(), plain, h, c.x, c.y + 0.02, c.z + 0.002, 0.066, 0.022, 0.04, 0.3, 0, s * 0.2); // the brow ridge
+    else if (!l.feminine) part(BOX(), plain, h, c.x, c.y + 0.021, c.z + 0.008, 0.044, 0.011, 0.022, 0.3, 0, s * 0.12);
   }
   // nose
   const nz = at(0, -0.14, 1);
   if (thrask) part(SPH_LO(), plain, h, 0, nz.y, nz.z + 0.006, 0.03, 0.02, 0.022);
-  else { part(CONE(), plain, h, 0, nz.y + 0.004, nz.z + 0.006, 0.014, 0.05, l.feminine ? 0.012 : 0.015, -1.75); part(SPH_LO(), plain, h, 0, nz.y - 0.012, nz.z - 0.006, 0.012, 0.01, 0.01); }
+  else { part(CONE(), plain, h, 0, nz.y + 0.004, nz.z + 0.006, 0.016, 0.06, l.feminine ? 0.013 : 0.018, -1.75); part(SPH_LO(), plain, h, 0, nz.y - 0.014, nz.z - 0.008, l.feminine ? 0.012 : 0.016, 0.012, 0.012); }
   // ears
   for (const s of [-1, 1]) {
     const e = at(s * 1.5, 0.0, 0.98);
     if (thrask) {
-      part(CONE(), plain, h, e.x + s * 0.03, e.y + 0.02, e.z + 0.01, 0.022, 0.08, 0.008, 0, 0, -s * 1.1);
+      part(CONE(), plain, h, e.x + s * 0.045, e.y + 0.03, e.z + 0.014, 0.027, 0.12, 0.009, 0.15, 0, -s * 1.15);
       if (l.rings) { const gold = mat(0xe8b840, 0.25, 0.6, { emissive: 0x3a2808 }, 'gold'); for (let k = 0; k < 2; k++) part(RING(), gold, h, e.x + s * (0.03 + k * 0.016), e.y - 0.006 + k * 0.01, e.z + 0.012, 0.012, 0.08, 0.012, 0, 0, Math.PI / 2); }
     } else part(SPH_LO(), plain, h, e.x + s * 0.006, e.y - 0.006, e.z + 0.008, 0.012, 0.028, 0.02);
   }
   if (thrask) {
-    // tusks, up out of the lower jaw
+    // the underbite: a heavy lower jaw pushed out past the upper lip, and tusks up out of it
+    const jaw = at(0, -0.6, 0.86); part(SPH(), plain, h, jaw.x, jaw.y, jaw.z - 0.012, S.x * 0.78, 0.055, 0.085);
     const ivory = mat(0xece0c4, 0.35, 0);
-    for (const s of [-1, 1]) { // base just inside the lower lip, the point up, forward and out
-      const t = at(s * 0.3, -0.62, 0.97), tusk = new THREE.Mesh(CONE(), ivory), dir = new THREE.Vector3(s * 0.25, 0.8, -0.55).normalize();
-      tusk.scale.set(0.013, 0.06, 0.013); tusk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); tusk.position.copy(t).addScaledVector(dir, 0.026); h.add(tusk);
+    for (const s of [-1, 1]) {
+      const t = jaw.clone().add(new THREE.Vector3(s * S.x * 0.52, 0.02, -0.075)), tusk = new THREE.Mesh(CONE(), ivory), dir = new THREE.Vector3(s * 0.28, 0.9, -0.3).normalize();
+      tusk.scale.set(0.02, 0.09, 0.02); tusk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); tusk.position.copy(t).addScaledVector(dir, 0.034); h.add(tusk);
     }
+    if (l.beard !== undefined) beard(l.beard);
     if (l.plate) { // a riveted steel plate over the crown
       const steel = mat(0xa0a4ac, 0.35, 0.5, undefined, 'plate');
       const p = new THREE.Mesh(CAP(true, 0.3), steel); p.position.y = cy; p.scale.copy(S).multiplyScalar(1.06); p.rotation.x = 0.12; h.add(p);
@@ -437,9 +472,10 @@ function head(l: Look, h: THREE.Group) {
     }
     default: break;
   }
+  if (l.beard !== undefined) beard(l.beard);
   if (l.goggles) { // pushed up on the forehead, a strap round the head
     const brass = mat(l.trim ?? 0xb08040, 0.3, 0.55, undefined, 'brass'), lens = glowMat(0xffa030), strap = mat(0x2a1e16, 0.8, 0);
-    const band = new THREE.Mesh(RING_THIN(), strap); band.position.set(0, cy + 0.055, 0.005); band.scale.set(S.x * 1.05, 0.4, S.z * 1.07); band.rotation.x = -0.35; h.add(band);
+    const band = new THREE.Mesh(RING_THIN(), strap); band.position.set(0, cy + 0.075, 0.005); band.scale.set(S.x * 1.03, 0.4, S.z * 1.05); band.rotation.x = -0.22; h.add(band);
     for (const s of [-1, 1]) {
       const c = at(s * 0.32, 0.6, 1.06), n = c.clone().sub(new THREE.Vector3(0, cy, 0)).normalize();
       const g = new THREE.Group(); g.position.copy(c); g.lookAt(c.clone().add(n)); h.add(g);
@@ -456,89 +492,128 @@ function head(l: Look, h: THREE.Group) {
  */
 export function character(l: Look, opts: { seated?: boolean; scale?: number; crowd?: boolean } = {}): THREE.Group {
   const root = new THREE.Group();
-  const thrask = l.people === 'thrask', k7 = l.people === 'k7', eva = l.outfit === 'eva';
-  const H = thrask ? 1.24 : 1, W = (l.build ?? 1) * (thrask ? 1.38 : 1), T = (l.build ?? 1) * (thrask ? 1.65 : 1) * (eva ? 1.25 : 1);
+  const thrask = l.people === 'thrask', k7 = l.people === 'k7', eva = l.outfit === 'eva', fem = !!l.feminine;
+  // heroic proportions: a big chest and shoulders, thick arms, big hands and boots, short legs; Thraskans more so
+  const H = thrask ? 1.2 : 1, W = (l.build ?? 1) * (thrask ? 1.42 : k7 ? 1.08 : 1), T = (l.build ?? 1) * (thrask ? 1.55 : k7 ? 1.1 : 1) * (eva ? 1.22 : 1);
+  const LT = Math.min(T, 1.45);
   const body = new THREE.Group(); body.scale.setScalar(H); root.add(body);
 
-  const main = mat(0xffffff, eva ? 0.75 : l.outfit === 'flight' ? 0.45 : 0.8, k7 ? 0.6 : 0.05,
+  const cloth = eva ? 0.75 : l.outfit === 'flight' ? 0.5 : 0.82, mtl = k7 ? 0.55 : 0.05;
+  const main = mat(0xffffff, cloth, mtl,
     { map: torsoTexture(l), ...(k7 ? { emissiveMap: k7Emissive(l), emissive: 0xffffff, emissiveIntensity: 1.2 } : {}) }, 'torso' + JSON.stringify(l));
-  const sleeve = mat(l.outfit === 'vest' ? l.skin : l.main, eva ? 0.75 : l.outfit === 'flight' ? 0.45 : 0.8, k7 ? 0.6 : 0.05);
-  const legsM = mat(l.legs ?? l.main, 0.8, k7 ? 0.6 : 0.05), bootM = mat(l.boots ?? 0x222222, 0.6, 0.2);
-  const skinM = mat(l.skin, thrask ? 0.75 : 0.55, k7 ? 0.7 : 0);
-  const gloves = l.outfit === 'flight' || eva ? mat(eva ? 0x8a8e96 : 0x2e323c, 0.6, 0.1) : l.outfit === 'k7' ? mat(0x1e222a, 0.4, 0.8) : skinM;
-  const accent = mat(l.accent, 0.5, 0.1), trim = mat(l.trim ?? l.accent, 0.35, 0.4);
+  const sleeve = mat(l.outfit === 'vest' ? l.skin : l.main, cloth, mtl);
+  const legsM = mat(l.legs ?? l.main, 0.82, mtl), bootM = mat(l.boots ?? 0x222222, 0.6, 0.15);
+  const skinM = mat(l.skin, thrask ? 0.75 : 0.55, k7 ? 0.6 : 0);
+  const gloves = l.outfit === 'flight' || eva ? mat(eva ? 0x8a8e96 : 0x2e323c, 0.6, 0.1) : k7 ? mat(0x1e222a, 0.4, 0.6) : l.outfit === 'uniform' && !thrask ? mat(0x24262c, 0.6, 0.05, undefined, 'uglove') : skinM;
+  const accent = mat(l.accent, 0.5, 0.1), trim = mat(new THREE.Color(l.trim ?? l.accent).multiplyScalar(0.7).getHex(), 0.55, 0.35, undefined, 'trim');
+    // armour colours: the plate itself, and the edge it is trimmed in
+  const plate = thrask ? mat(l.outfit === 'vest' ? 0x8a8e96 : 0x4a3a34, 0.4, 0.5, undefined, 'tplate') : k7 ? mat(0x181a22, 0.3, 0.6, undefined, 'kplate')
+    : l.outfit === 'uniform' ? mat(0x7a808c, 0.5, 0.4, undefined, 'cplate') : l.outfit === 'flight' ? mat(l.main, 0.45, 0.1, undefined, 'fplate')
+    : l.outfit === 'work' ? mat(0x3a3a3c, 0.8, 0.05, undefined, 'pad') : mat(0x9a9ea6, 0.35, 0.5, undefined, 'mplate');
+  const edge = l.outfit === 'flight' ? accent : l.outfit === 'work' ? mat(l.accent, 0.5, 0, undefined, 'hivis') : k7 ? mat(0x1e6a74, 0.4, 0.3, { emissive: 0x0a5a64 }, 'kedge') : trim;
 
-  const stand = 0.94;
+  const stand = 0.86;
   const hips = joint(body, 0, stand);
-  part(SPH(), legsM, hips, 0, -0.01, 0, 0.158 * W, 0.11, 0.115 * Math.min(T, 1.4));
+  part(SPH(), legsM, hips, 0, -0.01, 0, 0.165 * W, 0.115, 0.12 * LT);
   const spine = joint(hips, 0, 0.04);
-  part(TORSO(!!l.feminine), main, spine, 0, 0, 0, 1.25 * W, 1, 0.74 * Math.min(T * 1.05, 1.5));
-  part(RING(), l.outfit === 'k7' ? accent : mat(0x2a2420, 0.6, 0.3), spine, 0, 0.015, 0, 0.162 * W, 0.18, 0.12 * Math.min(T, 1.45)); // belt
-  if (l.outfit === 'jacket') { // the collar, turned up
-    for (const s of [-1, 1]) part(BOX(), mat(l.main, 0.8, 0.05, undefined, 'collar'), spine, s * 0.06, 0.47, -0.02, 0.07, 0.07, 0.015, 0.2, s * 0.6, 0);
-    for (const s of [-1, 1]) part(BOX(), mat(0x4a3a2a, 0.8, 0), spine, s * 0.13, 0.03, -0.1, 0.05, 0.08, 0.04); // pouches
+  part(TORSO(fem), main, spine, 0, 0, 0, 1.34 * W * (fem ? 0.94 : 1), 1, 0.8 * Math.min(T * 1.05, 1.5));
+  // the belt: wide, with a big buckle
+  part(RING(), k7 ? accent : mat(0x2a2420, 0.6, 0.2, undefined, 'belt'), spine, 0, 0.02, 0, 0.168 * W, 0.42, 0.125 * LT);
+  part(BOX(), k7 ? glowMat(l.accent) : trim, spine, 0, 0.02, -0.12 * LT - 0.005, 0.07, 0.055, 0.02);
+  if (l.outfit === 'jacket') { // the collar, turned up, and pouches
+    for (const s of [-1, 1]) part(BOX(), mat(l.main, 0.8, 0.05, undefined, 'collar'), spine, s * 0.065, 0.47, -0.02, 0.08, 0.085, 0.018, 0.2, s * 0.6, 0);
+    for (const s of [-1, 1]) part(BOX(), mat(0x4a3a2a, 0.8, 0, undefined, 'pouch'), spine, s * 0.14, 0.035, -0.11, 0.06, 0.09, 0.05);
   }
-  if (l.outfit === 'uniform') for (const s of [-1, 1]) part(BOX(), trim, spine, s * 0.18 * W, 0.44, 0, 0.09 * W, 0.015, 0.1 * T); // epaulettes
-  if (eva) { part(BOX(), mat(l.main, 0.7, 0.1, undefined, 'pack'), spine, 0, 0.27, 0.16 * T, 0.3, 0.38, 0.14); part(CYL(), accent, spine, 0.1, 0.4, 0.2 * T, 0.025, 0.12, 0.025); }
-  if (thrask && l.outfit === 'vest') for (const s of [-1, 1]) part(SPH(), mat(0x7a7e86, 0.4, 0.45, undefined, 'pauldron'), spine, s * 0.2 * W, 0.42, 0, 0.09 * W, 0.06, 0.1 * T);
+  if (eva) { part(BOX(), mat(l.main, 0.7, 0.1, undefined, 'pack'), spine, 0, 0.27, 0.17 * T, 0.32, 0.4, 0.15); part(CYL(), accent, spine, 0.1, 0.42, 0.21 * T, 0.025, 0.12, 0.025); }
 
   const neck = joint(spine, 0, 0.47);
   if (k7) { // cables for a neck
     const cable = mat(0x1a1c22, 0.5, 0.6, undefined, 'cable');
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; part(CYL(), cable, neck, Math.sin(a) * 0.025, 0.04, Math.cos(a) * 0.022, 0.009, 0.1, 0.009, Math.cos(a) * 0.15, 0, -Math.sin(a) * 0.15); }
-    part(CYL(), glowMat(l.accent), neck, 0, 0.04, 0, 0.012, 0.1, 0.012);
-  } else part(CYL(), skinM, neck, 0, thrask ? 0.02 : 0.04, 0, 0.043 * (thrask ? 1.9 : 1), thrask ? 0.07 : 0.1, 0.045 * (thrask ? 1.7 : 1));
-  if (l.outfit === 'flight' || l.outfit === 'eva') part(RING(), mat(0x2e323c, 0.5, 0.4), neck, 0, 0.0, 0, 0.06, 0.25, 0.06);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; part(CYL(), cable, neck, Math.sin(a) * 0.028, 0.045, Math.cos(a) * 0.024, 0.011, 0.11, 0.011, Math.cos(a) * 0.15, 0, -Math.sin(a) * 0.15); }
+    part(CYL(), glowMat(l.accent), neck, 0, 0.045, 0, 0.013, 0.11, 0.013);
+  } else part(CYL(), skinM, neck, 0, thrask ? 0.02 : 0.04, 0, 0.05 * (thrask ? 1.8 : 1), thrask ? 0.07 : 0.1, 0.052 * (thrask ? 1.6 : 1));
+  if (l.outfit === 'flight' || eva) part(RING(), mat(0x2e323c, 0.5, 0.4, undefined, 'neckring'), neck, 0, 0.0, 0, 0.068, 0.3, 0.068);
   const hd = joint(neck, 0, thrask ? 0.0 : 0.06);
   if (eva) { // helmet over the head, gold visor
     const shell = mat(l.main, 0.5, 0.15, undefined, 'helmet');
-    part(SPH(), shell, hd, 0, 0.11, 0.01, 0.165, 0.17, 0.17);
-    part(SPH(), mat(0xc9a24a, 0.12, 0.6, { emissive: 0x3a2a08 }, 'visor'), hd, 0, 0.11, -0.035, 0.14, 0.12, 0.14);
-    part(BOX(), accent, hd, 0, 0.27, 0.0, 0.04, 0.03, 0.16);
-    part(SPH_LO(), glowMat(0xfff0d0), hd, 0.13, 0.17, -0.06, 0.018);
+    part(SPH(), shell, hd, 0, 0.13, 0.01, 0.185, 0.19, 0.19);
+    part(SPH(), mat(0xc9a24a, 0.12, 0.6, { emissive: 0x3a2a08 }, 'visor'), hd, 0, 0.13, -0.04, 0.155, 0.13, 0.155);
+    part(BOX(), accent, hd, 0, 0.31, 0.0, 0.045, 0.035, 0.18);
+    part(SPH_LO(), glowMat(0xfff0d0), hd, 0.145, 0.2, -0.07, 0.02);
   } else head(l, hd);
+
+  /** a layered shoulder plate, tilted out over the arm, trimmed round its edge, with rivets */
+  const pauldron = (parent: THREE.Object3D, s: number, size: number, rivets = true) => {
+    const g = new THREE.Group(); g.position.set(s * size * 0.18, size * 0.15, 0); g.rotation.z = -s * 0.42; parent.add(g);
+    const dome = geo('dome', () => new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5));
+    part(dome, plate, g, 0, 0, 0, size * 1.1, size * 0.75, size);
+    part(RING_THIN(), edge, g, 0, 0, 0, size * 1.12, size * 1.2, size * 1.02);
+    part(dome, plate, g, s * size * 0.12, -size * 0.32, 0, size * 1.02, size * 0.5, size * 0.92);
+    part(RING_THIN(), edge, g, s * size * 0.12, -size * 0.32, 0, size * 1.04, size * 1.0, size * 0.94);
+    if (rivets) for (let i = 0; i < 5; i++) { const a = Math.PI * (0.65 + i * 0.175); part(SPH_LO(), edge, g, Math.cos(a) * size * 0.9 * -s * -1, size * 0.18, Math.sin(a) * size * 0.85, size * 0.07); }
+  };
+  const bracer = (parent: THREE.Object3D, r: number) => {
+    part(LIMB_REV(), plate, parent, 0, -0.07, 0, r * 1.18, 0.15, r * 1.18);
+    part(RING_THIN(), edge, parent, 0, -0.075, 0, r * 1.15, 1.2, r * 1.15); part(RING_THIN(), edge, parent, 0, -0.215, 0, r * 1.36, 1.2, r * 1.36);
+  };
+  /** a big hand: a palm block, a fist of fingers, a thumb */
+  const hand = (parent: THREE.Object3D, s: number, m: THREE.Material, k: number) => {
+    part(BOX(), m, parent, 0, -0.27, 0, 0.07 * k, 0.07 * k, 0.05 * k);
+    part(SPH(), m, parent, 0, -0.31 * (0.95 + 0.05 * k), -0.006, 0.04 * k, 0.04 * k, 0.03 * k);
+    part(SPH(), m, parent, s * -0.03 * k, -0.27, -0.022 * k, 0.016 * k, 0.034 * k, 0.016 * k, 0.3, 0, s * 0.5);
+  };
 
   // arms: shoulder joint at the top of the arm; the upper arm, elbow, forearm and hand hang from it
   const arm = (s: number) => {
-    const sh = joint(spine, s * 0.2 * W, 0.41);
+    const sh = joint(spine, s * 0.235 * W, 0.41);
     const metal = l.prosthetic && s < 0, steel = mat(0xa8acb4, 0.3, 0.5, undefined, 'prosthetic'), dark = mat(0x3a3c42, 0.5, 0.4, undefined, 'pdark');
-    part(SPH(), metal ? dark : sleeve, sh, 0, -0.015, 0, 0.056 * T, 0.058 * T, 0.056 * T);
-    part(LIMB(), metal ? steel : sleeve, sh, 0, 0, 0, (metal ? 0.04 : 0.05) * T, 0.29, (metal ? 0.04 : 0.05) * T);
-    if (l.outfit === 'flight') part(BOX(), accent, sh, s * 0.05 * T, -0.14, 0, 0.006, 0.24, 0.025);
-    if (l.outfit === 'work') part(LIMB(), mat(l.accent, 0.4, 0, undefined, 'hivis'), sh, 0, -0.2, 0, 0.052 * T, 0.03, 0.052 * T);
-    const el = joint(sh, 0, -0.29);
-    part(SPH(), metal ? mat(l.main, 0.6, 0.3, undefined, 'pjoint') : sleeve, el, 0, 0, 0, 0.044 * T);
+    part(SPH(), metal ? dark : sleeve, sh, 0, -0.015, 0, 0.068 * T, 0.07 * T, 0.068 * T);
+    part(LIMB(), metal ? steel : sleeve, sh, 0, 0, 0, (metal ? 0.055 : 0.06) * T, 0.27, (metal ? 0.055 : 0.06) * T);
+    const pad = thrask ? 0.13 : k7 ? 0.1 : l.outfit === 'uniform' ? 0.085 : l.outfit === 'flight' ? 0.07 : l.outfit === 'work' && s < 0 ? 0.075 : metal ? 0.095 : 0;
+    if (pad) pauldron(sh, s, pad * Math.min(W, 1.3), !fem && l.outfit !== 'flight');
+    if (metal) part(BOX(), mat(l.main, 0.6, 0.2, undefined, 'pjoint'), sh, s * 0.05, -0.13, 0, 0.012, 0.18, 0.05); // an orange strut
+    if (l.outfit === 'flight') part(BOX(), accent, sh, s * 0.06 * T, -0.14, 0, 0.007, 0.22, 0.028);
+    const el = joint(sh, 0, -0.27);
+    part(SPH(), metal ? mat(l.main, 0.6, 0.3, undefined, 'pjoint') : sleeve, el, 0, 0, 0, 0.056 * T);
     const fore = l.outfit === 'vest' ? skinM : sleeve;
-    part(LIMB(), metal ? steel : fore, el, 0, 0, 0, (metal ? 0.034 : 0.042) * T, 0.26, (metal ? 0.034 : 0.042) * T);
-    if (metal) { // pistons and a plated hand
-      part(CYL(), dark, el, s * 0.03, -0.13, -0.02, 0.008, 0.22, 0.008);
-      part(CYL(), dark, el, -s * 0.03, -0.13, 0.015, 0.008, 0.22, 0.008);
-      part(RING(), mat(l.main, 0.6, 0.3, undefined, 'pjoint'), el, 0, -0.06, 0, 0.042, 0.3, 0.042);
-      part(BOX(), steel, el, 0, -0.3, 0, 0.05, 0.08, 0.03);
-      for (let i = 0; i < 4; i++) part(BOX(), dark, el, -0.018 + i * 0.012, -0.355, -0.005, 0.009, 0.05, 0.016);
+    // forearms widen toward the wrist (the heroic look)
+    part(LIMB_REV(), metal ? steel : fore, el, 0, 0, 0, (metal ? 0.058 : 0.052) * T, 0.24, (metal ? 0.058 : 0.052) * T);
+    if (metal) { // pistons, plates and a big steel fist
+      part(CYL(), dark, el, s * 0.045, -0.12, -0.02, 0.01, 0.2, 0.01);
+      part(CYL(), dark, el, -s * 0.045, -0.12, 0.02, 0.01, 0.2, 0.01);
+      part(RING(), mat(l.main, 0.6, 0.3, undefined, 'pjoint'), el, 0, -0.06, 0, 0.06, 0.3, 0.06);
+      part(BOX(), steel, el, 0, -0.15, -0.055, 0.06, 0.12, 0.012);
+      hand(el, s, steel, 1.25);
+      for (let i = 0; i < 4; i++) part(BOX(), dark, el, -0.027 + i * 0.018, -0.335, -0.03, 0.012, 0.022, 0.012);
     } else {
-      if (thrask && l.outfit === 'vest') part(LIMB(), mat(0x7a7e86, 0.4, 0.45, undefined, 'bracer'), el, 0, -0.1, 0, 0.05 * T, 0.13, 0.05 * T);
-      if (l.outfit === 'jacket') part(RING(), mat(l.main, 0.7, 0, undefined, 'cuff'), el, 0, -0.24, 0, 0.04 * T, 0.3, 0.04 * T);
-      part(SPH(), gloves, el, 0, -0.3, 0, 0.034 * T, 0.06, 0.022 * T);
-      part(SPH_LO(), gloves, el, s * -0.02 * T, -0.285, -0.012, 0.012 * T, 0.03, 0.012 * T, 0, 0, s * 0.5); // thumb
+      if (thrask || k7) bracer(el, 0.052 * T);
+      if (l.outfit === 'jacket') part(RING(), mat(l.main, 0.7, 0, undefined, 'cuff'), el, 0, -0.22, 0, 0.06 * T, 0.5, 0.06 * T);
+      if (l.outfit === 'work') part(RING(), mat(l.accent, 0.4, 0, undefined, 'hivisr'), el, 0, -0.12, 0, 0.058 * T, 0.4, 0.058 * T);
+      hand(el, s, gloves, T * (fem ? 0.95 : 1.1));
     }
-    sh.rotation.z = s * 0.07; el.rotation.x = 0.18;
+    sh.rotation.z = s * 0.1; el.rotation.x = 0.2;
     return { sh, el };
   };
   const R = arm(1), L = arm(-1);
 
-  // legs
+  // legs: short and solid, big boots
   const leg = (s: number) => {
-    const hp = joint(hips, s * 0.09 * W, -0.04);
-    part(LIMB(), legsM, hp, 0, 0, 0, 0.074 * Math.min(T, 1.5), 0.44, 0.078 * Math.min(T, 1.5));
-    if (l.outfit === 'flight') part(BOX(), accent, hp, s * 0.07, -0.2, 0, 0.006, 0.32, 0.03);
-    if (l.outfit === 'work' || l.outfit === 'jacket') part(BOX(), mat(0x2a2420, 0.8, 0), hp, s * 0.072, -0.22, 0, 0.012, 0.09, 0.07); // a thigh pocket
-    const kn = joint(hp, 0, -0.44);
-    part(SPH(), legsM, kn, 0, 0, 0, 0.056 * Math.min(T, 1.5));
-    part(LIMB(), legsM, kn, 0, 0, 0, 0.056 * Math.min(T, 1.5), 0.42, 0.058 * Math.min(T, 1.5));
-    const ft = joint(kn, 0, -0.42);
-    part(LIMB(), bootM, ft, 0, 0.1, 0, 0.05 * Math.min(T, 1.5), 0.12, 0.052 * Math.min(T, 1.5)); // the boot's shaft
-    part(BOOT(), bootM, ft, 0, -0.08, -0.04, 0.055 * Math.min(T, 1.4), 0.09, 0.13 * Math.min(T, 1.3));
+    const hp = joint(hips, s * 0.095 * W, -0.04);
+    part(LIMB(), legsM, hp, 0, 0, 0, 0.085 * LT, 0.4, 0.088 * LT);
+    if (l.outfit === 'flight') part(BOX(), accent, hp, s * 0.08, -0.18, 0, 0.007, 0.3, 0.032);
+    if (l.outfit === 'work' || l.outfit === 'jacket') part(BOX(), mat(0x2a2420, 0.8, 0, undefined, 'tpocket'), hp, s * 0.085, -0.2, 0, 0.014, 0.1, 0.08);
+    if (thrask) { // tassets: plates hanging over the thighs
+      part(BOX(), plate, hp, s * 0.02, -0.08, -0.06 * LT, 0.15 * LT, 0.16, 0.02, 0.12);
+      part(BOX(), edge, hp, s * 0.02, -0.16, -0.07 * LT, 0.15 * LT, 0.014, 0.022, 0.12);
+    }
+    const kn = joint(hp, 0, -0.4);
+    part(SPH(), legsM, kn, 0, 0, 0, 0.066 * LT);
+    if (thrask || k7 || l.outfit === 'work' || eva) { const kp = geo('dome', () => new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)); part(kp, plate, kn, 0, 0, -0.03 * LT, 0.07 * LT, 0.06, 0.07 * LT, -Math.PI / 2); }
+    part(LIMB(), legsM, kn, 0, 0, 0, 0.064 * LT, 0.36, 0.066 * LT);
+    const ft = joint(kn, 0, -0.38);
+    part(LIMB_REV(), bootM, ft, 0, 0.13, 0, 0.066 * LT, 0.15, 0.068 * LT); // the boot's shaft, flaring to the cuff
+    part(RING_THIN(), k7 ? edge : mat(l.boots ?? 0x222222, 0.5, 0.3, undefined, 'bootcuff'), ft, 0, 0.13, 0, 0.082 * LT, 1.6, 0.084 * LT);
+    part(BOOT(), bootM, ft, 0, -0.08, -0.045, 0.072 * LT, 0.1, 0.16 * Math.min(LT, 1.3));
     return { hp, kn };
   };
   const LR = leg(1), LL = leg(-1);
@@ -558,7 +633,7 @@ export const rigOf = (g: THREE.Object3D) => g.userData.rig as Rig;
 export function pose(g: THREE.Object3D, sit: number) {
   const r = rigOf(g); if (!r) return;
   const k = Math.min(1, Math.max(0, sit));
-  r.hips.position.y = r.stand + (0.5 - r.stand) * k;
+  r.hips.position.y = r.stand + (0.48 - r.stand) * k;
   r.hips.position.z = 0.06 * k;
   for (const h of [r.hipL, r.hipR]) h.rotation.x = 1.5 * k;
   for (const n of [r.knL, r.knR]) n.rotation.x = -1.5 * k;
