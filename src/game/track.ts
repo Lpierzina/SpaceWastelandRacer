@@ -25,7 +25,19 @@ export interface Obstacle {
   pulse?: Pulse;
   /** rides a conveyor line across the tube (Ore Line buckets): position comes from the line, not x / y */
   belt?: Belt;
+  /** turns with a blast door about the tube's axis: (x, y) is where it sits when the door's angle is 0 */
+  door?: Door;
 }
+/**
+ * A blast door across the tube (Hangar Run): a disc with one wide opening and a hub in the middle, turning about the
+ * tube's axis. Fly through the opening. Its angle (the opening's direction) is `phase + speed * time`.
+ */
+export interface Door { id: number; s: number; speed: number; phase: number; open: number; hub: number }
+/**
+ * A tractor emitter on the tube wall (Tractor Field): while it's on, it drags ships toward the wall at `angle`,
+ * strongest level with it and fading over `reach` either side. It hums for `warn` seconds before it locks on.
+ */
+export interface Tractor { id: number; s: number; angle: number; reach: number; pulse: Pulse }
 /** A conveyor line across the tube: the line { n*c + d*t } in the cross-section at s; its buckets run along it, wrapping. */
 export interface Belt { angle: number; c: number; halfLen: number; speed: number; offset: number }
 /** A crusher across the tube (Crusher Gates): two jaws close on a slot along the line { n*c + d*t }, half-width `gap`. */
@@ -51,6 +63,8 @@ export interface Bend { s0: number; s1: number; dx: number; dy: number; turn: nu
 export const BENDS = { start: 0.0011, minTurn: 0.2, mediumTurn: 0.48, hardTurn: 0.95, mediumPeak: 0.0026, hardPeak: 0.004 };
 
 const UP = new Vector3(0, 1, 0);
+/** Tractor Field: peak pull toward the emitter (units/s^2, before the ship's armour) */
+export const TRACTOR = { pull: 150 };
 /** Ash Storm wind: steady push plus gusts on top (units/s^2, before the ship's armour) */
 export const STORM = { base: 55, gust: 70 };
 /** how hard the storm pushes a ship, by armour: heavy hulls are pushed less */
@@ -78,6 +92,9 @@ export class Track {
   readonly barrels: Barrel[] = [];
   readonly beams: Beam[] = [];
   readonly crushers: Crusher[] = [];
+  readonly doors: Door[] = [];
+  readonly tractors: Tractor[] = [];
+  private pullOut: [number, number] = [0, 0];
   /** bends to call out, in order along the lap */
   readonly bends: Bend[] = [];
   /** Ore Line conveyors (one entry per line; its buckets are obstacles with `belt` set to it) */
@@ -250,7 +267,34 @@ export class Track {
       const span = b.halfLen * 2, t = ((((b.offset + time * b.speed) % span) + span) % span) - b.halfLen;
       return [-Math.sin(b.angle) * b.c + Math.cos(b.angle) * t, Math.cos(b.angle) * b.c + Math.sin(b.angle) * t];
     }
+    if (o.door) { const a = Track.doorAngle(o.door, time), c = Math.cos(a), sn = Math.sin(a); return [o.x * c - o.y * sn, o.x * sn + o.y * c]; }
     return [o.x + o.ax * Math.sin(time * o.freq + o.phase), o.y + o.ay * Math.cos(time * o.freq * 0.8 + o.phase)];
+  }
+
+  /** which way a blast door's opening points at `time` (radians in the cross-section, 0 = +x) */
+  static doorAngle(d: Door, time: number) { return d.phase + d.speed * time; }
+
+  /** The next blast door from s within `range` (for the AI and the HUD), or null. */
+  nextDoor(s: number, range: number): { door: Door; dist: number } | null {
+    for (const d of this.doors) { const k = this.delta(s, d.s); if (k > -2 && k < range) return { door: d, dist: k }; }
+    return null;
+  }
+
+  /**
+   * Tractor Field: the pull on a ship at (s, x, y): an acceleration toward the emitters that are locked on, fading
+   * with distance along the track. Zero outside tractor sections. The tuple is reused.
+   */
+  pull(s: number, x: number, y: number, time: number): [number, number] {
+    const out = this.pullOut; out[0] = out[1] = 0;
+    if (!this.tractors.length || this.sectionAt(s)?.kind !== 'tractor') return out;
+    const R = this.def.radius;
+    for (const t of this.tractors) {
+      const dz = this.delta(s, t.s); if (Math.abs(dz) > t.reach || !Track.pulseState(t.pulse, time).on) continue;
+      const f = Math.cos(dz / t.reach * Math.PI / 2) ** 2;
+      const ex = Math.cos(t.angle) * (R + 10) - x, ey = Math.sin(t.angle) * (R + 10) - y, d = Math.hypot(ex, ey) || 1;
+      out[0] += ex / d * TRACTOR.pull * f; out[1] += ey / d * TRACTOR.pull * f;
+    }
+    return out;
   }
 
   /**
@@ -296,7 +340,7 @@ export class Track {
       const kind = this.sectionAt(s)?.kind;
       const theme = this.sectionAt(s)?.theme;
       const dense = kind === 'shards' ? (theme === 'plating' ? 52 : theme === 'tailings' ? 34 : 40) : kind === 'tunnel' ? (theme === 'conveyor' ? 210 : 150)
-        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : 110;
+        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       // the tailings are crushed ore: lots of small lumps (a Ram Plow eats them)
@@ -321,7 +365,7 @@ export class Track {
       const lim = R - r - 4, pr = Math.hypot(px, py); if (pr > lim) { px *= lim / pr; py *= lim / pr; }
       const ang = Math.atan2(py, px), rad = Math.hypot(px, py);
       const drift = rand() < 0.25;
-      const kr = rand(), plating = this.sectionAt(s)?.theme === 'plating' || this.sectionAt(s)?.theme === 'flak';
+      const kr = rand(), plating = theme === 'plating' || theme === 'flak' || theme === 'spines';
       this.obstacles.push({ id: id++, s, x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r, small: r < 5.6,
         kind: plating ? (kr < 0.3 ? 'chunk' : kr < 0.75 ? 'plate' : 'girder') : kr < 0.62 ? 'chunk' : kr < 0.86 ? 'plate' : 'girder',
         ax: drift ? 3 + rand() * 6 : 0, ay: drift ? 2 + rand() * 4 : 0, freq: 0.3 + rand() * 0.6, phase: rand() * 6.28, spin: (rand() - 0.5) * 1.2 });
@@ -329,6 +373,8 @@ export class Track {
     id = this.generateBarrels(rand, nearGate, id);
     id = this.generateBeams(rand, nearGate, id);
     id = this.generateCrushers(rand, nearGate, id);
+    id = this.generateDoors(rand, nearGate, id);
+    id = this.generateTractors(rand, nearGate, id);
     this.generateConveyors(rand, nearGate, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
@@ -434,6 +480,65 @@ export class Track {
           const half = Math.sqrt(Math.max(0, (R + 2) ** 2 - w * w));
           for (let t = -half; t <= half; t += STEP) this.obstacles.push({ id: id++, s, x: nx * w + dx * t, y: ny * w + dy * t, r: HIT_R, kind: 'girder', small: false,
             ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, pulse });
+        }
+      }
+    }
+    return id;
+  }
+
+  /**
+   * Hangar Run: blast doors turn across the tube, one after another, alternating direction. Each is a disc with a
+   * hub in the middle and one wide opening; fly through the opening as it comes round. Collision is a polar grid of
+   * hidden spheres over the closed part, turning with the door (a Ram Charge or Phase Dash goes straight through).
+   */
+  private generateDoors(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId, did = 0, dir = 1;
+    const HIT_R = 5, STEP = 7.5, OPEN = 1.15, HUB = 9;
+    for (const sec of this.sections) {
+      if (sec.kind !== 'doors') continue;
+      for (let s = sec.s0 + 110; s < sec.s1 - 70; s += 230 + rand() * 60) {
+        while (nearGate(s, 55)) s += 20;
+        if (s >= sec.s1 - 70) break;
+        dir = -dir;
+        const door: Door = { id: did++, s, speed: dir * (0.45 + rand() * 0.25), phase: rand() * Math.PI * 2, open: OPEN, hub: HUB };
+        this.doors.push(door);
+        const group = 400000 + door.id;
+        this.obstacles.push({ id: id++, s, x: 0, y: 0, r: HUB / 0.8, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, door });
+        for (let r = HUB + 7; r < R + 4; r += STEP) {
+          const n = Math.ceil(2 * Math.PI * r / STEP);
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 - Math.PI;
+            if (Math.abs(a) < OPEN) continue; // the opening (at angle 0 in the door's own frame)
+            this.obstacles.push({ id: id++, s, x: Math.cos(a) * r, y: Math.sin(a) * r, r: HIT_R, kind: 'girder', small: false,
+              ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, door });
+          }
+        }
+      }
+    }
+    return id;
+  }
+
+  /**
+   * Tractor Field: emitters on the tube wall lock on in turn and drag ships toward the wall, where loose cargo they
+   * have already caught hangs in the beam. Each hums (charges) before it locks on. The emitter heads are solid.
+   */
+  private generateTractors(rand: () => number, nearGate: (s: number, d: number) => boolean, firstId: number) {
+    const R = this.def.radius; let id = firstId, tid = 0, a = rand() * Math.PI * 2;
+    for (const sec of this.sections) {
+      if (sec.kind !== 'tractor') continue;
+      for (let s = sec.s0 + 90; s < sec.s1 - 60; s += 190 + rand() * 60) {
+        a += Math.PI * (0.65 + rand() * 0.7); // roughly the other side each time
+        const pulse: Pulse = { period: 3.6 + rand() * 0.8, on: 1.7 + rand() * 0.4, warn: 0.9, phase: rand() * 4 };
+        const t: Tractor = { id: tid++, s, angle: a, reach: 150, pulse };
+        this.tractors.push(t);
+        const group = 500000 + t.id;
+        this.obstacles.push({ id: id++, s, x: Math.cos(a) * (R - 6), y: Math.sin(a) * (R - 6), r: 10, kind: 'girder', small: false,
+          ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group });
+        // cargo already caught in the beam, between the wall and the middle
+        if (!nearGate(s, 20)) for (const [dr, ds, da] of [[24, -14, 0.25], [34, 12, -0.2]]) {
+          const rr = R - dr, aa = a + da * (rand() + 0.5);
+          this.obstacles.push({ id: id++, s: s + ds, x: Math.cos(aa) * rr, y: Math.sin(aa) * rr, r: 4.5 + rand() * 2.5, kind: rand() < 0.5 ? 'plate' : 'chunk', small: false,
+            ax: 1.5, ay: 1.5, freq: 0.8, phase: rand() * 6, spin: (rand() - 0.5) * 2 });
         }
       }
     }

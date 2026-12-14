@@ -128,6 +128,8 @@ export class Ship {
   get stormHits() { return this.sectionHits.storm ?? 0; }
   /** the Ash Storm's push on this ship right now (units/s^2, after armour), for the HUD */
   gustX = 0; gustY = 0;
+  /** Tractor Field: the pull this step (after armour), for the HUD */
+  pullX = 0; pullY = 0;
   readonly nearSeen = new Map<number, number>();
   /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
   combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
@@ -364,6 +366,9 @@ export class Race {
     // Ash Storm: the wind shoves the ship sideways (heavy hulls less)
     const [gx, gy] = this.track.gust(sh.progress, this.time), gk = gustScale(sh.st.stats.armor);
     sh.gustX = gx * gk; sh.gustY = gy * gk; sh.vx += sh.gustX * dt; sh.vy += sh.gustY * dt;
+    // Tractor Field: locked-on emitters drag the ship toward the wall (out of phase, nothing can grab you)
+    const [px, py] = sh.phasing ? [0, 0] : this.track.pull(sh.progress, sh.x, sh.y, this.time);
+    sh.pullX = px * gk; sh.pullY = py * gk; sh.vx += sh.pullX * dt; sh.vy += sh.pullY * dt;
     sh.x += (sh.v * Math.sin(sh.yaw) * Math.cos(sh.pitch) + sh.vx) * dt;
     sh.y += (sh.v * Math.sin(sh.pitch) + sh.vy) * dt;
     const damp = Math.exp(-F.slideDamping * dt); sh.vx *= damp; sh.vy *= damp;

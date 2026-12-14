@@ -1,5 +1,5 @@
 import { ABILITY, steerToward, type Controls, type Race, type Ship } from './race';
-import type { Obstacle } from './track';
+import { Track, type Obstacle } from './track';
 import { clamp, rng } from '../core/rng';
 
 /**
@@ -27,6 +27,12 @@ export class AiPilot {
     // reactor shortcut: aggressive pilots cut the corner when healthy
     const sec = tr.sectionAt(sh.progress + 120);
     if (sec?.kind === 'reactor' && aggro > 0.65 && sh.hullFrac > 0.55) { const sgn = tr.innerSign(sh.progress); tx = sgn * R * 0.6; ty = 0; }
+    // blast doors: aim for where the opening will be when we get there
+    const door = !sh.phasing && !sh.ramming ? tr.nextDoor(sh.progress, 60 + sh.v * 0.9) : null;
+    if (door && door.dist < dg) { // a gate first: fly the gate, then the door
+      const a = Track.doorAngle(door.door, race.time + door.dist / Math.max(80, sh.v)), rr = R * (0.34 + (1 - skill) * 0.1);
+      tx = Math.cos(a) * rr; ty = Math.sin(a) * rr;
+    }
     // debris avoidance (nothing to dodge while out of phase or shields-up)
     const sw = tr.wrap(sh.progress);
     if (!sh.phasing && !sh.ramming) for (const o of tr.obstaclesNear(sh.progress + look * 0.5, look * 0.5, this.near)) {
@@ -79,12 +85,14 @@ export class AiPilot {
       }
       case 'phaseDash': {
         if (rivals.some(o => gap(o) > 0 && gap(o) < 40 && Math.hypot(o.x - sh.x, o.y - sh.y) < 16)) return true; // blocked: phase through
+        const k = tr.sectionAt(sh.progress + 120)?.kind;
+        if ((k === 'doors' || k === 'tractor') && (late || sh.abilityPerLap > 1)) return true; // made for this
         return late && tr.curvature(sh.progress, 250) < 0.1;
       }
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
-        return late && (k === 'shards' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || sec?.theme === 'conveyor');
+        return late && (k === 'shards' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || sec?.theme === 'conveyor');
       }
     }
   }

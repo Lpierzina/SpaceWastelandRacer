@@ -18,7 +18,7 @@ export const fmtTime = (t: number) => {
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 };
 /** sections worth a heads-up before you fly into them */
-const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap' };
+const HAZARDS: Partial<Record<SectionKind, string>> = { shards: 'dense debris', gunDeck: 'turret fire', crossfire: 'sweeping beams', reactor: 'fast lane burns hull', crusher: 'time the jaws', storm: 'crosswind · no minimap', doors: 'fly the opening', tractor: 'beams drag you wallward' };
 /** A bend as a pace note: which way, and how it reads (EASY / plain / HARD / HAIRPIN, or CLIMB / DIVE). */
 export function paceNote(b: Bend): { dir: 'r' | 'l' | 'up' | 'dn'; label: string } {
   const vert = Math.abs(b.dy) > Math.abs(b.dx);
@@ -56,7 +56,7 @@ export class Hud {
   private finishBar = h('div', 'finishbar'); private finishDist = h('b'); private finishEta = h('i'); private finishFill = h('i', 'fill');
   private flagFlash = h('div', 'flagflash');
   /** Ash Storm wind gauge: which way the wind is pushing you, and how hard */
-  private wind = h('div', 'wind'); private windArr = h('i', 'arr', '➜');
+  private wind = h('div', 'wind'); private windArr = h('i', 'arr', '➜'); private windLabel = h('span', '', 'WIND');
   /** pace note for the next bend: chevrons on the side it turns, how sharp, how far */
   private callout = h('div', 'callout'); private calloutChev = h('b', 'chev'); private calloutLbl = h('span', 'lbl'); private calloutDist = h('i', 'dist'); private calloutThen = h('em', 'then');
   private calloutKey = '';
@@ -72,7 +72,7 @@ export class Hud {
     this.boostMeter = meter('BOOST<em class="bk k-key">SHIFT · L-CLICK</em><em class="bk k-pad">A · RT</em>', this.boost, '#3ff0ff');
     br.append(this.ability, this.boostMeter, meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
-    this.wind.append(this.windArr, h('span', '', 'WIND'));
+    this.wind.append(this.windArr, this.windLabel);
     const bl = h('div', 'bl'); bl.append(this.wind, this.map);
     this.map.width = 260; this.map.height = 200;
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
@@ -205,10 +205,15 @@ export class Hud {
     else this.hazardAhead(race, player);
     const storm = sec?.kind === 'storm';
     this.el.classList.toggle('flicker', sec?.kind === 'veil' || storm);
-    this.wind.classList.toggle('show', storm && !player.finished);
-    if (storm) {
-      const m = Math.hypot(player.gustX, player.gustY);
-      this.windArr.style.transform = `rotate(${Math.atan2(-player.gustY, player.gustX)}rad) scale(${0.75 + Math.min(1, m / 110) * 0.6})`;
+    // the wind gauge doubles as the tractor-pull gauge in Corvane's tractor field
+    const pull = sec?.kind === 'tractor' ? Math.hypot(player.pullX, player.pullY) : 0;
+    const gauge = storm || pull > 10;
+    this.wind.classList.toggle('show', gauge && !player.finished);
+    if (gauge) {
+      const [gx, gy] = storm ? [player.gustX, player.gustY] : [player.pullX, player.pullY];
+      const m = Math.hypot(gx, gy);
+      this.windLabel.textContent = storm ? 'WIND' : 'TRACTOR';
+      this.windArr.style.transform = `rotate(${Math.atan2(-gy, gx)}rad) scale(${0.75 + Math.min(1, m / 110) * 0.6})`;
       this.wind.classList.toggle('strong', m > 85);
     }
     // near-miss combo meter: drains over the combo window
@@ -381,6 +386,10 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
   if (sec.theme === 'conveyor') return '#ffd040';
   if (sec.theme === 'massDriver') return '#7ad8ff';
   if (sec.theme === 'smelter') return '#ff5a20';
+  if (sec.theme === 'spines') return '#c8d8f0';
+  if (sec.theme === 'archive') return '#9fd8ff';
+  if (sec.theme === 'picket') return '#ffc0e0';
+  if (sec.theme === 'catapult') return '#ff6fb8';
   switch (sec.kind) {
     case 'reactor': return '#ff7040';
     case 'veil': return '#ff6fc4';
@@ -390,6 +399,8 @@ export function sectionColor(sec: { kind: string; theme?: string }): string {
     case 'crossfire': return '#ff4860';
     case 'crusher': return '#ffb020';
     case 'storm': return '#b8a08a';
+    case 'doors': return '#ff9a5a';
+    case 'tractor': return '#7affd8';
     default: return '#ffb05a';
   }
 }

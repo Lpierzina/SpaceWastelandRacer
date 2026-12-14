@@ -1,10 +1,10 @@
 import type { AbilityId } from './racers';
 /** Gameplay kind of a track section. Each kind has its own rules; how it looks comes from the section/track theme. */
-export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire' | 'crusher' | 'storm';
+export type SectionKind = 'start' | 'shards' | 'tunnel' | 'veil' | 'ionRail' | 'reactor' | 'gunDeck' | 'crossfire' | 'crusher' | 'storm' | 'doors' | 'tractor';
 
 /** Visual style of a section (defaults to the classic look for its kind). */
 export type SectionTheme = 'hangar' | 'comet' | 'plating' | 'driveCore' | 'flak' | 'cloud' | 'frigate' | 'ring'
-  | 'tailings' | 'conveyor' | 'massDriver' | 'smelter';
+  | 'tailings' | 'conveyor' | 'massDriver' | 'smelter' | 'spines' | 'archive' | 'picket' | 'catapult';
 
 export interface SectionDef {
   kind: SectionKind;
@@ -16,7 +16,7 @@ export interface SectionDef {
 }
 
 /** Backdrop and lighting for a whole track. */
-export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall';
+export type TrackTheme = 'nebula' | 'goldDust' | 'gasGiant' | 'ashfall' | 'corvane';
 
 /** A colossal wreck placed beside the track. `split`: the track flies through the gap between its two broken halves. */
 export interface TitanDef {
@@ -57,6 +57,8 @@ export interface TrackDef {
   titans?: TitanDef[];
   /** a mining station whose ring the track threads (Track 04): where along the track, in control-point index space */
   station?: { at: number; name: string };
+  /** a naval anchorage the track flies through (Track 05): its hub sits beside the track at `at` (control-point index space) */
+  anchorage?: { at: number; name: string };
   /** the ability this track suits: it charges twice per lap here, for anyone flying it */
   affinity?: AbilityId;
   /** why, in one line */
