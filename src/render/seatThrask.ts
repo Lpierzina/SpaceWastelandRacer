@@ -7,7 +7,8 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { Cues, Screen, V, block, lerpV, person, smooth, sprite, std } from './sceneKit';
+import { GROKK, TUVAK, character, crewLook } from './characters';
+import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
  * Four Seats, the Thrask Hegemony's: "Flag of Parley". The minute the war began, from the bridge of the Unbroken Oath.
@@ -63,15 +64,14 @@ export class ThraskSeat implements CutscenePlayer {
     for (let i = -4; i <= 4; i++) b.add(block(0.18, 3.4, 0.3, iron, i * 2, 2.7, -6)); // mullions
     b.add(block(4, 0.3, 3, brass, 0, 0.15, 0.5)); // the admiral's dais
     // consoles in two arcs, crew at them, screens on top
-    const body = std(0x24161a, 0.8, 0.2), face = new THREE.MeshBasicMaterial({ color: 0xffb070 });
     for (const [x, z, ry] of [[-6, -3.6, 0.3], [-3.2, -4.4, 0.12], [3.2, -4.4, -0.12], [6, -3.6, -0.3], [-5.5, 2.6, 0.9], [5.5, 2.6, -0.9]] as const) {
       const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = ry; b.add(c);
       c.add(block(2.2, 1.0, 0.8, iron, 0, 0.5, 0));
       const sc = new Screen(1.6, 0.6, '#140604', 384); sc.mesh.position.set(0, 1.25, 0.1); sc.mesh.rotation.x = -0.45; sc.mesh.rotation.y = Math.PI; c.add(sc.mesh); this.screens.push(sc);
-      const p = person(body, face, true); p.position.set(0, 0, 0.9); c.add(p); this.crew.push(p);
+      const p = character(crewLook('thrask', rand), { seated: true }); p.position.set(0, 0, 0.9); c.add(p); this.crew.push(p);
     }
     this.main = new Screen(5, 1.2, '#100404'); this.main.mesh.position.set(0, 4.0, -5.7); b.add(this.main.mesh);
-    this.tuvak = person(std(0x5a1e1a, 0.7, 0.2), new THREE.MeshBasicMaterial({ color: 0xffc090 }), false, 1.08); this.tuvak.position.set(0, 0.3, 0.6); b.add(this.tuvak);
+    this.tuvak = character(TUVAK); this.tuvak.position.set(0, 0.3, 0.6); b.add(this.tuvak);
     for (let i = -3; i <= 3; i += 2) { const sp = sprite(glow, 0xffffff, 0.5, 0.1); sp.position.set(i * 2, 4.95, -1); b.add(sp); this.speakers.push(sp); }
     this.warm = new THREE.PointLight(0xff9a60, 30, 20, 1.6); this.warm.position.set(0, 4.5, 1); b.add(this.warm);
     this.alarm = new THREE.PointLight(0xff2010, 0, 22, 1.4); this.alarm.position.set(0, 4.6, -2); b.add(this.alarm);
@@ -111,7 +111,7 @@ export class ThraskSeat implements CutscenePlayer {
       if (row === 0 && i % 2 === 0) h.add(block(0.9, 0.06, 0.9, rack, s * 4.1, row * 1.35 + 1.4, -9.5 + Math.floor(i / 2) * 0.95));
     }
     h.add(shells);
-    this.grokk = person(std(0x3e5a34, 0.8, 0.2), new THREE.MeshBasicMaterial({ color: 0x9aff9a }), false, 1.4); this.grokk.position.set(0.6, 0, -2); this.grokk.rotation.y = Math.PI * 0.85; h.add(this.grokk);
+    this.grokk = character(GROKK, { scale: 1.08 }); this.grokk.position.set(0.6, 0, -2); this.grokk.rotation.y = Math.PI * 0.85; h.add(this.grokk);
     this.manifest = new Screen(2.4, 1.0, '#04100a'); this.manifest.mesh.position.set(-2.6, 2.6, -10.8); h.add(this.manifest.mesh);
     this.manifest.lines([{ text: 'AMMUNITION TENDER 9', size: 34, color: '#8aff9a' }, { text: 'SHELLS ABOARD: 1,200', size: 40, color: '#8aff9a' }, { text: 'LOADED: 0', size: 48, color: '#ffd060' }], '#8aff9a');
     this.holdLight = new THREE.PointLight(0xff8040, 10, 18, 1.4); this.holdLight.position.set(0, 4, -6); h.add(this.holdLight);
@@ -220,7 +220,7 @@ export class ThraskSeat implements CutscenePlayer {
     } else if (t < T.who) { // the window: their guns, and ours, firing on their own
       const k = (t - T.fire) / 4.8; cam.position.set(-1.2 + k * 0.6, 2.0, -3.2); look.set(0, 1.4, -60);
     } else if (t < T.ret) { // Tuvak
-      const k = smooth((t - T.who) / 4.8); cam.position.copy(lerpV(V(0.5, 1.95, -4.4), V(0.3, 1.9, -3.7), k, _v)); look.set(0, 1.85, -1.8);
+      const k = smooth((t - T.who) / 4.8); cam.position.copy(lerpV(V(0.5, 2.25, -4.6), V(0.3, 2.2, -3.9), k, _v)); look.set(0, 2.08, -1.8); // his face, at Thraskan height
     } else if (t < T.tender) { // outside: the torpedo
       scene = 'out'; const k = smooth((t - T.ret) / 4.6);
       cam.position.copy(OATH).add(lerpV(V(900, 600, 3400), V(300, 800, 3800), k, _v)); look.copy(OATH).add(_s.set(-300 - k * 900, 150, -1600 - k * 2600));

@@ -9,7 +9,8 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { Cues, Screen, V, block, lerpV, person, smooth, sprite, std } from './sceneKit';
+import { EVA, VEX, character } from './characters';
+import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
  * Four Seats, the Ashfall Belt's: "Three Systems Away". The Belt was not at the Veil. At 06:11:00 Vex Corrado, hauling
@@ -71,7 +72,7 @@ export class BeltSeat implements CutscenePlayer {
     cab.add(block(3.2, 0.6, 0.15, steel, 0, 0.3, -1.5)); cab.add(block(3.2, 0.25, 0.15, steel, 0, 2.3, -1.5));
     for (const x of [-0.8, 0.8]) cab.add(block(0.1, 1.6, 0.15, steel, x, 1.4, -1.5));
     cab.add(block(2.6, 0.6, 0.5, steel, 0, 0.8, -1.1));
-    this.vex = person(std(0x9a5a2a, 0.8, 0.2), new THREE.MeshBasicMaterial({ color: 0xffd8a0 }), true); this.vex.position.set(-0.3, 0, -0.1); cab.add(this.vex);
+    this.vex = character(VEX, { seated: true }); this.vex.position.set(-0.3, 0, -0.1); cab.add(this.vex);
     this.radio = new Screen(0.7, 0.32, '#120802', 384); this.radio.mesh.position.set(0.7, 1.18, -0.95); this.radio.mesh.rotation.x = -0.5; cab.add(this.radio.mesh);
     this.radioGlow = sprite(glow, 0xffb050, 0.4, 0.6); this.radioGlow.position.set(0.7, 1.22, -0.9); cab.add(this.radioGlow);
     this.cabLight = new THREE.PointLight(0xffa060, 4, 5, 1.4); this.cabLight.position.set(0.3, 1.8, -0.4); cab.add(this.cabLight);
@@ -91,7 +92,7 @@ export class BeltSeat implements CutscenePlayer {
     const hullPlate = std(0x4a4646, 0.7, 0.6);
     this.site.add(block(30, 1, 24, hullPlate, 0, -0.5, 0));
     this.site.add(block(4, 1.2, 4, std(0x1a1a1c, 0.9, 0.3), 0, -0.2, -1)); // the hole cut in the hull
-    this.worker = person(std(0xd07030, 0.6, 0.3), new THREE.MeshBasicMaterial({ color: 0xffe0a0 }), false); this.worker.position.set(-1.2, 0, 0.4); this.worker.rotation.y = -0.9; this.site.add(this.worker);
+    this.worker = character(EVA(0xd8d0c2, 0xe0701e)); // Vex, suited up this.worker.position.set(-1.2, 0, 0.4); this.worker.rotation.y = -0.9; this.site.add(this.worker);
     this.core = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 1.1), new THREE.MeshStandardMaterial({ color: 0x2e3034, roughness: 0.4, metalness: 0.85, emissive: 0x0a3a40 })); this.core.position.set(0, 0.3, -1); this.site.add(this.core);
     this.coreGlow = sprite(glow, 0x3ff0ff, 1.6, 0.8); this.coreGlow.position.set(0, 0.5, -1); this.site.add(this.coreGlow);
     this.torch = sprite(glow, 0xfff0c0, 0.6, 0); this.torch.position.set(-0.6, 0.6, -0.6); this.site.add(this.torch);

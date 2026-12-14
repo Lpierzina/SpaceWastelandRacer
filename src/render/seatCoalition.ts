@@ -6,7 +6,8 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { Cues, Screen, V, additive, block, lerpV, person, smooth, sprite, std, win } from './sceneKit';
+import { NYLA, character, rigOf } from './characters';
+import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std, win } from './sceneKit';
 
 /**
  * Four Seats, the Coalition's: "Guns Safe". The minute the war began, from STARBREAK-2's cockpit. Nyla tells her wing
@@ -76,7 +77,8 @@ export class CoalitionSeat implements CutscenePlayer {
     const cab = this.cab, dark = std(0x1c2028, 0.7, 0.5), trim = std(0x3a4250, 0.5, 0.7);
     cab.add(block(0.8, 1.3, 0.16, dark, 0, 0.75, 0.42)); // seat back
     cab.add(block(0.8, 0.14, 0.7, dark, 0, 0.32, 0.1));
-    this.pilot = person(std(0x2a3446, 0.6, 0.3), new THREE.MeshBasicMaterial({ color: 0xffa8d8 }), true); cab.add(this.pilot);
+    this.pilot = character(NYLA, { seated: true }); cab.add(this.pilot);
+    { const r = rigOf(this.pilot); r.shR.rotation.x = 0.75; r.elR.rotation.x = 0.7; r.shL.rotation.set(0.55, 0, 0.25); r.elL.rotation.x = 0.9; } // right hand on the stick, left on the throttle
     cab.add(block(1.5, 0.5, 0.5, trim, 0, 0.72, -0.95)); // the dash
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.45, 6), trim); stick.position.set(0, 0.55, -0.35); cab.add(stick);
     for (const z of [-0.55, 0.3]) { const arch = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.03, 6, 24, Math.PI), trim); arch.position.set(0, 0.85, z); cab.add(arch); }

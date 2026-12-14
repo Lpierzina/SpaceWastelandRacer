@@ -6,7 +6,8 @@ import { disposeTree } from './dispose';
 import { HEAR_LEN } from '../data/circuitScenes';
 import type { FactionId } from '../data/factions';
 import type { CutscenePlayer } from './cutscene';
-import { Cues, Screen, V, block, lerpV, person, room, smooth, sprite, starfield, std } from './sceneKit';
+import { NYLA, character, crewLook, pose, rigOf, type Look } from './characters';
+import { Cues, Screen, V, block, lerpV, room, smooth, sprite, starfield, std } from './sceneKit';
 
 /**
  * "Who Hears It": twelve seconds inside the ending (data/circuitScenes.ts HEAR_AT), between the Heart going dark and
@@ -65,13 +66,13 @@ function logScreen(w: number, h: number, accent: string) {
 }
 
 /** Rows of seated people facing -Z, starting at z0 */
-function audience(g: THREE.Group, rows: number, cols: number, z0: number, gap: number, bodies: THREE.Material[], face: THREE.Material, rand: () => number, bench: THREE.Material) {
+function audience(g: THREE.Group, rows: number, cols: number, z0: number, gap: number, who: () => Look, rand: () => number, bench: THREE.Material) {
   const out: THREE.Group[] = [];
   for (let r = 0; r < rows; r++) {
     g.add(block(cols * 0.9 + 0.4, 0.4, 0.5, bench, 0, 0.2, z0 + r * gap + 0.1));
     for (let c = 0; c < cols; c++) {
       if (rand() < 0.12) continue;
-      const p = person(bodies[Math.floor(rand() * bodies.length)], face, true, 0.95 + rand() * 0.1);
+      const p = character(who(), { seated: true, crowd: true, scale: 0.95 + rand() * 0.1 });
       p.position.set((c - (cols - 1) / 2) * 0.9 + (rand() - 0.5) * 0.1, 0.05, z0 + r * gap); p.rotation.y = (rand() - 0.5) * 0.2; g.add(p); out.push(p);
     }
   }
@@ -96,10 +97,9 @@ function unionHall({ scene, glow, rand }: Ctx): Vignette {
   (card.mesh.material as THREE.MeshBasicMaterial).color.setScalar(0.5); card.mesh.position.set(0, 1.3, -7.84); card.mesh.visible = false; g.add(card.mesh);
   const pin = sprite(glow, 0xff4020, 0.06, 0.9); pin.position.set(0, 1.46, -7.8); pin.visible = false; g.add(pin);
   // the hall: haulers in work gear, sitting in rows, not saying a word
-  const bodies = [std(0x9a5a2a, 0.9, 0.1), std(0x6a4a30, 0.9, 0.1), std(0xb06a30, 0.9, 0.1), std(0x4a4a46, 0.9, 0.1)];
-  const crowd = audience(g, 5, 9, -3.2, 1.3, bodies, new THREE.MeshBasicMaterial({ color: 0xffd8a0 }), rand, std(0x3a2a20, 1, 0));
+  const crowd = audience(g, 5, 9, -3.2, 1.3, () => crewLook('belt', rand), rand, std(0x3a2a20, 1, 0));
   // Pip: small, at the wall with the card
-  const pip = person(std(0x3a8a8a, 0.8, 0.1), new THREE.MeshBasicMaterial({ color: 0xffe0b0 }), false, 0.82); g.add(pip);
+  const pip = character({ ...crewLook('belt', rand, 0x3a8a8a), style: 'messy', hair: 0x8a3a1e, stubble: false, age: 0, marks: 0.6 }, { scale: 0.82 }); g.add(pip);
   return {
     update(t) {
       screen.mesh.material instanceof THREE.MeshBasicMaterial && screen.mesh.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 3.1));
@@ -109,7 +109,7 @@ function unionHall({ scene, glow, rand }: Ctx): Vignette {
       pip.position.set(0.6 - walk * 0.4, 0, -5.2 - walk * 2.2);
       pip.rotation.y = t > B + 2.6 ? Math.PI * smooth((t - B - 2.6) / 0.8) : 0;
       if (t > B + 2.6) { const k = smooth((t - B - 2.6) / 1.4); pip.position.z = -7.4 + k * 0.7; pip.position.x = 0.2 + k * 0.7; }
-      const up = t > B + 0.6 && t < B + 2.6 ? 1 : 0; pip.children[3].rotation.x = up ? -2.6 : 0; // the right arm, reaching
+      const up = t > B + 0.6 && t < B + 2.6 ? 1 : 0; rigOf(pip).shR.rotation.x = up ? 2.6 : 0; // the right arm, reaching
       card.mesh.visible = pin.visible = t > B + 1.6;
     },
     shot(t, cam, look) {
@@ -130,29 +130,24 @@ function courtRoom({ scene, glow, rand }: Ctx): Vignette {
   for (const x of [-6, 0, 6]) { const l = new THREE.SpotLight(0xe8f0ff, 90, 16, 0.5, 0.6, 1.2); l.position.set(x, 7.8, -3); l.target.position.set(x * 0.6, 0, -4); g.add(l, l.target); }
   // the bench, raised, three officers behind it; the banner over them; the log on the side screen
   g.add(block(9, 1.6, 1.2, std(0x1c2230, 0.5, 0.6), 0, 1.6, -8), block(11, 1.6, 3, std(0x242c3a, 0.6, 0.5), 0, 0.8, -8.6));
-  const navy = std(0x1a2236, 0.6, 0.3), pale = new THREE.MeshBasicMaterial({ color: 0xd8e4ff });
   const benchLight = new THREE.PointLight(0xffe8c0, 14, 9, 1.3); benchLight.position.set(0, 4.4, -5.6); g.add(benchLight);
-  for (const x of [-2.4, 0, 2.4]) { const j = person(navy, pale, true, 1.05); j.position.set(x, 1.6, -9.0); j.rotation.y = Math.PI; g.add(j); }
+  for (const x of [-2.4, 0, 2.4]) { const j = character({ ...crewLook('coalition', rand, 0x1a2236), age: 0.6 + rand() * 0.3 }, { seated: true, scale: 1.05 }); j.position.set(x, 1.6, -9.0); j.rotation.y = Math.PI; g.add(j); }
   const banner = new Screen(8, 1.9, '#0a1020', 768);
   banner.lines([{ text: 'COURT-MARTIAL · STARBREAK-2', size: 64, color: '#e8f0ff', align: 'center' }, { text: 'REOPENED · EVIDENCE: THE VEIL LOG', size: 40, color: '#ffd070', align: 'center' }], '#ffd070');
   banner.mesh.position.set(0, 5.6, -9.9); g.add(banner.mesh);
   const log = logScreen(3.6, 1.6, '#8fe8ff'); log.mesh.position.set(-8.9, 3.4, -4); log.mesh.rotation.y = Math.PI / 2; g.add(log.mesh);
   const logLight = new THREE.PointLight(0x8fe8ff, 3, 8, 1.4); logLight.position.set(-7.5, 3.2, -4); g.add(logLight);
   // the gallery: grey uniforms, and Nyla in the front row, seated, then standing
-  const greys = [std(0x4a5262, 0.7, 0.2), std(0x3a4252, 0.7, 0.2), std(0x5a6272, 0.7, 0.2)];
-  audience(g, 4, 9, -2.6, 1.4, greys, new THREE.MeshBasicMaterial({ color: 0xd8e0f0 }), rand, std(0x1c222c, 0.7, 0.3));
-  const nylaBody = std(0x2a3446, 0.6, 0.3), nylaFace = new THREE.MeshBasicMaterial({ color: 0xffa8d8 });
-  const seated = person(nylaBody, nylaFace, true); seated.position.set(-4.5, 0.05, -4.6); g.add(seated);
+  audience(g, 4, 9, -2.6, 1.4, () => crewLook('coalition', rand), rand, std(0x1c222c, 0.7, 0.3));
+  const nyla = character(NYLA, { seated: true }); nyla.position.set(-4.5, 0.05, -4.6); g.add(nyla);
   g.add(block(1, 0.4, 0.5, std(0x1c222c, 0.7, 0.3), -4.5, 0.2, -4.5));
-  const standing = person(nylaBody, nylaFace, false); standing.position.set(-4.5, 0, -4.6); standing.visible = false; g.add(standing);
-  const spot = new THREE.SpotLight(0xffe8f4, 0, 10, 0.28, 0.5, 1.2); spot.position.set(-4.5, 7.6, -2); spot.target = standing; g.add(spot);
-  const halo = sprite(glow, 0xffc8e8, 1.2, 0); halo.position.set(-4.5, 1.7, -4.6); g.add(halo);
+  const spot = new THREE.SpotLight(0xffe8f4, 0, 10, 0.28, 0.5, 1.2); spot.position.set(-4.5, 7.6, -2); spot.target = nyla; g.add(spot);
+  const halo = sprite(glow, 0xffc8e8, 1.6, 0); halo.position.set(-4.5, 1.5, -4.2); g.add(halo);
   return {
     update(t) {
       const rise = smooth((t - B - 1.6) / 1.2);
-      seated.visible = rise <= 0; standing.visible = rise > 0;
-      standing.scale.set(1, 0.72 + 0.28 * rise, 1);
-      spot.intensity = rise * 40; halo.material.opacity = rise * 0.25;
+      pose(nyla, 1 - rise); nyla.position.y = 0.05 * (1 - rise); nyla.position.z = -4.6 - 0.4 * rise; // up, and a step clear of the bench
+      spot.intensity = rise * 9; halo.material.opacity = rise * 0.12;
     },
     shot(t, cam, look) {
       if (t < B) { const k = smooth(t / B); lerpV(V(5.6, 4.2, 8.6), V(4.4, 3.6, 6.4), k, cam.position); look.set(-1, 2.6, -8); }
@@ -213,7 +208,7 @@ function hallOfNames({ scene, glow, rand, low, cues, hear }: Ctx): Vignette {
     tablet.lines(lines, '#6a5a44');
   };
   // the mason: on a step at the tablet, chisel arm working
-  const mason = person(std(0x5a6a4a, 0.8, 0.2), new THREE.MeshBasicMaterial({ color: 0x9aff9a }), false, 1.25); mason.position.set(1.9, 0.5, -13.6); mason.rotation.y = 0.5; g.add(mason);
+  const mason = character({ ...crewLook('thrask', rand), outfit: 'vest', main: 0x6a4a2a, accent: 0x4a3018, age: 0.8, plate: false, topknot: 0x9a9a96 }); mason.position.set(1.9, 0.5, -13.6); mason.rotation.y = 0.5; g.add(mason);
   g.add(block(2, 0.5, 1.4, std(0x2a241c, 0.9, 0.1), 1.9, 0.25, -13.6));
   const chips = new Particles(low ? 150 : 300, glow, true, 0.2); scene.add(chips.points);
   const chipAt = new THREE.Vector3(0.9, 4.2, -14.4), CHIP = new THREE.Color(0xffd8a0);
@@ -223,7 +218,7 @@ function hallOfNames({ scene, glow, rand, low, cues, hear }: Ctx): Vignette {
       carve(t);
       fires.forEach((f, i) => { f.intensity = 5 + Math.sin(t * 9 + i * 2) * 1.2 + Math.sin(t * 23 + i) * 0.6; });
       const tap = Math.floor(t * 2.6);
-      mason.children[3].rotation.x = -1.6 - (Math.sin(t * 2.6 * Math.PI * 2) > 0.6 ? 0.3 : 0);
+      { const r = rigOf(mason), hit = Math.sin(t * 2.6 * Math.PI * 2) > 0.6; r.shR.rotation.x = 1.9 + (hit ? 0.35 : 0); r.elR.rotation.x = 0.6 - (hit ? 0.3 : 0); r.shL.rotation.x = 1.5; r.elL.rotation.x = 0.4; }
       if (tap !== lastTap) {
         lastTap = tap;
         chipAt.set(-1.6 + rand() * 3.2, t < B + 0.3 ? 5.0 - rand() * 2.4 : 2.0, -14.4);

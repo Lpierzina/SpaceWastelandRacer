@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Small pieces shared by the story scenes (render/seat*.ts, render/fieldSupport.ts, render/hearIt.ts): easing,
- * glows, canvas screens with text, simple people, rooms. The story scenes go indoors (cockpits, bridges, halls), so
+ * glows, canvas screens with text, rooms (the people are in render/characters.ts). The story scenes go indoors (cockpits, bridges, halls), so
  * these work at human scale, a few units across, where the battle scenes work in hundreds.
  */
 
@@ -56,22 +56,6 @@ export class Screen {
     x.fillStyle = color; x.fillRect(24, y, w * Math.min(1, Math.max(0, k)), 22); this.refresh();
   }
   refresh() { this.tex.needsUpdate = true; }
-}
-
-/** A person, as a dark silhouette with a lit visor or face: about 1.8 units tall standing, 1.3 seated. */
-export function person(body: THREE.Material, face: THREE.Material, seated = false, scale = 1) {
-  const g = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), body); torso.position.y = seated ? 0.75 : 1.15; g.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), body); head.position.y = seated ? 1.25 : 1.65; g.add(head);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI), face); visor.position.set(0, head.position.y + 0.01, -0.07); visor.rotation.y = Math.PI; visor.scale.set(1, 0.7, 0.8); g.add(visor);
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.5, 3, 6), body); arm.position.set(s * 0.3, torso.position.y, 0); arm.rotation.z = s * 0.12; g.add(arm);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, seated ? 0.4 : 0.7, 3, 6), body);
-    if (seated) { leg.position.set(s * 0.12, 0.45, -0.25); leg.rotation.x = Math.PI / 2; } else leg.position.set(s * 0.12, 0.45, 0);
-    g.add(leg);
-  }
-  g.scale.setScalar(scale);
-  return g;
 }
 
 /** An inside-out box: a room's walls, floor and ceiling. */
