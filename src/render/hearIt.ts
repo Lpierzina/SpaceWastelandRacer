@@ -147,7 +147,7 @@ function courtRoom({ scene, glow, rand }: Ctx): Vignette {
     update(t) {
       const rise = smooth((t - B - 1.6) / 1.2);
       pose(nyla, 1 - rise); nyla.position.y = 0.05 * (1 - rise); nyla.position.z = -4.6 - 0.4 * rise; // up, and a step clear of the bench
-      spot.intensity = rise * 3.5; halo.material.opacity = rise * 0.12;
+      spot.intensity = rise * 1.8; halo.material.opacity = rise * 0.12;
     },
     shot(t, cam, look) {
       if (t < B) { const k = smooth(t / B); lerpV(V(5.6, 4.2, 8.6), V(4.4, 3.6, 6.4), k, cam.position); look.set(-1, 2.6, -8); }

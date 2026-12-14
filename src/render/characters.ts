@@ -35,6 +35,7 @@ export interface Look {
   /** a skin with spots (Thraskans) or freckles (humans), 0..1 */ marks?: number;
   /** 0..1, grey in the hair and lines in the face */ age?: number;
   feminine?: boolean;
+  /** a hero's figure: taller, longer legs, an hourglass build, and a hand-on-hip stance when standing */ hero?: boolean;
 }
 
 export interface Rig {
@@ -42,12 +43,13 @@ export interface Rig {
   shL: THREE.Group; shR: THREE.Group; elL: THREE.Group; elR: THREE.Group;
   hipL: THREE.Group; hipR: THREE.Group; knL: THREE.Group; knR: THREE.Group;
   /** standing hip height, for pose() */ stand: number;
+  /** stands hand on hip, chin up */ hero?: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ the cast
 export const NYLA: Look = {
   people: 'human', skin: 0xf2cdb8, eyes: 0x6a7ad8, hair: 0xeeeaf6, brows: 0xc8bcc8, style: 'swept', undercut: 0xff5aa8,
-  outfit: 'flight', main: 0xeef1f6, accent: 0xff4fa8, legs: 0xeef1f6, boots: 0x2a2e38, trim: 0x8a92a4, scar: true, feminine: true, build: 0.92,
+  outfit: 'flight', main: 0xeef1f6, accent: 0xff4fa8, legs: 0xeef1f6, boots: 0x2a2e38, trim: 0x8a92a4, scar: true, feminine: true, hero: true, build: 0.96,
 };
 export const VEX: Look = {
   people: 'human', skin: 0xc8916a, eyes: 0x5a3a1e, hair: 0x3a2618, style: 'messy', outfit: 'jacket', main: 0xe0701e, accent: 0x2a2a2e,
@@ -109,9 +111,19 @@ const BOOT = () => geo('boot', () => {
   g.computeVertexNormals(); return g;
 });
 /** the torso: a lathe from the waist (y 0) to the base of the neck (y 0.5), uniform in v so clothes can be painted */
-const TORSO = (fem: boolean) => geo('torso' + fem, () => {
-  const r = fem ? [0.118, 0.108, 0.112, 0.128, 0.142, 0.152, 0.156, 0.15, 0.126, 0.07, 0.001] : [0.128, 0.124, 0.13, 0.142, 0.155, 0.163, 0.165, 0.158, 0.13, 0.07, 0.001];
-  return new THREE.LatheGeometry(r.map((x, i) => new THREE.Vector2(x, i * 0.05)), 22);
+const TORSO = (fem: boolean, hero = false) => geo('torso' + fem + hero, () => {
+  const r = hero ? [0.122, 0.098, 0.1, 0.118, 0.14, 0.156, 0.16, 0.152, 0.126, 0.07, 0.001] : fem ? [0.118, 0.108, 0.112, 0.128, 0.142, 0.152, 0.156, 0.15, 0.126, 0.07, 0.001] : [0.128, 0.124, 0.13, 0.142, 0.155, 0.163, 0.165, 0.158, 0.13, 0.07, 0.001];
+  const g = new THREE.LatheGeometry(r.map((x, i) => new THREE.Vector2(x, i * 0.05)), hero ? 40 : 22);
+  if (hero) { // the chest, shaped out of the front of the torso so it stays one smooth surface
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k), y = p.getY(k), z = p.getZ(k); if (z >= 0) continue; // the front is -Z
+      let b = 0; for (const s of [-1, 1]) b += Math.exp(-((x - s * 0.055) ** 2 / 0.0022 + (y - 0.305) ** 2 / 0.0055));
+      p.setZ(k, z + 0.068 * Math.min(1, b) * (z / Math.hypot(x, z)));
+    }
+    g.computeVertexNormals();
+  }
+  return g;
 });
 
 /** the head's shape on a unit sphere: a narrower jaw, a chin, a longer back of the skull (Thraskans: a wide jaw) */
@@ -235,6 +247,7 @@ function faceTexture(l: Look) {
     x.strokeStyle = browCol; x.lineCap = 'round';
     for (const s of [-1, 1]) {
       x.lineWidth = thrask ? 13 : l.feminine ? 6 : 9;
+      if (l.hero) { x.beginPath(); x.moveTo(...P(s * 0.13, 0.2)); x.quadraticCurveTo(...P(s * 0.3, 0.35), ...P(s * 0.54, 0.27)); x.stroke(); continue; } // high, sharp arches
       x.beginPath(); x.moveTo(...P(s * 0.14, 0.21)); x.quadraticCurveTo(...P(s * 0.33, thrask ? 0.27 : 0.29), ...P(s * 0.52, l.feminine ? 0.22 : 0.2)); x.stroke();
     }
     // the scar through the right brow (Nyla)
@@ -249,8 +262,12 @@ function faceTexture(l: Look) {
     }
     // lips and mouth
     const lip = thrask ? css(l.skin, 0.5) : l.feminine ? 'rgb(196,104,118)' : css(l.skin, 0.72);
-    const [ml, my] = P(0.21, -0.43), [mr] = P(-0.21, -0.43), [, mu] = P(0, -0.38), [, md] = P(0, -0.52);
+    const [ml, my] = P(0.21, -0.43), [mr] = P(-0.21, -0.43), [, mu] = P(0, -0.38), [, md] = P(0, l.hero ? -0.56 : -0.52);
     x.fillStyle = lip; x.beginPath(); x.moveTo(ml, my); x.quadraticCurveTo((ml + mr) / 2, mu - 4, mr, my); x.quadraticCurveTo((ml + mr) / 2, md, ml, my); x.fill();
+    if (l.hero) { // a half smile, one corner up, and colour in the cheeks
+      x.strokeStyle = 'rgba(90,30,40,0.8)'; x.lineWidth = 3; x.beginPath(); x.moveTo(...P(-0.19, -0.44)); x.quadraticCurveTo(...P(-0.25, -0.43), ...P(-0.28, -0.37)); x.stroke();
+      for (const s of [-1, 1]) blob(s * 0.42, -0.2, 0.16, 0.1, 'rgb(230,120,130)', 0.22);
+    }
     x.strokeStyle = thrask ? 'rgba(10,10,10,0.8)' : 'rgba(70,24,24,0.75)'; x.lineWidth = 3; x.beginPath(); x.moveTo(ml, my); x.quadraticCurveTo((ml + mr) / 2, my + 3, mr, my); x.stroke();
     // under the nose
     for (const s of [-1, 1]) blob(s * 0.07, -0.25, 0.045, 0.03, 'rgb(40,20,16)', 0.6);
@@ -409,6 +426,7 @@ function head(l: Look, h: THREE.Group) {
     part(SPH_LO(), pupil, eye, 0, 0, -er * 0.95, er * 0.28, er * 0.28, er * 0.12);
     const lid = new THREE.Mesh(geo('lid', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3)), plain);
     lid.scale.setScalar(er * 1.1); lid.rotation.x = thrask ? -0.45 : -0.25; eye.add(lid);
+    if (l.hero) { lid.material = mat(0x24141c, 0.5, 0, undefined, 'liner'); lid.rotation.x = -0.12; lid.rotation.z = s * 0.18; } // dark liner, swept up at the outer corner
     if (thrask) part(BOX(), plain, h, c.x, c.y + 0.02, c.z + 0.002, 0.066, 0.022, 0.04, 0.3, 0, s * 0.2); // the brow ridge
     else if (!l.feminine) part(BOX(), plain, h, c.x, c.y + 0.021, c.z + 0.008, 0.044, 0.011, 0.022, 0.3, 0, s * 0.12);
   }
@@ -494,7 +512,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   const root = new THREE.Group();
   const thrask = l.people === 'thrask', k7 = l.people === 'k7', eva = l.outfit === 'eva', fem = !!l.feminine;
   // heroic proportions: a big chest and shoulders, thick arms, big hands and boots, short legs; Thraskans more so
-  const H = thrask ? 1.2 : 1, W = (l.build ?? 1) * (thrask ? 1.42 : k7 ? 1.08 : 1), T = (l.build ?? 1) * (thrask ? 1.55 : k7 ? 1.1 : 1) * (eva ? 1.22 : 1);
+  const hero = !!l.hero && !thrask, H = thrask ? 1.2 : hero ? 1.06 : 1, W = (l.build ?? 1) * (thrask ? 1.42 : k7 ? 1.08 : 1), T = (l.build ?? 1) * (thrask ? 1.55 : k7 ? 1.1 : 1) * (eva ? 1.22 : 1);
   const LT = Math.min(T, 1.45);
   const body = new THREE.Group(); body.scale.setScalar(H); root.add(body);
 
@@ -512,11 +530,11 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     : l.outfit === 'work' ? mat(0x3a3a3c, 0.8, 0.05, undefined, 'pad') : mat(0x9a9ea6, 0.35, 0.5, undefined, 'mplate');
   const edge = l.outfit === 'flight' ? accent : l.outfit === 'work' ? mat(l.accent, 0.5, 0, undefined, 'hivis') : k7 ? mat(0x1e6a74, 0.4, 0.3, { emissive: 0x0a5a64 }, 'kedge') : trim;
 
-  const stand = 0.86;
+  const thigh = hero ? 0.45 : 0.4, shin = hero ? 0.42 : 0.38, stand = 0.86 + (thigh - 0.4) + (shin - 0.38);
   const hips = joint(body, 0, stand);
-  part(SPH(), legsM, hips, 0, -0.01, 0, 0.165 * W, 0.115, 0.12 * LT);
+  part(SPH(), legsM, hips, 0, -0.01, 0, 0.165 * W * (hero ? 1.12 : 1), 0.115, 0.12 * LT * (hero ? 1.08 : 1));
   const spine = joint(hips, 0, 0.04);
-  part(TORSO(fem), main, spine, 0, 0, 0, 1.34 * W * (fem ? 0.94 : 1), 1, 0.8 * Math.min(T * 1.05, 1.5));
+  part(TORSO(fem, hero), main, spine, 0, 0, 0, 1.34 * W * (fem ? 0.94 : 1), 1, 0.8 * Math.min(T * 1.05, 1.5));
   // the belt: wide, with a big buckle
   part(RING(), k7 ? accent : mat(0x2a2420, 0.6, 0.2, undefined, 'belt'), spine, 0, 0.02, 0, 0.168 * W, 0.42, 0.125 * LT);
   part(BOX(), k7 ? glowMat(l.accent) : trim, spine, 0, 0.02, -0.12 * LT - 0.005, 0.07, 0.055, 0.02);
@@ -599,18 +617,18 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   // legs: short and solid, big boots
   const leg = (s: number) => {
     const hp = joint(hips, s * 0.095 * W, -0.04);
-    part(LIMB(), legsM, hp, 0, 0, 0, 0.085 * LT, 0.4, 0.088 * LT);
+    part(LIMB(), legsM, hp, 0, 0, 0, 0.085 * LT, thigh, 0.088 * LT);
     if (l.outfit === 'flight') part(BOX(), accent, hp, s * 0.08, -0.18, 0, 0.007, 0.3, 0.032);
     if (l.outfit === 'work' || l.outfit === 'jacket') part(BOX(), mat(0x2a2420, 0.8, 0, undefined, 'tpocket'), hp, s * 0.085, -0.2, 0, 0.014, 0.1, 0.08);
     if (thrask) { // tassets: plates hanging over the thighs
       part(BOX(), plate, hp, s * 0.02, -0.08, -0.06 * LT, 0.15 * LT, 0.16, 0.02, 0.12);
       part(BOX(), edge, hp, s * 0.02, -0.16, -0.07 * LT, 0.15 * LT, 0.014, 0.022, 0.12);
     }
-    const kn = joint(hp, 0, -0.4);
+    const kn = joint(hp, 0, -thigh);
     part(SPH(), legsM, kn, 0, 0, 0, 0.066 * LT);
     if (thrask || k7 || l.outfit === 'work' || eva) { const kp = geo('dome', () => new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)); part(kp, plate, kn, 0, 0, -0.03 * LT, 0.07 * LT, 0.06, 0.07 * LT, -Math.PI / 2); }
-    part(LIMB(), legsM, kn, 0, 0, 0, 0.064 * LT, 0.36, 0.066 * LT);
-    const ft = joint(kn, 0, -0.38);
+    part(LIMB(), legsM, kn, 0, 0, 0, 0.064 * LT, shin - 0.02, 0.066 * LT);
+    const ft = joint(kn, 0, -shin);
     part(LIMB_REV(), bootM, ft, 0, 0.13, 0, 0.066 * LT, 0.15, 0.068 * LT); // the boot's shaft, flaring to the cuff
     part(RING_THIN(), k7 ? edge : mat(l.boots ?? 0x222222, 0.5, 0.3, undefined, 'bootcuff'), ft, 0, 0.13, 0, 0.082 * LT, 1.6, 0.084 * LT);
     part(BOOT(), bootM, ft, 0, -0.08, -0.045, 0.072 * LT, 0.1, 0.16 * Math.min(LT, 1.3));
@@ -618,7 +636,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   };
   const LR = leg(1), LL = leg(-1);
 
-  const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand };
+  const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand, hero };
   root.userData.rig = rig;
   pose(root, opts.seated ? 1 : 0);
   root.traverse(o => { o.userData.noDetail = true; o.userData.noGreeble = true; });
@@ -640,6 +658,12 @@ export function pose(g: THREE.Object3D, sit: number) {
   r.spine.rotation.x = 0.06 * k;
   for (const s of [r.shL, r.shR]) s.rotation.x = 0.35 * k;
   for (const e of [r.elL, r.elR]) e.rotation.x = 0.18 + 0.55 * k;
+  if (r.hero) { // standing tall: left hand on the hip, chin up, feet apart
+    const st = 1 - k;
+    r.shL.rotation.z = -0.1 - 0.42 * st; r.elL.rotation.z = 1.25 * st; r.elL.rotation.x = 0.18 + 0.55 * k - 0.1 * st; r.elL.rotation.y = -0.4 * st;
+    r.neck.rotation.x = -0.1 * st; r.spine.rotation.x = 0.06 * k - 0.04 * st;
+    r.hipL.rotation.z = -0.07 * st; r.hipR.rotation.z = 0.07 * st;
+  }
 }
 
 /** a crowd member: the whole figure merged into one mesh per material */
