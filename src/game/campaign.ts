@@ -6,6 +6,7 @@ import { partLine } from '../data/parts';
 import { anyRacer } from '../data/rivals';
 import type { SaveData } from '../core/save';
 import { trackById } from '../data/tracks';
+import { MAXED_PART_CREDITS, installParts } from './economy';
 
 /** Everything the campaign needs to know about one finished race. */
 export interface RunSummary {
@@ -30,9 +31,14 @@ export interface RunSummary {
   /** hits in the Hangar Run's blast doors and the Tractor Field (Corvane Station) */
   doorsHits: number;
   tractorHits: number;
+  /** hits in the Molten Heart (Cinder Crown Forge); 0 if missing */
+  heartHits?: number;
   /** shortcuts taken (fork short routes, reactor lanes) and different fork routes flown (Thrask Minor); 0 if missing */
   shortcuts?: number;
   routes?: number;
+  /** Crown Ring irises threaded and solar flare burns taken (Cinder Crown Forge); 0 if missing */
+  irises?: number;
+  flareBurns?: number;
   /** the ship flown */
   ship: ShipKind;
   /** racer ids in finishing order */
@@ -80,15 +86,17 @@ export function objectiveText(o: Objective, ability?: AbilityId): string {
     case 'noAbility': return 'Don\'t use your ability';
     case 'shortcuts': return `Take ${o.min} shortcuts`;
     case 'routes': return `Fly ${o.min} different routes through the forks`;
+    case 'irises': return `Thread ${o.min} Crown Ring irises`;
+    case 'flareBurns': return o.max === 0 ? 'Don\'t get burned by a solar flare' : `Take ${o.max} flare burns or fewer`;
   }
 }
 
 export interface Check { text: string; ok: boolean; got: string }
 
 type CleanSection = Extract<Objective, { kind: 'sectionClean' }>['section'];
-const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field' };
+const SECTION_NAMES: Record<CleanSection, string> = { crossfire: 'Crossfire', gunDeck: 'Gun Deck', crusher: 'Crusher Gates', storm: 'Ash Storm', doors: 'Hangar Run', tractor: 'Tractor Field', heart: 'Molten Heart' };
 const sectionHits = (r: RunSummary, s: CleanSection) =>
-  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits })[s] ?? 0;
+  ({ crossfire: r.crossfireHits, gunDeck: r.gunDeckHits, crusher: r.crusherHits, storm: r.stormHits, doors: r.doorsHits, tractor: r.tractorHits, heart: r.heartHits })[s] ?? 0;
 
 /** How one race did against each goal of a mission. A mission needs every goal met, in a finished race. */
 export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; checks: Check[] } {
@@ -113,6 +121,8 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
       case 'noAbility': return { text, ok: r.abilityUses === 0, got: `used ${r.abilityUses}×` };
       case 'shortcuts': return { text, ok: (r.shortcuts ?? 0) >= o.min, got: `${r.shortcuts ?? 0}` };
       case 'routes': return { text, ok: (r.routes ?? 0) >= o.min, got: `${r.routes ?? 0}` };
+      case 'irises': return { text, ok: (r.irises ?? 0) >= o.min, got: `${r.irises ?? 0}` };
+      case 'flareBurns': return { text, ok: (r.flareBurns ?? 0) <= o.max, got: `${r.flareBurns ?? 0} burns` };
     }
   });
   if (m.ship) checks.unshift({ text: `Fly the ${shipOwner(m.ship).shipName}`, ok: r.ship === m.ship, got: shipOwner(r.ship).shipName });
@@ -156,12 +166,16 @@ export function missionOpen(save: SaveData, m: MissionDef): boolean {
   return st === 'entered' || st === 'claimed';
 }
 
-/** Cash paid instead of a free part install when that part line is already maxed out. */
-export const MAXED_PART_CREDITS = 2500;
+export { MAXED_PART_CREDITS };
+
+/** every part a mission installs for free: `part`, then `parts` */
+export const rewardParts = (m: MissionDef) => [...(m.reward.part ? [m.reward.part] : []), ...(m.reward.parts ?? [])];
 
 export function rewardText(m: MissionDef): string {
   const parts = [`₡${m.reward.credits.toLocaleString()}`];
-  if (m.reward.part) parts.push(`free ${partLine(m.reward.part).label} upgrade`);
+  const cats = rewardParts(m);
+  if (cats.length === 1) parts.push(`free ${partLine(cats[0]).label} upgrade`);
+  else if (cats.length > 1) parts.push(`free upgrades: ${cats.map(c => partLine(c).label).join(', ')}`);
   return parts.join(' + ');
 }
 
@@ -171,8 +185,9 @@ export interface MissionOutcome {
   checks: Check[];
   /** first completion: the reward was paid and the log unlocked */
   first: boolean;
-  /** the part installed for free, if any (name of the tier) */
+  /** the part installed for free, if any (name of the tier); all of them in `partNames` */
   partName?: string;
+  partNames?: string[];
   log?: LogDef;
   /** this run claimed the circuit; `next` is the circuit that is now for sale (or planned) */
   claimed?: CircuitDef;
@@ -195,18 +210,14 @@ export function applyMission(save: SaveData, m: MissionDef, r: RunSummary): Miss
     const campaign = { ...save.campaign, logs: [...save.campaign.logs, newFactionLog.id], unread: [...save.campaign.unread, newFactionLog.id] };
     return { save: { ...save, campaign }, met, checks, first: false, factionLog: newFactionLog };
   }
-  let credits = save.credits + m.reward.credits;
-  const owned = { ...save.owned };
-  let partName: string | undefined;
-  if (m.reward.part) {
-    const line = partLine(m.reward.part), t = line.tiers[owned[m.reward.part] ?? 0];
-    if (t) { owned[m.reward.part] = t.tier; partName = t.name; } else credits += MAXED_PART_CREDITS;
-  }
+  const inst = installParts(save.owned, rewardParts(m));
+  const credits = save.credits + m.reward.credits + inst.credits, owned = inst.owned;
+  const partName = inst.names[0], partNames = inst.names;
   const log = logById(m.log);
   const logs = [...save.campaign.logs], unread = [...save.campaign.unread];
   for (const l of [log, newFactionLog]) if (l && !logs.includes(l.id)) { logs.push(l.id); unread.push(l.id); }
   const campaign = { ...save.campaign, done: [...save.campaign.done, m.id], logs, unread };
-  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, log, factionLog: newFactionLog };
+  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, partNames, log, factionLog: newFactionLog };
   if (m.claim) {
     const c = circuitById(m.circuit)!;
     out.claimed = c; out.next = CIRCUITS.find(n => n.n === c.n + 1);

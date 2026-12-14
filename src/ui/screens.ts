@@ -52,6 +52,9 @@ export interface ResultData {
   prize: number;
   /** prize money multiplier of the track (Thrask Minor's clan purse) */
   purse?: number;
+  /** the forge pays in parts (Cinder Crown Forge): whether it does here, and what the podium installed */
+  partsPurse?: boolean;
+  forgeParts?: string[];
   salvageCredits: number;
   /** credits earned by flying well: near-miss combos and perfect gates */
   styleCredits: number; nearMisses: number; bestCombo: number; perfectGates: number;
@@ -76,7 +79,7 @@ function trackMap(def: TrackDef) {
     ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 
-const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a' };
+const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a', cinder: '#ff6a3a' };
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 
@@ -117,6 +120,7 @@ export class Screens {
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
         <div class="perk">${t.blurb}</div>${t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
+        ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
@@ -262,7 +266,8 @@ export class Screens {
     const t = h('table', 'res');
     t.innerHTML = r.rows.map((row, i) => `<tr class="${row.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td style="color:${row.color}">●</td><td>${row.name}</td><td class="n">${fmtTime(row.time)}</td></tr>`).join('');
     const earn = h('div', 'panel earn');
-    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b>${r.purse && r.purse > 1 ? ` <span class="dim">(clan purse ×${r.purse})</span>` : ''}<br>Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
+    const forge = r.partsPurse ? (r.forgeParts?.length ? `⚙ Forge prize: <b>${r.forgeParts.join(', ')}</b> installed<br>` : r.place <= 3 ? '⚙ Forge prize: every part line is maxed, paid in credits<br>' : '<span class="dim">⚙ Forge prize: parts for the podium only</span><br>') : '';
+    earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b>${r.purse && r.purse > 1 ? ` <span class="dim">(clan purse ×${r.purse})</span>` : r.partsPurse ? ' <span class="dim">(the forge pays in parts)</span>' : ''}<br>${forge}Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
       Flying bonus: <b>${credits(r.styleCredits)}</b> <span class="dim">(${r.nearMisses} near misses · best combo ×${r.bestCombo} · ${r.perfectGates} perfect gates)</span><br>
       ${r.accomplishmentsDone.map(m => `★ Accomplishment: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>

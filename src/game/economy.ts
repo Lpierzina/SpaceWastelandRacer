@@ -19,3 +19,34 @@ export function buyNext(save: SaveData, cat: PartCategory): BuyResult {
 
 /** prize money for a place; `purse` multiplies it (a track's TrackDef.purse: Thrask Minor pays the most) */
 export const prizeFor = (place: number, purse = 1): number => Math.round((PRIZES[place - 1] ?? PRIZES[PRIZES.length - 1]) * purse);
+
+/** Cash paid instead of a free part install when that part line is already maxed out. */
+export const MAXED_PART_CREDITS = 2500;
+
+/**
+ * Install the next tier of each part line given, free (rewards paid in parts). A line that is already maxed pays
+ * MAXED_PART_CREDITS instead. Pure: returns new `owned`, the names of the parts installed, and the cash paid out.
+ */
+export function installParts(owned: SaveData['owned'], cats: PartCategory[]): { owned: SaveData['owned']; names: string[]; credits: number } {
+  const out = { ...owned }, names: string[] = [];
+  let credits = 0;
+  for (const cat of cats) {
+    const line = PART_LINES.find(l => l.category === cat)!, t = line.tiers[out[cat] ?? 0];
+    if (t) { out[cat] = t.tier; names.push(t.name); } else credits += MAXED_PART_CREDITS;
+  }
+  return { owned: out, names, credits };
+}
+
+/**
+ * The forge prize (a track with TrackDef.partsPurse: Cinder Crown Forge). The crews pay in what they cut: a win
+ * installs two parts, second or third one. The parts go to the lines you have upgraded least (ties in catalogue order).
+ */
+export function forgePrize(owned: SaveData['owned'], place: number): PartCategory[] {
+  const n = place === 1 ? 2 : place <= 3 ? 1 : 0, picks: PartCategory[] = [], lvl = { ...owned };
+  for (let i = 0; i < n; i++) {
+    const open = PART_LINES.filter(l => (lvl[l.category] ?? 0) < l.tiers.length);
+    const pick = (open.length ? open : PART_LINES).reduce((a, b) => ((lvl[b.category] ?? 0) < (lvl[a.category] ?? 0) ? b : a));
+    picks.push(pick.category); lvl[pick.category] = (lvl[pick.category] ?? 0) + 1;
+  }
+  return picks;
+}

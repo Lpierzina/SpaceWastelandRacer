@@ -11,6 +11,7 @@ import { anchorage, blastDoors, catapult, corvaneMaterials, dockingSpines, moore
 import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
 import type { Crusher } from '../game/track';
 import { forkPiece, marrYards, thraskMaterials, towRail, type ThraskMaterials } from './thrask';
+import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, moltenHeart, ribcage, type CinderMaterials } from './cinder';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -60,6 +61,7 @@ export class World {
   private beltMats: BeltMaterials | null = null;
   private corv: CorvaneMaterials | null = null;
   private thr: ThraskMaterials | null = null;
+  private cin: CinderMaterials | null = null;
   private low = false;
   /** a crusher's jaws just slammed shut (for sound and camera shake) */
   onSlam: ((c: Crusher, distance: number) => void) | null = null;
@@ -77,6 +79,7 @@ export class World {
     if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
     if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
     if (track.def.theme === 'thrask') this.thr = thraskMaterials(env);
+    if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env); }
     this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
@@ -375,6 +378,11 @@ export class World {
       }
       return;
     }
+    if (this.cin) {
+      // Cinder Crown Forge: the forge's truss ring round the star and the titan burning below the circuit
+      this.addPiece(cinderForge(tr, this.cin, this.glowTex, rand, this.low));
+      return;
+    }
     const corv = this.corv;
     if (corv) {
       // Corvane Station: a working anchorage, no wrecks. The hub off the start straight, the fleet at anchor.
@@ -424,6 +432,25 @@ export class World {
         if (sec.kind === 'tractor') { this.addPiece(tractorField(tr, sec, tr.tractors.filter(t => t.s >= sec.s0 && t.s <= sec.s1), corv, this.glowTex)); continue; }
         if (sec.kind === 'shards' && sec.theme === 'spines') this.group.add(dockingSpines(tr, sec, corv, this.glowTex, rand));
         if (sec.kind === 'ionRail' && sec.theme === 'catapult') { this.addPiece(catapult(tr, sec, corv, this.glowTex)); continue; }
+      }
+      const cin = this.cin;
+      if (cin) {
+        const inSec = <T extends { s: number }>(xs: T[]) => xs.filter(x => x.s >= sec.s0 && x.s <= sec.s1);
+        const fork = sec.kind === 'fork' ? tr.forks.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
+        if (fork) {
+          this.addPiece(forkPiece(tr, fork, [], this.thr!, this.glowTex, this.low));
+          this.addPiece(ribcage(tr, fork, tr.bulkheads.filter(b => b.fork === fork.id), cin, this.glowTex, this.low)); continue;
+        }
+        if (sec.kind === 'rings') { this.addPiece(crownRings(tr, sec, inSec(tr.doors), cin, this.glowTex, this.low)); continue; }
+        const flare = sec.kind === 'flare' ? tr.flares.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
+        if (flare) { this.addPiece(flareAlley(tr, sec, flare, tr.plates.filter(p => p.s0 >= sec.s0 && p.s0 <= sec.s1), cin, this.glowTex, this.low)); continue; }
+        if (sec.kind === 'heart') {
+          this.addPiece(moltenHeart(tr, sec, inSec(tr.beams), cin, this.glowTex, rand, this.low, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
+          const cg = crusherGates(tr, inSec(tr.crushers), this.beltMats ?? (this.beltMats = beltMaterials(this.env)), this.glowTex);
+          cg.onSlam = c => this.onSlam?.(c, Math.abs(tr.delta(this.slamFrom.s, c.s)));
+          this.addPiece(cg); continue;
+        }
+        if (sec.kind === 'ionRail' && sec.theme === 'corona') { this.addPiece(coronaEscape(tr, sec, cin, this.glowTex, rand, this.low)); continue; }
       }
       const thr = this.thr;
       if (thr) {

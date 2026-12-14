@@ -101,5 +101,5 @@ describe('Track 04: Ashfall Belt', () => {
     }
   });
 
-  it('is registered', () => { expect(TRACKS.map(t => t.id)).toEqual(['track01', 'track02', 'track03', 'track04', 'track05', 'track06']); });
+  it('is registered', () => { expect(TRACKS.map(t => t.id)).toEqual(['track01', 'track02', 'track03', 'track04', 'track05', 'track06', 'track07']); });
 });

@@ -1,8 +1,11 @@
+import type { PartCategory } from './parts';
+
 export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
   | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin'
   | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin'
   | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin'
-  | 'shortWay' | 'mapMaker' | 'loveTap' | 'thraskWin';
+  | 'shortWay' | 'mapMaker' | 'loveTap' | 'thraskWin'
+  | 'salvageTags' | 'crownEye' | 'inTheShade' | 'forgeWin';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
@@ -16,6 +19,8 @@ export interface AccomplishmentDef {
   perRace: boolean;
   rewardCredits: number;
   rewardPart?: string;
+  /** part lines upgraded free on completion (the next tier; a maxed line pays cash instead): the forge pays in parts */
+  rewardInstall?: PartCategory[];
   rewardText: string;
 }
 
@@ -73,9 +78,18 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 2500, rewardText: '₡2,500' },
   { id: 'thraskWin', track: 'track06', name: 'Homeworld Hero', text: 'Win a race on Thrask Minor.', goal: 1, perRace: true,
     rewardCredits: 7000, rewardText: '₡7,000' },
+  // Track 07: Cinder Crown Forge (the crews pay in parts)
+  { id: 'salvageTags', track: 'track07', name: 'Salvage Tags', text: 'Recover 3 salvage tags hidden in the forge.', goal: 3, perRace: false,
+    rewardCredits: 800, rewardInstall: ['armor'], rewardText: '₡800 + Armor upgrade' },
+  { id: 'crownEye', track: 'track07', name: 'Eye of the Crown', text: 'Thread the Crown Rings\' iris 4 times in a single race.', goal: 4, perRace: true,
+    rewardCredits: 1000, rewardInstall: ['thrusters'], rewardText: '₡1,000 + Thrusters upgrade' },
+  { id: 'inTheShade', track: 'track07', name: 'In the Shade', text: 'Finish a race without a single solar flare burn.', goal: 1, perRace: true,
+    rewardCredits: 1000, rewardInstall: ['nanites'], rewardText: '₡1,000 + Nanites upgrade' },
+  { id: 'forgeWin', track: 'track07', name: 'Forge Champion', text: 'Win a race on Cinder Crown Forge.', goal: 1, perRace: true,
+    rewardCredits: 2500, rewardInstall: ['engine', 'boost'], rewardText: '₡2,500 + Engine and Boost upgrades' },
 ];
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
-export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives' };
+export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags' };
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

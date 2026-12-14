@@ -34,7 +34,24 @@ export interface Obstacle {
  * A blast door across the tube (Hangar Run): a disc with one wide opening and a hub in the middle, turning about the
  * tube's axis. Fly through the opening. Its angle (the opening's direction) is `phase + speed * time`.
  */
-export interface Door { id: number; s: number; speed: number; phase: number; open: number; hub: number }
+export interface Door { id: number; s: number; speed: number; phase: number; open: number; hub: number;
+  /** Crown Rings: no hub, an iris in the middle instead. A ship whose centre is within `iris` of the axis threads it while
+   *  it's open (an INNER RING shortcut); the iris is shut while `irisPulse` is on. */
+  iris?: number; irisPulse?: Pulse }
+/** A bulkhead frame across a 'ribs' route (Cinder Crown's spine): solid over the route's sector except one hole, centre (x, y). */
+export interface Bulkhead { id: number; fork: number; route: number; s: number; x: number; y: number; r: number }
+/**
+ * Solar Flare Alley: every `pulse.period` the star flares. It warns for `pulse.warn` seconds, then a wave of heat
+ * sweeps down the alley from s0 to s1 (FLARE.band long). A ship it catches out of the shade burns: hull and speed.
+ * The sun is at `angle` in the cross-section (0 = +x, right).
+ */
+export interface Flare { id: number; s0: number; s1: number; angle: number; pulse: Pulse }
+/** An armour plate on the sunward side of the alley: a slab at distance d toward the sun, half-width `half`, from s0 to s1. Behind it is shade. */
+export interface CoverPlate { id: number; s0: number; s1: number; angle: number; d: number; half: number }
+/** Flare heat (hull per second out of the shade, before armour), speed lost per second, the wave's length and speed; Scrap Comets take half. */
+export const FLARE = { heat: 60, slow: 0.45, band: 420, sweep: 1500, scrapShield: 0.5, plateThick: 3 };
+/** Threading a Crown Ring's iris: speed kick (up to `cap` x top speed) and boost */
+export const IRIS = { kick: 55, cap: 1.3, boost: 0.15 };
 /**
  * A tractor emitter on the tube wall (Tractor Field): while it's on, it drags ships toward the wall at `angle`,
  * strongest level with it and fading over `reach` either side. It hums for `warn` seconds before it locks on.
@@ -112,6 +129,10 @@ export class Track {
   readonly tractors: Tractor[] = [];
   /** forks (Thrask Minor), in order along the lap */
   readonly forks: Fork[] = [];
+  /** Cinder Crown Forge: bulkhead frames in the spine routes, solar flares and their cover plates */
+  readonly bulkheads: Bulkhead[] = [];
+  readonly flares: Flare[] = [];
+  readonly plates: CoverPlate[] = [];
   private pullOut: [number, number] = [0, 0];
   /** bends to call out, in order along the lap */
   readonly bends: Bend[] = [];
@@ -331,6 +352,34 @@ export class Track {
     return null;
   }
 
+  /** The next bulkhead frame in a fork route from s within `range`, or null. */
+  nextBulkhead(s: number, range: number, fork: number, route: number): { bh: Bulkhead; dist: number } | null {
+    for (const b of this.bulkheads) { if (b.fork !== fork || b.route !== route) continue; const k = this.delta(s, b.s); if (k > -2 && k < range) return { bh: b, dist: k }; }
+    return null;
+  }
+
+  /** The flare over the alley at s, if any: whether the heat wave is on s right now, the warning charge (0..1) before the next, and where the wave front is. */
+  flareAt(s: number, time: number): { flare: Flare; hot: boolean; charge: number; front: number; on: boolean } | null {
+    if (!this.flares.length) return null;
+    const w = this.wrap(s);
+    for (const f of this.flares) {
+      if (w < f.s0 - 400 || w > f.s1) continue;
+      const st = Track.pulseState(f.pulse, time), front = st.on ? f.s0 + (f.s1 - f.s0 + FLARE.band) * (st.u / f.pulse.on) : -1e9;
+      return { flare: f, on: st.on, charge: st.charge, front, hot: st.on && w >= f.s0 && w <= front && w >= front - FLARE.band };
+    }
+    return null;
+  }
+  /** Is (x, y) at s behind a cover plate (out of the flare)? */
+  shaded(s: number, x: number, y: number): boolean {
+    const w = this.wrap(s);
+    for (const p of this.plates) {
+      if (w < p.s0 - 4 || w > p.s1 + 4) continue;
+      const c = Math.cos(p.angle), sn = Math.sin(p.angle), along = x * c + y * sn, perp = -x * sn + y * c;
+      if (along < p.d - FLARE.plateThick && Math.abs(perp) < p.half) return true;
+    }
+    return false;
+  }
+
   /**
    * Tractor Field: the pull on a ship at (s, x, y): an acceleration toward the emitters that are locked on, fading
    * with distance along the track. Zero outside tractor sections. The tuple is reused.
@@ -395,7 +444,7 @@ export class Track {
       const kind = this.sectionAt(s)?.kind;
       const theme = this.sectionAt(s)?.theme;
       const dense = kind === 'shards' ? (theme === 'plating' ? 52 : theme === 'tailings' ? 34 : 40) : kind === 'tunnel' ? (theme === 'conveyor' ? 210 : 150)
-        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : 110;
+        : kind === 'ionRail' ? 260 : kind === 'veil' || kind === 'storm' ? 95 : kind === 'gunDeck' ? 320 : kind === 'crossfire' ? 240 : kind === 'crusher' ? 260 : kind === 'doors' ? 300 : kind === 'tractor' ? 150 : kind === 'rings' ? 330 : kind === 'flare' ? 190 : kind === 'heart' ? 280 : 110;
       s += dense * SPREAD * (0.6 + rand() * 0.8);
       if (nearGate(s, 30)) continue;
       if (this.forks.length && this.nextFork(s, 60)) continue; // forks lay out their own routes
@@ -432,6 +481,7 @@ export class Track {
     id = this.generateDoors(rand, nearGate, id);
     id = this.generateTractors(rand, nearGate, id);
     id = this.generateConveyors(rand, nearGate, id);
+    id = this.generateFlares(rand, id);
     this.generateForks(rand, id);
     this.obstacles.sort((a, b) => a.s - b.s);
     // pickups
@@ -444,7 +494,7 @@ export class Track {
     }
     for (const sec of this.sections) {
       if (sec.kind === 'ionRail') for (let s = sec.s0 + 30; s < sec.s1; s += 70) this.pickups.push({ id: pid++, kind: 'boostPad', s, x: Math.sin(s * 0.01) * 12 * k, y: -6 });
-      if (sec.kind === 'tunnel') {
+      if (sec.kind === 'tunnel' || sec.kind === 'heart') { // recorders hide in the enclosed sections (the Molten Heart's are salvage tags)
         const len = sec.s1 - sec.s0;
         [[0.25, -28, 20], [0.55, 30, -22], [0.82, -10, 32]].forEach(([f, x, y], i) =>
           this.pickups.push({ id: pid++, kind: 'blackBox', s: sec.s0 + len * f, x: x * k, y: y * k, tag: `${this.def.recorderTag}${i + 1}` }));
@@ -493,10 +543,11 @@ export class Track {
     const R = this.def.radius; let id = firstId, bid = 0;
     const BEAM_R = 2.6, HIT_R = BEAM_R / 0.8;
     for (const sec of this.sections) {
-      if (sec.kind !== 'crossfire') continue;
-      for (let s = sec.s0 + 70; s < sec.s1 - 50; s += 165 + rand() * 70) {
+      if (sec.kind !== 'crossfire' && sec.kind !== 'heart') continue;
+      const heart = sec.kind === 'heart'; // the Molten Heart: molten metal pours down across the tube, between the pistons
+      for (let s = sec.s0 + (heart ? 230 : 70); s < sec.s1 - 50; s += heart ? 280 + rand() * 60 : 165 + rand() * 70) {
         if (nearGate(s, 26)) continue;
-        const angle = rand() * Math.PI, nx = -Math.sin(angle), ny = Math.cos(angle);
+        const angle = heart ? Math.PI / 2 + (rand() - 0.5) * 0.5 : rand() * Math.PI, nx = -Math.sin(angle), ny = Math.cos(angle);
         const [lx, ly] = this.gateOffset(s, false);
         const c = lx * nx + ly * ny + (rand() - 0.5) * 16; // right across the racing line
         const halfLen = Math.sqrt(Math.max(0, R * R - c * c));
@@ -522,8 +573,9 @@ export class Track {
     const R = this.def.radius; let id = firstId, cid = 0;
     const HIT_R = 5, STEP = 8, FREE = 18; // sphere rows start FREE from the slot centre: the ship's centre has ~10 either side
     for (const sec of this.sections) {
-      if (sec.kind !== 'crusher') continue;
-      for (let s = sec.s0 + 80; s < sec.s1 - 60; s += 150 + rand() * 50) {
+      if (sec.kind !== 'crusher' && sec.kind !== 'heart') continue;
+      const heart = sec.kind === 'heart'; // the Molten Heart's pistons: fewer, with a pour between each pair
+      for (let s = sec.s0 + 80; s < sec.s1 - 60; s += heart ? 280 + rand() * 60 : 150 + rand() * 50) {
         while (nearGate(s, 55)) s += 20; // never right on a gate ring
         if (s >= sec.s1 - 60) break;
         const angle = (cid % 3 === 0 ? 0 : cid % 3 === 1 ? Math.PI / 2 : (rand() < 0.5 ? 1 : -1) * Math.PI / 4) + (rand() - 0.5) * 0.3;
@@ -553,6 +605,7 @@ export class Track {
     const R = this.def.radius; let id = firstId, did = 0, dir = 1;
     const HIT_R = 5, STEP = 7.5, OPEN = 1.15, HUB = 9;
     for (const sec of this.sections) {
+      if (sec.kind === 'rings') { id = this.generateRings(rand, nearGate, sec, id); continue; }
       if (sec.kind !== 'doors') continue;
       for (let s = sec.s0 + 110; s < sec.s1 - 70; s += 230 + rand() * 60) {
         while (nearGate(s, 55)) s += 20;
@@ -571,6 +624,62 @@ export class Track {
               ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, door });
           }
         }
+      }
+    }
+    return id;
+  }
+
+  /**
+   * Crown Rings: enormous forge rings turn across the tube, one wide opening each, alternating direction. No hub: an
+   * iris at the centre opens and shuts on its own rhythm, and threading it while it's open is the INNER RING shortcut.
+   * Collision: a polar grid over the closed part (turning with the ring), and the iris's leaves while it's shut.
+   */
+  private generateRings(rand: () => number, nearGate: (s: number, d: number) => boolean, sec: Section, firstId: number) {
+    const R = this.def.radius; let id = firstId, dir = this.doors.length % 2 ? -1 : 1;
+    const HIT_R = 5, STEP = 7.5, OPEN = 1.2, IRIS_R = 16, INNER = IRIS_R + 8;
+    for (let s = sec.s0 + 120; s < sec.s1 - 80; s += 300 + rand() * 70) {
+      while (nearGate(s, 120)) s += 20; // room to line up after a gate
+      if (s >= sec.s1 - 80) break;
+      dir = -dir;
+      const irisPulse: Pulse = { period: 3.4 + rand() * 0.6, on: 1.5, warn: 0.7, phase: rand() * 4 };
+      const door: Door = { id: this.doors.length, s, speed: dir * (0.2 + rand() * 0.12), phase: rand() * Math.PI * 2, open: OPEN, hub: INNER, iris: IRIS_R, irisPulse };
+      this.doors.push(door);
+      const group = 400000 + door.id;
+      for (let r = INNER; r < R + 4; r += STEP) {
+        const n = Math.ceil(2 * Math.PI * r / STEP);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 - Math.PI;
+          if (Math.abs(a) < OPEN) continue;
+          this.obstacles.push({ id: id++, s, x: Math.cos(a) * r, y: Math.sin(a) * r, r: HIT_R, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, door });
+        }
+      }
+      // the iris's leaves: solid only while it is shut
+      const leaf = (x: number, y: number, r: number) => this.obstacles.push({ id: id++, s, x, y, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: group + 50000, door, pulse: irisPulse });
+      leaf(0, 0, 9);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; leaf(Math.cos(a) * 13, Math.sin(a) * 13, 5); }
+    }
+    return id;
+  }
+
+  /**
+   * Solar Flare Alley: the star flares on a rhythm and the heat sweeps down the alley. Armour plates stand on the
+   * sunward side, one after another with gaps between; behind a plate is shade. A plate's front edge is solid, and
+   * its faces are walls (see Race.plateWalls).
+   */
+  private generateFlares(rand: () => number, firstId: number) {
+    const R = this.def.radius; let id = firstId;
+    for (const sec of this.sections) {
+      if (sec.kind !== 'flare') continue;
+      const angle = 1.1, len = sec.s1 - sec.s0, on = (len + FLARE.band) / FLARE.sweep;
+      const f: Flare = { id: this.flares.length, s0: sec.s0, s1: sec.s1, angle, pulse: { period: on + 4.2, on, warn: 1.8, phase: rand() * 3 } };
+      this.flares.push(f);
+      const d = R * 0.3, half = R * 0.42, c = Math.cos(angle), sn = Math.sin(angle);
+      for (let s = sec.s0 + 50; s < sec.s1 - 80;) {
+        const l = 110 + rand() * 40, p: CoverPlate = { id: this.plates.length, s0: s, s1: s + l, angle, d, half };
+        this.plates.push(p);
+        for (let t = -half; t <= half; t += 7) // the front edge
+          this.obstacles.push({ id: id++, s: s + 1, x: c * d - sn * t, y: sn * d + c * t, r: 4, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 700000 + p.id });
+        s += l + 100 + rand() * 60;
       }
     }
     return id;
@@ -678,6 +787,22 @@ export class Track {
               const rr = FORK.hub + 18 + (k % 2 ? 0.55 : 0.15) * (R - FORK.hub - 30), m = (FORK.wall + 14) / rr;
               const ang = rt.a0 + m + (rt.a1 - rt.a0 - 2 * m) * (0.3 + 0.4 * rand());
               this.obstacles.push({ ...junk('girder', s, Math.cos(ang) * rr, Math.sin(ang) * rr, 8.5), small: false, spin: 0, hidden: true, stone: true }); // drawn as a name stone
+            }
+            break;
+          case 'ribs': // the titan's spine: bulkhead frames across the route, one hole in each, high then low
+            for (let s = a + 60, k = 0; s < b - 30; s += 190 + rand() * 50, k++) {
+              const hr = 20, [hx, hy] = this.inRoute(rand, rt, hr + 6, k % 2 ? 0.55 : 0.05, k % 2 ? 0.95 : 0.45);
+              const bh: Bulkhead = { id: this.bulkheads.length, fork: f.id, route: rt.index, s, x: hx, y: hy, r: hr };
+              this.bulkheads.push(bh);
+              const span = rt.a1 - rt.a0;
+              for (let r = FORK.hub + 4; r < R + 4; r += 7.5) {
+                const n = Math.ceil(span * r / 7.5);
+                for (let i = 0; i <= n; i++) {
+                  const ang = rt.a0 + span * i / n, x = Math.cos(ang) * r, y = Math.sin(ang) * r;
+                  if (Math.hypot(x - hx, y - hy) < hr + 5) continue;
+                  this.obstacles.push({ id: id++, s, x, y, r: 5, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 800000 + bh.id });
+                }
+              }
             }
             break;
           case 'heavy': // thick air: a little rock, and the drag
