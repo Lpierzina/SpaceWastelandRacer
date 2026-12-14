@@ -32,6 +32,12 @@ import { CinderCutscene } from './render/cinderCutscene';
 import { ThraskCutscene } from './render/thraskCutscene';
 import { EndingCutscene, VeilHeartCutscene } from './render/veilCutscene';
 import { sceneFor } from './data/circuitScenes';
+import { FIELD_SUPPORT, SEAT_SCENES } from './data/storyScenes';
+import { CoalitionSeat } from './render/seatCoalition';
+import { ThraskSeat } from './render/seatThrask';
+import { ChoirSeat } from './render/seatChoir';
+import { BeltSeat } from './render/seatBelt';
+import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
 
 const SIM_DT = 1 / 120;
@@ -279,13 +285,30 @@ class App implements AppApi {
   playEnding(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
     const kind = this.save.campaign.ship, me = campaignRacer(this.save, kind);
-    const cs = new EndingCutscene(this.view.glowTexture, sky, env, this.view.quality, kind, me.color);
+    const cs = new EndingCutscene(this.view.glowTexture, sky, env, this.view.quality, kind, me.color, this.save.campaign.faction);
     this.runScene(cs, endingCaptionsFor(this.save.campaign.faction), () => {
       const seen = this.save.campaign.scenes;
       if (!seen.includes('ending')) { seen.push('ending'); this.persist(); }
       done();
     });
   }
+  /**
+   * Four Seats: the minute the war began, from inside your own people's ship (data/storyScenes.ts). Only your people's;
+   * straight to `done` before you have one.
+   */
+  playSeat(done: () => void) {
+    const f = this.save.campaign.faction; if (!f) { done(); return; }
+    const { sky, env } = this.view.backdrop(f === 'belt' ? 3 : 0);
+    const q = this.view.quality, glow = this.view.glowTexture, seat = SEAT_SCENES[f];
+    const cs = f === 'coalition' ? new CoalitionSeat(glow, sky, env, q) : f === 'thrask' ? new ThraskSeat(glow, sky, env, q) : f === 'choir' ? new ChoirSeat(glow, sky, env, q) : new BeltSeat(glow, sky, env, q);
+    this.runScene(cs, seat.captions, () => { this.markSeen(seat.id); done(); });
+  }
+  /** "Field Support, 02:10": Halcyon at work four hours before the talks (once circuit 7 is claimed). */
+  playFieldSupport(done: () => void) {
+    const { sky, env } = this.view.backdrop(0);
+    this.runScene(new FieldSupportScene(this.view.glowTexture, sky, env, this.view.quality), FIELD_SUPPORT.captions, () => { this.markSeen(FIELD_SUPPORT.id); done(); });
+  }
+  private markSeen(id: string) { const seen = this.save.campaign.scenes; if (!seen.includes(id)) { seen.push(id); this.persist(); } }
   private runScene(cs: CutscenePlayer, caps: Caption[], after: () => void) {
     this.menu.close(); clearTimeout(this.previewTimer);
     this.audio.unlock();

@@ -113,7 +113,7 @@ export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
  * way (FactionDef.ending).
  */
 export const ENDING_SCENE: CircuitScene = {
-  circuit: 'c10', title: 'Who Fired First', length: 56.0,
+  circuit: 'c10', title: 'Who Fired First', length: 68.0,
   captions: [
     { t0: 1.0, t1: 5.4, text: 'The race is over. The Court\'s tug follows the champion in, toward the light.' },
     { t0: 5.8, t1: 10.4, text: 'Inside the Heart: the Dauntless\'s bridge, torn off in the first minute of the war. Under its floor, Node 0. Still singing.' },
@@ -122,11 +122,16 @@ export const ENDING_SCENE: CircuitScene = {
     { t0: 20.8, t1: 25.6, text: 'Nobody fired first. Halcyon\'s key fired both fleets at once, and Halcyon sold both of them the guns.' },
     { t0: 26.0, t1: 30.6, text: 'By right of the champion, the log goes out on the open channel. Every ship. Both fleets. All of it.' },
     { t0: 31.0, t1: 35.6, text: 'K-7: "Odds that anyone hears this note again: zero." It sings one note of its own, and the Heart goes dark.' },
-    { t0: 36.0, t1: 41.2, text: 'The fleets came to Lyra\'s Veil to fight. The champion leaves it alone.' },
-    { t0: 41.6, t1: 46.6, text: 'Out past where the battle line stood, into open space.' },
-    { t0: 47.0, t1: 51.2, text: 'CHAMPION OF THE VEIL', big: true },
-    { t0: 51.6, t1: 55.6, text: 'THE END', big: true },
+    // Who Hears It (HEAR_AT to HEAR_AT + HEAR_LEN in render/veilCutscene.ts): each people tells these two its own way
+    { t0: 36.0, t1: 41.6, text: 'Across the Veil, and three systems beyond it, everyone who paid for the war hears the log.' },
+    { t0: 42.0, t1: 47.6, text: 'Twelve years late, the answer reaches the people who asked the question.' },
+    { t0: 48.0, t1: 53.2, text: 'The fleets came to Lyra\'s Veil to fight. The champion leaves it alone.' },
+    { t0: 53.6, t1: 58.6, text: 'Out past where the battle line stood, into open space.' },
+    { t0: 59.0, t1: 63.2, text: 'CHAMPION OF THE VEIL', big: true },
+    { t0: 63.6, t1: 67.6, text: 'THE END', big: true },
   ],
 };
+/** "Who Hears It": the ending cuts away to your people's audience between these times */
+export const HEAR_AT = 35.8, HEAR_LEN = 12;
 
 export const sceneFor = (circuit: string): CircuitScene | undefined => CIRCUIT_SCENES[circuit];
