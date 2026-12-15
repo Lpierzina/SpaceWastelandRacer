@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import { Track } from '../src/game/track';
+import { TRACK01 } from '../src/data/track01';
+import { Race, idleControls, type Controls } from '../src/game/race';
+import { RACERS, type RacerDef } from '../src/data/racers';
+import { shipStats } from '../src/game/stats';
+import { FLAG, DEFAULT_SERVER, cleanName, encodeState, normalizeServer, serverUrl, type NetState } from '../src/net/protocol';
+import { RemoteShips, applyEmp } from '../src/net/remote';
+import { NetClient } from '../src/net/client';
+import { MpSession } from '../src/net/session';
+import { defaultSave, migrate } from '../src/core/save';
+
+const track = new Track(TRACK01);
+const racer = (id: string): RacerDef => RACERS.find(r => r.id === id)!;
+const ctl = (o: Partial<Controls> = {}): Controls => ({ ...idleControls(), ...o });
+
+/** an online race seen from one game: ship 0 is ours, the rest are other players' */
+function netRace(...ids: string[]) {
+  const race = new Race(track, 3); race.net = true;
+  const ships = ids.map((id, i) => { const s = race.addShip(racer(id), shipStats(racer(id)), i === 0); s.remote = i > 0; return s; });
+  race.countdown = 0.01; race.step(0.02, ships.map(() => idleControls())); race.drainEvents();
+  return { race, ships };
+}
+const state = (o: Partial<NetState> = {}): NetState => ({ id: 'p2', k: 1, p: 100, x: 0, y: 0, yw: 0, pt: 0, v: 200, l: 0, h: 1, f: 0, ...o });
+
+describe('multiplayer protocol', () => {
+  it('server addresses: page parameter, then the saved one, then the hosted server', () => {
+    expect(serverUrl('', '')).toBe(DEFAULT_SERVER);
+    expect(serverUrl('my.host', '')).toBe('wss://my.host');
+    expect(serverUrl('my.host', '?server=ws://localhost:8080')).toBe('ws://localhost:8080');
+    expect(normalizeServer('localhost:8080/')).toBe('ws://localhost:8080');
+    expect(normalizeServer('https://a.b')).toBe('wss://a.b');
+    expect(normalizeServer('http://a.b')).toBe('ws://a.b');
+    expect(normalizeServer('  ')).toBe('');
+  });
+
+  it('names are cleaned the way the server cleans them', () => {
+    expect(cleanName('  <Vex>  the   Great!! ')).toBe('Vex the Great');
+    expect(cleanName('x'.repeat(30))).toHaveLength(16);
+  });
+
+  it('a ship state carries position, speed, hull and flags, rounded', () => {
+    const { ships: [me] } = netRace('nyla');
+    me.progress = 123.456; me.x = 1.234; me.v = 210.06; me.boosting = true; me.jammed = 1; me.hull = me.st.maxHull / 2;
+    const d = encodeState(me);
+    expect(d).toMatchObject({ p: 123.5, x: 1.2, v: 210.1, h: 0.5, l: 0 });
+    expect(d.f & FLAG.boost).toBeTruthy();
+    expect(d.f & FLAG.jammed).toBeTruthy();
+    expect(d.f & FLAG.phasing).toBeFalsy();
+  });
+
+  it('saves without multiplayer settings get them; bad values are dropped', () => {
+    expect(migrate({ ...defaultSave(), net: undefined }).net).toEqual(defaultSave().net);
+    expect(migrate({ ...defaultSave(), net: { name: 42, racer: '', server: 'x'.repeat(500), races: -3, wins: 2.7 } }).net)
+      .toEqual({ name: '', racer: 'vex', server: 'x'.repeat(200), races: 0, wins: 2 });
+  });
+});
+
+describe('remote ships', () => {
+  it('are blended between the snapshots either side of the moment drawn', () => {
+    const { ships: [, other] } = netRace('vex', 'grokk');
+    const r = new RemoteShips();
+    r.push('p2', 1000, state({ p: 100, x: 0 }));
+    r.push('p2', 1050, state({ p: 110, x: 10, k: 2 }));
+    r.apply(other, 'p2', 1025);
+    expect(other.progress).toBeCloseTo(105);
+    expect(other.x).toBeCloseTo(5);
+  });
+
+  it('carry on along their heading briefly past the newest snapshot, then hold', () => {
+    const { ships: [, other] } = netRace('vex', 'grokk');
+    const r = new RemoteShips();
+    r.push('p2', 1000, state({ p: 100, v: 200 }));
+    r.apply(other, 'p2', 1100);
+    expect(other.progress).toBeCloseTo(120);
+    r.apply(other, 'p2', 5000);
+    expect(other.progress).toBeCloseTo(150); // a quarter of a second at most
+  });
+
+  it('a respawn jumps back instead of sweeping backwards along the track', () => {
+    const { ships: [, other] } = netRace('vex', 'grokk');
+    const r = new RemoteShips();
+    r.push('p2', 1000, state({ p: 900 }));
+    r.push('p2', 1050, state({ p: 600, f: FLAG.wrecked, k: 2 }));
+    r.apply(other, 'p2', 1010); expect(other.progress).toBe(900);
+    r.apply(other, 'p2', 1040); expect(other.progress).toBe(600);
+    expect(other.respawn).toBeGreaterThan(0);
+  });
+
+  it('drop out-of-order snapshots', () => {
+    const { ships: [, other] } = netRace('vex', 'grokk');
+    const r = new RemoteShips();
+    r.push('p2', 1050, state({ p: 110 }));
+    r.push('p2', 1000, state({ p: 50 }));
+    r.apply(other, 'p2', 1000);
+    expect(other.progress).toBe(110);
+  });
+
+  it('flags show as boosting, phasing (the ability lit) and wrecked', () => {
+    const { ships: [, other] } = netRace('vex', 'nyla');
+    const r = new RemoteShips();
+    r.push('p2', 1000, state({ f: FLAG.boost | FLAG.phasing }));
+    r.apply(other, 'p2', 1000);
+    expect(other.boosting).toBe(true);
+    expect(other.phasing).toBe(true);
+    expect(other.respawn).toBe(0);
+  });
+});
+
+describe('an online race', () => {
+  it('other players\' ships get no physics here: they stay where their snapshots put them', () => {
+    const { race, ships: [me, other] } = netRace('vex', 'grokk');
+    other.progress = 500; other.v = 300;
+    for (let i = 0; i < 60; i++) race.step(1 / 60, [ctl({ throttle: 1 }), ctl({ throttle: 1 })]);
+    expect(other.progress).toBe(500);
+    expect(me.progress).toBeGreaterThan(-40);
+  });
+
+  it('does not end itself: the server calls it', () => {
+    const { race, ships: [me, other] } = netRace('vex', 'grokk');
+    me.finished = true; me.finishTime = 60; other.finished = true; other.finishTime = 61;
+    for (let i = 0; i < 60 * 15; i++) race.step(1 / 60, [ctl(), ctl()]);
+    expect(race.phase).toBe('racing');
+  });
+
+  it('a player who left drops to the back and cannot be targeted', () => {
+    const { race, ships: [me, other] } = netRace('vex', 'grokk');
+    park(me, 100); park(other, 200);
+    other.gone = true; other.respawn = 1e9;
+    race.updateOrder();
+    expect(race.order[0]).toBe(me);
+    expect(race.useAbility(me)).toBe(false); // the Tow Hook finds no one
+  });
+
+  it('an EMP fired here jams the other players\' ships in range (their games are told), and one from them jams ours', () => {
+    const { race, ships: [me, other] } = netRace('k7', 'vex');
+    park(me, 100); park(other, 150);
+    race.useAbility(me);
+    const e = race.drainEvents().find(x => x.type === 'ability');
+    expect(e && e.type === 'ability' && e.victims).toContain(other);
+    me.boost = 1;
+    expect(applyEmp(me)).toBe(true);
+    expect(me.jammed).toBeGreaterThan(0);
+    expect(me.boost).toBeLessThan(1);
+  });
+
+  it('an EMP does nothing to a ship out of phase', () => {
+    const { ships: [me] } = netRace('nyla');
+    me.abilityT = 1;
+    expect(applyEmp(me)).toBe(false);
+  });
+
+  it('bumps between two other players\' ships are left to their own games', () => {
+    const { race, ships: [, a, b] } = netRace('vex', 'grokk', 'k7');
+    park(a, 300, 0); park(b, 300, 4);
+    race.step(1 / 60, [ctl(), ctl(), ctl()]);
+    expect([a.x, b.x, a.y, b.y]).toEqual([0, 4, 0, 0]);
+  });
+});
+
+function park(sh: { progress: number; x: number; y: number; v: number; resetHeading(): void }, progress: number, x = 0, y = 0) {
+  sh.progress = progress; sh.x = x; sh.y = y; sh.v = 0; sh.resetHeading();
+}
+
+/** a stand-in WebSocket: records what is sent, and the test plays the server */
+class FakeWs {
+  readyState = 0; sent: Record<string, unknown>[] = [];
+  onopen: ((e: Event) => void) | null = null; onclose: ((e: CloseEvent) => void) | null = null;
+  onerror: ((e: Event) => void) | null = null; onmessage: ((e: MessageEvent) => void) | null = null;
+  send(s: string) { this.sent.push(JSON.parse(s)); }
+  close() { this.readyState = 3; }
+  open() { this.readyState = 1; this.onopen?.({} as Event); }
+  recv(m: object) { this.onmessage?.({ data: JSON.stringify(m) } as MessageEvent); }
+  drop(reason = '') { this.readyState = 3; this.onclose?.({ reason } as CloseEvent); }
+}
+
+describe('the connection', () => {
+  it('says hello, takes the welcome, and keeps the clock from the quickest ping', async () => {
+    let t = 10_000; const ws = new FakeWs();
+    const c = new NetClient(() => ws, () => t);
+    const p = c.connect('ws://x', 'Ana', 'nyla');
+    ws.open();
+    expect(ws.sent[0]).toEqual({ t: 'hello', v: 1, name: 'Ana', racer: 'nyla' });
+    ws.recv({ t: 'welcome', id: 'p7', name: 'Ana', v: 1, s: 50_000, tracks: [], racers: [], roomSize: 8 });
+    await p;
+    expect(c.id).toBe('p7');
+    // a slow ping (lopsided) then a quick one: the quick one sets the offset
+    t = 11_000; c.onPong(10_600, 51_000); // rtt 400
+    t = 12_000; c.onPong(11_980, 51_990); // rtt 20: server was 51990 at local 11990
+    expect(c.rtt).toBe(20);
+    expect(c.offset).toBe(40_000);
+    expect(c.serverNow()).toBe(52_000);
+    c.close();
+  });
+
+  it('a version mismatch or a dropped socket before the welcome rejects with a message for players', async () => {
+    const ws = new FakeWs(); const c = new NetClient(() => ws);
+    const p = c.connect('ws://x', 'Ana', 'vex');
+    ws.open(); ws.recv({ t: 'error', code: 'version', msg: 'Reload the page to update.' });
+    await expect(p).rejects.toThrow('Reload the page');
+    const ws2 = new FakeWs(); const c2 = new NetClient(() => ws2);
+    const p2 = c2.connect('ws://x', 'Ana', 'vex');
+    ws2.drop();
+    await expect(p2).rejects.toThrow('Could not reach');
+  });
+
+  it('a connection lost after the welcome is reported; closing it ourselves is not', async () => {
+    const ws = new FakeWs(); const c = new NetClient(() => ws);
+    const p = c.connect('ws://x', 'Ana', 'vex'); ws.open();
+    ws.recv({ t: 'welcome', id: 'p1', name: 'Ana', v: 1, s: Date.now(), tracks: [], racers: [], roomSize: 8 });
+    await p;
+    let lost = '';
+    c.onClosed = r => { lost = r; };
+    ws.drop();
+    expect(lost).toMatch(/Lost the connection/);
+  });
+
+  it('the session routes rooms, race messages and errors', async () => {
+    const ws = new FakeWs(); const save = defaultSave(); save.net.name = 'Bo';
+    const mp = new MpSession(() => save, new NetClient(() => ws));
+    const p = mp.connect(); ws.open();
+    ws.recv({ t: 'welcome', id: 'p2', name: 'Bo', v: 1, s: Date.now(), tracks: [], racers: [], roomSize: 8 });
+    await p;
+    const seen: string[] = [];
+    mp.onRoom = () => seen.push('room'); mp.onStart = () => seen.push('start'); mp.onRaceMsg = m => seen.push(m.t);
+    mp.onResults = () => seen.push('results'); mp.onError = (_m, code) => seen.push('error:' + code);
+    const room = { code: 'ABCD', public: false, host: 'p2', phase: 'lobby', track: 'track01', race: 0, players: [{ id: 'p2', name: 'Bo', racer: 'vex', slot: 0, ready: false }] };
+    ws.recv({ t: 'room', room });
+    expect(mp.isHost).toBe(true);
+    ws.recv({ t: 'start', race: 1, track: 'track01', startAt: 0, s: 0, grid: ['p2'], room });
+    ws.recv({ t: 'states', s: 0, race: 1, p: [] });
+    ws.recv({ t: 'results', race: 1, track: 'track01', results: [] });
+    ws.recv({ t: 'error', code: 'host', msg: 'x' });
+    expect(seen).toEqual(['room', 'start', 'states', 'results', 'error:host']);
+    mp.setReady(true); mp.setTrack('track02'); mp.join('wxyz');
+    expect(ws.sent.slice(-3)).toEqual([{ t: 'set', ready: true }, { t: 'config', track: 'track02' }, { t: 'join', code: 'wxyz' }]);
+    mp.disconnect();
+  });
+});

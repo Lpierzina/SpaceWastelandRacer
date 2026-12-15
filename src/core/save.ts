@@ -78,6 +78,8 @@ export interface SaveData {
   settings: Settings;
   /** one-time cards already shown ('howto': the How to play card before the first race) */
   tips: string[];
+  /** multiplayer: your name, the racer you last flew online, and the server address ('' = the hosted server) */
+  net: { name: string; racer: string; server: string; races: number; wins: number };
 }
 
 export const defaultSettings = (): Settings => ({
@@ -138,6 +140,7 @@ export const defaultSave = (): SaveData => ({
   stats: { races: 0, wins: 0, podiums: 0, debrisHits: 0 },
   settings: defaultSettings(),
   tips: [],
+  net: { name: '', racer: 'vex', server: '', races: 0, wins: 0 },
 });
 
 /**
@@ -176,6 +179,7 @@ export function migrate(raw: unknown): SaveData {
     stats: { ...base.stats, ...(r.stats ?? {}) },
     settings: { ...base.settings, ...(r.settings ?? {}) },
     tips: strings(r.tips),
+    net: migrateNet(r.net, base.net),
   };
   // saves from before the career accomplishments: start them from what the pilot has already done (a best lap on a
   // track for Grand Tour, a track's win accomplishment for Ten for Ten and Podium Regular); they pay out after the next race
@@ -194,6 +198,13 @@ export function migrate(raw: unknown): SaveData {
   out.settings.vibration = out.settings.vibration !== false;
   if (!['easy', 'normal', 'hard'].includes(out.settings.difficulty)) out.settings.difficulty = 'normal';
   return out;
+}
+
+function migrateNet(v: unknown, base: SaveData['net']): SaveData['net'] {
+  const n = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '');
+  const count = (x: unknown) => (Number.isFinite(x) ? Math.max(0, Math.floor(x as number)) : 0);
+  return { name: str(n.name, 16), racer: str(n.racer, 16) || base.racer, server: str(n.server, 200), races: count(n.races), wins: count(n.wins) };
 }
 
 /**

@@ -301,6 +301,20 @@ Rewards pay out once.
 
 **Prizes.** 1st–4th pay ₡5000 / 3000 / 1500 / 250 (5th in a campaign race also pays ₡250), plus ₡60 per salvage pod. Some tracks multiply the prize money (the **purse**): Thrask Minor ×2.5, Halcyon Yards ×3 (₡15,000 for a win), the Veil Heart ×4 (₡20,000 for a win), Cinder Crown Forge ×0.4 paid in parts. Halcyon Yards also pays every finisher a ₡3,000 **finish bonus**, on top of its works bonus, and the Veil Heart ₡5,000.
 
+## Multiplayer
+
+**Title › Multiplayer** races other players online, up to 8 in a room, on any of the ten tracks.
+
+- **Quick match** puts you in a public room with whoever is waiting. It starts by itself once two or more players are all ready.
+- **Create a room** gives you a four-character code to share. You pick the track and start the race once everyone is ready. Friends use **Join room** with the code.
+- Pick your racer in the lobby. Every ship flies **stock** at the standard race speed (no Garage upgrades), so the race is decided by flying. Online races pay no credits and don't count for accomplishments; Multiplayer keeps your online races and wins.
+- Abilities work between players: K-7's **EMP** jams the players it reaches, Vex's **Tow Hook** catches them, Grokk's **Ram Charge** shoves them and Nyla's **Phase Dash** passes through them.
+- **Esc** opens a menu, but the race doesn't stop: your ship coasts until you're back. A player who drops out is taken off the grid.
+
+How it works: each game flies its own ship and sends its position 20 times a second. The server ([SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)) starts every race on one shared clock, relays the ships, effects and finishes, and settles the results. Other players' ships are drawn about a tenth of a second behind, blended between their last two positions, so they move smoothly. Bumps are worked out by each game for its own ship.
+
+The game connects to `wss://spacewastersserver.shadw.app`. To use another server, set **Multiplayer › Server**, or open the game with `?server=ws://localhost:8080` (for a server running on your own computer: `node server.mjs` in the server repo).
+
 ## Code layout
 
 ```
@@ -308,6 +322,7 @@ src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
   data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), factions, ships, cut-scene scripts, tracks  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
+  net/       multiplayer: the wire protocol, the WebSocket client and server clock, other players' ships (snapshot blending), the room session
   render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), Thrask Minor (fork walls and route boards, the Hall of Names, cranes, the Skim, tow rail, Clan Marr yards), Cinder Crown Forge (the forge ring truss and burning titan, ribs and bulkheads, Crown Rings and their irises, flare plates and waves, the Molten Heart, the corona), the Silent Choir (the interceptor graveyard and its tracking eyes, gun pylons and lock beams, the Hollow Cathedral, the Choir Rings, Node 0), Halcyon Yards (dry docks and warships, the Assembly Canyon's battleship frames, gantries and crane loads, welding arms, the test engines and their plasma, the construction tunnel, the launching warship and its clamps), the Veil Heart (the Heart and its pulse rings, both dead fleets and the final lap's awakening, wreck slabs and hook spars, relics, ghost fire, the Pulse Corridor), comets, the background battle, the campaign cut-scenes and their capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
   assets/    racer portraits (cropped from the concept sheets)
@@ -346,13 +361,14 @@ Remaining steps:
 
 ## Status
 
-**Done.** Playable in the browser, version 1.0.0:
+**Done.** Playable in the browser, version 1.1.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits.
 - Garage with persistent upgrades, 52 accomplishments (43 on the tracks, 9 career), results and prizes.
 - Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, vibration, touch steering, a Controls page, and Save data (export to a file, import, reset progress).
 - A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
+- Online multiplayer: quick match and private rooms of up to 8, with a lobby, a synchronised start, abilities between players, and results (server: [SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)).
 - Unit tests, including full AI races on every track.
 
 **Stubbed:**
@@ -363,5 +379,6 @@ Remaining steps:
 - More tracks after the Championship. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
 - Ghost replays.
 - Split-screen.
+- Online: rejoining a race after a dropped connection, and spectating.
 - Cosmetic paint and patina options.
 - Online leaderboards via Steam.

@@ -42,8 +42,26 @@ import { ChoirSeat } from './render/seatChoir';
 import { BeltSeat } from './render/seatBelt';
 import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
+import { MpSession } from './net/session';
+import { RemoteShips, applyEmp } from './net/remote';
+import { INTERP_DELAY_MS, SEND_HZ, SLOT_COLORS, encodeState, type NetPlayer, type ServerMsg } from './net/protocol';
+import { RACE_SPEEDS } from './core/save';
+import type { RacerDef, ShipKind } from './data/racers';
 
 const SIM_DT = 1 / 120;
+
+/** an online player's racer: their pick (in the track's hull if it has a rule), named and coloured for them */
+function netRacer(p: NetPlayer, hull?: ShipKind): RacerDef {
+  const base = racerById(p.racer), r = hull ? inHull(base, hull) : base;
+  return { ...r, name: p.name, nick: p.name.toUpperCase(), color: SLOT_COLORS[p.slot % SLOT_COLORS.length], livery: true };
+}
+
+/** the online race in progress: who flies which ship, and the snapshots of everyone else's */
+interface MpRace {
+  race: number; startAt: number; me: string;
+  ships: Map<string, Ship>; ids: Map<Ship, string>;
+  remote: RemoteShips; lastSend: number; seq: number; finishSent: boolean;
+}
 
 type Mode = 'menu' | 'race' | 'paused' | 'results' | 'cutscene';
 
@@ -59,6 +77,10 @@ class App implements AppApi {
   private trackCache = new Map<string, Track>();
   private hud = new Hud();
   private touch = new TouchControls(this.input, () => this.pause());
+  readonly mp = new MpSession(() => this.save);
+  private mpRace: MpRace | null = null;
+  /** the online race's menu is open (the race goes on, your ship coasts) */
+  private mpMenu = false;
   private screens = new Screens(this);
   private mode: Mode = 'menu';
   private race: Race | null = null;
@@ -83,6 +105,20 @@ class App implements AppApi {
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
     this.menu = new MenuHost(this.ui, this.audio);
+    this.mp.onStart = m => this.startMpRace(m);
+    this.mp.onRaceMsg = m => this.onMpRaceMsg(m);
+    this.mp.onResults = m => this.onMpResults(m);
+    this.mp.onRoom = () => {
+      if (this.mode !== 'menu') return;
+      const at = this.screens.mp.showing;
+      if (at === 'lobby' || (this.mp.room && (at === 'connecting' || at === 'menu'))) this.screens.mp.lobby();
+    };
+    this.mp.onError = msg => { if (this.mpRace && this.mode === 'race') this.hud.toast(msg.toUpperCase(), '#ff8060'); else this.screens.mp.error(msg); };
+    this.mp.onClosed = reason => {
+      const racing = !!this.mpRace;
+      if (racing) this.dropMpRace();
+      if (racing || this.screens.mp.showing) this.screens.mp.menu(reason);
+    };
   }
 
   async boot() {
@@ -252,11 +288,16 @@ class App implements AppApi {
     const rivals = gridFor(this.track.def.id, me.id).map(r => rivalAt(r, diff));
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
     race.addShip(me, paced(shipStats(me, this.save)), true).assist = this.save.settings.steeringAssist;
+    this.beginRace(race);
+  }
+
+  /** put a race on screen: the HUD, the ships, controls, race mode */
+  private beginRace(race: Race) {
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);
     this.hud.setShips(race.ships);
-    this.hud.baseCredits = this.save.credits;
+    this.hud.baseCredits = this.save.credits; this.hud.online = race.net;
     this.ui.querySelector('.hud')?.remove();
     this.hud.el.style.display = '';
     this.ui.prepend(this.hud.el);
@@ -269,7 +310,107 @@ class App implements AppApi {
       o?.lock?.(o.type).catch(() => { /* not supported (iOS, desktop) */ });
     }
   }
-  resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate(); this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
+  // ---------------------------------------------------------------- multiplayer
+  /** the server started a race in our room: everyone on the grid in the server's order, GO on the server's clock */
+  private startMpRace(m: Extract<ServerMsg, { t: 'start' }>) {
+    const me = this.mp.me;
+    if (!m.grid.includes(me)) return;
+    if (this.mode === 'cutscene') this.endCutscene();
+    this.mission = null;
+    clearTimeout(this.previewTimer);
+    this.useTrack(m.track);
+    this.audio.unlock(); this.resetRaceAudio();
+    if (this.wantsTilt()) void this.ensureTilt();
+    this.input.tilt.calibrate();
+    const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut (every player must use the same)
+    const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
+    race.net = true;
+    // online, every ship flies stock at the standard race speed, so nobody's garage decides the race
+    const pace = RACE_SPEEDS[1].value, hull = this.track.def.hull;
+    const ships = new Map<string, Ship>(), ids = new Map<Ship, string>();
+    for (const id of m.grid) {
+      const p = m.room.players.find(x => x.id === id); if (!p) continue;
+      const racer = netRacer(p, hull), st = shipStats(racer);
+      const sh = race.addShip(racer, { ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace }, id === me);
+      if (id === me) sh.assist = this.save.settings.steeringAssist; else sh.remote = true;
+      ships.set(id, sh); ids.set(sh, id);
+    }
+    race.countdown = Math.max(0, (m.startAt - this.mp.net.serverNow()) / 1000);
+    this.pilots = [];
+    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false };
+    this.mpMenu = false;
+    this.screens.mp.showing = null;
+    this.beginRace(race);
+    this.hud.toast(`ONLINE · ${m.grid.length} RACER${m.grid.length === 1 ? '' : 'S'}`, '#3ff0ff');
+  }
+
+  private onMpRaceMsg(m: Extract<ServerMsg, { t: 'states' | 'fx' | 'finished' | 'left' }>) {
+    const mr = this.mpRace, race = this.race; if (!mr || !race) return;
+    switch (m.t) {
+      case 'states':
+        if (m.race !== mr.race) return;
+        for (const s of m.p) if (s.id !== mr.me) mr.remote.push(s.id, m.s, s);
+        break;
+      case 'fx': {
+        const from = mr.ships.get(m.from), player = mr.ships.get(mr.me);
+        if (m.kind === 'emp' && player && applyEmp(player)) { this.audio.jammed(); this.hud.toast(`JAMMED BY ${from?.racer.nick ?? 'A RIVAL'}`, '#6ad8ff'); this.buzz(0.4, 0.4, 200); }
+        break;
+      }
+      case 'finished': {
+        const sh = mr.ships.get(m.id);
+        if (sh && sh.remote && !sh.finished) {
+          sh.finished = true; sh.finishTime = m.time; race.updateOrder();
+          if (this.mode === 'race') this.hud.toast(`${sh.racer.nick} FINISHED · P${m.place}`, sh.racer.color);
+        }
+        break;
+      }
+      case 'left': {
+        const sh = mr.ships.get(m.id);
+        if (sh && sh.remote && !sh.gone) {
+          sh.gone = true; sh.respawn = 1e9; mr.remote.forget(m.id); race.updateOrder();
+          if (this.mode === 'race') this.hud.toast(`${sh.racer.nick} LEFT THE RACE`, '#9aa4b8');
+        }
+        break;
+      }
+    }
+  }
+
+  /** the server called the race: the results screen, then back to the lobby */
+  private onMpResults(m: Extract<ServerMsg, { t: 'results' }>) {
+    const mr = this.mpRace, race = this.race;
+    const mine = m.results.find(r => r.id === this.mp.me);
+    if (mine) {
+      const n = this.save.net; n.races++; if (mine.place === 1 && m.results.length > 1) n.wins++; this.persist();
+    }
+    const show = () => { this.mode = 'results'; this.hud.el.style.display = 'none'; this.screens.mp.results(m.results, m.track, () => this.backToLobby()); };
+    if (!mr || !race || mr.race !== m.race) { if (this.mode === 'menu') show(); return; }
+    race.phase = 'done'; this.mode = 'results'; this.mpMenu = false; this.touch.release(); this.menu.close();
+    if (mine) this.audio.finish(mine.place === 1 && m.results.length > 1);
+    setTimeout(() => { if (this.race === race) show(); }, 2200);
+  }
+
+  /** back from an online race's results to the room's lobby */
+  private backToLobby() { this.dropMpRace(); if (this.mp.room) this.screens.mp.lobby(); else this.screens.mp.menu(); }
+
+  /** clear an online race away (results seen, left, or the connection dropped) */
+  private dropMpRace() {
+    this.mpRace = null; this.mpMenu = false;
+    screen.orientation?.unlock?.(); this.resetRaceAudio();
+    this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false);
+  }
+
+  /** send our ship to the others (SEND_HZ a second) and say when we cross the line */
+  private mpSend(player: Ship) {
+    const mr = this.mpRace!; const now = performance.now();
+    if (player.finished && !mr.finishSent) { mr.finishSent = true; this.mp.net.send({ t: 'finish', race: mr.race, time: player.finishTime }); }
+    if (now - mr.lastSend < 1000 / SEND_HZ - 2) return;
+    mr.lastSend = now;
+    this.mp.net.send({ t: 'state', race: mr.race, k: ++mr.seq, d: encodeState(player) });
+  }
+
+  resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate();
+    if (this.mpRace) { this.mpMenu = false; this.mode = this.race.phase === 'done' ? 'results' : 'race'; return; }
+    this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
   restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id); }
   /** controller rumble / phone buzz, if Vibration is on in Settings */
   private buzz(strong: number, weak: number, ms: number) {
@@ -352,14 +493,23 @@ class App implements AppApi {
     this.csUi.hide(); this.mode = 'menu';
     const next = this.afterCutscene; this.afterCutscene = null; next?.();
   }
-  quitToMenu() { screen.orientation?.unlock?.(); this.resetRaceAudio(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
+  quitToMenu() { if (this.mpRace) { this.mp.leave(); this.mpRace = null; } this.mpMenu = false; screen.orientation?.unlock?.(); this.resetRaceAudio(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
 
-  private pause() { if (this.mode !== 'race') return; this.touch.release(); this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
+  private pause() {
+    if (this.mode !== 'race') return;
+    this.touch.release();
+    // online: nobody else stops, so neither does the race; your ship coasts while the menu is open
+    if (this.mpRace) {
+      if (this.mpMenu) return;
+      this.mpMenu = true;
+      this.screens.mp.raceMenu(() => this.resume(), () => { this.mp.leave(); this.dropMpRace(); this.screens.mp.menu(); });
+      return;
+    } this.mode = 'paused'; this.audio.engine(0, false, false); this.screens.pause(); }
 
   private onNav(a: NavAction) {
     if (a === 'debug') { this.toggleDebug(); return; }
     if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') this.endCutscene(); return; }
-    if (this.menu.active && this.mode !== 'race') { this.menu.nav(a); return; }
+    if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.menu.nav(a); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
   }
 
@@ -386,15 +536,21 @@ class App implements AppApi {
       const player = race.ships.find(s => s.isPlayer)!;
       this.input.raceControls(this.save.settings.invertY, this.playerControls);
       this.acc += dt;
+      const mr = this.mpRace;
+      // online: the countdown runs to the server's GO; other ships are drawn INTERP_DELAY_MS behind the live clock
+      if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
+      const netT = mr ? this.mp.net.serverNow() - INTERP_DELAY_MS : 0;
       if (this.acc >= SIM_DT) this.input.perkTap = false; // this frame's steps see the press
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;
         this.view.snapshot();
+        if (mr) for (const [sh, id] of mr.ids) if (sh.remote && !sh.gone) mr.remote.apply(sh, id, netT - this.acc * 1000);
         for (const p of this.pilots) this.controls[p.ship.id] = p.update(race, SIM_DT);
-        this.controls[player.id] = this.mode === 'race' ? this.playerControls : idleControls();
+        this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.playerControls : idleControls();
         race.step(SIM_DT, this.controls);
         this.handleEvents(race.drainEvents(), race);
       }
+      if (mr && race.phase !== 'done') this.mpSend(player);
       if (race.phase === 'countdown') {
         const n = Math.ceil(race.countdown);
         // re-centre tilt on every count so the neutral pose is how the player holds the device at GO
@@ -406,7 +562,7 @@ class App implements AppApi {
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
       this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityReady ? 'ready' : 'used');
-      if (race.phase === 'done' && this.mode === 'race') this.finishRace(race);
+      if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
     } else if (this.mode === 'cutscene' && this.cutscene) {
       this.cutscene.update(dt, this.view.viewHeight);
       this.csUi.update(this.cutscene.time);
@@ -524,7 +680,10 @@ class App implements AppApi {
         case 'gravitySling': if (e.ship.isPlayer) { this.audio.sling(); this.buzz(0.2, 0.7, 240); this.hud.toast('GRAVITY SLING ▲  ROUND THE HEART', '#b98bff'); } break;
         case 'anchorSling': if (e.ship.isPlayer) { this.audio.sling(); this.buzz(0.3, 0.6, 200); this.hud.toast('SLINGSHOT OFF THE WRECK', e.ship.racer.color); } break;
         case 'heartWake': if (e.ship.isPlayer) this.veilWake(); break;
-        case 'finish': if (e.ship.isPlayer) { this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length, e.place === 1 && !!race.track.def.heart); } break;
+        case 'finish': if (e.ship.isPlayer) {
+          this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length, e.place === 1 && !!race.track.def.heart);
+          if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
+        } break;
         case 'destroyed':
           if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
@@ -553,6 +712,12 @@ class App implements AppApi {
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {
     const player = race.ships.find(s => s.isPlayer)!, r = e.ship.racer;
     if (e.ship.isPlayer) {
+      // online: an EMP's victims are other players; their own games jam their ships
+      const mr = this.mpRace;
+      if (mr && e.ability === 'empPulse' && e.victims?.length) {
+        const to = e.victims.filter(v => v.remote && !v.gone).map(v => mr.ids.get(v)!).filter(Boolean);
+        if (to.length) this.mp.net.send({ t: 'fx', kind: 'emp', to });
+      }
       this.audio.ability(e.ability);
       this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED` : r.abilityName.toUpperCase(), r.color);
       return;

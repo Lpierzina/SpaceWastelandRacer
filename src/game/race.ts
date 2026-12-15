@@ -190,6 +190,10 @@ export class Ship {
   private perkHeld = false;
   /** boost button held last step (to report a press on an empty bar once) */
   boostHeld = false;
+  /** multiplayer: another player's ship, flown on their machine and drawn from their snapshots (no physics here) */
+  remote = false;
+  /** multiplayer: that player left the race (hidden, last in the order) */
+  gone = false;
 
   constructor(id: number, racer: RacerDef, st: ShipStats, isPlayer: boolean, gridProgress: number, gridX: number) {
     this.id = id; this.racer = racer; this.st = st; this.isPlayer = isPlayer;
@@ -305,6 +309,8 @@ export class Race {
   /** obstacles smashed by a ram plow stay gone for the rest of the race */
   readonly smashed = new Set<number>();
   private doneTimer = -1;
+  /** multiplayer: the server ends the race (see main.ts), not the last finisher or the player's finish timer */
+  net = false;
 
   /** The Silent Choir: one per lock gun (Track.guns) */
   readonly gunLocks: GunLock[];
@@ -340,6 +346,7 @@ export class Race {
     const tr = this.track, L = tr.length, R = tr.def.radius;
     if (tr.guns.length) this.updateGuns(dt);
     for (const sh of this.ships) {
+      if (sh.remote) continue; // flown elsewhere: its state comes from the network
       const c = sh.finished && sh.isPlayer ? autoPilot(tr, sh) : controls[sh.id] ?? idleControls();
       if (sh.grace > 0) sh.grace -= dt;
       if (sh.jammed > 0) sh.jammed -= dt;
@@ -446,7 +453,7 @@ export class Race {
     }
     this.shipContacts();
     this.updateOrder();
-    if (this.phase === 'racing') {
+    if (this.phase === 'racing' && !this.net) {
       const player = this.ships.find(s => s.isPlayer);
       if (this.finishedCount === this.ships.length) this.phase = 'done';
       else if (player?.finished) {
@@ -703,7 +710,7 @@ export class Race {
   private pickTarget(g: LockGun, tOn: number): Ship | null {
     const tr = this.track; let best: Ship | null = null, bestScore = Infinity, near: Ship | null = null, nearD = 900;
     for (const sh of this.ships) {
-      if (sh.respawn > 0 || sh.finished || sh.phasing) continue;
+      if (sh.respawn > 0 || sh.finished || sh.phasing || sh.remote) continue;
       const d = tr.delta(sh.progress, g.s); if (d <= 0) continue;
       if (d < nearD) { nearD = d; near = sh; }
       if (tOn < 0) continue;
@@ -835,7 +842,7 @@ export class Race {
   /** Fire a ship's ability. Tow Hook and EMP need a rival in range: with none, nothing is used up. */
   useAbility(sh: Ship): boolean {
     if (!sh.abilityReady || this.phase !== 'racing') return false;
-    const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
+    const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished && !o.gone);
     let target: Ship | undefined, victims: Ship[] | undefined;
     switch (sh.ability) {
       case 'towHook': {
@@ -1041,6 +1048,8 @@ export class Race {
     const S = this.ships, RAM = ABILITY.ramCharge;
     for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) {
       const a = S[i], b = S[j]; if (a.respawn > 0 || b.respawn > 0 || a.phasing || b.phasing) continue;
+      // two other players' ships: their own games handle that bump
+      if (a.remote && b.remote) continue;
       const reach = a.ramming || b.ramming ? RAM.reach : 11;
       const dz = b.progress - a.progress; if (Math.abs(dz) > reach - 1) continue;
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
@@ -1064,6 +1073,7 @@ export class Race {
 
   updateOrder() {
     this.order.sort((a, b) => {
+      if (a.gone !== b.gone) return a.gone ? 1 : -1;
       if (a.finished && b.finished) return a.totalTime - b.totalTime;
       if (a.finished) return -1; if (b.finished) return 1;
       return b.progress - a.progress;

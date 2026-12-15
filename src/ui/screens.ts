@@ -21,11 +21,15 @@ import { trackById } from '../data/tracks';
 import { CAMPAIGN_NAME, CIRCUITS } from '../data/campaign';
 import { campaignReach } from '../game/campaign';
 import { CampaignScreens, campaignResultHtml, type CampaignResult } from './campaignScreens';
+import { MpScreens } from './mpScreens';
+import type { MpSession } from '../net/session';
 
 export interface AppApi {
   save: SaveData;
   platform: Platform;
   menu: MenuHost;
+  /** multiplayer: the connection and room (races start from its messages, see main.ts) */
+  mp: MpSession;
   /** Start a race on the current track, or on a campaign mission's track. */
   startRace(racerId: string, missionId?: string): void;
   /** The opening cut-scene and the explainer cards, then `done` (marks the intro as seen). */
@@ -99,13 +103,16 @@ const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 export class Screens {
   readonly campaign: CampaignScreens;
   readonly extra: ExtraScreens;
+  readonly mp: MpScreens;
   constructor(private app: AppApi) {
     this.campaign = new CampaignScreens(app, { title: () => this.title() });
     this.extra = new ExtraScreens(app);
+    this.mp = new MpScreens(app, app.mp, { title: () => this.title() });
   }
   private get save() { return this.app.save; }
 
   title() {
+    this.mp.showing = null;
     const el = h('div', 'screen title');
     const brand = h('div', 'brand'); brand.append(h('h1', 'logo', 'SPACE<span>WASTERS</span>'), h('div', 'sub', '<i></i><b>WRECK RACING</b><i></i>'),
       h('div', 'tag', 'THEY CALL US WASTERS · WE RACE ANYWAY'));
@@ -114,6 +121,7 @@ export class Screens {
     const items: Item[] = [
       button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
       button('Quick Race', `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
+      button('Multiplayer', 'Race other pilots online · up to 8 a room', () => this.mp.open()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
       button('Settings', 'Audio, graphics, controls, difficulty, save data', () => this.settings(() => this.title())),
