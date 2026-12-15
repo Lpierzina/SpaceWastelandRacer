@@ -18,6 +18,7 @@ import { GameView, type ScreenPos } from './render/view';
 import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
+import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
 import { applyMission, campaignRacer, gridFor, inHull, missionShip } from './game/campaign';
@@ -100,7 +101,17 @@ class App implements AppApi {
     this.hud.el.append(this.touch.el);
     await new Promise(r => setTimeout(r, 30));
     const s = this.save.settings;
-    this.view = new GameView(document.getElementById('game') as HTMLCanvasElement, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
+    const canvas = document.getElementById('game') as HTMLCanvasElement;
+    // no WebGL (the browser switched 3D off, often after an earlier driver crash): say so and how to fix it, instead of
+    // stalling on the loading line
+    if (!webglAvailable()) { loading.remove(); showGpuError(document.body, 'unavailable'); return; }
+    try {
+      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
+    } catch (e) { loading.remove(); showGpuError(document.body, 'unavailable', String((e as Error)?.message ?? e)); return; }
+    // a lost context normally comes back within a second or two (three.js restores it); if it never does, explain
+    let lostTimer = 0;
+    canvas.addEventListener('webglcontextlost', () => { clearTimeout(lostTimer); lostTimer = window.setTimeout(() => showGpuError(document.body, 'lost'), 6000); });
+    canvas.addEventListener('webglcontextrestored', () => clearTimeout(lostTimer));
     this.useTrack(this.save.lastTrack);
     // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
     this.view.onBlast = v => {
@@ -564,6 +575,7 @@ class App implements AppApi {
       irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits, lockHits: player.lockHits, choirRides: player.choirRides,
       dives: player.dives, plasmaRides: player.plasmaRides, launchBeats: player.launchBeats,
       relics: player.relics, pulseHits: player.pulseHits, gravitySlings: player.gravitySlings,
+      ship: player.racer.ship, hits: player.hits,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -599,6 +611,8 @@ class App implements AppApi {
       if (accomplishmentsFor(track).every(mm => save.accomplishments[mm.id].done)) ach.unlock(all);
       if (win && place === 1 && race.track.def.id === track) ach.unlock(win);
     }
+    for (const [id, achId] of [['grandTour', 'GRAND_TOUR'], ['tenForTen', 'TEN_FOR_TEN'], ['wasterLegend', 'WASTER_LEGEND']] as const)
+      if (save.accomplishments[id].done) ach.unlock(achId);
     if (m.completed.length || campaign?.first) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),

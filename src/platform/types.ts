@@ -17,4 +17,7 @@ export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   BELT_CHAMPION: { name: 'Belt Champion', text: 'Win on the Ashfall Belt.' },
   ALL_BELT_MISSIONS: { name: 'Ring Nine Royalty', text: 'Complete every accomplishment on Track 04.' },
   FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a tier III part.' },
+  GRAND_TOUR: { name: 'Grand Tour', text: 'Finish a race on all 10 tracks.' },
+  TEN_FOR_TEN: { name: 'Ten for Ten', text: 'Win a race on all 10 tracks.' },
+  WASTER_LEGEND: { name: 'Waster Legend', text: 'Unlock every accomplishment.' },
 };

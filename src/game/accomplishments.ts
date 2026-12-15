@@ -1,5 +1,6 @@
 import { installParts } from './economy';
-import { ACCOMPLISHMENTS, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
+import { ACCOMPLISHMENTS, CAREER, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
+import type { ShipKind } from '../data/racers';
 import type { SaveData } from '../core/save';
 
 export interface RaceSummary {
@@ -42,7 +43,14 @@ export interface RaceSummary {
   relics?: number;
   pulseHits?: number;
   gravitySlings?: number;
+  /** the ship flown and the hits taken (career accomplishments: Every Hull, Untouchable) */
+  ship?: ShipKind;
+  hits?: number;
 }
+
+const RECORDER_IDS = new Set<string>(Object.values(RECORDER_ACCOMPLISHMENTS));
+/** add one entry to a career set (tracks raced, ships won in) and return its size */
+const addFound = (mp: { found?: string[] }, item: string) => { const found = new Set([...(mp.found ?? []), item]); mp.found = [...found]; return found.size; };
 
 const collect = (found: string[] | undefined, got: string[], prefix: string) => new Set([...(found ?? []), ...got.filter(t => t.startsWith(prefix))]);
 
@@ -54,7 +62,8 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
   const completed: AccomplishmentDef[] = [];
   for (const m of ACCOMPLISHMENTS) {
     const mp = accomplishments[m.id];
-    if (mp.done || m.track !== r.trackId) continue;
+    if (mp.done || (m.track !== r.trackId && m.track !== CAREER)) continue;
+    const finished = r.finished !== false;
     switch (m.id) {
       case 'blackBox': case 'captainsLog': case 'distressCalls': case 'coreCrates': case 'archiveDrives': case 'salvageTags': case 'sisterCores': case 'salesLedger': case 'fireOrder': {
         const prefix = Object.keys(RECORDER_ACCOMPLISHMENTS).find(k => RECORDER_ACCOMPLISHMENTS[k] === m.id)!;
@@ -87,6 +96,17 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       case 'heartbeat': mp.progress = r.finished !== false && (r.pulseHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'gravityWell': mp.progress = Math.max(mp.progress, r.gravitySlings ?? 0); break;
       case 'inTheShade': mp.progress = r.finished !== false && (r.flareBurns ?? 1) === 0 ? 1 : mp.progress; break;
+      // career: count on every track
+      case 'grandTour': if (finished) mp.progress = addFound(mp, r.trackId); break;
+      case 'podiumTour': if (finished && r.place <= 3) mp.progress = addFound(mp, r.trackId); break;
+      case 'tenForTen': if (finished && r.place === 1) mp.progress = addFound(mp, r.trackId); break;
+      case 'everyHull': if (finished && r.place === 1 && r.ship) mp.progress = addFound(mp, r.ship); break;
+      case 'untouchable': mp.progress = finished && r.place === 1 && r.hits === 0 ? 1 : mp.progress; break;
+      case 'closeShaves': mp.progress += r.nearMisses ?? 0; break;
+      case 'salvageBaron': mp.progress += r.salvage; break;
+      // these two read the others, so they come last in the list and see this race's unlocks
+      case 'recordKeeper': mp.progress = ACCOMPLISHMENTS.filter(o => RECORDER_IDS.has(o.id) && accomplishments[o.id].done).length; break;
+      case 'wasterLegend': mp.progress = ACCOMPLISHMENTS.filter(o => o.id !== m.id && accomplishments[o.id].done).length; break;
       case 'mapMaker': { const found = new Set([...(mp.found ?? []), ...(r.routes ?? [])]); mp.found = [...found]; mp.progress = found.size; break; }
     }
     if (mp.progress >= m.goal) {

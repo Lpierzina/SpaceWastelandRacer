@@ -279,7 +279,8 @@ Rivals live in `src/data/rivals.ts`, and each circuit's grid is `field` on its `
 
 **Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
 
-**Accomplishments.** Per-track feats, separate from campaign missions. Progress only counts on the accomplishment's own track.
+**Accomplishments.** Feats separate from campaign missions: 42 per-track ones, where progress only counts on the accomplishment's own track, and 9 career ones that count on every track.
+- Career: Grand Tour (finish on all 10 tracks: ₡5,000), Podium Regular (a podium on all 10: ₡10,000), Ten for Ten (win on all 10: ₡15,000 + Armor and Nanites upgrades), Every Hull (win in each of the four ships: ₡8,000), Untouchable (win without taking a hit: ₡6,000), Record Keeper (finish all 9 recovery hunts: ₡10,000), Close Shaves (300 near misses in total: ₡4,000), Salvage Baron (250 salvage pods in total: ₡4,000), Waster Legend (unlock every other accomplishment: ₡50,000). Saves from before these existed start Grand Tour from the tracks you hold a best lap on, and Ten for Ten and Podium Regular from the tracks whose win accomplishment you hold.
 - Track 01: Black Box Hunt, Scavenger, Clean Run, Hot Lap.
 - Track 02: Captain's Logs (recover all 3), Gun Runner (finish without a single hit in the Gun Deck), Comet Rider (12 boost pads in one race), Titan Slayer (win on Titan's Fall).
 - Track 03: Distress Calls (recover all 3 beacons), Beam Dancer (finish without a hit in the Crossfire), Danger Close (15 near misses in one race), Siege Breaker (win on Jadeheart Siege).
@@ -327,7 +328,7 @@ What exists today:
 
 Remaining steps:
 
-1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the twelve achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `SIEGE_BREAKER`, `ALL_SIEGE_MISSIONS`, `BELT_CHAMPION`, `ALL_BELT_MISSIONS`, `FULL_UPGRADE`).
+1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the fifteen achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `SIEGE_BREAKER`, `ALL_SIEGE_MISSIONS`, `BELT_CHAMPION`, `ALL_BELT_MISSIONS`, `FULL_UPGRADE`, `GRAND_TOUR`, `TEN_FOR_TEN`, `WASTER_LEGEND`).
 2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
 3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
 4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=ability. The game reads the standard Gamepad API layout, which Steam Input provides.
@@ -343,7 +344,7 @@ Remaining steps:
 **Done.** Playable in the browser:
 - Six tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
 - The Veil Championship campaign: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, 35 missions and 35 Wreck Logs over circuits 1–6 (plus a log per people per circuit), cut-scenes for circuits 4, 5 and 6, and the plan for circuits 7–10.
-- Garage with persistent upgrades, 24 accomplishments (4 per track), results and prizes.
+- Garage with persistent upgrades, 51 accomplishments (42 on the tracks, 9 career), results and prizes.
 - A clear finish line: checkered gate, lap / final-lap / finish banners, and a distance-to-finish bar.
 - Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
 - Unit tests.

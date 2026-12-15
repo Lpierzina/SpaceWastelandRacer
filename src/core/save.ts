@@ -1,5 +1,5 @@
 import type { PartCategory } from '../data/parts';
-import type { AccomplishmentId } from '../data/accomplishments';
+import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
 
@@ -114,6 +114,15 @@ export const defaultSave = (): SaveData => ({
     doorman: { progress: 0, done: false },
     deadCentre: { progress: 0, done: false },
     corvaneWin: { progress: 0, done: false },
+    grandTour: { progress: 0, done: false, found: [] },
+    podiumTour: { progress: 0, done: false, found: [] },
+    tenForTen: { progress: 0, done: false, found: [] },
+    everyHull: { progress: 0, done: false, found: [] },
+    untouchable: { progress: 0, done: false },
+    recordKeeper: { progress: 0, done: false },
+    closeShaves: { progress: 0, done: false },
+    salvageBaron: { progress: 0, done: false },
+    wasterLegend: { progress: 0, done: false },
   },
   campaign: { introSeen: false, entered: [], done: [], logs: [], unread: [], faction: null, ships: ['scrap'], ship: 'scrap', scenes: [] },
   bestLaps: {},
@@ -160,6 +169,17 @@ export function migrate(raw: unknown): SaveData {
     stats: { ...base.stats, ...(r.stats ?? {}) },
     settings: { ...base.settings, ...(r.settings ?? {}) },
   };
+  // saves from before the career accomplishments: start them from what the pilot has already done (a best lap on a
+  // track for Grand Tour, a track's win accomplishment for Ten for Ten and Podium Regular); they pay out after the next race
+  const acc = out.accomplishments;
+  const backfill = (id: AccomplishmentId, tracks: string[]) => {
+    const p = acc[id] = { ...acc[id] };
+    if (p.done || (p.found?.length ?? 0) > 0 || !tracks.length) return;
+    p.found = [...new Set(tracks)]; p.progress = p.found.length;
+  };
+  backfill('grandTour', Object.keys(out.bestLaps));
+  const won = Object.entries(WIN_ACCOMPLISHMENTS).filter(([, id]) => acc[id]?.done).map(([t]) => t);
+  backfill('tenForTen', won); backfill('podiumTour', won);
   // saves from before race speed existed fly at the new default (standard); anything unknown does too
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
