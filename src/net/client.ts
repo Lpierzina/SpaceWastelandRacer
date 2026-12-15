@@ -1,14 +1,23 @@
-import { PROTOCOL_VERSION, type ServerMsg } from './protocol';
+import { INTERP_DELAY_MS, PROTOCOL_VERSION, type ServerMsg } from './protocol';
+import { PollSocket } from './poll';
 
 export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed';
-type WsLike = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
+export type Transport = 'ws' | 'poll';
+export type WsLike = Pick<WebSocket, 'send' | 'close' | 'readyState'> & {
   onopen: ((e: Event) => void) | null; onclose: ((e: CloseEvent) => void) | null;
   onerror: ((e: Event) => void) | null; onmessage: ((e: MessageEvent) => void) | null;
 };
 
+/** how long a WebSocket gets to open before the client falls back to HTTP polling */
+const WS_OPEN_MS = 4000;
+/** once WebSockets have failed on this page, later connections go straight to polling */
+let wsFailed = false;
+
 /**
  * One connection to the multiplayer server: says hello, keeps an estimate of the server's clock (ping / pong; the
  * sample with the shortest round trip wins) and hands every other message to `onMessage`.
+ * It tries a WebSocket first; if that can't open (some hosts' edges don't pass WebSockets through) it switches to
+ * HTTP long-polling, which carries the same messages.
  */
 export class NetClient {
   status: NetStatus = 'idle';
@@ -26,45 +35,90 @@ export class NetClient {
   private pingTimer: ReturnType<typeof setTimeout> | undefined;
   private pings = 0;
   private closing = false;
+  /** which transport the open connection uses */
+  transport: Transport = 'ws';
 
-  constructor(private open: (url: string) => WsLike = url => new WebSocket(url) as WsLike, private now: () => number = () => Date.now()) {}
+  constructor(
+    private open: (url: string) => WsLike = url => new WebSocket(url) as WsLike,
+    private now: () => number = () => Date.now(),
+    private openPoll: ((url: string) => WsLike) | null = url => new PollSocket(url),
+  ) {}
 
   /** the server's clock now (ms) */
   serverNow() { return this.now() + this.offset; }
 
+  /**
+   * how far behind the live clock other ships are drawn: a WebSocket delivers every update as it happens; polling
+   * delivers them in batches about one round trip apart, so the delay has to cover that gap
+   */
+  get interpDelay() {
+    if (this.transport === 'ws') return INTERP_DELAY_MS;
+    const rtt = Number.isFinite(this.rtt) ? this.rtt : 250;
+    return Math.round(Math.min(600, Math.max(250, rtt + 120)));
+  }
+
+  /** forget that WebSockets failed (tests) */
+  static resetTransportMemory() { wsFailed = false; }
+
   /** connect and say hello; resolves with the welcome, rejects with a message for players */
-  connect(url: string, name: string, racer: string, timeoutMs = 8000): Promise<Extract<ServerMsg, { t: 'welcome' }>> {
+  connect(url: string, name: string, racer: string, timeoutMs = 12000): Promise<Extract<ServerMsg, { t: 'welcome' }>> {
     this.close();
     this.closing = false; this.status = 'connecting'; this.samples = []; this.rtt = Infinity; this.pings = 0;
     return new Promise((resolve, reject) => {
       let settled = false;
-      const fail = (why: string) => { if (settled) return; settled = true; clearTimeout(timer); this.close(); reject(new Error(why)); };
+      let wsTimer: ReturnType<typeof setTimeout> | undefined;
+      const fail = (why: string) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer); clearTimeout(wsTimer); this.close(); reject(new Error(why));
+      };
       const timer = setTimeout(() => fail('The server did not answer. Check the address in Multiplayer › Server, or try again later.'), timeoutMs);
-      let ws: WsLike;
-      try { ws = this.open(url); } catch { fail('That server address is not valid.'); return; }
-      this.ws = ws;
-      ws.onopen = () => { this.send({ t: 'hello', v: PROTOCOL_VERSION, name, racer }); };
-      ws.onerror = () => fail('Could not reach the multiplayer server.');
-      ws.onclose = e => {
-        if (!settled) { fail(e.reason ? `The server closed the connection: ${e.reason}.` : 'Could not reach the multiplayer server.'); return; }
-        const was = this.status; this.status = 'closed'; this.stopPings(); this.ws = null;
-        if (!this.closing && was === 'open') this.onClosed(e.reason === 'server restarting' ? 'The server is restarting. Try again in a moment.' : 'Lost the connection to the server.');
+
+      const attempt = (transport: Transport) => {
+        let ws: WsLike;
+        let opened = false;
+        try { ws = transport === 'ws' ? this.open(url) : this.openPoll!(url); } catch { fail('That server address is not valid.'); return; }
+        this.ws = ws; this.transport = transport;
+        // a WebSocket that can't open: try polling instead, once
+        const fallBack = () => {
+          if (settled || opened || transport !== 'ws' || !this.openPoll || this.ws !== ws) return false;
+          clearTimeout(wsTimer);
+          wsFailed = true;
+          console.info('Multiplayer: WebSockets are not getting through, switching to HTTP polling.');
+          ws.onopen = ws.onclose = ws.onerror = ws.onmessage = null;
+          try { ws.close(); } catch { /* never opened */ }
+          attempt('poll');
+          return true;
+        };
+        if (transport === 'ws' && this.openPoll) wsTimer = setTimeout(fallBack, WS_OPEN_MS);
+        ws.onopen = () => { opened = true; clearTimeout(wsTimer); this.send({ t: 'hello', v: PROTOCOL_VERSION, name, racer }); };
+        ws.onerror = () => { if (!fallBack()) fail('Could not reach the multiplayer server.'); };
+        ws.onclose = e => {
+          if (this.ws !== ws) return;
+          if (!settled) {
+            if (fallBack()) return;
+            fail(e.reason ? `The server closed the connection: ${e.reason}.` : 'Could not reach the multiplayer server.');
+            return;
+          }
+          const was = this.status; this.status = 'closed'; this.stopPings(); this.ws = null;
+          if (!this.closing && was === 'open') this.onClosed(e.reason === 'server restarting' ? 'The server is restarting. Try again in a moment.' : 'Lost the connection to the server.');
+        };
+        ws.onmessage = e => {
+          let m: ServerMsg;
+          try { m = JSON.parse(String(e.data)); } catch { return; }
+          if (m.t === 'pong') { this.onPong(m.c, m.s); return; }
+          if (m.t === 'welcome' && !settled) {
+            settled = true; clearTimeout(timer);
+            this.status = 'open'; this.id = m.id; this.name = m.name;
+            this.offset = m.s - this.now(); // a first guess, refined by the pings
+            this.ping(); this.schedulePings();
+            resolve(m);
+            return;
+          }
+          if (m.t === 'error' && m.code === 'version' && !settled) { fail(m.msg); return; }
+          this.onMessage(m);
+        };
       };
-      ws.onmessage = e => {
-        let m: ServerMsg;
-        try { m = JSON.parse(String(e.data)); } catch { return; }
-        if (m.t === 'pong') { this.onPong(m.c, m.s); return; }
-        if (m.t === 'welcome' && !settled) {
-          settled = true; clearTimeout(timer);
-          this.status = 'open'; this.id = m.id; this.name = m.name;
-          this.offset = m.s - this.now(); // a first guess, refined by the pings
-          this.ping(); this.schedulePings();
-          resolve(m);
-          return;
-        }
-        if (m.t === 'error' && m.code === 'version' && !settled) { fail(m.msg); return; }
-        this.onMessage(m);
-      };
+      attempt(wsFailed && this.openPoll ? 'poll' : 'ws');
     });
   }
 
