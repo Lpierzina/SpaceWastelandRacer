@@ -4,6 +4,7 @@ import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
 import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
+import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
 import { forgePrize, installParts, prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
@@ -13,7 +14,7 @@ import type { PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
 import { AudioSys } from './core/audio';
-import { createPlatform, ACHIEVEMENTS, type Platform } from './platform';
+import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { GameView, type ScreenPos } from './render/view';
 import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
@@ -43,11 +44,6 @@ import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
 
 const SIM_DT = 1 / 120;
-/** per track: [track id, all-accomplishments achievement, win achievement] */
-const TRACK_ACHIEVEMENTS: [string, string, string | null][] = [
-  ['track01', 'ALL_MISSIONS', null], ['track02', 'ALL_TITAN_MISSIONS', 'TITAN_SLAYER'], ['track03', 'ALL_SIEGE_MISSIONS', 'SIEGE_BREAKER'],
-  ['track04', 'ALL_BELT_MISSIONS', 'BELT_CHAMPION'],
-];
 
 type Mode = 'menu' | 'race' | 'paused' | 'results' | 'cutscene';
 
@@ -169,6 +165,10 @@ class App implements AppApi {
 
   // ---------------------------------------------------------------- AppApi
   persist() { void this.platform.save.save(serialize(this.save)); }
+  replaceSave(save: SaveData) {
+    this.save = save; this.persist(); this.applySettings();
+    this.useTrack(save.lastTrack);
+  }
   applySettings() {
     const s = this.save.settings;
     this.audio.setVolumes(s.master, s.music, s.sfx);
@@ -217,6 +217,12 @@ class App implements AppApi {
   }
 
   startRace(racerId: string, missionId?: string) {
+    // a first Quick Race: the How to play card first (the campaign's explainer covers this for campaign pilots)
+    if (!missionId && !this.save.campaign.introSeen && !this.save.tips.includes('howto')) {
+      this.save.tips.push('howto'); this.persist();
+      this.screens.extra.howToPlay(() => this.startRace(racerId));
+      return;
+    }
     this.mission = (missionId && missionById(missionId)) || null;
     if (!this.mission) this.save.lastRacer = racerId;
     this.persist();
@@ -241,8 +247,10 @@ class App implements AppApi {
     const pace = this.save.settings.raceSpeed || 1;
     const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
     // AI rivals on the grid first, player starts at the back
-    const rivals = gridFor(this.track.def.id, me.id);
-    this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(shipStats(r)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
+    // difficulty (Settings): rivals fly a little slower and sloppier on Easy, faster and cleaner on Hard
+    const diff = this.save.settings.difficulty;
+    const rivals = gridFor(this.track.def.id, me.id).map(r => rivalAt(r, diff));
+    this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
     race.addShip(me, paced(shipStats(me, this.save)), true).assist = this.save.settings.steeringAssist;
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
@@ -302,7 +310,7 @@ class App implements AppApi {
     this.runScene(cs, endingCaptionsFor(this.save.campaign.faction), () => {
       const seen = this.save.campaign.scenes;
       if (!seen.includes('ending')) { seen.push('ending'); this.persist(); }
-      done();
+      this.screens.extra.credits(done, true);
     });
   }
   /**
@@ -609,7 +617,7 @@ class App implements AppApi {
     if (player.hits === 0) ach.unlock('CLEAN_RACE');
     for (const [track, all, win] of TRACK_ACHIEVEMENTS) {
       if (accomplishmentsFor(track).every(mm => save.accomplishments[mm.id].done)) ach.unlock(all);
-      if (win && place === 1 && race.track.def.id === track) ach.unlock(win);
+      if (place === 1 && race.track.def.id === track) ach.unlock(win);
     }
     for (const [id, achId] of [['grandTour', 'GRAND_TOUR'], ['tenForTen', 'TEN_FOR_TEN'], ['wasterLegend', 'WASTER_LEGEND']] as const)
       if (save.accomplishments[id].done) ach.unlock(achId);

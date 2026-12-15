@@ -1,6 +1,6 @@
 import type { PartCategory } from './parts';
 
-export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
+export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' | 'graveyardWin' | 'captainsLog' | 'gunRunner' | 'cometRider' | 'titanWin'
   | 'distressCalls' | 'beamDancer' | 'dangerClose' | 'siegeWin'
   | 'coreCrates' | 'biteProof' | 'oreBreaker' | 'beltWin'
   | 'archiveDrives' | 'doorman' | 'deadCentre' | 'corvaneWin'
@@ -40,6 +40,8 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 1500, rewardText: '₡1,500' },
   { id: 'hotLap', track: 'track01', name: 'Hot Lap', text: 'Take the Live Reactor shortcut 3 times.', goal: 3, perRace: false,
     rewardCredits: 800, rewardPart: 'radPlating', rewardText: '₡800 + Rad Plating' },
+  { id: 'graveyardWin', track: 'track01', name: 'Graveyard Shift', text: 'Win a race on the Veil Graveyard.', goal: 1, perRace: true,
+    rewardCredits: 3000, rewardText: '₡3,000' },
   // Track 02: Titan's Fall
   { id: 'captainsLog', track: 'track02', name: 'Captain\'s Logs', text: 'Recover 3 captain\'s logs drifting in the carrier\'s Hangar Bay.', goal: 3, perRace: false,
     rewardCredits: 2500, rewardText: '₡2,500' },
@@ -151,9 +153,9 @@ ACCOMPLISHMENTS.find(m => m.id === 'wasterLegend')!.goal = ACCOMPLISHMENTS.lengt
 /** Recorder collectibles: tag prefix → the mission that collects them. */
 export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores', ledger: 'salesLedger', order: 'fireOrder' };
 
-/** track → its "win a race here" accomplishment (Track 01 has none) */
+/** track → its "win a race here" accomplishment */
 export const WIN_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = {
-  track02: 'titanWin', track03: 'siegeWin', track04: 'beltWin', track05: 'corvaneWin', track06: 'thraskWin',
+  track01: 'graveyardWin',  track02: 'titanWin', track03: 'siegeWin', track04: 'beltWin', track05: 'corvaneWin', track06: 'thraskWin',
   track07: 'forgeWin', track08: 'choirMaster', track09: 'yardsWin', track10: 'veilChampion',
 };
 

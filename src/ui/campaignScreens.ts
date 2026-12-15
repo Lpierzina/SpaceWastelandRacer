@@ -1,3 +1,4 @@
+import { controlsFor } from '../data/controls';
 import { CAMPAIGN_NAME, CIRCUITS, SPEAKERS, circuitById, logById, missionById, missionsIn, type CircuitDef, type MissionDef } from '../data/campaign';
 import { FACTIONS, factionById } from '../data/factions';
 import { sceneFor } from '../data/circuitScenes';
@@ -90,11 +91,7 @@ export class CampaignScreens {
   /** After the cut-scene: four quick cards on how wreck racing and the campaign work. */
   explainer(onDone: () => void, step = 0) {
     const dev = this.app.menu.device;
-    const keys = dev === 'touch'
-      ? [['Steer', 'tilt the device, or drag on the left half'], ['Boost', 'BOOST button (right)'], ['Brake', 'BRAKE button'], ['Ability', 'ability button, once per lap'], ['Pause', 'II at the top']]
-      : dev === 'pad'
-        ? [['Steer', 'left stick'], ['Boost', 'A or RT'], ['Brake', 'LT'], ['Ability', 'Y or LB, once per lap'], ['Pause', 'Start']]
-        : [['Steer', 'W A S D or arrow keys'], ['Boost', 'Shift or left mouse button'], ['Brake', 'Space'], ['Ability', 'E or right mouse button, once per lap'], ['Pause', 'Esc']];
+    const keys = controlsFor(dev);
     const cards: { title: string; color: string; html: string }[] = [
       { title: 'WRECK RACING', color: '#ff6fd0', html: '<p>The fleets call wreck racers <b>wasters</b>. Wear it.</p><p>Every race is three laps through a battlefield. Fly through the gates, keep clear of debris that glows orange in your path, and cross the <b>checkered gate</b> first.</p><p>Amber and red <b>chevrons</b> mark the bends, and the call on your HUD says which way and how far. On the final lap a FINISH bar at the top counts down the distance to the line.</p>' },
       { title: 'CONTROLS', color: '#3ff0ff', html: `<p>Boost burns the bar and refills slowly. Gates and boost pads top it up.</p><div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` },

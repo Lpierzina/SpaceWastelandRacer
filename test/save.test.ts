@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSave, deserialize, migrate, serialize, SAVE_VERSION } from '../src/core/save';
+import { defaultSave, deserialize, migrate, parseSave, serialize, SAVE_VERSION } from '../src/core/save';
 import { shipState } from '../src/game/campaign';
 
 describe('save', () => {
@@ -53,5 +53,18 @@ describe('save', () => {
     const m = migrate({ version: 2, settings: { master: 0.3 } });
     expect(m.settings.master).toBe(0.3);
     expect(m.settings.quality).toBe('medium');
+  });
+});
+
+describe('save files (export / import)', () => {
+  it('a saved game reads back the same, and the How to play card stays seen', () => {
+    const s = defaultSave(); s.credits = 12345; s.tips = ['howto']; s.settings.difficulty = 'hard';
+    const back = parseSave(serialize(s))!;
+    expect(back.credits).toBe(12345);
+    expect(back.tips).toEqual(['howto']);
+    expect(back.settings.difficulty).toBe('hard');
+  });
+  it('anything that is not a save is refused', () => {
+    for (const t of ['', 'hello', '[]', 'null', '{"a":1}', '{"version":"7","credits":5}']) expect(parseSave(t)).toBeNull();
   });
 });

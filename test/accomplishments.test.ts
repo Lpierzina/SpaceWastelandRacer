@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave, migrate } from '../src/core/save';
 import { applyAccomplishments } from '../src/game/accomplishments';
-import { ACCOMPLISHMENTS, CAREER, RECORDER_ACCOMPLISHMENTS } from '../src/data/accomplishments';
+import { ACCOMPLISHMENTS, CAREER, RECORDER_ACCOMPLISHMENTS, WIN_ACCOMPLISHMENTS } from '../src/data/accomplishments';
 import { TRACKS } from '../src/data/tracks';
+import { ACHIEVEMENTS, TRACK_ACHIEVEMENTS } from '../src/platform/types';
 
 const base = { trackId: 'track01', place: 5, hullFrac: 0.2, salvage: 0, blackBoxes: [] as string[], shortcuts: 0 };
 
@@ -76,6 +77,12 @@ describe('career accomplishments', () => {
     for (const m of ACCOMPLISHMENTS) expect([...tracks, CAREER]).toContain(m.track);
     expect(ACCOMPLISHMENTS.find(m => m.id === 'recordKeeper')!.goal).toBe(Object.keys(RECORDER_ACCOMPLISHMENTS).length);
     expect(ACCOMPLISHMENTS.find(m => m.id === 'wasterLegend')!.goal).toBe(ACCOMPLISHMENTS.length - 1);
+  });
+
+  it('every track has a win accomplishment and a pair of platform achievements', () => {
+    expect(Object.keys(WIN_ACCOMPLISHMENTS).sort()).toEqual([...tracks].sort());
+    expect(TRACK_ACHIEVEMENTS.map(t => t[0])).toEqual(tracks);
+    for (const [, all, win] of TRACK_ACHIEVEMENTS) { expect(ACHIEVEMENTS[all]).toBeDefined(); expect(ACHIEVEMENTS[win]).toBeDefined(); }
   });
 
   it('Grand Tour, Podium Regular and Ten for Ten count each track once, on any track', () => {

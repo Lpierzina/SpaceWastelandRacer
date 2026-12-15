@@ -1,5 +1,8 @@
 import { RACERS } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, type PartCategory } from '../data/parts';
+import { GAME_VERSION } from '../version';
+import { ExtraScreens } from './extraScreens';
+import { DIFFICULTIES } from '../game/difficulty';
 import { ACCOMPLISHMENTS, CAREER, accomplishmentsFor, type AccomplishmentDef } from '../data/accomplishments';
 import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
@@ -49,6 +52,8 @@ export interface AppApi {
   showTouchOptions(): boolean;
   /** Menus: fly through this track in the background. */
   previewTrack(id: string): void;
+  /** Swap in a whole save (an imported file, or a reset), store it and apply its settings. */
+  replaceSave(save: SaveData): void;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -93,8 +98,10 @@ const credits = (n: number) => `₡ ${n.toLocaleString()}`;
 
 export class Screens {
   readonly campaign: CampaignScreens;
+  readonly extra: ExtraScreens;
   constructor(private app: AppApi) {
     this.campaign = new CampaignScreens(app, { title: () => this.title() });
+    this.extra = new ExtraScreens(app);
   }
   private get save() { return this.app.save; }
 
@@ -109,12 +116,13 @@ export class Screens {
       button('Quick Race', `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
-      button('Settings', 'Audio, graphics, controls', () => this.settings(() => this.title())),
+      button('Settings', 'Audio, graphics, controls, difficulty, save data', () => this.settings(() => this.title())),
+      button('Credits', '', () => this.extra.credits(() => this.title())),
     ];
     if (this.app.platform.info.canQuit) items.push(button('Quit', '', () => this.app.platform.info.quit()));
     items.forEach(i => menu.append(i.el));
     el.append(menu);
-    const top = h('div', 'topbar'); top.append(h('div', 'tag', 'v0.1 prototype'), h('div', 'credits', credits(this.save.credits))); el.append(top);
+    const top = h('div', 'topbar'); top.append(h('div', 'tag', `v${GAME_VERSION}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
     this.app.menu.show({ el, items, prompts: ['confirm'] });
   }
 
@@ -242,20 +250,22 @@ export class Screens {
       tog('Corner calls', 'cornerCalls', 10),
       tog('Vibration', 'vibration', 11),
     ];
+    const di = () => Math.max(0, DIFFICULTIES.findIndex(d => d.id === s.difficulty));
+    const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(12); };
+    items.push(row('AI difficulty', DIFFICULTIES[di()].label, () => stepDiff(-1), () => stepDiff(1)));
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(12));
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(13));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(13); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(13); }));
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(14); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(14); }));
     }
+    const here = items.length;
+    items.push(button('Controls', 'Every key, button and touch control', () => this.extra.controls(() => this.settings(onBack, here))));
+    items.push(button('Save data', 'Export, import or reset your progress', () => this.extra.saveData(() => this.settings(onBack, here + 1))));
     items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');
-    el.append(box, h('div', 'tag controls-help', this.app.menu.device === 'touch'
-      ? (s.touchSteer === 'tilt'
-        ? 'Touch: rotate the device like a wheel to steer, pull the top toward you / push it away to climb / dive · dragging on the left half overrides · BOOST / BRAKE / ability on the right'
-        : 'Touch: drag on the left half to steer · BOOST / BRAKE / ability buttons on the right · II to pause')
-      : 'Controls: steer WASD / arrows / left stick · boost Shift / left mouse button / A / RT · brake Space / LT · ability E / right mouse button / Y / LB · pause Esc / Start'));
+    el.append(box, h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike`));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 

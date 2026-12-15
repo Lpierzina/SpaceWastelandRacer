@@ -1,4 +1,5 @@
 import type { PartCategory } from '../data/parts';
+import type { Difficulty } from '../game/difficulty';
 import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
@@ -21,6 +22,8 @@ export interface Settings {
   cornerCalls: boolean;
   /** controller rumble (and phone vibration) on near misses, hits and bumps */
   vibration: boolean;
+  /** how hard the AI rivals race (the player's ship is never changed) */
+  difficulty: Difficulty;
 }
 
 /** the race speed settings, slowest first */
@@ -73,6 +76,8 @@ export interface SaveData {
   lastTrack: string;
   stats: { races: number; wins: number; podiums: number; debrisHits: number };
   settings: Settings;
+  /** one-time cards already shown ('howto': the How to play card before the first race) */
+  tips: string[];
 }
 
 export const defaultSettings = (): Settings => ({
@@ -80,7 +85,7 @@ export const defaultSettings = (): Settings => ({
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
-  raceSpeed: 0.9, cornerCalls: true, vibration: true,
+  raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal',
 });
 
 export const defaultSave = (): SaveData => ({
@@ -93,6 +98,7 @@ export const defaultSave = (): SaveData => ({
     scavenger: { progress: 0, done: false },
     cleanRun: { progress: 0, done: false },
     hotLap: { progress: 0, done: false },
+    graveyardWin: { progress: 0, done: false },
     captainsLog: { progress: 0, done: false, found: [] },
     gunRunner: { progress: 0, done: false },
     cometRider: { progress: 0, done: false },
@@ -131,6 +137,7 @@ export const defaultSave = (): SaveData => ({
   lastTrack: 'track01',
   stats: { races: 0, wins: 0, podiums: 0, debrisHits: 0 },
   settings: defaultSettings(),
+  tips: [],
 });
 
 /**
@@ -168,6 +175,7 @@ export function migrate(raw: unknown): SaveData {
     bestRaces: { ...(r.bestRaces ?? {}) },
     stats: { ...base.stats, ...(r.stats ?? {}) },
     settings: { ...base.settings, ...(r.settings ?? {}) },
+    tips: strings(r.tips),
   };
   // saves from before the career accomplishments: start them from what the pilot has already done (a best lap on a
   // track for Grand Tour, a track's win accomplishment for Ten for Ten and Podium Regular); they pay out after the next race
@@ -184,6 +192,7 @@ export function migrate(raw: unknown): SaveData {
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
   out.settings.vibration = out.settings.vibration !== false;
+  if (!['easy', 'normal', 'hard'].includes(out.settings.difficulty)) out.settings.difficulty = 'normal';
   return out;
 }
 
@@ -210,4 +219,13 @@ export const serialize = (s: SaveData) => JSON.stringify(s);
 export function deserialize(text: string | null): SaveData {
   if (!text) return defaultSave();
   try { return migrate(JSON.parse(text)); } catch { return defaultSave(); }
+}
+
+/** a save file's text (Settings › Save data › Import), if it is one: a JSON object with a numeric version and credits */
+export function parseSave(text: string): SaveData | null {
+  try {
+    const raw = JSON.parse(text) as Record<string, unknown>;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.version !== 'number' || typeof raw.credits !== 'number') return null;
+    return deserialize(text);
+  } catch { return null; }
 }

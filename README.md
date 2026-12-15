@@ -45,6 +45,8 @@ Open the printed URL (default http://localhost:5173).
 
 The hosted game (Shadw) runs no install or build commands. It serves the prebuilt files in `site/` as they are: `fluid.json` points at that folder and `vercel.json` sets empty install and build commands. After changing the game, run `npm run build:site` and commit `site/` with the change, or the site keeps serving the old build.
 
+The page carries a tab icon, a home-screen icon and web manifest, and a link preview (`og:` tags) for when the link is shared. These files live in `public/` (`icon.svg`, the PNG icons, `manifest.webmanifest`, `og.jpg`). The preview's absolute URLs in `index.html` point at `spacewastelandracer.shadw.app`; change them if the game moves. The version on the title screen and in the credits comes from `package.json`.
+
 Dev helpers:
 - `?laps=1` in the URL runs a short race.
 - `F3` (or the pad's **View/Back** button) toggles the debug overlay (fps, draw calls, triangles).
@@ -61,6 +63,8 @@ Throttle is always on. Ships auto-accelerate, and you fly them: the stick turns 
 | Racer ability (once per lap) | E, or the right mouse button | Y or LB |
 | Pause | Esc | Start |
 | Menus | Arrows + Enter / Esc, or mouse | D-pad/stick + A / B |
+
+Every control is also listed in the game: **Settings › Controls**, with the column for the device you're using highlighted. Before your first Quick Race a **How to play** card shows the controls for your device (campaign pilots get the same in the campaign's explainer cards).
 
 On-screen button prompts switch to whichever device you used last. Controllers **rumble** on hits, scrapes, bumps, wall contact and near misses (and phones vibrate); turn it off with **Vibration** in Settings. The boost meter shows its keys.
 
@@ -274,14 +278,15 @@ Rivals live in `src/data/rivals.ts`, and each circuit's grid is `field` on its `
 - **Near misses pay:** passing close without touching gives a **NEAR MISS**: credits, boost charge and a **speed kick** (▲ SPEED; bigger as the combo grows, capped a little over top speed), with a controller rumble. Near misses within 2.5 s of each other chain into a combo (up to ×6), and each one pays ₡10 × combo. A hit breaks the chain. The combo meter shows the chain and the time left to extend it.
 - **Perfect gates:** threading the centre of a gate pays ₡15 and a little boost.
 - The results screen shows your **flying bonus**: credits from near misses and perfect gates, best combo and perfect gates.
+- **AI difficulty** (Settings): **Easy**, **Normal** (the default) or **Hard**. It changes only the rivals: on Easy they fly about 6% slower with sloppier lines, on Hard about 4% faster and cleaner. Your own ship is never changed. In a simulated Track 01 race the rivals average 124 s on Easy, 112 s on Normal and 106.5 s on Hard (`test/aiDifficulty.test.ts`).
 - **Steering assist** (Settings, on by default): a gentle nudge away from debris you're about to clip. You can still hit things if you steer into them.
 - **Tuning:** flight values live in `FLIGHT` and ability values in `ABILITY`, both in `src/game/race.ts`. `test/difficulty.test.ts` races simulated human-like pilots to keep the balance fair; `test/abilities.test.ts` covers abilities, combos and free flight.
 
 **Garage.** Upgrade lines for Engine, Thrusters, Armor, Boost Cell and Nanites, each with tiers I–III. Specials: Shield Mk II and Rad Plating, which cuts the reactor drain.
 
-**Accomplishments.** Feats separate from campaign missions: 42 per-track ones, where progress only counts on the accomplishment's own track, and 9 career ones that count on every track.
+**Accomplishments.** Feats separate from campaign missions: 43 per-track ones, where progress only counts on the accomplishment's own track, and 9 career ones that count on every track. Every track has a "win a race here" accomplishment.
 - Career: Grand Tour (finish on all 10 tracks: ₡5,000), Podium Regular (a podium on all 10: ₡10,000), Ten for Ten (win on all 10: ₡15,000 + Armor and Nanites upgrades), Every Hull (win in each of the four ships: ₡8,000), Untouchable (win without taking a hit: ₡6,000), Record Keeper (finish all 9 recovery hunts: ₡10,000), Close Shaves (300 near misses in total: ₡4,000), Salvage Baron (250 salvage pods in total: ₡4,000), Waster Legend (unlock every other accomplishment: ₡50,000). Saves from before these existed start Grand Tour from the tracks you hold a best lap on, and Ten for Ten and Podium Regular from the tracks whose win accomplishment you hold.
-- Track 01: Black Box Hunt, Scavenger, Clean Run, Hot Lap.
+- Track 01: Black Box Hunt, Scavenger, Clean Run, Hot Lap, Graveyard Shift (win on the Veil Graveyard: ₡3,000).
 - Track 02: Captain's Logs (recover all 3), Gun Runner (finish without a single hit in the Gun Deck), Comet Rider (12 boost pads in one race), Titan Slayer (win on Titan's Fall).
 - Track 03: Distress Calls (recover all 3 beacons), Beam Dancer (finish without a hit in the Crossfire), Danger Close (15 near misses in one race), Siege Breaker (win on Jadeheart Siege).
 - Track 04: Core Crates (recover all 3), Bite Proof (finish without a hit in the Crusher Gates), Ore Breaker (smash 20 ore buckets or pieces of debris in one race), Belt Champion (win on the Ashfall Belt).
@@ -328,7 +333,7 @@ What exists today:
 
 Remaining steps:
 
-1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the fifteen achievements in Steamworks with the IDs in `src/platform/types.ts` (`FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `ALL_MISSIONS`, `TITAN_SLAYER`, `ALL_TITAN_MISSIONS`, `SIEGE_BREAKER`, `ALL_SIEGE_MISSIONS`, `BELT_CHAMPION`, `ALL_BELT_MISSIONS`, `FULL_UPGRADE`, `GRAND_TOUR`, `TEN_FOR_TEN`, `WASTER_LEGEND`).
+1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the 28 achievements in Steamworks with the IDs in `src/platform/types.ts`: `FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `FULL_UPGRADE`; a win and an all-accomplishments achievement for each of the ten tracks (`TRACK_ACHIEVEMENTS` in the same file); and the career ones `GRAND_TOUR`, `TEN_FOR_TEN`, `WASTER_LEGEND`.
 2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
 3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
 4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=ability. The game reads the standard Gamepad API layout, which Steam Input provides.
@@ -341,13 +346,14 @@ Remaining steps:
 
 ## Status
 
-**Done.** Playable in the browser:
-- Six tracks with all sections, a track select screen, 4 racers with perks and once-per-lap abilities, and AI opponents that use them.
-- The Veil Championship campaign: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, 35 missions and 35 Wreck Logs over circuits 1–6 (plus a log per people per circuit), cut-scenes for circuits 4, 5 and 6, and the plan for circuits 7–10.
-- Garage with persistent upgrades, 51 accomplishments (42 on the tracks, 9 career), results and prizes.
-- A clear finish line: checkered gate, lap / final-lap / finish banners, and a distance-to-finish bar.
-- Saves with versioned migration, settings, gamepad and keyboard input, procedural music and SFX, and achievements.
-- Unit tests.
+**Done.** Playable in the browser, version 1.0.0:
+- Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
+- The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits.
+- Garage with persistent upgrades, 52 accomplishments (43 on the tracks, 9 career), results and prizes.
+- Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, vibration, touch steering, a Controls page, and Save data (export to a file, import, reset progress).
+- A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
+- Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
+- Unit tests, including full AI races on every track.
 
 **Stubbed:**
 - Steamworks calls, which are no-ops until `steamworks.js` is installed and `STEAM_APP_ID` is set.
