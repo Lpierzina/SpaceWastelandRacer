@@ -74,7 +74,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       }
       case 'gunRunner': mp.progress = r.finished !== false && (r.gunDeckHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'cometRider': mp.progress = Math.max(mp.progress, r.pads ?? 0); break;
-      case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': case 'forgeWin': case 'choirMaster': case 'yardsWin': case 'veilChampion': mp.progress = r.place === 1 ? 1 : mp.progress; break;
+      case 'graveyardWin': case 'titanWin': case 'siegeWin': case 'beltWin': case 'corvaneWin': case 'thraskWin': case 'forgeWin': case 'choirMaster': case 'yardsWin': case 'veilChampion': mp.progress = r.place === 1 ? 1 : mp.progress; break;
       case 'beamDancer': mp.progress = r.finished !== false && (r.crossfireHits ?? 1) === 0 ? 1 : mp.progress; break;
       case 'dangerClose': mp.progress = Math.max(mp.progress, r.nearMisses ?? 0); break;
       case 'biteProof': mp.progress = r.finished !== false && (r.crusherHits ?? 1) === 0 ? 1 : mp.progress; break;

@@ -16,8 +16,29 @@ export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   ALL_SIEGE_MISSIONS: { name: 'War Hero', text: 'Complete every accomplishment on Track 03.' },
   BELT_CHAMPION: { name: 'Belt Champion', text: 'Win on the Ashfall Belt.' },
   ALL_BELT_MISSIONS: { name: 'Ring Nine Royalty', text: 'Complete every accomplishment on Track 04.' },
+  GRAVEYARD_SHIFT: { name: 'Graveyard Shift', text: 'Win on the Veil Graveyard.' },
+  HOME_PORT: { name: 'Home Port', text: 'Win on Corvane Station.' },
+  ALL_CORVANE_MISSIONS: { name: 'Admiralty Cleared', text: 'Complete every accomplishment on Track 05.' },
+  HOMEWORLD_HERO: { name: 'Homeworld Hero', text: 'Win on Thrask Minor.' },
+  ALL_THRASK_MISSIONS: { name: 'Clan Honour', text: 'Complete every accomplishment on Track 06.' },
+  FORGE_CHAMPION: { name: 'Forge Champion', text: 'Win on Cinder Crown Forge.' },
+  ALL_FORGE_MISSIONS: { name: 'Forged in Fire', text: 'Complete every accomplishment on Track 07.' },
+  CHOIR_MASTER: { name: 'Choir Master', text: 'Win on the Silent Choir.' },
+  ALL_CHOIR_MISSIONS: { name: 'Sister Song', text: 'Complete every accomplishment on Track 08.' },
+  WORKS_CHAMPION: { name: 'Works Champion', text: 'Win on Halcyon Yards.' },
+  ALL_YARDS_MISSIONS: { name: 'Works Inspector', text: 'Complete every accomplishment on Track 09.' },
+  VEIL_CHAMPION: { name: 'Champion of the Veil', text: 'Win the final at the Veil Heart.' },
+  ALL_VEIL_MISSIONS: { name: 'Heart of the Veil', text: 'Complete every accomplishment on Track 10.' },
   FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a tier III part.' },
   GRAND_TOUR: { name: 'Grand Tour', text: 'Finish a race on all 10 tracks.' },
   TEN_FOR_TEN: { name: 'Ten for Ten', text: 'Win a race on all 10 tracks.' },
   WASTER_LEGEND: { name: 'Waster Legend', text: 'Unlock every accomplishment.' },
 };
+
+/** per track: [track id, all-accomplishments achievement, win achievement] */
+export const TRACK_ACHIEVEMENTS: [string, string, string][] = [
+  ['track01', 'ALL_MISSIONS', 'GRAVEYARD_SHIFT'], ['track02', 'ALL_TITAN_MISSIONS', 'TITAN_SLAYER'], ['track03', 'ALL_SIEGE_MISSIONS', 'SIEGE_BREAKER'],
+  ['track04', 'ALL_BELT_MISSIONS', 'BELT_CHAMPION'], ['track05', 'ALL_CORVANE_MISSIONS', 'HOME_PORT'], ['track06', 'ALL_THRASK_MISSIONS', 'HOMEWORLD_HERO'],
+  ['track07', 'ALL_FORGE_MISSIONS', 'FORGE_CHAMPION'], ['track08', 'ALL_CHOIR_MISSIONS', 'CHOIR_MASTER'], ['track09', 'ALL_YARDS_MISSIONS', 'WORKS_CHAMPION'],
+  ['track10', 'ALL_VEIL_MISSIONS', 'VEIL_CHAMPION'],
+];

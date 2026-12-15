@@ -53,6 +53,8 @@ export class Hud {
   private lastSection = '';
   private sectionTimer = 0;
   baseCredits = 0;
+  /** online races pay nothing: the credits line shows ONLINE instead */
+  online = false;
   private boostMeter!: HTMLElement; private emptyTimer = 0;
   /** big centre banner (lap n, final lap, finish), the final-lap distance-to-finish bar, the checkered finish flash */
   private banner = h('div', 'banner'); private bannerTimer = 0;
@@ -318,7 +320,7 @@ export class Hud {
     this.time.textContent = `TIME ${fmtTime(race.time)}`;
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
-    this.cr.textContent = `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
+    this.cr.textContent = this.online ? 'ONLINE RACE' : `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
     this.boost.style.width = `${player.boost * 100}%`;
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
     this.boostMeter.classList.toggle('on', player.boosting);
