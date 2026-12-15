@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACK01 } from '../src/data/track01';
 import { Race, idleControls, type Controls } from '../src/game/race';
 import { RACERS, type RacerDef } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
-import { FLAG, DEFAULT_SERVER, cleanName, encodeState, normalizeServer, serverUrl, type NetState } from '../src/net/protocol';
+import { FLAG, DEFAULT_SERVER, INTERP_DELAY_MS, cleanName, encodeState, normalizeServer, serverUrl, type NetState } from '../src/net/protocol';
 import { RemoteShips, applyEmp } from '../src/net/remote';
 import { NetClient } from '../src/net/client';
+import { PollSocket, httpBase } from '../src/net/poll';
 import { MpSession } from '../src/net/session';
 import { defaultSave, migrate } from '../src/core/save';
 
@@ -198,7 +199,7 @@ describe('the connection', () => {
     const p = c.connect('ws://x', 'Ana', 'vex');
     ws.open(); ws.recv({ t: 'error', code: 'version', msg: 'Reload the page to update.' });
     await expect(p).rejects.toThrow('Reload the page');
-    const ws2 = new FakeWs(); const c2 = new NetClient(() => ws2);
+    const ws2 = new FakeWs(); const c2 = new NetClient(() => ws2, undefined, null);
     const p2 = c2.connect('ws://x', 'Ana', 'vex');
     ws2.drop();
     await expect(p2).rejects.toThrow('Could not reach');
@@ -235,5 +236,171 @@ describe('the connection', () => {
     mp.setReady(true); mp.setTrack('track02'); mp.join('wxyz');
     expect(ws.sent.slice(-3)).toEqual([{ t: 'set', ready: true }, { t: 'config', track: 'track02' }, { t: 'join', code: 'wxyz' }]);
     mp.disconnect();
+  });
+});
+
+/** a stand-in for the server's POST /poll, with the same rules: acks, resends, sends handled once */
+function fakePollServer() {
+  const sess = { sid: 's1', queue: [] as { n: number; m: string }[], n: 0, inN: 0, got: [] as Record<string, unknown>[], closed: null as null | { code: number; reason: string } };
+  let held: ((r: object) => void) | null = null;
+  let heldLose: (() => void) | null = null;
+  let failNext = 0, loseReply = false;
+  const reply = () => ({ in: sess.queue.slice(), ...(sess.closed ? { closed: sess.closed } : {}) });
+  const push = (m: object) => {
+    sess.queue.push({ n: ++sess.n, m: JSON.stringify(m) });
+    if (held) { const h = held, lose = heldLose!; held = null; heldLose = null; if (loseReply) { loseReply = false; lose(); } else h(reply()); }
+  };
+  const calls: Record<string, unknown>[] = [];
+  const fetcher = async (_url: string, init: RequestInit) => {
+    const b = JSON.parse(String(init.body));
+    calls.push(b);
+    if (failNext > 0) { failNext--; throw new Error('network'); }
+    const respond = (body: object) => ({ ok: true, status: 200, json: async () => body }) as Response;
+    if (!b.sid) return respond({ sid: sess.sid, in: [] });
+    if (b.bye) return respond({});
+    for (const o of b.out ?? []) {
+      if (o.n <= sess.inN) continue;
+      sess.inN = o.n;
+      const m = JSON.parse(o.m); sess.got.push(m);
+      if (m.t === 'hello') push({ t: 'welcome', id: 'p9', name: m.name, v: 1, s: 1000, tracks: [], racers: [], roomSize: 8 });
+    }
+    if (b.ack === undefined) return respond({});
+    sess.queue = sess.queue.filter(q => q.n > b.ack);
+    if (sess.queue.length || sess.closed) return respond(reply());
+    return new Promise<Response>((res, rej) => { held = r => res(respond(r)); heldLose = () => rej(new Error('lost')); });
+  };
+  return { sess, fetcher, push, calls, loseNextReply: () => { loseReply = true; }, failOnce: (k = 1) => { failNext = k; }, close: (code: number, reason: string) => { sess.closed = { code, reason }; if (held) { const h = held; held = null; h(reply()); } } };
+}
+
+const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+
+describe('HTTP polling', () => {
+  beforeEach(() => NetClient.resetTransportMemory());
+
+  it('turns a ws:// address into the HTTP endpoint', () => {
+    expect(httpBase('wss://spacewastersserver.shadw.app/')).toBe('https://spacewastersserver.shadw.app');
+    expect(httpBase('ws://localhost:8080')).toBe('http://localhost:8080');
+  });
+
+  it('opens a session, says hello, gets the welcome, and leaves', async () => {
+    const srv = fakePollServer();
+    const sock = new PollSocket('wss://srv/', srv.fetcher, () => tick());
+    const got: string[] = [];
+    let opened = false;
+    sock.onopen = () => { opened = true; sock.send(JSON.stringify({ t: 'hello', v: 1, name: 'Po', racer: 'vex' })); };
+    sock.onmessage = e => got.push(JSON.parse(String(e.data)).t);
+    await tick(10);
+    expect(opened).toBe(true);
+    expect(got).toEqual(['welcome']);
+    srv.push({ t: 'room' }); await tick(5);
+    expect(got).toEqual(['welcome', 'room']);
+    // each receive acks what came before
+    const polls = srv.calls.filter(c => c.ack !== undefined);
+    expect(polls.at(-1)!.ack).toBe(2);
+    let closed: CloseEvent | null = null;
+    sock.onclose = e => { closed = e; };
+    sock.close();
+    expect(closed!.code).toBe(1000);
+    await tick(5);
+    expect(srv.calls.at(-1)).toEqual({ sid: 's1', bye: true });
+  });
+
+  it('only the newest unsent position goes; a failed send is retried and handled once', async () => {
+    const srv = fakePollServer();
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    await tick(5);
+    srv.failOnce();
+    // the first goes straight out (and fails); these queue behind it, and the older state is replaced
+    sock.send('{"t":"state","k":1}');
+    sock.send('{"t":"state","k":2}');
+    sock.send('{"t":"finish","time":90}');
+    sock.send('{"t":"state","k":3}');
+    await tick(20);
+    expect(srv.sess.got).toEqual([{ t: 'finish', time: 90 }, { t: 'state', k: 3 }]);
+    sock.close();
+  });
+
+  it('a lost receive is polled again with the old ack, so nothing is missed', async () => {
+    const srv = fakePollServer();
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    const got: string[] = [];
+    sock.onmessage = e => got.push(JSON.parse(String(e.data)).t);
+    await tick(5);
+    srv.push({ t: 'a' }); await tick(5);
+    srv.loseNextReply(); srv.push({ t: 'b' }); await tick(20);
+    expect(got).toEqual(['a', 'b']);
+    const polls = srv.calls.filter(c => c.ack !== undefined).map(c => c.ack);
+    expect(polls.slice(-2)).toEqual([1, 2]); // after the lost reply it asked again from ack 1
+    sock.close();
+  });
+
+  it('the server closing the session closes the socket with its reason', async () => {
+    const srv = fakePollServer();
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    let reason = '';
+    sock.onclose = e => { reason = e.reason; };
+    await tick(5);
+    srv.close(1008, 'too many messages'); await tick(5);
+    expect(reason).toBe('too many messages');
+    expect(sock.readyState).toBe(3);
+  });
+
+  it('cannot reach the server at all: an error, then closed', async () => {
+    const srv = fakePollServer(); srv.failOnce();
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    let err = false, closed = false;
+    sock.onerror = () => { err = true; }; sock.onclose = () => { closed = true; };
+    await tick(5);
+    expect(err && closed).toBe(true);
+  });
+});
+
+describe('falling back from WebSockets to polling', () => {
+  beforeEach(() => NetClient.resetTransportMemory());
+
+  it('a WebSocket that fails switches to polling, and later connections start there', async () => {
+    const opened: string[] = [];
+    let ws!: FakeWs, poll!: FakeWs;
+    const c = new NetClient(() => { opened.push('ws'); return (ws = new FakeWs()); }, undefined, () => { opened.push('poll'); return (poll = new FakeWs()); });
+    const p = c.connect('wss://x', 'Ana', 'vex');
+    ws.onerror?.({} as Event); ws.drop();
+    expect(opened).toEqual(['ws', 'poll']);
+    poll.open();
+    expect(poll.sent[0]).toMatchObject({ t: 'hello' });
+    poll.recv({ t: 'welcome', id: 'p1', name: 'Ana', v: 1, s: Date.now(), tracks: [], racers: [], roomSize: 8 });
+    await p;
+    expect(c.transport).toBe('poll');
+    expect(c.interpDelay).toBeGreaterThanOrEqual(250);
+    c.close();
+    // the next connection skips the WebSocket
+    const p2 = c.connect('wss://x', 'Ana', 'vex');
+    expect(opened).toEqual(['ws', 'poll', 'poll']);
+    poll.open(); poll.recv({ t: 'welcome', id: 'p2', name: 'Ana', v: 1, s: Date.now(), tracks: [], racers: [], roomSize: 8 });
+    await p2;
+    c.close();
+  });
+
+  it('a WebSocket that never opens gives way to polling after a few seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const opened: string[] = [];
+      const c = new NetClient(() => { opened.push('ws'); return new FakeWs(); }, undefined, () => { opened.push('poll'); return new FakeWs(); });
+      void c.connect('wss://x', 'Ana', 'vex').catch(() => {});
+      vi.advanceTimersByTime(3900);
+      expect(opened).toEqual(['ws']);
+      vi.advanceTimersByTime(200);
+      expect(opened).toEqual(['ws', 'poll']);
+      c.close();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('over WebSockets the usual short delay is kept', async () => {
+    const ws = new FakeWs(); const c = new NetClient(() => ws, undefined, null);
+    const p = c.connect('ws://x', 'Ana', 'vex'); ws.open();
+    ws.recv({ t: 'welcome', id: 'p1', name: 'Ana', v: 1, s: Date.now(), tracks: [], racers: [], roomSize: 8 });
+    await p;
+    expect(c.transport).toBe('ws');
+    expect(c.interpDelay).toBe(INTERP_DELAY_MS);
+    c.close();
   });
 });

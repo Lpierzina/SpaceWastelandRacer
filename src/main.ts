@@ -44,7 +44,7 @@ import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
 import { MpSession } from './net/session';
 import { RemoteShips, applyEmp } from './net/remote';
-import { INTERP_DELAY_MS, SEND_HZ, SLOT_COLORS, encodeState, type NetPlayer, type ServerMsg } from './net/protocol';
+import { SEND_HZ, SLOT_COLORS, encodeState, type NetPlayer, type ServerMsg } from './net/protocol';
 import { RACE_SPEEDS } from './core/save';
 import type { RacerDef, ShipKind } from './data/racers';
 
@@ -537,9 +537,9 @@ class App implements AppApi {
       this.input.raceControls(this.save.settings.invertY, this.playerControls);
       this.acc += dt;
       const mr = this.mpRace;
-      // online: the countdown runs to the server's GO; other ships are drawn INTERP_DELAY_MS behind the live clock
+      // online: the countdown runs to the server's GO; other ships are drawn a little behind the live clock (more when polling)
       if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
-      const netT = mr ? this.mp.net.serverNow() - INTERP_DELAY_MS : 0;
+      const netT = mr ? this.mp.net.serverNow() - this.mp.net.interpDelay : 0;
       if (this.acc >= SIM_DT) this.input.perkTap = false; // this frame's steps see the press
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;

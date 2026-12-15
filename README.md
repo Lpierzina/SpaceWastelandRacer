@@ -313,7 +313,7 @@ Rewards pay out once.
 
 How it works: each game flies its own ship and sends its position 20 times a second. The server ([SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)) starts every race on one shared clock, relays the ships, effects and finishes, and settles the results. Other players' ships are drawn about a tenth of a second behind, blended between their last two positions, so they move smoothly. Bumps are worked out by each game for its own ship.
 
-The game connects to `wss://spacewastersserver.shadw.app`. To use another server, set **Multiplayer › Server**, or open the game with `?server=ws://localhost:8080` (for a server running on your own computer: `node server.mjs` in the server repo).
+The game connects to `wss://spacewastersserver.shadw.app`. If a WebSocket can't get through (some hosts' edges block them), it switches to HTTP long-polling on the same server within a few seconds and stays on it for the rest of the visit. Other ships are then drawn a little further behind, to cover the gaps between batches. To use another server, set **Multiplayer › Server**, or open the game with `?server=ws://localhost:8080` (for a server running on your own computer: `node server.mjs` in the server repo).
 
 ## Code layout
 
@@ -322,7 +322,7 @@ src/
   core/      input (keyboard + Gamepad API), procedural Web Audio, save format + migration, rng
   data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), factions, ships, cut-scene scripts, tracks  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
-  net/       multiplayer: the wire protocol, the WebSocket client and server clock, other players' ships (snapshot blending), the room session
+  net/       multiplayer: the wire protocol, the WebSocket client (with an HTTP long-polling fallback) and server clock, other players' ships (snapshot blending), the room session
   render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), Thrask Minor (fork walls and route boards, the Hall of Names, cranes, the Skim, tow rail, Clan Marr yards), Cinder Crown Forge (the forge ring truss and burning titan, ribs and bulkheads, Crown Rings and their irises, flare plates and waves, the Molten Heart, the corona), the Silent Choir (the interceptor graveyard and its tracking eyes, gun pylons and lock beams, the Hollow Cathedral, the Choir Rings, Node 0), Halcyon Yards (dry docks and warships, the Assembly Canyon's battleship frames, gantries and crane loads, welding arms, the test engines and their plasma, the construction tunnel, the launching warship and its clamps), the Veil Heart (the Heart and its pulse rings, both dead fleets and the final lap's awakening, wreck slabs and hook spars, relics, ghost fire, the Pulse Corridor), comets, the background battle, the campaign cut-scenes and their capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
   assets/    racer portraits (cropped from the concept sheets)
