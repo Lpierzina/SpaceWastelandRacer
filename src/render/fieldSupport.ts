@@ -7,7 +7,8 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { FIELD_SUPPORT } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { Cues, Screen, V, additive, block, lerpV, person, smooth, sprite, std } from './sceneKit';
+import { EVA, character } from './characters';
+import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
  * "Field Support, 02:10": Halcyon at work four hours before the talks (plays once circuit 7 is claimed). A white
@@ -27,6 +28,7 @@ const TICK = 0x3ff0ff, ZERO_B = 0xe8d8ff;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3();
 
 export class FieldSupportScene implements CutscenePlayer {
+  readonly ambience = 'interior' as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(48, 16 / 9, 1, 60000);
   readonly length = S.length;
@@ -113,7 +115,7 @@ export class FieldSupportScene implements CutscenePlayer {
       const d = block(8.2, 12.4, 0.6, std(0x6a7284, 0.5, 0.85)); d.geometry.translate(-s * 4.1, 0, 0); d.position.set(s * 8, 0, 0.35); bay.add(d); this.doors.push(d);
     }
     this.stamp = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), additive(0xff5040, 0)); (this.stamp.material as THREE.MeshBasicMaterial).map = bannerTexture('SEALED 02:40 · HDS', '#ff6a50'); this.stamp.position.set(0, 0, 0.8); bay.add(this.stamp);
-    this.suit = person(std(0xd8d0c2, 0.5, 0.3), new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.1, metalness: 1, envMap: env }), false, 2.2);
+    this.suit = character(EVA(0xd8d0c2, 0xffb050), { scale: 2.2 });
     this.suit.position.set(13, -5, 2.4); this.suit.rotation.y = -Math.PI / 2 - 0.5; bay.add(this.suit);
     const lamp = sprite(glow, 0xfff0d0, 2.2, 0.8); lamp.position.set(12.4, -0.6, 3); bay.add(lamp); // the suit's helmet lamp, the only light it shows
     bay.position.copy(BAY); scene.add(bay); bay.updateMatrixWorld(true);

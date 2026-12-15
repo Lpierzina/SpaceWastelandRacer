@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Ambience } from '../core/audio';
 import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry, shipMaterials } from './battle';
 import { capitalMaterials, coalitionCapital, detailTitanHalf, thraskCapital, type CapitalShip } from './capitalShips';
 import { titanHalf, type WreckMaterials } from './titans';
@@ -39,6 +40,8 @@ export interface CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null;
   /** a heavy machine slamming (0..1 loudness) */
   onClang?: ((volume: number) => void) | null;
+  /** the room the scene is in, for its ambient bed (space by default); engines tagged `userData.engine` are heard as they pass */
+  readonly ambience?: Ambience;
   /** the Veil Heart's sounds: Node 0's note, K-7's note, a pulse, the great pulse */
   onNote?: ((sound: 'node' | 'k7' | 'pulse' | 'great') => void) | null;
   update(dt: number, viewH: number): void;

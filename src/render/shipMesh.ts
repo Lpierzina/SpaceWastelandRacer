@@ -1,4 +1,5 @@
 import { disposeTree } from './dispose';
+import { greeble } from './greeble';
 import * as THREE from 'three';
 import { SH, SHIPS } from './art/ships.js';
 import type { ShipKind } from '../data/racers';
@@ -98,6 +99,17 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     new THREE.MeshStandardMaterial({ color: col, roughness: 0.08, metalness: 0.1, envMap: env, envMapIntensity: 1.4, emissive: col, emissiveIntensity: kind === 'drone' ? 2.5 : 0.35, transparent: true, opacity: 0.92 }));
   dome.scale.set(rx * K, (kind === 'hauler' ? 6 : 10) * K, ry * K); dome.position.set(cx * K, 0.9, cy * K);
   hull.add(dome);
+  // machinery: a little on top, more on the belly
+  const seed = { scrap: 3, phantom: 5, hauler: 7, drone: 11 }[kind];
+  hull.add(greeble(hull, { count: kind === 'hauler' ? 30 : 14, size: 0.32, seed, lights: 0.1, facing: new THREE.Vector3(0, 1, 0), minDot: 0.7, color: shape.side }));
+  hull.add(greeble(hull, { count: kind === 'hauler' ? 40 : 24, size: 0.4, seed: seed + 1, lights: 0.15, facing: new THREE.Vector3(0, -1, 0), minDot: 0.6 }));
+  // navigation lights at the tips: red to port, green to starboard, white on the tail
+  let minX = Infinity, maxX = -Infinity, tipL = 0, tipR = 0, tail = 0;
+  for (const p of shape.parts) for (const [x, y] of p.poly) { if (x < minX) { minX = x; tipL = y; } if (x > maxX) { maxX = x; tipR = y; } tail = Math.max(tail, y); }
+  for (const [x, y, c] of [[minX, tipL, 0xff3030], [maxX, tipR, 0x30ff70], [0, tail, 0xffffff]] as const) {
+    const n = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    n.position.set(x * K, 0.5, y * K); n.scale.setScalar(0.9); group.add(n);
+  }
   const color = new THREE.Color(shape.engineColor);
   // unit cone: base at z=0, tip at z=+1 (points backwards)
   const flameGeo = new THREE.ConeGeometry(0.8, 1, 14, 1, true); flameGeo.rotateX(Math.PI / 2); flameGeo.translate(0, 0, 0.5);
@@ -105,11 +117,16 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   for (const [ex, ey, sz] of shape.engines) {
     const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(sz * 0.9, sz * 1.1, 1.2, 12, 1, true), side);
     nozzle.rotation.x = Math.PI / 2; nozzle.position.set(ex * K, 0.2, ey * K); hull.add(nozzle);
+    // the nozzle's lip and its glowing throat
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(sz * 1.05, sz * 0.14, 6, 16), side); lip.position.set(ex * K, 0.2, ey * K + 0.6); hull.add(lip);
+    const throat = new THREE.Mesh(new THREE.CircleGeometry(sz * 0.85, 16), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(2.4), toneMapped: false }));
+    throat.position.set(ex * K, 0.2, ey * K + 0.35); hull.add(throat);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     glow.position.set(ex * K, 0.2, ey * K + 0.4); glow.scale.setScalar(sz * 4); group.add(glow); glows.push(glow);
     const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 }));
     flame.position.set(ex * K, 0.2, ey * K + 0.5); flame.scale.set(sz, sz, 1); group.add(flame); flames.push(flame); baseFlame.push(sz);
   }
+  group.userData.engine = { kind: 'small', ref: 6 };
   return { group, flames, glows, baseFlame, engineColor: color };
 }
 

@@ -7,5 +7,6 @@ export default defineConfig(({ mode }) => ({
   plugins: mode === 'mobile' ? [basicSsl()] : [],
   server: mode === 'mobile' ? { host: true } : {},
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  test: { include: ['test/**/*.test.ts'], environment: 'node' },
+  // the full-race simulations take 2-3 s on a fast machine and over 5 s (vitest's default limit) on CI runners
+  test: { include: ['test/**/*.test.ts'], environment: 'node', testTimeout: 30_000 },
 }));

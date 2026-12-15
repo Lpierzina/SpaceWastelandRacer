@@ -24,6 +24,7 @@ import { applyMission, campaignRacer, gridFor, inHull, missionShip } from './gam
 import { captionsFor, endingCaptionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
+import { EngineEar } from './render/engineEar';
 import { BeltCutscene } from './render/beltCutscene';
 import { CorvaneCutscene } from './render/corvaneCutscene';
 import { HalcyonCutscene } from './render/halcyonCutscene';
@@ -68,6 +69,7 @@ class App implements AppApi {
   private mission: MissionDef | null = null;
   /** the campaign opener while it plays, and what to do once it (and the explainer) is over */
   private cutscene: CutscenePlayer | null = null; private afterCutscene: (() => void) | null = null;
+  private ear: EngineEar | null = null;
   private csUi = new CutsceneUi(() => this.endCutscene());
   private pilots: AiPilot[] = [];
   private controls: Controls[] = [];
@@ -320,12 +322,14 @@ class App implements AppApi {
     cs.onClang = v => this.audio.clang(v);
     cs.onNote = n => { if (n === 'pulse') this.audio.heartPulse(0.8); else if (n === 'great') this.audio.greatPulse(); else this.audio.note(n); };
     this.cutscene = cs; this.mode = 'cutscene';
+    this.ear = new EngineEar(cs.scene); this.audio.ambience(cs.ambience ?? 'space');
     this.csUi.show(this.ui, caps, cs.length);
     this.afterCutscene = after;
   }
   private endCutscene() {
     if (!this.cutscene) return;
-    this.cutscene.dispose(); this.cutscene = null;
+    this.cutscene.dispose(); this.cutscene = null; this.ear = null;
+    this.audio.ambience(null); this.audio.flyby({ level: 0, pan: 0, rate: 1 }, { level: 0, pan: 0, rate: 1 });
     this.csUi.hide(); this.mode = 'menu';
     const next = this.afterCutscene; this.afterCutscene = null; next?.();
   }
@@ -388,6 +392,7 @@ class App implements AppApi {
       this.cutscene.update(dt, this.view.viewHeight);
       this.csUi.update(this.cutscene.time);
       this.view.renderScene(this.cutscene.scene, this.cutscene.camera);
+      if (this.ear) { const e = this.ear.update(this.cutscene.camera, dt); this.audio.flyby(e.small, e.big); }
       if (this.cutscene.done) this.endCutscene();
     } else if (race && this.mode === 'paused') {
       this.view.renderRace(race, race.ships.find(s => s.isPlayer)!, 1, 0, this.time);
