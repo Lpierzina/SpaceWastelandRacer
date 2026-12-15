@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { greeble } from './greeble';
 import { FACTIONS, Particles } from './battle';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { corvaneHub, corvaneMaterials, NAVY_LIGHT, PINK, type CorvaneMaterials } from './corvane';
@@ -145,6 +146,7 @@ export class CorvaneCutscene implements CutscenePlayer {
       g.add(box(20, 30, 2, this.mats.dark, -176 + i * 32, 10, 111));
     }
     const sign = banner('ADMIRALTY ARCHIVE', '#9fd8ff', 220, 42); sign.position.set(0, 62, 113); g.add(sign);
+    g.add(greeble(g, { count: 320, size: 4.5, seed: 12, lights: 0.14 }));
     this.scene.add(g);
   }
 
@@ -158,6 +160,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     for (const f of nyla.flames) f.visible = false;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(38, 150, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     cone.position.y = 66; g.add(cone);
+    g.add(greeble(g, { count: 320, size: 4.5, seed: 8, lights: 0.14 }));
     this.scene.add(g);
     return cone;
   }
@@ -168,6 +171,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     g.add(box(280, 20, 200, this.mats.hull, 0, 80, 0), box(280, 20, 200, this.mats.hull, 0, -80, 0), box(20, 180, 200, this.mats.hull, -140, 0, 0), box(20, 180, 200, this.mats.hull, 140, 0, 0), box(280, 180, 20, this.mats.dark, 0, 0, -100));
     for (const x of [-120, 120]) for (const y of [-68, 68]) { const l = glowSprite(this.glow, 0xffc070, 22); l.position.set(x, y, 104); g.add(l); }
     const sign = banner('HANGAR 3', '#ffb070', 120, 23); sign.position.set(0, 106, 104); g.add(sign);
+    g.add(greeble(g, { count: 320, size: 4.5, seed: 11, lights: 0.14 }));
     this.scene.add(g);
     const crate = new THREE.MeshStandardMaterial({ color: 0x2e3034, roughness: 0.45, metalness: 0.85 });
     for (let i = 0; i < 8; i++) {
@@ -184,6 +188,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     g.add(box(30, 150, 160, this.mats.hull, -60, 0, 0), box(30, 150, 160, this.mats.hull, 60, 0, 0), box(150, 26, 160, this.mats.hull, 0, 62, 0), box(150, 20, 160, this.mats.hull, 0, -65, 0), box(100, 110, 10, this.mats.dark, 0, -2, -40));
     const inside = glowSprite(this.glow, 0x7cc4ff, 90, 0.5); inside.position.set(0, 0, 0); g.add(inside);
     for (const x of [-52, 52]) { const l = glowSprite(this.glow, 0xff2020, 18, 0); l.position.set(x, 50, 84); g.add(l); this.lockLights.push(l); }
+    g.add(greeble(g, { count: 320, size: 4.5, seed: 10, lights: 0.14 }));
     this.scene.add(g);
     const stripes = hazardTexture(); stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.repeat.set(4, 4);
     const door = box(96, 106, 8, new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.6, metalness: 0.5 })); door.position.copy(ANNEX).add(V(0, 108, 74)); this.scene.add(door);
@@ -199,6 +204,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     }
     for (const x of [-30, 30]) g.add(box(6, 6, CAT_Z1 - CAT_Z0, this.mats.dark, x, CAT_Y - 48, (CAT_Z0 + CAT_Z1) / 2));
     g.add(box(8, 300, 8, this.mats.dark, 0, CAT_Y - 200, CAT_Z0));
+    g.add(greeble(g, { count: 320, size: 4.5, seed: 13, lights: 0.14 }));
     this.scene.add(g);
   }
 

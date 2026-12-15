@@ -8,7 +8,6 @@ void main() { vDir = normalize(position); gl_Position = projectionMatrix * model
 const frag = /* glsl */`
 varying vec3 vDir;
 uniform vec3 uCore;
-uniform float uTheme;
 float h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -23,6 +22,7 @@ float star(vec3 d, float res, float thresh) {
   return smoothstep(0.6, 0.0, dd) * (0.5 + 2.5 * (r - thresh) / (1.0 - thresh));
 }
 // Aurum Drift: near-black space, a band of gold dust with dark lanes, a warm distant star and a dense golden starfield.
+#if THEME == 1
 vec3 goldSky(vec3 d) {
   vec3 col = vec3(0.010, 0.008, 0.016);
   float band = exp(-pow(dot(d, normalize(vec3(-0.3, 1.0, 0.25))), 2.0) / 0.06);
@@ -43,10 +43,12 @@ vec3 goldSky(vec3 d) {
   col += vec3(1.0, 0.85, 0.6) * star(d, 1400.0, 0.992 - band * 0.03) * 0.35;
   return col;
 }
+#endif
 // Jadeheart: a giant green gas giant with storm bands, a great storm, rings and a glowing atmosphere,
 // lit from the side by the distant sun, over a dark teal starfield.
 uniform vec3 uPlanet;
 const float PR = 0.45;               // sin of the planet's angular radius (~28 degrees): it fills the sky
+#if THEME == 2
 vec3 bandCol(float w, float k) {
   vec3 a = vec3(0.02, 0.11, 0.07), b = vec3(0.16, 0.48, 0.28), c = vec3(0.70, 0.93, 0.66), e = vec3(0.40, 0.44, 0.14);
   float t = 0.5 + 0.5 * sin(w);
@@ -115,8 +117,10 @@ vec3 gasSky(vec3 d) {
   }
   return col;
 }
+#endif
 // Ashfall Belt: a dim red sun behind a sky choked with ash. The belt itself is a broad band of rubble and dust
 // lit orange from one side; smoke from the smelters drifts across it, and only a few stars get through.
+#if THEME == 3
 vec3 ashSky(vec3 d) {
   vec3 col = vec3(0.018, 0.011, 0.008);
   vec3 S = normalize(uCore);
@@ -141,9 +145,11 @@ vec3 ashSky(vec3 d) {
   col += vec3(1.0, 0.85, 0.75) * star(d, 300.0, 0.997) * (1.0 - smoke) * (1.0 - band * 0.8);
   return col;
 }
+#endif
 // Corvane: clean, cold navy space over the blue-white ocean world the anchorage orbits. Its night side glitters with
 // coastal cities; a hard white-blue sun; far off, the pink smudge of Lyra's Veil, where the fleet went to die.
 uniform vec3 uWorld;
+#if THEME == 4
 vec3 corvaneSky(vec3 d) {
   vec3 col = vec3(0.006, 0.010, 0.028);
   col += vec3(0.03, 0.06, 0.14) * smoothstep(0.42, 0.85, fbm(d * 2.0 + 17.0));
@@ -177,9 +183,11 @@ vec3 corvaneSky(vec3 d) {
   }
   return col;
 }
+#endif
 // Thrask Minor: low orbit over a heavyworld. The planet fills the lower sky: rust and tan bands of crushing air, dust
 // storms, the orange glow of foundry cities on the night side and a thick hazy limb. Above, a dim red sun in brown space.
 uniform vec3 uHeavy;
+#if THEME == 5
 vec3 thraskSky(vec3 d) {
   vec3 col = vec3(0.018, 0.010, 0.008);
   col += vec3(0.08, 0.04, 0.02) * smoothstep(0.45, 0.85, fbm(d * 2.2 + 9.0));
@@ -213,9 +221,11 @@ vec3 thraskSky(vec3 d) {
   }
   return col;
 }
+#endif
 // Lyra B from inside its corona (Cinder Crown Forge): a star filling a third of the sky, boiling granulation, dark
 // spots, limb darkening, a white-hot corona with streamers, prominence loops off the limb, and a red-black sky.
 uniform vec3 uStar;
+#if THEME == 6
 vec3 cinderSky(vec3 d) {
   vec3 col = vec3(0.016, 0.006, 0.004);
   col += vec3(0.16, 0.04, 0.02) * smoothstep(0.42, 0.85, fbm(d * 2.0 + 3.0));
@@ -243,9 +253,11 @@ vec3 cinderSky(vec3 d) {
   }
   return col;
 }
+#endif
 // The Silent Choir: deep blue nebula, cold and quiet. Torn cyan veils with dark dust lanes across them, a pale blue
 // glow where the battle's dead star went out, and the remains of the 7th Fleet's last fight: a scatter of faint red
 // points (beacons, still on) among the stars.
+#if THEME == 7
 vec3 choirSky(vec3 d) {
   vec3 col = vec3(0.006, 0.010, 0.026);
   vec3 q = vec3(fbm(d * 1.8 + 2.0), fbm(d * 1.8 + 7.3), fbm(d * 1.8 + 12.1));
@@ -263,10 +275,12 @@ vec3 choirSky(vec3 d) {
   col += vec3(1.0, 0.15, 0.2) * star(d, 140.0, 0.9985) * 0.9 * (0.5 + band);
   return col;
 }
+#endif
 // Halcyon Yards: a teal ocean world below, its night side crowded with the yards' city lights, and the sun just
 // breaking over its limb: a hard white star, a gold streak along the horizon and a blue atmosphere rim. Deep blue
 // space with a faint galactic band above.
 uniform vec3 uYard; uniform vec3 uYardSun;
+#if THEME == 8
 vec3 halcyonSky(vec3 d) {
   vec3 col = vec3(0.004, 0.008, 0.022);
   float mw = exp(-pow(dot(d, normalize(vec3(0.35, 1.0, -0.25))), 2.0) / 0.05);
@@ -304,16 +318,26 @@ vec3 halcyonSky(vec3 d) {
   col += vec3(1.0, 0.75, 0.4) * exp(-across * 140.0) * exp(-along * 3.0) * step(0.0, dot(d, S)) * 0.5;
   return col;
 }
+#endif
 void main() {
   vec3 d = normalize(vDir);
-  if (uTheme > 7.5) { gl_FragColor = vec4(halcyonSky(d), 1.0); return; }
-  if (uTheme > 6.5) { gl_FragColor = vec4(choirSky(d), 1.0); return; }
-  if (uTheme > 5.5) { gl_FragColor = vec4(cinderSky(d), 1.0); return; }
-  if (uTheme > 4.5) { gl_FragColor = vec4(thraskSky(d), 1.0); return; }
-  if (uTheme > 3.5) { gl_FragColor = vec4(corvaneSky(d), 1.0); return; }
-  if (uTheme > 2.5) { gl_FragColor = vec4(ashSky(d), 1.0); return; }
-  if (uTheme > 1.5) { gl_FragColor = vec4(gasSky(d), 1.0); return; }
-  if (uTheme > 0.5) { gl_FragColor = vec4(goldSky(d), 1.0); return; }
+#if THEME == 8
+  gl_FragColor = vec4(halcyonSky(d), 1.0);
+#elif THEME == 7
+  gl_FragColor = vec4(choirSky(d), 1.0);
+#elif THEME == 6
+  gl_FragColor = vec4(cinderSky(d), 1.0);
+#elif THEME == 5
+  gl_FragColor = vec4(thraskSky(d), 1.0);
+#elif THEME == 4
+  gl_FragColor = vec4(corvaneSky(d), 1.0);
+#elif THEME == 3
+  gl_FragColor = vec4(ashSky(d), 1.0);
+#elif THEME == 2
+  gl_FragColor = vec4(gasSky(d), 1.0);
+#elif THEME == 1
+  gl_FragColor = vec4(goldSky(d), 1.0);
+#else
   vec3 q = vec3(fbm(d * 2.2), fbm(d * 2.2 + 5.2), fbm(d * 2.2 + 9.7));
   float dens = fbm(d * 2.6 + q * 2.6);
   float band = exp(-pow(dot(d, normalize(vec3(0.25, 1.0, 0.15))), 2.0) / 0.09);
@@ -328,7 +352,8 @@ void main() {
   pink = mix(pink, vec3(1.0, 0.75, 0.9), clamp(v - 1.0, 0.0, 1.0));
   vec3 col = mix(purple, pink, m);
   col += vec3(1.0, 0.6, 0.85) * core * 0.55;
-  if (uTheme > 8.5) {
+  #if THEME == 9
+  {
     // the Lyra Nebula seen from inside the battlefield: deeper violet, a burnt-out haze of the old fight along the band,
     // and tracer-thin streaks frozen across the dust
     col = mix(col, vec3(col.b * 0.55, col.g * 0.4, col.b * 1.15), 0.55) * 0.8;
@@ -337,11 +362,13 @@ void main() {
     float streak = exp(-pow(fract(dot(d, normalize(vec3(0.7, 0.2, -0.5))) * 9.0 + fbm(d * 2.0) * 1.5) - 0.5, 2.0) * 900.0);
     col += vec3(0.9, 0.55, 1.0) * streak * band * 0.12;
   }
+  #endif
   // stars
   vec3 c = floor(d * 380.0);
   float r = h(c);
   if (r > 0.9965) { vec3 cp = (c + 0.5) / 380.0; float dd = length(d - normalize(cp)) * 380.0; col += vec3(1.0, 0.92, 1.0) * smoothstep(0.6, 0.0, dd) * (0.6 + 2.5 * (r - 0.9965) / 0.0035); }
   gl_FragColor = vec4(col, 1.0);
+#endif
 }`;
 
 export const CORE_DIR = new THREE.Vector3(0.6, 0.35, -0.7).normalize();
@@ -360,14 +387,25 @@ export const YARD_SUN = YARD_DIR.clone().applyAxisAngle(new THREE.Vector3(1, 0, 
 /** backdrops: 0 Lyra nebula, 1 Aurum gold dust, 2 Jadeheart gas giant, 3 Ashfall Belt, 4 Corvane, 5 Thrask Minor, 6 Lyra B's corona, 7 the Silent Choir, 8 Halcyon Yards */
 export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
-/** Render a sky into a cubemap once; returns it for scene.background and lighting. */
-export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
+/**
+ * Draw a sky into a cube render target. Each backdrop compiles as its own small shader (THEME picks one sky at compile
+ * time): one shader holding every sky was big enough that Direct3D browsers (Chrome and Edge on Windows) took seconds
+ * to compile it, long enough for the GPU watchdog to reset the GPU.
+ */
+export function renderSky(renderer: THREE.WebGLRenderer, rt: THREE.WebGLCubeRenderTarget, theme: SkyId) {
   const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, uniforms: { uCore: { value: CORE_DIR }, uTheme: { value: theme }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR }, uYard: { value: YARD_DIR }, uYardSun: { value: YARD_SUN } } });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), mat));
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, defines: { THEME: theme },
+    uniforms: { uCore: { value: CORE_DIR }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR }, uYard: { value: YARD_DIR }, uYardSun: { value: YARD_SUN } } });
+  const geo = new THREE.SphereGeometry(10, 64, 32);
+  scene.add(new THREE.Mesh(geo, mat));
+  new THREE.CubeCamera(0.1, 100, rt).update(renderer, scene);
+  mat.dispose(); geo.dispose();
+}
+
+/** Render a sky into a cubemap once; returns it for scene.background and lighting (its render target in userData.rt). */
+export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
   const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const cam = new THREE.CubeCamera(0.1, 100, rt);
-  cam.update(renderer, scene);
-  mat.dispose();
+  renderSky(renderer, rt, theme);
+  rt.texture.userData.rt = rt;
   return rt.texture;
 }

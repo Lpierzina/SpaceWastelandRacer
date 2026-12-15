@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { greeble } from './greeble';
 import { FORK, LAUNCH, PLASMA, Track, type Bulkhead, type Fork, type Gantry, type Launch, type LaunchState, type Section, type TestEngine, type WeldArm } from '../game/track';
 import { frameQuat } from './titans';
 import { hazardTexture, windowTexture } from './textures';
@@ -89,7 +90,8 @@ export function warship(len: number, hull: THREE.Material, mats: HalcyonMaterial
   for (const [y, z] of [[-0.25, -0.3], [-0.25, 0.3], [0.25, -0.3], [0.25, 0.3]]) {
     const f = glowSprite(glow, 0x8ad8ff, h * 1.1, 0.75); (f.material as THREE.SpriteMaterial).fog = fog; f.position.set(-len * 0.48, y * h, z * w); g.add(f);
   }
-  void rand; return g;
+  g.add(greeble(g, { count: fog ? 160 : 420, size: len * 0.012, seed: Math.floor(rand() * 1e4), lights: 0.16, lightColors: [0xffd08a, 0x8ae8ff] }));
+  return g;
 }
 
 /**
