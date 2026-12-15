@@ -1,6 +1,6 @@
 import { RACERS } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, type PartCategory } from '../data/parts';
-import { ACCOMPLISHMENTS, accomplishmentsFor, type AccomplishmentDef } from '../data/accomplishments';
+import { ACCOMPLISHMENTS, CAREER, accomplishmentsFor, type AccomplishmentDef } from '../data/accomplishments';
 import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/trackTypes';
@@ -205,6 +205,8 @@ export class Screens {
         <div class="${p.done ? 'done' : 'price'}">${p.done ? '★ UNLOCKED' : m.rewardText}</div>`;
       rows.append(r); return { el: r };
     };
+    rows.append(h('div', 'tag mhead', 'CAREER · COUNTS ON EVERY TRACK'));
+    items.push(...accomplishmentsFor(CAREER).map(m => row(m)));
     for (const t of TRACKS) {
       rows.append(h('div', 'tag mhead', `${t.label.toUpperCase()} · ${t.name.toUpperCase()}`));
       items.push(...accomplishmentsFor(t.id).map(m => row(m)));

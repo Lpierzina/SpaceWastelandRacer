@@ -8,11 +8,12 @@ export type AccomplishmentId = 'blackBox' | 'scavenger' | 'cleanRun' | 'hotLap' 
   | 'salvageTags' | 'crownEye' | 'inTheShade' | 'forgeWin'
   | 'sisterCores' | 'gunShy' | 'carrierWave' | 'choirMaster'
   | 'salesLedger' | 'underTheHook' | 'exhaustRider' | 'launchWindow' | 'yardsWin'
-  | 'fireOrder' | 'relicHunter' | 'heartbeat' | 'gravityWell' | 'veilChampion';
+  | 'fireOrder' | 'relicHunter' | 'heartbeat' | 'gravityWell' | 'veilChampion'
+  | 'grandTour' | 'podiumTour' | 'tenForTen' | 'everyHull' | 'untouchable' | 'recordKeeper' | 'closeShaves' | 'salvageBaron' | 'wasterLegend';
 
 export interface AccomplishmentDef {
   id: AccomplishmentId;
-  /** the track this mission is flown on (progress only counts there) */
+  /** the track this mission is flown on (progress only counts there); CAREER: progress counts on every track */
   track: string;
   name: string;
   text: string;
@@ -26,6 +27,9 @@ export interface AccomplishmentDef {
   rewardInstall?: PartCategory[];
   rewardText: string;
 }
+
+/** the `track` of career accomplishments: progress counts in a race on any track */
+export const CAREER = 'career';
 
 export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
   { id: 'blackBox', track: 'track01', name: 'Black Box Hunt', text: 'Recover 3 flight recorders hidden inside the Dauntless Tunnel.', goal: 3, perRace: false,
@@ -121,9 +125,36 @@ export const ACCOMPLISHMENTS: AccomplishmentDef[] = [
     rewardCredits: 5000, rewardText: '₡5,000' },
   { id: 'veilChampion', track: 'track10', name: 'Champion of the Veil', text: 'Win the final at the Veil Heart.', goal: 1, perRace: true,
     rewardCredits: 20000, rewardInstall: ['engine', 'thrusters', 'boost'], rewardText: '₡20,000 + Engine, Thrusters and Boost upgrades' },
+  // Career: these count on every track
+  { id: 'grandTour', track: CAREER, name: 'Grand Tour', text: 'Finish a race on all 10 tracks.', goal: 10, perRace: false,
+    rewardCredits: 5000, rewardText: '₡5,000' },
+  { id: 'podiumTour', track: CAREER, name: 'Podium Regular', text: 'Finish on the podium on all 10 tracks.', goal: 10, perRace: false,
+    rewardCredits: 10000, rewardText: '₡10,000' },
+  { id: 'tenForTen', track: CAREER, name: 'Ten for Ten', text: 'Win a race on all 10 tracks.', goal: 10, perRace: false,
+    rewardCredits: 15000, rewardInstall: ['armor', 'nanites'], rewardText: '₡15,000 + Armor and Nanites upgrades' },
+  { id: 'everyHull', track: CAREER, name: 'Every Hull', text: 'Win a race in each ship: the Scrap Comet, Pink Phantom, Iron Hauler and Echo Drone.', goal: 4, perRace: false,
+    rewardCredits: 8000, rewardText: '₡8,000' },
+  { id: 'untouchable', track: CAREER, name: 'Untouchable', text: 'Win a race without taking a single hit.', goal: 1, perRace: true,
+    rewardCredits: 6000, rewardText: '₡6,000' },
+  { id: 'recordKeeper', track: CAREER, name: 'Record Keeper', text: 'Finish all 9 recovery hunts, from the black boxes to the fire order.', goal: 9, perRace: false,
+    rewardCredits: 10000, rewardText: '₡10,000' },
+  { id: 'closeShaves', track: CAREER, name: 'Close Shaves', text: 'Score 300 near misses (over any number of races).', goal: 300, perRace: false,
+    rewardCredits: 4000, rewardText: '₡4,000' },
+  { id: 'salvageBaron', track: CAREER, name: 'Salvage Baron', text: 'Grab 250 salvage pods (over any number of races).', goal: 250, perRace: false,
+    rewardCredits: 4000, rewardText: '₡4,000' },
+  { id: 'wasterLegend', track: CAREER, name: 'Waster Legend', text: 'Unlock every other accomplishment.', goal: 0 /* set below: every other accomplishment */, perRace: false,
+    rewardCredits: 50000, rewardText: '₡50,000' },
 ];
+
+ACCOMPLISHMENTS.find(m => m.id === 'wasterLegend')!.goal = ACCOMPLISHMENTS.length - 1;
 
 /** Recorder collectibles: tag prefix → the mission that collects them. */
 export const RECORDER_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = { bb: 'blackBox', log: 'captainsLog', sos: 'distressCalls', core: 'coreCrates', annex: 'archiveDrives', crown: 'salvageTags', sister: 'sisterCores', ledger: 'salesLedger', order: 'fireOrder' };
+
+/** track → its "win a race here" accomplishment (Track 01 has none) */
+export const WIN_ACCOMPLISHMENTS: Record<string, AccomplishmentId> = {
+  track02: 'titanWin', track03: 'siegeWin', track04: 'beltWin', track05: 'corvaneWin', track06: 'thraskWin',
+  track07: 'forgeWin', track08: 'choirMaster', track09: 'yardsWin', track10: 'veilChampion',
+};
 
 export const accomplishmentsFor = (track: string) => ACCOMPLISHMENTS.filter(m => m.track === track);

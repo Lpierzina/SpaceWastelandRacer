@@ -575,6 +575,7 @@ class App implements AppApi {
       irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits, lockHits: player.lockHits, choirRides: player.choirRides,
       dives: player.dives, plasmaRides: player.plasmaRides, launchBeats: player.launchBeats,
       relics: player.relics, pulseHits: player.pulseHits, gravitySlings: player.gravitySlings,
+      ship: player.racer.ship, hits: player.hits,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -610,6 +611,8 @@ class App implements AppApi {
       if (accomplishmentsFor(track).every(mm => save.accomplishments[mm.id].done)) ach.unlock(all);
       if (win && place === 1 && race.track.def.id === track) ach.unlock(win);
     }
+    for (const [id, achId] of [['grandTour', 'GRAND_TOUR'], ['tenForTen', 'TEN_FOR_TEN'], ['wasterLegend', 'WASTER_LEGEND']] as const)
+      if (save.accomplishments[id].done) ach.unlock(achId);
     if (m.completed.length || campaign?.first) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
