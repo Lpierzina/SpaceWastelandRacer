@@ -11,7 +11,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "desktop": "vite build && electron ."
+    "desktop": "vite build && electron .",
+    "build:site": "node scripts/build-site.mjs",
+    "check:shadw": "node scripts/check-shadw.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
