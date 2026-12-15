@@ -36,9 +36,14 @@ Open the printed URL (default http://localhost:5173).
 | `npm run dev` | Vite dev server with hot reload |
 | `npm run dev:mobile` | Same, but over https on your local network, so phones can use tilt steering |
 | `npm run build` | Type-check plus production build into `dist/` |
+| `npm run build:site` | Type-check plus production build into `site/`, the copy the web host serves |
 | `npm run preview` | Serve the production build |
 | `npm test` | Vitest unit tests: economy, accomplishments, campaign, save migration, tilt maths, boost, full AI races, and flight-difficulty balance |
 | `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
+
+### Web hosting
+
+The hosted game (Shadw) runs no install or build commands. It serves the prebuilt files in `site/` as they are: `fluid.json` points at that folder and `vercel.json` sets empty install and build commands. After changing the game, run `npm run build:site` and commit `site/` with the change, or the site keeps serving the old build.
 
 Dev helpers:
 - `?laps=1` in the URL runs a short race.

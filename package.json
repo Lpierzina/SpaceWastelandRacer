@@ -9,6 +9,7 @@
     "dev": "vite",
     "dev:mobile": "vite --mode mobile",
     "build": "tsc --noEmit && vite build",
+    "build:site": "tsc --noEmit && vite build --outDir site --emptyOutDir",
     "preview": "vite preview",
     "test": "vitest run",
     "desktop": "vite build && electron ."
