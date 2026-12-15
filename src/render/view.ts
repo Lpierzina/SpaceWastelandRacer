@@ -8,7 +8,7 @@ import type { Track } from '../game/track';
 import type { Race, RaceEvent, Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
-import { makeSky, CORE_DIR, type SkyId } from './sky';
+import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
 import { glowTexture } from './textures';
 import { buildShip, disposeShip, type ShipModel } from './shipMesh';
 import { World } from './world';
@@ -50,7 +50,7 @@ export class GameView {
   private glow = glowTexture();
   private env: THREE.Texture | null = null;
   /** sky cube + PMREM environment per backdrop, built on first use and kept (switching tracks is instant after that) */
-  private skies = new Map<number, { sky: THREE.CubeTexture; env: THREE.Texture }>();
+  private skies = new Map<SkyId, { sky: THREE.CubeTexture; env: THREE.Texture; envRT: THREE.WebGLCubeRenderTarget }>();
   private hemi: THREE.HemisphereLight; private key: THREE.DirectionalLight; private rim: THREE.DirectionalLight;
   private fogBase = new THREE.Color(); private veilCol = new THREE.Color(); private fogDensity = 0.00045;
   private battle: Battle | null = null;
@@ -95,6 +95,20 @@ export class GameView {
     this.fx = new AbilityFx(this.glow); this.scene.add(this.fx.group);
     this.camera.add(this.speed.lines); this.scene.add(this.camera);
     this.applyOptions(opts);
+    // if the browser resets the GPU (a driver hiccup, or a GPU watchdog on Windows), three.js brings the context back
+    // and re-uploads ordinary textures, but anything drawn on the GPU (the sky cubes and their lighting maps) comes
+    // back empty: draw them again into the same targets, so every scene holding them gets its sky back
+    canvas.addEventListener('webglcontextrestored', () => this.redrawSkies());
+  }
+
+  /** draw every cached sky and its lighting map again, in place (after a lost WebGL context is restored) */
+  private redrawSkies() {
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    for (const [theme, sk] of this.skies) {
+      renderSky(this.renderer, sk.sky.userData.rt as THREE.WebGLCubeRenderTarget, theme);
+      pm.fromCubemap(sk.sky, sk.envRT);
+    }
+    pm.dispose();
   }
 
   applyOptions(opts: ViewOptions) {
@@ -147,8 +161,8 @@ export class GameView {
     let sk = this.skies.get(theme);
     if (!sk) {
       const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);
-      const pm = new THREE.PMREMGenerator(this.renderer); const env = pm.fromCubemap(sky).texture; pm.dispose();
-      sk = { sky, env }; this.skies.set(theme, sk);
+      const pm = new THREE.PMREMGenerator(this.renderer); const envRT = pm.fromCubemap(sky); pm.dispose();
+      sk = { sky, env: envRT.texture, envRT }; this.skies.set(theme, sk);
     }
     return sk;
   }
