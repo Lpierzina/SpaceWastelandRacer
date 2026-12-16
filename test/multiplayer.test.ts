@@ -7,7 +7,7 @@ import { shipStats } from '../src/game/stats';
 import { FLAG, DEFAULT_SERVER, INTERP_DELAY_MS, cleanName, encodeState, normalizeServer, serverUrl, type NetState } from '../src/net/protocol';
 import { RemoteShips, applyEmp } from '../src/net/remote';
 import { NetClient } from '../src/net/client';
-import { PollSocket, httpBase } from '../src/net/poll';
+import { POLL_SPACING_MS, PollSocket, httpBase } from '../src/net/poll';
 import { MpSession } from '../src/net/session';
 import { defaultSave, migrate } from '../src/core/save';
 
@@ -244,7 +244,7 @@ function fakePollServer() {
   const sess = { sid: 's1', queue: [] as { n: number; m: string }[], n: 0, inN: 0, got: [] as Record<string, unknown>[], closed: null as null | { code: number; reason: string } };
   let held: ((r: object) => void) | null = null;
   let heldLose: (() => void) | null = null;
-  let failNext = 0, loseReply = false;
+  let failNext = 0, loseReply = false, refuse = 0;
   const reply = () => ({ in: sess.queue.slice(), ...(sess.closed ? { closed: sess.closed } : {}) });
   const push = (m: object) => {
     sess.queue.push({ n: ++sess.n, m: JSON.stringify(m) });
@@ -255,6 +255,7 @@ function fakePollServer() {
     const b = JSON.parse(String(init.body));
     calls.push(b);
     if (failNext > 0) { failNext--; throw new Error('network'); }
+    if (refuse > 0) { refuse--; return { ok: false, status: 429, json: async () => ({}) } as Response; }
     const respond = (body: object) => ({ ok: true, status: 200, json: async () => body }) as Response;
     if (!b.sid) return respond({ sid: sess.sid, in: [] });
     if (b.bye) return respond({});
@@ -269,7 +270,7 @@ function fakePollServer() {
     if (sess.queue.length || sess.closed) return respond(reply());
     return new Promise<Response>((res, rej) => { held = r => res(respond(r)); heldLose = () => rej(new Error('lost')); });
   };
-  return { sess, fetcher, push, calls, loseNextReply: () => { loseReply = true; }, failOnce: (k = 1) => { failNext = k; }, close: (code: number, reason: string) => { sess.closed = { code, reason }; if (held) { const h = held; held = null; h(reply()); } } };
+  return { sess, fetcher, push, calls, refuse: (k: number) => { refuse = k; }, loseNextReply: () => { loseReply = true; }, failOnce: (k = 1) => { failNext = k; }, close: (code: number, reason: string) => { sess.closed = { code, reason }; if (held) { const h = held; held = null; h(reply()); } } };
 }
 
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -284,12 +285,12 @@ describe('HTTP polling', () => {
 
   it('opens a session, says hello, gets the welcome, and leaves', async () => {
     const srv = fakePollServer();
-    const sock = new PollSocket('wss://srv/', srv.fetcher, () => tick());
+    const sock = new PollSocket('wss://srv/', srv.fetcher, () => tick(), undefined, 5);
     const got: string[] = [];
     let opened = false;
     sock.onopen = () => { opened = true; sock.send(JSON.stringify({ t: 'hello', v: 1, name: 'Po', racer: 'vex' })); };
     sock.onmessage = e => got.push(JSON.parse(String(e.data)).t);
-    await tick(10);
+    await tick(40);
     expect(opened).toBe(true);
     expect(got).toEqual(['welcome']);
     srv.push({ t: 'room' }); await tick(5);
@@ -307,27 +308,69 @@ describe('HTTP polling', () => {
 
   it('only the newest unsent position goes; a failed send is retried and handled once', async () => {
     const srv = fakePollServer();
-    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
-    await tick(5);
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick(), undefined, 5);
+    await tick(20); // open, with a receive held (nothing to hear)
     srv.failOnce();
-    // the first goes straight out (and fails); these queue behind it, and the older state is replaced
     sock.send('{"t":"state","k":1}');
     sock.send('{"t":"state","k":2}');
     sock.send('{"t":"finish","time":90}');
     sock.send('{"t":"state","k":3}');
-    await tick(20);
+    await tick(80);
     expect(srv.sess.got).toEqual([{ t: 'finish', time: 90 }, { t: 'state', k: 3 }]);
+    sock.close();
+  });
+
+  it('messages ride along with the receive requests, which stay inside a request budget', async () => {
+    const srv = fakePollServer();
+    const sock = new PollSocket('ws://srv', srv.fetcher, ms => tick(ms), undefined, 40);
+    const got: number[] = [];
+    sock.onmessage = e => got.push(JSON.parse(String(e.data)).i);
+    await tick(10);
+    // a race: the server has news every 5 ms, the game sends its position every 10 ms
+    let i = 0, k = 0;
+    const news = setInterval(() => srv.push({ t: 'states', i: ++i }), 5);
+    const pos = setInterval(() => sock.send(JSON.stringify({ t: 'state', k: ++k })), 10);
+    const before = srv.calls.length;
+    await tick(600);
+    clearInterval(news); clearInterval(pos);
+    await tick(100);
+    const requests = srv.calls.length - before;
+    expect(requests).toBeLessThanOrEqual(Math.ceil(700 / 40) + 2);
+    expect(requests).toBeGreaterThan(5);
+    // nothing lost or reordered on the way in; the latest positions got out
+    expect(got).toEqual(Array.from({ length: i }, (_, j) => j + 1));
+    const states = srv.sess.got.filter(m => m.t === 'state').map(m => m.k as number);
+    expect(states.length).toBeGreaterThan(5);
+    expect(states).toEqual([...states].sort((a, b) => a - b));
+    sock.close();
+  });
+
+  it('rides out a run of refusals (a host rate limit) instead of dropping the connection', async () => {
+    const srv = fakePollServer();
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick(), undefined, 5);
+    const got: string[] = [];
+    let closed = false;
+    sock.onmessage = e => got.push(JSON.parse(String(e.data)).t);
+    sock.onclose = () => { closed = true; };
+    await tick(10);
+    srv.refuse(8);
+    srv.push({ t: 'a' }); // answers the held receive; the next eight requests are refused
+    await tick(10);
+    srv.push({ t: 'b' });
+    await tick(80);
+    expect(closed).toBe(false);
+    expect(got).toEqual(['a', 'b']);
     sock.close();
   });
 
   it('a lost receive is polled again with the old ack, so nothing is missed', async () => {
     const srv = fakePollServer();
-    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick(), undefined, 5);
     const got: string[] = [];
     sock.onmessage = e => got.push(JSON.parse(String(e.data)).t);
     await tick(5);
     srv.push({ t: 'a' }); await tick(5);
-    srv.loseNextReply(); srv.push({ t: 'b' }); await tick(20);
+    srv.loseNextReply(); srv.push({ t: 'b' }); await tick(40);
     expect(got).toEqual(['a', 'b']);
     const polls = srv.calls.filter(c => c.ack !== undefined).map(c => c.ack);
     expect(polls.slice(-2)).toEqual([1, 2]); // after the lost reply it asked again from ack 1
@@ -336,7 +379,7 @@ describe('HTTP polling', () => {
 
   it('the server closing the session closes the socket with its reason', async () => {
     const srv = fakePollServer();
-    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick(), undefined, 5);
     let reason = '';
     sock.onclose = e => { reason = e.reason; };
     await tick(5);
@@ -347,7 +390,7 @@ describe('HTTP polling', () => {
 
   it('cannot reach the server at all: an error, then closed', async () => {
     const srv = fakePollServer(); srv.failOnce();
-    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick());
+    const sock = new PollSocket('ws://srv', srv.fetcher, () => tick(), undefined, 5);
     let err = false, closed = false;
     sock.onerror = () => { err = true; }; sock.onclose = () => { closed = true; };
     await tick(5);
@@ -370,7 +413,7 @@ describe('falling back from WebSockets to polling', () => {
     poll.recv({ t: 'welcome', id: 'p1', name: 'Ana', v: 1, s: Date.now(), tracks: [], racers: [], roomSize: 8 });
     await p;
     expect(c.transport).toBe('poll');
-    expect(c.interpDelay).toBeGreaterThanOrEqual(250);
+    expect(c.interpDelay).toBeGreaterThanOrEqual(2 * POLL_SPACING_MS);
     c.close();
     // the next connection skips the WebSocket
     const p2 = c.connect('wss://x', 'Ana', 'vex');

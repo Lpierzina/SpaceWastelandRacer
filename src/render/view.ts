@@ -49,8 +49,13 @@ export class GameView {
   private bloom: UnrealBloomPass | null = null;
   private glow = glowTexture();
   private env: THREE.Texture | null = null;
-  /** sky cube + PMREM environment per backdrop, built on first use and kept (switching tracks is instant after that) */
+  /**
+   * sky cube + PMREM environment per backdrop, built on first use and kept (going back to a track is quicker after
+   * that), most recently used last. Each is tens of MB of GPU memory, so only the last few are kept (see backdrop).
+   */
   private skies = new Map<SkyId, { sky: THREE.CubeTexture; env: THREE.Texture; envRT: THREE.WebGLCubeRenderTarget }>();
+  /** the lighting map the current ships were built with (they keep it until the next setShips) */
+  private shipEnv: THREE.Texture | null = null;
   private hemi: THREE.HemisphereLight; private key: THREE.DirectionalLight; private rim: THREE.DirectionalLight;
   private fogBase = new THREE.Color(); private veilCol = new THREE.Color(); private fogDensity = 0.00045;
   private battle: Battle | null = null;
@@ -159,12 +164,21 @@ export class GameView {
   /** Sky cube and environment map for a backdrop (see SkyId), built on first use and kept. */
   backdrop(theme: SkyId) {
     let sk = this.skies.get(theme);
-    if (!sk) {
-      const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);
-      const pm = new THREE.PMREMGenerator(this.renderer); const envRT = pm.fromCubemap(sky); pm.dispose();
-      sk = { sky, env: envRT.texture, envRT }; this.skies.set(theme, sk);
-    }
+    if (sk) { this.skies.delete(theme); this.skies.set(theme, sk); return sk; }
+    const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);
+    const pm = new THREE.PMREMGenerator(this.renderer); const envRT = pm.fromCubemap(sky); pm.dispose();
+    sk = { sky, env: envRT.texture, envRT }; this.skies.set(theme, sk);
+    this.trimSkies();
     return sk;
+  }
+  /** free the least recently used skies past the first few, never one that's on screen or lighting the ships */
+  private trimSkies(keep = 4) {
+    for (const [theme, sk] of this.skies) {
+      if (this.skies.size <= keep) break;
+      if (sk.sky === this.scene.background || sk.env === this.env || sk.env === this.shipEnv) continue;
+      this.skies.delete(theme);
+      (sk.sky.userData.rt as THREE.WebGLCubeRenderTarget).dispose(); sk.envRT.dispose();
+    }
   }
   /** the shared additive glow sprite texture */
   get glowTexture() { return this.glow; }
@@ -222,7 +236,8 @@ export class GameView {
   }
 
   setShips(ships: Ship[]) {
-    for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env]); }
+    for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env, this.shipEnv]); }
+    this.shipEnv = this.env;
     this.ships = ships.map(ship => {
       const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.livery ? ship.racer.color : undefined);
       this.scene.add(model.group);

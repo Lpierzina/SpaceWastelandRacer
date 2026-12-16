@@ -155,7 +155,9 @@ export class CampaignScreens {
     const fi = focus ?? reach;
     renderSide(CIRCUITS[fi]);
     this.app.menu.show({ el, items, focus: fi, onBack: () => this.nav.title(), prompts: ['select', 'back'],
-      onFocus: i => { const c = CIRCUITS[i]; renderSide(c); if (c?.track) this.app.previewTrack(c.track); } });
+      // the side panel follows the focus; the 3D backdrop doesn't: building a track's world on every row the pointer
+      // crossed froze the page (seconds per track on some GPUs). Opening a circuit shows its track.
+      onFocus: i => renderSide(CIRCUITS[i]) });
   }
 
   circuit(id: string, focus = 0) {
