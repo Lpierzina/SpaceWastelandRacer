@@ -313,7 +313,7 @@ Rewards pay out once.
 
 How it works: each game flies its own ship and sends its position 20 times a second. The server ([SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)) starts every race on one shared clock, relays the ships, effects and finishes, and settles the results. Other players' ships are drawn about a tenth of a second behind, blended between their last two positions, so they move smoothly. Bumps are worked out by each game for its own ship.
 
-The game connects to `wss://spacewastersserver.shadw.app`. If a WebSocket can't get through (some hosts' edges block them), it switches to HTTP long-polling on the same server within a few seconds and stays on it for the rest of the visit. Other ships are then drawn a little further behind, to cover the gaps between batches. To use another server, set **Multiplayer › Server**, or open the game with `?server=ws://localhost:8080` (for a server running on your own computer: `node server.mjs` in the server repo).
+The game connects to `wss://spacewastersserver.shadw.app`. If a WebSocket can't get through (some hosts' edges block them), it switches to HTTP long-polling on the same server within a few seconds and stays on it for the rest of the visit. Polling keeps each player to about three requests a second (hosts limit requests per IP address: Shadw allows 100 per 10 seconds, shared by everyone on that address), so other ships are drawn about 0.7 s behind instead of 0.13 s. To use another server, set **Multiplayer › Server**, or open the game with `?server=ws://localhost:8080` (for a server running on your own computer: `node server.mjs` in the server repo).
 
 ## Code layout
 

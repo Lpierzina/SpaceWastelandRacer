@@ -192,10 +192,14 @@ class App implements AppApi {
     this.audio.setProgression(t.def.music, t.def.tempo);
   }
   private previewTimer = 0;
-  /** Menus: show a track in the background fly-through (debounced, building a world takes a moment). */
+  /**
+   * Menus: show a track in the background fly-through. Building a world (and, the first time, its sky) can stall the page
+   * for a second or more on some GPUs, so it waits until the choice has rested a moment: passing over cards with the
+   * pointer or flicking through them builds nothing.
+   */
   previewTrack(id: string) {
     clearTimeout(this.previewTimer);
-    this.previewTimer = window.setTimeout(() => { if (this.mode === 'menu') this.useTrack(id); }, 220);
+    this.previewTimer = window.setTimeout(() => { if (this.mode === 'menu') this.useTrack(id); }, 700);
   }
   currentTrackId() { return this.track.def.id; }
 

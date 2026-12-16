@@ -1,5 +1,5 @@
 import { INTERP_DELAY_MS, PROTOCOL_VERSION, type ServerMsg } from './protocol';
-import { PollSocket } from './poll';
+import { POLL_SPACING_MS, PollSocket } from './poll';
 
 export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed';
 export type Transport = 'ws' | 'poll';
@@ -48,13 +48,14 @@ export class NetClient {
   serverNow() { return this.now() + this.offset; }
 
   /**
-   * how far behind the live clock other ships are drawn: a WebSocket delivers every update as it happens; polling
-   * delivers them in batches about one round trip apart, so the delay has to cover that gap
+   * how far behind the live clock other ships are drawn. A WebSocket delivers every update as it happens. Polling sends
+   * a ship's position with each request and receives in batches, both about POLL_SPACING_MS apart, so the newest
+   * position can be two spacings and a round trip old by the time it arrives: the delay has to cover that.
    */
   get interpDelay() {
     if (this.transport === 'ws') return INTERP_DELAY_MS;
     const rtt = Number.isFinite(this.rtt) ? this.rtt : 250;
-    return Math.round(Math.min(600, Math.max(250, rtt + 120)));
+    return Math.round(Math.min(1200, Math.max(2 * POLL_SPACING_MS, rtt + 2 * POLL_SPACING_MS - 40)));
   }
 
   /** forget that WebSockets failed (tests) */
