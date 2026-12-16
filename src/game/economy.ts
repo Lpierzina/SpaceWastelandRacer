@@ -31,6 +31,9 @@ export function buyNext(save: SaveData, cat: PartCategory): BuyResult {
   return { ok: true, part: t, save: { ...save, credits: save.credits - t.price, owned: { ...save.owned, [cat]: t.tier } } };
 }
 
+/** Every part line back to stock (no marks). Credits, ships, specials and the campaign are kept; nothing is refunded. */
+export const resetParts = (save: SaveData): SaveData => ({ ...save, owned: Object.fromEntries(PART_LINES.map(l => [l.category, 0])) as SaveData['owned'] });
+
 /** prize money for a place; `purse` multiplies it (a track's TrackDef.purse: Thrask Minor pays the most) */
 export const prizeFor = (place: number, purse = 1): number => Math.round((PRIZES[place - 1] ?? PRIZES[PRIZES.length - 1]) * purse);
 
