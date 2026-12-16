@@ -148,7 +148,7 @@ h2 { margin: 0; font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing:
 /* campaign: your people, ships and the hangar */
 .fcard { width: min(calc(var(--u) * 30), 74vw); display: flex; flex-direction: column; }
 .fcard.cur { border-color: color-mix(in srgb, var(--c) 60%, transparent); }
-.ftop { display: grid; grid-template-columns: calc(var(--u) * 9) 1fr; gap: calc(var(--u) * 1.2); align-items: center; }
+.ftop { display: grid; grid-template-columns: calc(var(--u) * 10) 1fr; gap: calc(var(--u) * 1.2); align-items: center; }
 .fface { width: 100%; aspect-ratio: 320 / 386; object-fit: cover; object-position: 50% 18%; border-radius: calc(var(--u) * .8); border: 2px solid var(--c); display: block;
   box-shadow: 0 0 calc(var(--u) * 1.6) color-mix(in srgb, var(--c) 45%, transparent); }
 .fmentor { font-family: var(--mono); font-size: calc(var(--u) * 1.3); color: var(--dim); margin-top: calc(var(--u) * .5); }
@@ -175,6 +175,17 @@ h2 { margin: 0; font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing:
 .hside { width: calc(var(--u) * 46); flex-shrink: 0; border-color: color-mix(in srgb, var(--c, var(--pink)) 50%, transparent); }
 .hside img { width: 70%; max-height: 26vh; object-fit: contain; display: block; margin: 0 auto; }
 .hside .cname { color: var(--c); }
+
+/* the 3D stage: a pilot and their ship, or a ship alone on a turntable (render/showcase.ts). Each card holds a still;
+   the live canvas moves into the card with focus, over its still. */
+.stage { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: calc(var(--u) * 1); overflow: hidden;
+  background: radial-gradient(ellipse 70% 60% at 50% 62%, color-mix(in srgb, var(--c, var(--pink)) 22%, transparent), transparent 72%); }
+.stage.stage > img, .stage.stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; filter: none; aspect-ratio: auto; max-height: none; margin: 0; }
+.stage.stage > img.flat { inset: 8%; width: 84%; height: 84%; filter: drop-shadow(0 0 10px rgba(0, 0, 0, .6)); }
+.stage.live > img { visibility: hidden; }
+.stage.ship { cursor: grab; touch-action: pan-y; } .stage.ship:active { cursor: grabbing; }
+.fcard .stage { aspect-ratio: 16 / 10; margin-bottom: calc(var(--u) * 1.2); }
+.garage-side .stage, .hside .stage { margin-bottom: calc(var(--u) * 1); }
 .perk.bond { border-left-color: var(--gold); }
 .cst.tri { color: #7fc8ff; }
 .cstat.owned { color: var(--c); } .cstat.trial { color: #7fc8ff; } .cstat.forSale b { color: var(--gold); }
@@ -458,6 +469,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .split { flex-direction: column; align-items: center; }
   .garage-rows, .garage-side, .crows, .cside, .lrows, .lside, .hrows, .hside { width: min(94vw, calc(var(--u) * 92)); }
   .hside img { max-height: 18vh; }
+  .garage-side .stage, .hside .stage { width: auto; height: 22vh; margin: 0 auto calc(var(--u) * 1); }
   .lside { position: static; }
   .garage-side img { max-height: 22vh; margin: 0 auto; width: auto; max-width: 100%; }
   h1.logo { font-size: min(calc(var(--u) * 8), 8.4vw); }
@@ -473,6 +485,9 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .screen.title .brand { align-self: center; }
   .screen.title .menu { align-self: center; }
   .card img { width: 62%; margin: 0 auto; }
+  .card .stage { width: 62%; margin: 0 auto; }
+  .fcard .stage { display: none; }
+  .garage-side .stage, .hside .stage { width: 70%; margin: 0 auto; }
   .tcard { width: min(calc(var(--u) * 36), 44vw); }
   .tmap { width: 72%; margin: 0 auto calc(var(--u) * .6); }
   .tcard .perk { display: none; }
