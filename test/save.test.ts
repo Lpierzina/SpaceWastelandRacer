@@ -10,10 +10,17 @@ describe('save', () => {
   it('migrates v1 part lists', () => {
     const m = migrate({ version: 1, credits: 500, parts: ['engine:2', 'armor:1', 'bogus:3'] });
     expect(m.version).toBe(SAVE_VERSION);
-    expect(m.owned.engine).toBe(2);
-    expect(m.owned.armor).toBe(1);
+    // three tiers then, ten marks now: tier 2 is Mk V, tier 1 Mk III (never fewer stats than before)
+    expect(m.owned.engine).toBe(5);
+    expect(m.owned.armor).toBe(3);
     expect(m.credits).toBe(500);
     expect(m.accomplishments.blackBox.done).toBe(false);
+  });
+  it('moves three-tier parts to marks once (v8), and leaves marks alone after', () => {
+    const v7 = migrate({ ...defaultSave(), version: 7, owned: { engine: 3, thrusters: 2, armor: 1, boost: 0, nanites: 3 } });
+    expect(v7.owned).toEqual({ engine: 8, thrusters: 5, armor: 3, boost: 0, nanites: 8 });
+    expect(migrate(JSON.parse(serialize(v7))).owned).toEqual(v7.owned);
+    expect(migrate({ ...defaultSave(), owned: { ...defaultSave().owned, engine: 99 } }).owned.engine).toBe(10);
   });
   it('survives corrupt data', () => {
     expect(deserialize('{not json')).toEqual(defaultSave());

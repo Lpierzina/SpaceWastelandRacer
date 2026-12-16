@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave } from '../src/core/save';
-import { buyNext, nextTier, prizeFor } from '../src/game/economy';
+import { WINS_PER_MARK, buyNext, nextTier, partStock, prizeFor, resetParts } from '../src/game/economy';
+import { MARK_BONUS, PART_LINES, PART_MARKS, partLine } from '../src/data/parts';
 import { shipStats } from '../src/game/stats';
 import { racerById } from '../src/data/racers';
 import { TRACKS } from '../src/data/tracks';
@@ -16,7 +17,7 @@ describe('economy', () => {
     if (!r1.ok) return;
     save = r1.save;
     expect(save.owned.engine).toBe(1);
-    expect(save.credits).toBe(10000 - 1500);
+    expect(save.credits).toBe(10000 - partLine('engine').tiers[0].price);
     expect(nextTier(save, 'engine')?.tier).toBe(2);
   });
   it('refuses when credits are short and does not mutate the save', () => {
@@ -27,8 +28,36 @@ describe('economy', () => {
   });
   it('reports maxed lines', () => {
     const save = { ...defaultSave(), credits: 1e6 };
-    save.owned.boost = 3;
+    save.owned.boost = PART_MARKS;
     expect(buyNext(save, 'boost')).toEqual({ ok: false, reason: 'maxed' });
+  });
+  it('ten marks a line, dearer each time, +4 at Mk X', () => {
+    for (const l of PART_LINES) {
+      expect(l.tiers.map(t => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      l.tiers.forEach((t, i) => { if (i) expect(t.price).toBeGreaterThan(l.tiers[i - 1].price); });
+      for (const t of l.tiers) for (const v of Object.values(t.bonus)) expect(v).toBeCloseTo(t.tier * MARK_BONUS);
+    }
+    expect(partLine('nanites').tiers.map(t => t.regen)).toEqual([0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5]);
+  });
+  it('reset parts: every line back to stock, nothing else touched', () => {
+    const save = { ...defaultSave(), credits: 777, specials: ['shieldMk2'], owned: { engine: 8, thrusters: 3, armor: 5, boost: 0, nanites: 1 } };
+    save.campaign = { ...save.campaign, entered: ['c1', 'c2', 'c3'] };
+    const r = resetParts(save);
+    expect(r.owned).toEqual({ engine: 0, thrusters: 0, armor: 0, boost: 0, nanites: 0 });
+    expect({ ...r, owned: save.owned }).toEqual(save);
+    expect(save.owned.engine).toBe(8);
+  });
+  it('a mark comes into stock with each circuit entered, or every few wins', () => {
+    const save = { ...defaultSave(), credits: 1e6 };
+    expect(partStock(save)).toBe(1);
+    const one = buyNext(save, 'engine'); expect(one.ok).toBe(true); if (!one.ok) return;
+    expect(buyNext(one.save, 'engine')).toEqual({ ok: false, reason: 'stock' });
+    const c3 = { ...one.save, campaign: { ...one.save.campaign, entered: ['c1', 'c2', 'c3'] } };
+    expect(partStock(c3)).toBe(3);
+    let s = c3; for (let i = 0; i < 2; i++) { const r = buyNext(s, 'engine'); expect(r.ok).toBe(true); if (r.ok) s = r.save; }
+    expect(s.owned.engine).toBe(3); expect(buyNext(s, 'engine')).toEqual({ ok: false, reason: 'stock' });
+    expect(partStock({ ...save, stats: { ...save.stats, wins: WINS_PER_MARK * 2 } })).toBe(3);
+    expect(partStock({ ...save, stats: { ...save.stats, wins: 1000 } })).toBe(PART_MARKS);
   });
   it('parts change flight stats', () => {
     const racer = racerById('vex');

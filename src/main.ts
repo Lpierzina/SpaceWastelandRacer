@@ -6,11 +6,11 @@ import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
-import { forgePrize, installParts, prizeFor } from './game/economy';
+import { forgePrize, installParts, partStock, prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
 import { racerById } from './data/racers';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
-import type { PartCategory } from './data/parts';
+import { PART_MARKS, type PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
 import { AudioSys } from './core/audio';
@@ -257,7 +257,7 @@ class App implements AppApi {
   onBought(_cat: PartCategory, tier: number) {
     this.audio.buy();
     this.platform.achievements.unlock('FIRST_PART');
-    if (tier === 3) this.platform.achievements.unlock('FULL_UPGRADE');
+    if (tier === PART_MARKS) this.platform.achievements.unlock('FULL_UPGRADE');
   }
 
   startRace(racerId: string, missionId?: string) {
@@ -747,7 +747,7 @@ class App implements AppApi {
     // the forge pays in parts: a podium installs the next tier of the lines you've upgraded least
     let forgeParts: string[] | undefined;
     if (race.track.def.partsPurse && player.finished) {
-      const inst = installParts(save.owned, forgePrize(save.owned, place));
+      const stock = partStock(save), inst = installParts(save.owned, forgePrize(save.owned, place, stock), stock);
       if (inst.names.length || inst.credits) { save = { ...save, owned: inst.owned, credits: save.credits + inst.credits }; forgeParts = inst.names; }
     }
     const m = applyAccomplishments(save, {

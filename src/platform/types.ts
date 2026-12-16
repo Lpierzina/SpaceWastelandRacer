@@ -29,7 +29,7 @@ export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   ALL_YARDS_MISSIONS: { name: 'Works Inspector', text: 'Complete every accomplishment on Track 09.' },
   VEIL_CHAMPION: { name: 'Champion of the Veil', text: 'Win the final at the Veil Heart.' },
   ALL_VEIL_MISSIONS: { name: 'Heart of the Veil', text: 'Complete every accomplishment on Track 10.' },
-  FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a tier III part.' },
+  FULL_UPGRADE: { name: 'Fully Loaded', text: 'Own a Mk X part.' },
   GRAND_TOUR: { name: 'Grand Tour', text: 'Finish a race on all 10 tracks.' },
   TEN_FOR_TEN: { name: 'Ten for Ten', text: 'Win a race on all 10 tracks.' },
   WASTER_LEGEND: { name: 'Waster Legend', text: 'Unlock every accomplishment.' },

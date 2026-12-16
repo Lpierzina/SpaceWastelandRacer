@@ -2,36 +2,33 @@ import type { Stats } from './racers';
 
 export type PartCategory = 'engine' | 'thrusters' | 'armor' | 'boost' | 'nanites';
 
-export interface PartTier { tier: 1 | 2 | 3; name: string; price: number; bonus: Partial<Stats>; regen?: number }
+export interface PartTier { tier: number; name: string; price: number; bonus: Partial<Stats>; regen?: number }
 export interface PartLine { category: PartCategory; label: string; blurb: string; tiers: PartTier[] }
 
-/** Garage catalogue. Tiers must be bought in order; the highest owned tier is equipped. */
+/** marks per part line (Mk I to Mk X): one comes into stock with each circuit of the Championship (see economy.partStock) */
+export const PART_MARKS = 10;
+/** stat gained per mark: Mk X is +4 */
+export const MARK_BONUS = 0.4;
+export const markLabel = (tier: number) => `Mk ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][tier - 1] ?? tier}`;
+
+/** a mark's price: cheap at the Qualifier, about what a late circuit's win pays at the top; `mult` sets each line's cost */
+const price = (k: number, mult: number) => Math.round(mult * (900 + 300 * k + 230 * k * k) / 100) * 100;
+const line = (category: PartCategory, label: string, blurb: string, mult: number, names: string[], mark: (k: number) => Pick<PartTier, 'bonus' | 'regen'>): PartLine =>
+  ({ category, label, blurb, tiers: names.map((name, i) => ({ tier: i + 1, name, price: price(i + 1, mult), ...mark(i + 1) })) });
+const stat = (key: keyof Stats) => (k: number) => ({ bonus: { [key]: Math.round(k * MARK_BONUS * 10) / 10 } });
+
+/** Garage catalogue. Marks must be bought in order, as they come into stock; the highest owned mark is equipped. */
 export const PART_LINES: PartLine[] = [
-  { category: 'engine', label: 'Engine', blurb: 'Raises top speed and acceleration.', tiers: [
-    { tier: 1, name: 'Salvaged Ion Core', price: 1500, bonus: { speed: 1 } },
-    { tier: 2, name: 'Fleet Surplus Drive', price: 4000, bonus: { speed: 2 } },
-    { tier: 3, name: 'Halcyon Overdrive', price: 9000, bonus: { speed: 3 } },
-  ] },
-  { category: 'thrusters', label: 'Thrusters', blurb: 'Sharper steering around debris.', tiers: [
-    { tier: 1, name: 'Tug Vector Jets', price: 1200, bonus: { handling: 1 } },
-    { tier: 2, name: 'Interceptor Canards', price: 3500, bonus: { handling: 2 } },
-    { tier: 3, name: 'Whisper Gyro Array', price: 8000, bonus: { handling: 3 } },
-  ] },
-  { category: 'armor', label: 'Armor Plating', blurb: 'More hull, less damage per hit.', tiers: [
-    { tier: 1, name: 'Riveted Scrap Plates', price: 1000, bonus: { armor: 1 } },
-    { tier: 2, name: 'Hegemony Hull Weave', price: 3000, bonus: { armor: 2 } },
-    { tier: 3, name: 'Dauntless Bulkhead', price: 7500, bonus: { armor: 3 } },
-  ] },
-  { category: 'boost', label: 'Boost Capacitor', blurb: 'Bigger, stronger boost.', tiers: [
-    { tier: 1, name: 'Cracked Capacitor', price: 1300, bonus: { boost: 1 } },
-    { tier: 2, name: 'Twin-Cell Bank', price: 3800, bonus: { boost: 2 } },
-    { tier: 3, name: 'Lyra Flux Coil', price: 8500, bonus: { boost: 3 } },
-  ] },
-  { category: 'nanites', label: 'Hull Repair Nanites', blurb: 'Slowly repairs your hull during a race.', tiers: [
-    { tier: 1, name: 'Patch Swarm', price: 2000, bonus: {}, regen: 0.6 },
-    { tier: 2, name: 'Weld Swarm', price: 5000, bonus: {}, regen: 1.2 },
-    { tier: 3, name: 'Nanoweld Cloud', price: 10000, bonus: {}, regen: 2.2 },
-  ] },
+  line('engine', 'Engine', 'Raises top speed and acceleration.', 1, ['Salvaged Ion Core', 'Rebored Ion Core', 'Ore Barge Drive', 'Fleet Surplus Drive', 'Ring 9 Forge Drive',
+    'Thrask Pressure Core', 'Honour Guard Drive', 'Cinder-Tempered Drive', 'Yard Prototype Drive', 'Halcyon Overdrive'], stat('speed')),
+  line('thrusters', 'Thrusters', 'Sharper steering around debris.', 0.85, ['Tug Vector Jets', 'Patched Vector Jets', 'Scow Trim Fins', 'Interceptor Canards', 'Rigger Gimbals',
+    'Hegemony Ram Vanes', 'Phantom Canards', 'Forge-Cut Vanes', 'Echo Drone Gyros', 'Whisper Gyro Array'], stat('handling')),
+  line('armor', 'Armor Plating', 'More hull, less damage per hit.', 0.75, ['Riveted Scrap Plates', 'Doubled Scrap Plates', 'Ore Barge Plating', 'Hegemony Hull Weave', 'Crusher Jaw Steel',
+    'Titan Hull Offcuts', 'Blast Door Steel', 'Crown Ring Alloy', 'Sovereign Gun Deck Plate', 'Dauntless Bulkhead'], stat('armor')),
+  line('boost', 'Boost Capacitor', 'Bigger, stronger boost.', 0.9, ['Cracked Capacitor', 'Taped Capacitor', 'Scow Cell Stack', 'Twin-Cell Bank', 'Ash Storm Accumulator',
+    'Hegemony Surge Bank', 'Phase-Line Capacitor', 'Flare-Charged Cells', 'Choir Pulse Bank', 'Lyra Flux Coil'], stat('boost')),
+  line('nanites', 'Hull Repair Nanites', 'Slowly repairs your hull during a race.', 1.2, ['Patch Swarm', 'Rivet Swarm', 'Seal Swarm', 'Weld Swarm', 'Rigger Swarm',
+    'Hegemony Mend Swarm', 'Navy Repair Cloud', 'Forge Swarm', 'Echo Swarm', 'Nanoweld Cloud'], k => ({ bonus: {}, regen: Math.round(k * 0.25 * 100) / 100 })),
 ];
 
 /** Special parts: earned from accomplishments and campaign missions, never sold. */

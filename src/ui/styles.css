@@ -63,7 +63,7 @@ h2 { margin: 0; font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing:
 .tinfo { display: flex; justify-content: space-between; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 1); font-family: var(--mono); font-size: calc(var(--u) * 1.3); color: var(--c); }
 .mhead { margin-top: calc(var(--u) * 1.2); color: var(--c, #ffd27a); letter-spacing: .1em; }
 .perk { font-family: var(--mono); font-size: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 1); border-left: 3px solid var(--c, var(--cyan)); padding: calc(var(--u) * .6) calc(var(--u) * .8); background: rgba(255, 255, 255, .05); border-radius: 4px; }
-.stat { display: grid; grid-template-columns: calc(var(--u) * 10) 1fr; align-items: center; font-family: var(--mono); font-size: calc(var(--u) * 1.35); margin: calc(var(--u) * .45) 0; }
+.stat { display: grid; grid-template-columns: calc(var(--u) * 14) 1fr; white-space: nowrap; align-items: center; font-family: var(--mono); font-size: calc(var(--u) * 1.35); margin: calc(var(--u) * .45) 0; }
 .bar { position: relative; height: calc(var(--u) * 1); background: rgba(255, 255, 255, .08); border-radius: 99px; overflow: hidden; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--c, var(--cyan)); box-shadow: 0 0 8px var(--c, var(--cyan)); }
 .bar i.next { background: rgba(120, 255, 160, .75); box-shadow: none; }
@@ -76,6 +76,7 @@ h2 { margin: 0; font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing:
 .row .d { font-family: var(--mono); font-size: calc(var(--u) * 1.4); color: var(--dim); }
 .pips { display: flex; gap: 6px; } .pips b { width: calc(var(--u) * 3); height: calc(var(--u) * 1); border-radius: 3px; background: rgba(255, 255, 255, .12); }
 .pips b.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.pips.marks { gap: 3px; } .pips.marks b { width: calc(var(--u) * 1.3); } .pips.marks b.out { background: transparent; outline: 1px dashed rgba(255, 255, 255, .18); outline-offset: -1px; }
 .price { font-family: var(--mono); font-weight: 700; color: var(--gold); font-size: calc(var(--u) * 2); text-align: right; }
 .price.no { color: #ff6a7a; }
 .split { display: flex; gap: calc(var(--u) * 3); align-items: flex-start; justify-content: center; max-width: 100%; }

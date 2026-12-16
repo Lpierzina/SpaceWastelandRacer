@@ -4,6 +4,7 @@ import { CONTROLS, controlsFor } from '../data/controls';
 import { CREDITS } from '../data/credits';
 import { GAME_VERSION } from '../version';
 import { defaultSave, parseSave, serialize } from '../core/save';
+import { resetParts } from '../game/economy';
 
 /** Controls, How to play, Save data and Credits. */
 export class ExtraScreens {
@@ -49,6 +50,7 @@ export class ExtraScreens {
     const items: Item[] = [
       button('Export save', 'Download your progress as a file, to keep or move to another computer', () => this.exportSave()),
       button('Import save', 'Load a save file. It replaces the progress on this device', () => this.importSave(onBack)),
+      button('Reset parts', 'Every part line back to stock, to upgrade again as the Championship goes. Everything else is kept', () => this.confirmResetParts(onBack)),
       button('Reset progress', 'Start over from nothing. Your settings are kept', () => this.confirmReset(onBack)),
       button('Back', '', onBack),
     ];
@@ -78,6 +80,11 @@ export class ExtraScreens {
         () => { this.app.replaceSave(save); this.saveData(onBack, 'Save loaded.'); }, () => this.saveData(onBack));
     };
     input.click();
+  }
+
+  private confirmResetParts(onBack: () => void) {
+    this.confirm('RESET YOUR PARTS?', 'Engine, thrusters, armor, boost and nanites all go back to stock. Credits already spent are not returned. Your credits, ships, campaign, accomplishments and best laps are kept.', 'Reset parts',
+      () => { this.app.replaceSave(resetParts(this.app.save)); this.saveData(onBack, 'Parts reset to stock.'); }, () => this.saveData(onBack));
   }
 
   private confirmReset(onBack: () => void) {
