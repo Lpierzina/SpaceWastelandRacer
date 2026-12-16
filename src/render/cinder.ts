@@ -200,17 +200,17 @@ export function crownRings(track: Track, sec: Section, doors: Door[], mats: Cind
     const glowRing = new THREE.Mesh(new THREE.TorusGeometry(R + 16, 3, 6, 64), mats.molten); glowRing.position.z = 12; f.add(glowRing);
     // the turning ring
     const spin = new THREE.Group(); f.add(spin);
-    const open = d.open - 0.03, rIn = d.hub, rOut = R + 6;
+    const open = d.open, rIn = d.hub, rOut = R + 6; // (the opening drawn exactly where the collision leaves it: see Track.generateRings)
     spin.add(new THREE.Mesh(sector(rIn, rOut, open, Math.PI * 2 - open, 7), mats.iron));
     for (let i = 1; i < 8; i++) { const a = open + i / 8 * (Math.PI * 2 - 2 * open), r = box(rOut - rIn, 4, 10, mats.dark, Math.cos(a) * (rIn + rOut) / 2, Math.sin(a) * (rIn + rOut) / 2, 0); r.rotation.z = a; spin.add(r); }
     const edge: THREE.Sprite[] = [];
     for (const a of [open, -open]) {
-      const e = box(rOut - rIn, 3, 9, mats.ember, Math.cos(a) * (rIn + rOut) / 2, Math.sin(a) * (rIn + rOut) / 2, 0); e.rotation.z = a; spin.add(e);
+      const e = box(rOut - rIn, 3, 9, mats.ember, Math.cos(a) * (rIn + rOut) / 2, Math.sin(a) * (rIn + rOut) / 2, 0); e.rotation.z = a + Math.sign(a) * 0.03; spin.add(e); // on the iron's edge, not in the gap
       for (const rr of [rIn + 8, (rIn + rOut) / 2, rOut - 8]) { const l = glowSprite(glow, FORGE, 22, 0.9); l.position.set(Math.cos(a) * rr, Math.sin(a) * rr, 6); spin.add(l); edge.push(l); }
     }
     const guide = glowSprite(glow, WHITE_HOT, 60, 0.35); guide.position.set(R * 0.45, 0, 4); spin.add(guide); // the opening's own glow
     // the inner rim, and the iris: eight blades that slide out behind the rim when it opens
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(rIn, 3, 8, 32), mats.dark); spin.add(rim);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(rIn, 3, 8, 28, Math.PI * 2 - 2 * open), mats.dark); rim.rotation.z = open; spin.add(rim); // not across the opening
     const lights: THREE.Sprite[] = [];
     for (let i = 0; i < (low ? 6 : 12); i++) { const a = i / (low ? 6 : 12) * Math.PI * 2, l = glowSprite(glow, 0x60ff90, 12, 0.9); l.position.set(Math.cos(a) * (rIn - 2), Math.sin(a) * (rIn - 2), 5); spin.add(l); lights.push(l); }
     const leaves: THREE.Mesh[] = [];
@@ -259,15 +259,15 @@ export function flareAlley(track: Track, sec: Section, flare: Flare, plates: Cov
       for (const side of [-1, 1]) { const px = ca * (p.d - 4) - sa * side * p.half, py = sa * (p.d - 4) + ca * side * p.half; track.toWorld(s, px, py, _p); edgePts.push(_p.x, _p.y, _p.z); }
     }
     // a bracket out to the tube wall holding it up
-    const br = atTrack(track, (p.s0 + p.s1) / 2); br.rotation.z = flare.angle; g.add(br);
-    br.add(box(R - p.d + 20, 8, 12, mats.dark, (p.d + R + 20) / 2, 0, 0));
+    const br = atTrack(track, (p.s0 + p.s1) / 2); br.rotateZ(flare.angle); g.add(br);
+    br.add(box(R - p.d + 20, 6, 6, mats.dark, (p.d + R + 20) / 2, 0, 0)); // inside its collision (track.ts generateFlares)
   }
   g.add(slabs);
   const edges = points(edgePts, COOL, 5, glow, 0.9); g.add(edges);
   // gantries over the alley with warning lights, on the sun side, outside the tube
   const warn: THREE.Sprite[] = [];
   for (let s = sec.s0; s < sec.s1; s += 140) {
-    const a = atTrack(track, s); a.rotation.z = flare.angle; g.add(a);
+    const a = atTrack(track, s); a.rotateZ(flare.angle); g.add(a);
     a.add(box(30, 140, 14, mats.dark, R + 40, 0, 0));
     for (const y of [-60, 0, 60]) { const l = glowSprite(glow, FORGE, 30, 0.8); l.position.set(R + 20, y, 0); a.add(l); warn.push(l); }
   }

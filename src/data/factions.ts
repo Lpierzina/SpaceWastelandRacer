@@ -59,6 +59,18 @@ export const FACTIONS: FactionDef[] = [
       6: 'Triple pay, no insurance. They called us wasters for taking it.',
     },
     scenes: {
+      c1: {
+        2: 'Each fleet says the wreckage is the other\'s. The Belt stripped it anyway, a week after, at triple pay.',
+        5: 'The fleets call the racers wasters. Vex had it stamped on his union card. He had the card laminated.',
+      },
+      c2: {
+        2: 'The Sovereign. The Unbroken Oath. Belt crews paint over a name before they cut. Nobody would cut these two.',
+        5: 'Last serviced: the night before. The Belt pried those plates off by the thousand and sold them as scrap.',
+      },
+      c3: {
+        2: 'Their platforms stayed. The Belt lost two salvage tugs here before anyone read the warning buoys.',
+        6: 'The Court says race. Vex says: count the guns, then count them again.',
+      },
       c4: {
         1: 'Home. Every wreck from the Veil was towed here, and Belt hands broke it up.',
         5: 'Last week someone burned our exchange. The doors were sealed from the outside.',
@@ -152,6 +164,18 @@ export const FACTIONS: FactionDef[] = [
       6: 'Command wrote off the Veil. Salvagers moved in. We called them wasters.',
     },
     scenes: {
+      c1: {
+        1: 'The Dauntless. Our flagship. Twelve years on, she still lies where she broke.',
+        2: 'The Admiralty files the wreckage as Thrask debris. It has never sent a tug.',
+      },
+      c2: {
+        2: 'The Sovereign. Captain Ferreira\'s ship. Every cadet learns her name. Nobody learns how she died.',
+        3: 'Every turret on both sides. Ours and theirs. The same plate.',
+      },
+      c3: {
+        1: 'The siege of Jadeheart was recalled the day of the Veil. The Admiralty left the platforms switched on.',
+        4: 'Every battery answers to the same standing order. Some of those batteries are ours.',
+      },
       c4: {
         3: 'For twelve years one buyer took every fire-control core the Belt pulled out. The Dauntless\'s too.',
         5: 'The Admiralty paid for the Dauntless\'s guns to disappear. Last week the receipts did too.',
@@ -246,6 +270,18 @@ export const FACTIONS: FactionDef[] = [
       6: 'Scavengers came instead. The fleets called them wasters.',
     },
     scenes: {
+      c1: {
+        1: 'The Dauntless. The ship that came to talk, and broke. The Hegemony never came back either.',
+        5: 'The fleets call the racers wasters. On Thrask Minor we say salvage is honest work. Mostly.',
+      },
+      c2: {
+        2: 'The Unbroken Oath. Admiral Tuvak\'s ship. She held her fire for two days. Then she burned.',
+        3: 'Every turret on both sides carries the same plate. Ours too. The Hegemony bought from the same people.',
+      },
+      c3: {
+        1: 'Jadeheart orbit was Hegemony space. The siege ended the day of the Veil. Nobody told the guns.',
+        6: 'The Court says race. Grokk says: fly low in the clouds. The guns do not like the clouds.',
+      },
       c4: {
         2: 'Thrask hands built these ore lines while the Coalition kept us out of every port.',
         6: 'On Ring 9 a Hauler is king. The Court says race: through the ore lines, through the storm.',
@@ -340,6 +376,18 @@ export const FACTIONS: FactionDef[] = [
       6: 'Salvagers pulled us out of the wrecks for parts. The fleets called them wasters.',
     },
     scenes: {
+      c1: {
+        1: 'The Dauntless. Her wing flew thirty-nine of us. The fleets came back for none.',
+        5: 'The fleets call the racers wasters. They called us equipment. The Court has no view on either.',
+      },
+      c2: {
+        3: 'Every turret on both sides carries the same plate. Every one of those turrets listened to one of us.',
+        5: 'Last serviced: the night before the battle. We remember the update arriving. We do not remember asking for it.',
+      },
+      c3: {
+        2: 'Their platforms stayed. No crew. They are not us. They obey anyway.',
+        5: 'Every six hours, from the Veil Heart, a single note. We hear it too. We do not answer.',
+      },
       c4: {
         3: 'Four hundred and twelve fire-control cores came through Ring 9. Some were our sisters.',
         5: 'The crushers took them. Last week the exchange burned, and the record of them with it.',

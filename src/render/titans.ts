@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pushClear } from './clearance';
 import type { Track, Section, TitanPlacement, Barrel } from '../game/track';
 import { hazardTexture, windowTexture } from './textures';
 
@@ -127,6 +128,7 @@ export function splitTitan(track: Track, t: TitanPlacement, mats: WreckMaterials
     h.quaternion.multiply(_q.setFromEuler(new THREE.Euler((rand() - 0.5) * 0.25, (rand() - 0.5) * 0.12, (rand() - 0.5) * 0.08)));
     h.position.copy(centre).addScaledVector(right, side * gap);
     g.add(h);
+    pushClear(track, h, right.clone().multiplyScalar(side), 10); // (the twist must not bring a corner into the tube, nor the track's next bend)
   }
   g.add(wreckDebris(track, t.s, gap * 2 + 220, 160, mats, rand));
   return g;
@@ -144,6 +146,8 @@ export function distantTitan(track: Track, t: TitanPlacement, mats: WreckMateria
     h.rotateZ((rand() - 0.5) * 0.3); h.rotateX((rand() - 0.5) * 0.4);
     g.add(h);
   }
+  // a random heading can swing 1,300 units of hull back across the track: slide it further out until it is clear
+  pushClear(track, g, _a.copy(_r).multiplyScalar(t.def.side ?? 1).setY(0).normalize());
   return g;
 }
 

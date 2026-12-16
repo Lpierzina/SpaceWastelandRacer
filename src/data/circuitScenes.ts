@@ -8,6 +8,45 @@ import type { Caption } from './cutsceneScript';
 export interface CircuitScene { circuit: string; title: string; length: number; captions: Caption[] }
 
 export const CIRCUIT_SCENES: Record<string, CircuitScene> = {
+  c1: {
+    circuit: 'c1', title: 'The Claim', length: 36.4,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'THE VEIL GRAVEYARD · LYRA NEBULA', big: true },
+      { t0: 4.8, t1: 9.0, text: 'Twelve years on, the Dauntless still lies where she broke.' },
+      { t0: 9.4, t1: 13.6, text: 'Each fleet says the wreckage belongs to the other, so neither has to pay to clear it.' },
+      { t0: 14.0, t1: 18.2, text: 'So the Veil Court sits aboard an old tug, the Patience, and keeps one rule.' },
+      { t0: 18.6, t1: 22.9, text: 'Ruling 1-001: the first ship to reach a wreck owns it. Two at once? They race for it.' },
+      { t0: 23.4, t1: 27.8, text: 'The fleets call the racers wasters. The Court has no view on the matter.' },
+      { t0: 28.2, t1: 32.5, text: 'No fleet, no sponsor, no money. The Open Qualifier is free.' },
+      { t0: 32.9, t1: 36.2, text: 'CIRCUIT 01 · THE OPEN QUALIFIER', big: true },
+    ],
+  },
+  c2: {
+    circuit: 'c2', title: 'Names on the Hulls', length: 38.4,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'TITAN\'S FALL · AURUM DRIFT', big: true },
+      { t0: 4.8, t1: 9.0, text: 'Where the capital ships went down. Twelve years of gold dust has settled on them.' },
+      { t0: 9.4, t1: 13.6, text: 'The Sovereign. The Unbroken Oath. Wasters fly around the ones with names.' },
+      { t0: 14.0, t1: 18.2, text: 'Every turret on both sides carries the same maintenance plate.' },
+      { t0: 18.6, t1: 22.9, text: 'Installed and serviced by Halcyon Drive Systems.' },
+      { t0: 23.4, t1: 27.8, text: 'Last serviced: the night before the battle.' },
+      { t0: 28.2, t1: 33.4, text: 'The course runs under the Sovereign\'s gun deck and out through her hangar.' },
+      { t0: 33.8, t1: 38.2, text: 'CIRCUIT 02 · TITAN\'S FALL', big: true },
+    ],
+  },
+  c3: {
+    circuit: 'c3', title: 'Standing Order', length: 38.4,
+    captions: [
+      { t0: 0.8, t1: 4.4, text: 'JADEHEART · GAS GIANT ORBIT', big: true },
+      { t0: 4.8, t1: 9.0, text: 'The siege of Jadeheart ended the day of the Veil. Both fleets went home.' },
+      { t0: 9.4, t1: 13.6, text: 'Their defence platforms stayed. No crew aboard in twelve years.' },
+      { t0: 14.0, t1: 18.2, text: 'They still fire on anything that moves.' },
+      { t0: 18.6, t1: 22.9, text: 'Every battery answers to the same standing order. Nobody has ever cancelled it.' },
+      { t0: 23.4, t1: 27.8, text: 'Every six hours, from the Veil Heart, comes a single note. The batteries listen.' },
+      { t0: 28.2, t1: 33.4, text: 'The Court says race: through the crossfire, under the guns, along the rings.' },
+      { t0: 33.8, t1: 38.2, text: 'CIRCUIT 03 · JADEHEART SIEGE', big: true },
+    ],
+  },
   c4: {
     circuit: 'c4', title: 'Ring Nine', length: 36.4,
     captions: [

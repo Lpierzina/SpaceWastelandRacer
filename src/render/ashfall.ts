@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fitOutside } from './clearance';
 import { Track, type Belt, type Crusher, type Section } from '../game/track';
 import { frameQuat } from './titans';
 import { bannerTexture, hazardTexture, windowTexture } from './textures';
@@ -339,8 +340,10 @@ export function beltRocks(track: Track, count: number, glow: THREE.Texture, rand
   const col = new THREE.Color(), rock = ROCK_COLORS;
   const rigs: number[] = [];
   for (let i = 0; i < count; i++) {
-    const s = rand() * track.length, a = rand() * Math.PI * 2, d = R + 260 + Math.pow(rand(), 1.4) * 2400, size = 30 + Math.pow(rand(), 2) * 260 * (0.5 + d / 2600);
+    const s = rand() * track.length, a = rand() * Math.PI * 2, d = R + 260 + Math.pow(rand(), 1.4) * 2400;
     track.toWorld(s, Math.cos(a) * d, Math.sin(a) * d * 0.7, _p);
+    // big rocks: none reaching into the tube, here or where the track loops back past (a lumpyRock reaches 1.75 at its largest scale)
+    const size = Math.min(30 + Math.pow(rand(), 2) * 260 * (0.5 + d / 2600), fitOutside(track, _p, 1e4, 20) / 1.75);
     _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
     mesh.setMatrixAt(i, _m.compose(_p, _q, _s.set(size * (0.8 + rand() * 0.5), size * (0.6 + rand() * 0.4), size * (0.8 + rand() * 0.5))));
     mesh.setColorAt(i, col.setHex(rock[Math.floor(rand() * rock.length)]));

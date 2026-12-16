@@ -28,6 +28,10 @@ import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
 import { EngineEar } from './render/engineEar';
 import { BeltCutscene } from './render/beltCutscene';
+import { GraveyardCutscene } from './render/graveyardCutscene';
+import { TitansCutscene } from './render/titansCutscene';
+import { JadeheartCutscene } from './render/jadeheartCutscene';
+import type { SkyId } from './render/sky';
 import { CorvaneCutscene } from './render/corvaneCutscene';
 import { HalcyonCutscene } from './render/halcyonCutscene';
 import { ChoirCutscene } from './render/choirCutscene';
@@ -435,9 +439,11 @@ class App implements AppApi {
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
   playCircuitScene(circuit: string, done: () => void) {
     if (!sceneFor(circuit)) { done(); return; }
-    const { sky, env } = this.view.backdrop(circuit === 'c10' ? 9 : circuit === 'c9' ? 8 : circuit === 'c8' ? 7 : circuit === 'c7' ? 6 : circuit === 'c6' ? 5 : circuit === 'c5' ? 4 : 3);
+    // each circuit's own sky: the circuit number less one (c1 the Veil Graveyard's nebula ... c10 the Veil Heart)
+    const { sky, env } = this.view.backdrop((Number(circuit.slice(1)) - 1) as SkyId);
     const q = this.view.quality, glow = this.view.glowTexture;
-    const cs = circuit === 'c10' ? new VeilHeartCutscene(glow, sky, env, q) : circuit === 'c9' ? new HalcyonCutscene(glow, sky, env, q) : circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
+    const cs = circuit === 'c1' ? new GraveyardCutscene(glow, sky, env, q) : circuit === 'c2' ? new TitansCutscene(glow, sky, env, q) : circuit === 'c3' ? new JadeheartCutscene(glow, sky, env, q) :
+      circuit === 'c10' ? new VeilHeartCutscene(glow, sky, env, q) : circuit === 'c9' ? new HalcyonCutscene(glow, sky, env, q) : circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
     const seen = this.save.campaign.scenes;
     this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }

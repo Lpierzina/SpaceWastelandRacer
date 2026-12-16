@@ -7,6 +7,7 @@ import { windowTexture } from './textures';
 import { capitalMaterials, coalitionCapital, thraskCapital, type CapitalMats } from './capitalShips';
 import { FACTIONS } from './battle';
 import { choirMaterials, gunBattery, interceptorGeometry, type ChoirMaterials } from './choir';
+import { fitOutside } from './clearance';
 
 /**
  * The Veil Heart: the centre of the battlefield at Lyra's Veil, where the first shot was fired. A violet core pulses at
@@ -124,8 +125,11 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
     // keep the racing line clear of scenery (the track has its own debris)
     let best = 1e9; for (let k = 0; k < 24; k++) best = Math.min(best, track.toWorld(k / 24 * track.length, 0, 0, _p2).distanceTo(_p));
     if (best < 260) _p.y += (_p.y >= H.y ? 1 : -1) * 320;
+    // the lap winds about the Heart, so check it whole: lift a piece off the course, and shrink what still won't fit
+    for (let k = 0; k < 4 && fitOutside(track, _p, size * 0.65) < size * 0.65; k++) _p.y += (_p.y >= H.y ? 1 : -1) * 200;
+    const fit = Math.min(size, fitOutside(track, _p, size * 0.65) / 0.65);
     _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
-    chunks.setMatrixAt(i, _m.compose(_p, _q, _s.set(size, size, size)));
+    chunks.setMatrixAt(i, _m.compose(_p, _q, _s.set(fit, fit, fit)));
     chunks.setColorAt(i, col.setHex(tones[Math.floor(rand() * tones.length)]));
   }
   const nDust = low ? 5000 : 16000, dust = new Float32Array(nDust * 3);

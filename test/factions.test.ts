@@ -52,8 +52,8 @@ describe('factions', () => {
     }
   });
 
-  it('circuit cut-scenes: built circuits only, captions in order inside the scene, each people\'s own lines', () => {
-    expect(Object.keys(CIRCUIT_SCENES)).toContain('c4');
+  it('circuit cut-scenes: every circuit opens with one, captions in order inside the scene, each people\'s own lines', () => {
+    for (const c of CIRCUITS) expect(CIRCUIT_SCENES[c.id]?.circuit, c.id).toBe(c.id);
     for (const sc of Object.values(CIRCUIT_SCENES)) {
       expect(CIRCUITS.find(c => c.id === sc.circuit)?.track).toBeTruthy();
       sc.captions.forEach((c, i) => {

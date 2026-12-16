@@ -323,6 +323,36 @@ export class Track {
     return out.addScaledVector(r, x).addScaledVector(u, y);
   }
 
+  private clearGrid: Map<string, number[]> | null = null;
+  private static readonly CLEAR_CELL = 128;
+  /**
+   * How far a world point is from the centreline, anywhere round the lap (to within a unit or two): set dressing uses
+   * it to stay out of the tube, which ships may fly anywhere inside. Looks no further than `within` (returns `within`
+   * when nothing is closer), which keeps it quick for the small things placed near the track by the thousand.
+   */
+  clearance(p: Vector3, within = Infinity): number {
+    const P = this.P, n = this.count, C = Track.CLEAR_CELL;
+    let best = within * within;
+    if (within > C * 3) { // big things: every sample
+      for (let i = 0; i < n; i++) { const dx = p.x - P[i * 3], dy = p.y - P[i * 3 + 1], dz = p.z - P[i * 3 + 2], d = dx * dx + dy * dy + dz * dz; if (d < best) best = d; }
+      return Math.sqrt(best);
+    }
+    if (!this.clearGrid) {
+      const g = new Map<string, number[]>();
+      for (let i = 0; i < n; i++) {
+        const k = `${Math.floor(P[i * 3] / C)},${Math.floor(P[i * 3 + 1] / C)},${Math.floor(P[i * 3 + 2] / C)}`;
+        let a = g.get(k); if (!a) g.set(k, a = []); a.push(i);
+      }
+      this.clearGrid = g;
+    }
+    const cx = Math.floor(p.x / C), cy = Math.floor(p.y / C), cz = Math.floor(p.z / C), m = Math.ceil(within / C);
+    for (let a = -m; a <= m; a++) for (let b = -m; b <= m; b++) for (let c = -m; c <= m; c++) {
+      const l = this.clearGrid.get(`${cx + a},${cy + b},${cz + c}`); if (!l) continue;
+      for (const i of l) { const dx = p.x - P[i * 3], dy = p.y - P[i * 3 + 1], dz = p.z - P[i * 3 + 2], d = dx * dx + dy * dy + dz * dz; if (d < best) best = d; }
+    }
+    return Math.sqrt(best);
+  }
+
   sectionAt(s: number): Section | null {
     const w = this.wrap(s);
     for (const sec of this.sections) if (w >= sec.s0 && w <= sec.s1) return sec;
@@ -914,6 +944,8 @@ export class Track {
           if (Math.abs(a) < OPEN) continue;
           this.obstacles.push({ id: id++, s, x: Math.cos(a) * r, y: Math.sin(a) * r, r: HIT_R, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, door });
         }
+        // the opening's two edges exactly where they are drawn (the grid's nearest cells can sit a few degrees short of them)
+        for (const side of [-1, 1]) { const a = side * (OPEN + 0.8 * HIT_R / r); this.obstacles.push({ id: id++, s, x: Math.cos(a) * r, y: Math.sin(a) * r, r: HIT_R, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group, door }); }
       }
       // the iris's leaves: solid only while it is shut
       const leaf = (x: number, y: number, r: number) => this.obstacles.push({ id: id++, s, x, y, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: group + 50000, door, pulse: irisPulse });
@@ -941,6 +973,8 @@ export class Track {
         this.plates.push(p);
         for (let t = -half; t <= half; t += 7) // the front edge
           this.obstacles.push({ id: id++, s: s + 1, x: c * d - sn * t, y: sn * d + c * t, r: 4, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 700000 + p.id });
+        for (let t = d + 6; t < R; t += 6) // the bracket holding it up, out to the wall on the sunward side
+          this.obstacles.push({ id: id++, s: s + l / 2, x: c * t, y: sn * t, r: 4.5, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 700000 + p.id });
         s += l + 100 + rand() * 60;
       }
     }
@@ -977,6 +1011,12 @@ export class Track {
             const part = (px: number, py: number, r: number) => this.obstacles.push({ id: id++, s: ic.s, x: px, y: py, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group });
             part(x, y, 6.5);
             for (const w of [-1, 1]) { part(x + ca * 9 * w, y + sa * 9 * w, 4); part(x + ca * 15 * w, y + sa * 15 * w, 3); }
+            // nose to tail it is 32 long (a needle nose toward you, at ic.s - 18; engines at ic.s + 8 to + 15) and its wings
+            // sweep back to the tail (tips at ic.s + 9 to + 12): spheres for the engines and along the swept wings, behind
+            // the body, so none of it can be flown through (the body is still what you meet first)
+            const along = (ds: number, px: number, py: number, r: number) => this.obstacles.push({ id: id++, s: ic.s + ds, x: px, y: py, r, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group });
+            along(10, x, y, 4.6);
+            for (const w of [-1, 1]) { along(8, x + ca * 9 * w, y + sa * 9 * w, 4); along(10, x + ca * 14 * w, y + sa * 14 * w, 3.4); }
           }
         }
       }
@@ -1038,8 +1078,12 @@ export class Track {
           const g: Gantry = { id: this.gantries.length, s, y, span: R * (0.42 + rand() * 0.14), w, h, period: 4.6 + rand() * 1.8, phase: rand() * 6, load: engine ? 'engine' : 'hull' };
           this.gantries.push(g);
           const group = 1000000 + g.id;
-          for (let gx = -w + 4; gx <= w - 4 + 0.1; gx += (2 * w - 8) / Math.ceil((2 * w - 8) / 7)) for (let gy = -h + 4; gy <= h - 4 + 0.1; gy += Math.max(1, (2 * h - 8) / Math.ceil((2 * h - 8) / 7)))
-            this.obstacles.push(hidden(s, gx, gy, 5, group, { gantry: g }));
+          // the load is thick down the line too (an engine is round, a hull section 16 deep): layers before and after the middle one
+          for (const ds of engine ? [-12, -8, 0, 8, 12] : [-4, 0, 4])
+            for (let gx = -w + 4; gx <= w - 4 + 0.1; gx += (2 * w - 8) / Math.ceil((2 * w - 8) / 7)) for (let gy = -h + 4; gy <= h - 4 + 0.1; gy += Math.max(1, (2 * h - 8) / Math.ceil((2 * h - 8) / 7))) {
+              if (engine && Math.abs(gy) > (Math.abs(ds) > 10 ? 4 : ds ? 8 : h)) continue; // the engine's round: thinner off its middle, out to its rim
+              this.obstacles.push(hidden(s + ds, gx, gy, 5, group, { gantry: g }));
+            }
           for (const cx of [-w * 0.6, w * 0.6]) for (let cy = h + 4; y + cy < R + 6; cy += 7) this.obstacles.push(hidden(s, cx, cy, 2.4, group, { gantry: g }));
         }
       }
@@ -1064,7 +1108,10 @@ export class Track {
           const e: TestEngine = { id: this.engines.length, s, x: Math.cos(a) * rr, y: Math.sin(a) * rr, len: Math.min(430, sec.s1 + 120 - s),
             pulse: { period: 5.4, on: 2.4, warn: 1.1, phase: 5.4 - i * 0.6 } }; // they light in sequence down the row
           this.engines.push(e);
-          for (const ds of [0, -16, -32]) this.obstacles.push(hidden(s + ds, e.x, e.y, 12, 1200000 + e.id));
+          // the engine: a body 46 long behind the nozzle and the bell in front; then its test stand's two struts out to the wall
+          for (let ds = 8; ds >= -44; ds -= 8) this.obstacles.push(hidden(s + ds, e.x, e.y, 12, 1200000 + e.id));
+          const er = Math.hypot(e.x, e.y), ux = e.x / er, uy = e.y / er;
+          for (const ds of [-10, -36]) for (let r0 = er + 14; r0 < R; r0 += 6) this.obstacles.push(hidden(s + ds, ux * r0, uy * r0, 3, 1200000 + e.id));
         }
       }
       if (sec.kind === 'launch') this.launches.push({ id: this.launches.length, s0: sec.s0, s1: sec.s1, phase: rand() * 16 });
@@ -1107,8 +1154,12 @@ export class Track {
           const [lx, ly] = this.gateOffset(s, false), a = rand() * Math.PI * 2, rr = R * (0.38 + rand() * 0.16);
           let x = Math.cos(a) * rr, y = Math.sin(a) * rr;
           if (Math.hypot(x - lx, y - ly) < 24) { x = -x; y = -y; }
-          if (this.slabs.some(w => Math.abs(this.delta(w.s, s)) < 220 && Math.abs(angleFrom(a, w.angle - Math.PI) - w.angle) < 0.9)) continue;
-          this.anchors.push({ id: this.anchors.length, s, x, y, ax: Math.cos(a) * (R + 6), ay: Math.sin(a) * (R + 6) });
+          if (this.slabs.some(w => Math.abs(this.delta(w.s, s)) < 220 && Math.abs(angleFrom(Math.atan2(y, x), w.angle - Math.PI) - w.angle) < 0.9)) continue;
+          // the spar runs straight out of the nearest wall (when the tip was flipped across the line, so is the spar)
+          const ux = x / rr, uy = y / rr, group = 1400000 + this.anchors.length;
+          this.anchors.push({ id: this.anchors.length, s, x, y, ax: ux * (R + 6), ay: uy * (R + 6) });
+          // the spar itself is solid from the wall in; the last stretch and the hook ring stay clear (a Tow Hook reels you at the tip)
+          for (let r0 = R - 2; r0 > rr + 12; r0 -= 7) this.obstacles.push(hidden(s, ux * r0, uy * r0, 3.5, group));
         }
       }
       if (sec.kind === 'defense' || sec.kind === 'firstShot') {
@@ -1249,6 +1300,14 @@ export class Track {
                   if (Math.hypot(x - hx, y - hy) < hr + 5) continue;
                   this.obstacles.push({ id: id++, s, x, y, r: 5, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 800000 + bh.id });
                 }
+              }
+              // and a close ring round the hole itself, so its rim is solid all the way round (the grid alone leaves gaps)
+              const nh = Math.ceil(2 * Math.PI * (hr + 5) / 5);
+              for (let i = 0; i < nh; i++) {
+                const a = i / nh * Math.PI * 2, x = hx + Math.cos(a) * (hr + 5), y = hy + Math.sin(a) * (hr + 5), r = Math.hypot(x, y);
+                let ang = Math.atan2(y, x) - rt.a0; ang = ((ang % TAU) + TAU) % TAU;
+                if (r > R + 4 || r < FORK.hub || ang > span) continue; // outside the route: the walls and the tube have it
+                this.obstacles.push({ id: id++, s, x, y, r: 4, kind: 'girder', small: false, ax: 0, ay: 0, freq: 0, phase: 0, spin: 0, hidden: true, group: 800000 + bh.id });
               }
             }
             break;
