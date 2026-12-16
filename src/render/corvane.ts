@@ -199,7 +199,7 @@ export function tractorField(track: Track, sec: Section, tractors: Tractor[], ma
   const items: { t: Tractor; beam: THREE.MeshBasicMaterial; core: THREE.MeshBasicMaterial; glow: THREE.Sprite }[] = [];
   for (const t of tractors) {
     const f = atTrack(track, t.s);
-    const em = new THREE.Group(); em.position.set(Math.cos(t.angle) * (R + 2), Math.sin(t.angle) * (R + 2), 0); em.rotation.z = t.angle - Math.PI / 2; f.add(em);
+    const em = new THREE.Group(); em.position.set(Math.cos(t.angle) * (R + 2), Math.sin(t.angle) * (R + 2), 0); em.rotation.z = t.angle + Math.PI / 2; f.add(em);
     // the emitter (local +Y points into the tube)
     const dish = new THREE.Mesh(new THREE.CylinderGeometry(16, 7, 10, 20, 1, true), mats.panel); dish.position.y = -2; em.add(dish);
     em.add(box(40, 10, 40, mats.dark, 0, -10, 0));

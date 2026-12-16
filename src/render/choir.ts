@@ -261,7 +261,7 @@ export function hollowCathedral(track: Track, sec: Section, columns: Barrel[], a
  */
 export function choirRings(track: Track, ch: ChoirChannel, mats: ChoirMaterials, glow: THREE.Texture, low: boolean): SetPiece {
   const g = new THREE.Group(), R = track.def.radius;
-  const hoopGeo = new THREE.TorusGeometry(ch.r, 1.1, 6, 40), outerGeo = new THREE.TorusGeometry(R + 14, 6, 6, 40), midGeo = new THREE.TorusGeometry(R * 0.66, 0.9, 4, 40, Math.PI * 1.5);
+  const hoopGeo = new THREE.TorusGeometry(ch.r, 1.1, 6, 40), outerGeo = new THREE.TorusGeometry(R + 14, 6, 6, 40), midGeo = new THREE.TorusGeometry(R + 3, 0.9, 4, 40, Math.PI * 1.5); // (on the wall: nothing in the tube that isn't solid)
   type RingFx = { s: number; hoop: THREE.Mesh; glowS: THREE.Sprite[] };
   const rings: RingFx[] = [];
   for (const s of ch.rings) {

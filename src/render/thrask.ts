@@ -74,8 +74,8 @@ const points = (pos: number[], color: number, size: number, glow: THREE.Texture,
  * entry, and each route's own dressing (crane gantries, the Skim's haze, the hall's arches).
  */
 export function forkPiece(track: Track, f: Fork, stones: Obstacle[], mats: ThraskMaterials, glow: THREE.Texture, low: boolean): SetPiece {
-  const g = new THREE.Group(), R = track.def.radius, H = FORK.hub, W = FORK.wall, step = 24;
-  const n = Math.ceil((f.s1 - f.s0) / step);
+  const g = new THREE.Group(), R = track.def.radius, H = FORK.hub, W = FORK.wall;
+  const n = Math.ceil((f.s1 - f.s0) / 24), step = (f.s1 - f.s0) / n; // pieces end where the fork does: no wall past its collision
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const walls = new THREE.InstancedMesh(unit, mats.wall, n * f.dividers.length);
   const radial = R + 8 - H, rMid = H + radial / 2;
@@ -86,7 +86,7 @@ export function forkPiece(track: Track, f: Fork, stones: Obstacle[], mats: Thras
     for (let i = 0; i < n; i++) {
       const s = f.s0 + (i + 0.5) * step;
       track.toWorld(s, ca * rMid, sa * rMid, _p); frameQuat(track, s, _q).multiply(_q2.setFromAxisAngle(Z, a));
-      walls.setMatrixAt(k++, _m.compose(_p, _q, _s.set(radial, W * 2, step + 1)));
+      walls.setMatrixAt(k++, _m.compose(_p, _q, _s.set(radial, W * 2, step + (i && i < n - 1 ? 1 : 0)))); // overlap between pieces, not past the ends
       if (i % 2 === 0) for (const side of [-1, 1]) for (const rr of [H + 14, rMid, R - 6]) {
         const px = ca * rr - sa * side * (W + 0.4), py = sa * rr + ca * side * (W + 0.4);
         track.toWorld(s, px, py, _p); lights.push(_p.x, _p.y, _p.z);
@@ -98,7 +98,7 @@ export function forkPiece(track: Track, f: Fork, stones: Obstacle[], mats: Thras
   // the central column
   const colGeo = new THREE.CylinderGeometry(H, H, 1, 12); colGeo.rotateX(Math.PI / 2);
   const column = new THREE.InstancedMesh(colGeo, mats.dark, n);
-  for (let i = 0; i < n; i++) { const s = f.s0 + (i + 0.5) * step; track.toWorld(s, 0, 0, _p); frameQuat(track, s, _q); column.setMatrixAt(i, _m.compose(_p, _q, _s.set(1, 1, step + 1))); }
+  for (let i = 0; i < n; i++) { const s = f.s0 + (i + 0.5) * step; track.toWorld(s, 0, 0, _p); frameQuat(track, s, _q); column.setMatrixAt(i, _m.compose(_p, _q, _s.set(1, 1, step + (i && i < n - 1 ? 1 : 0)))); }
   g.add(column);
   // noses: a hazard-striped cap on each wall and the column, with amber beacons that blink
   const beacons: THREE.Sprite[] = [];
@@ -149,7 +149,7 @@ function routeDressing(track: Track, f: Fork, rt: Route, stones: Obstacle[], mat
     const stoneGeo = new THREE.BoxGeometry(1, 1, 1);
     for (const o of stones) {
       if (o.s < f.s0 || o.s > f.s1 || Track.routeAt(f, o.x, o.y) !== rt) continue;
-      const st = atTrack(track, o.s, o.x, o.y); st.rotation.z = Math.atan2(o.y, o.x) - Math.PI / 2; g.add(st);
+      const st = atTrack(track, o.s, o.x, o.y); st.rotateZ(Math.atan2(o.y, o.x) - Math.PI / 2); g.add(st);
       const slab = new THREE.Mesh(stoneGeo, mats.stone); slab.scale.set(o.r * 0.9, o.r * 2.2, o.r * 0.6); st.add(slab);
       const top = new THREE.Mesh(new THREE.ConeGeometry(o.r * 0.68, o.r * 0.6, 4), mats.dark); top.position.y = o.r * 1.4; top.rotation.y = Math.PI / 4; st.add(top);
       const l = glowSprite(glow, 0xffc060, o.r * 3, 0.5); l.position.y = -o.r * 1.3; st.add(l);
@@ -159,7 +159,7 @@ function routeDressing(track: Track, f: Fork, rt: Route, stones: Obstacle[], mat
     // Crane Alley: a gantry along the route outside the tube, with arms out over the swinging loads
     const a = rt.mid, gx = Math.cos(a) * (R + 26), gy = Math.sin(a) * (R + 26);
     for (let s = f.s0 + 20; s < f.s1; s += 60) {
-      const seg = atTrack(track, s, gx, gy); seg.rotation.z = a; g.add(seg);
+      const seg = atTrack(track, s, gx, gy); seg.rotateZ(a); g.add(seg);
       seg.add(box(10, 10, 62, mats.hazard));
       if (Math.floor((s - f.s0) / 60) % 2 === 0) { seg.add(box(18, 6, 6, mats.dark, -14, 0, 0)); const l = glowSprite(glow, AMBER, 12, 0.9); l.position.set(-24, 0, 0); seg.add(l); }
     }

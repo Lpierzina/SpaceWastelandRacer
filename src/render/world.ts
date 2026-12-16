@@ -7,6 +7,7 @@ import { bannerTexture, checkerTexture, flagTexture, windowTexture } from './tex
 import { THEMES, type ThemePalette } from './themes';
 import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
 import { disposeTree } from './dispose';
+import { fitOutside } from './clearance';
 import { anchorage, blastDoors, catapult, corvaneMaterials, dockingSpines, mooredFleet, tractorField, PINK, type CorvaneMaterials } from './corvane';
 import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
 import type { Crusher } from '../game/track';
@@ -162,7 +163,8 @@ export class World {
     const amber = new THREE.Color(0xffc23a), red = new THREE.Color(0xff3a3a);
     spots.forEach((p, i) => {
       // on the outside wall, facing back up the track, local X turned to point the way the bend goes
-      tr.toWorld(p.s, -p.dx * (R + 3), -p.dy * (R + 3), _p);
+      // (centred far enough out that the whole 30-wide board stands beyond the wall: it is not solid)
+      tr.toWorld(p.s, -p.dx * (R + 19), -p.dy * (R + 19), _p);
       frameQuat(tr, p.s, _q).multiply(_q2.setFromAxisAngle(_axis.set(0, 0, 1), Math.atan2(p.dy, p.dx)));
       mesh.setMatrixAt(i, _m.compose(_p, _q, _s.setScalar(1)));
       mesh.setColorAt(i, p.level === 3 ? red : amber);
@@ -370,7 +372,9 @@ export class World {
       const s = rand() * tr.length; const dense = tr.sectionAt(s)?.kind === 'shards';
       const a = rand() * Math.PI * 2, d = R + 12 + Math.pow(rand(), dense ? 3 : 1.6) * (dense ? 300 : 700);
       tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, _p);
-      const size = (plate ? 3 : 1.5) + Math.pow(rand(), 3) * (plate ? 40 : 28) * (d / 300 + 0.4);
+      let size = (plate ? 3 : 1.5) + Math.pow(rand(), 3) * (plate ? 40 : 28) * (d / 300 + 0.4);
+      // never into the tube (here, or where the track comes back past): ships fly anywhere inside it, and nothing here is solid
+      size = Math.min(size, fitOutside(tr, _p, size * (plate ? 0.85 : 1.3)) / (plate ? 0.85 : 1.3));
       _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       _s.set(size * (0.7 + rand() * 0.6), size * (0.6 + rand() * 0.5), size * (0.7 + rand() * 0.6));
       mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
@@ -719,7 +723,7 @@ export class World {
       let x = 0, y = 0;
       do { x = (rand() - 0.5) * 1500; y = (rand() - 0.5) * 34 - 12; } while (Math.hypot(x, y) < R + 8);
       tr.toWorld(s, x, y, _p);
-      const k = 0.8 + Math.pow(rand(), 4) * 22 * (0.4 + Math.abs(x) / 600);
+      const k = Math.min(0.8 + Math.pow(rand(), 4) * 22 * (0.4 + Math.abs(x) / 600), fitOutside(tr, _p, 60) / 1.3);
       _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       mesh.setMatrixAt(i, _m.compose(_p, _q, _s.set(k * (0.7 + rand() * 0.6), k * (0.6 + rand() * 0.4), k * (0.7 + rand() * 0.6))));
       mesh.setColorAt(i, col.setHex(ice[Math.floor(rand() * ice.length)]));
