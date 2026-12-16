@@ -72,7 +72,7 @@ export interface MissionDef {
   ship?: ShipKind;
   /** the ship is lent for this mission; without it, you need your own */
   loaner?: boolean;
-  /** credits, and parts installed free (the next tier of each line; a maxed line pays cash instead) */
+  /** credits, and parts installed free (the next mark of each line if it is in stock, else its price in cash; a maxed line pays cash) */
   reward: { credits: number; part?: PartCategory; parts?: PartCategory[] };
   /** Wreck Log entry unlocked on completion */
   log: string;

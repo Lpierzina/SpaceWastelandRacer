@@ -1,10 +1,10 @@
-import type { PartCategory } from '../data/parts';
+import { PART_MARKS, type PartCategory } from '../data/parts';
 import type { Difficulty } from '../game/difficulty';
 import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -192,6 +192,12 @@ export function migrate(raw: unknown): SaveData {
   backfill('grandTour', Object.keys(out.bestLaps));
   const won = Object.entries(WIN_ACCOMPLISHMENTS).filter(([, id]) => acc[id]?.done).map(([t]) => t);
   backfill('tenForTen', won); backfill('podiumTour', won);
+  // saves before v8 had three tiers per part line (+1, +2, +3); now ten marks of +0.4: keep at least the stats they had
+  const V8_MARK = [0, 3, 5, 8];
+  for (const cat of Object.keys(out.owned) as PartCategory[]) {
+    const t = Math.max(0, Math.floor(Number(out.owned[cat]) || 0));
+    out.owned[cat] = Math.min(PART_MARKS, (Number(r.version) || 0) < 8 ? V8_MARK[Math.min(3, t)] : t);
+  }
   // saves from before race speed existed fly at the new default (standard); anything unknown does too
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;

@@ -15,6 +15,7 @@ export function shipImg(kind: ShipKind): string {
 export function statBars(s: Stats, next?: Stats): string {
   return STAT_KEYS.map(([k, l]) => {
     const now = Math.min(13, s[k]), nx = next ? Math.min(13, next[k]) : now;
-    return `<div class="stat"><span>${l} ${now}${nx > now ? ` → ${nx}` : ''}</span><div class="bar">${nx > now ? `<i class="next" style="width:${nx / 13 * 100}%"></i>` : ''}<i style="width:${now / 13 * 100}%"></i></div></div>`;
+    const f = (v: number) => String(Math.round(v * 10) / 10);
+    return `<div class="stat"><span>${l} ${f(now)}${nx > now ? ` → ${f(nx)}` : ''}</span><div class="bar">${nx > now ? `<i class="next" style="width:${nx / 13 * 100}%"></i>` : ''}<i style="width:${now / 13 * 100}%"></i></div></div>`;
   }).join('');
 }

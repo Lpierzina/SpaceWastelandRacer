@@ -6,7 +6,7 @@ import { partLine } from '../data/parts';
 import { anyRacer } from '../data/rivals';
 import type { SaveData } from '../core/save';
 import { trackById } from '../data/tracks';
-import { MAXED_PART_CREDITS, installParts } from './economy';
+import { MAXED_PART_CREDITS, installParts, partStock } from './economy';
 
 /** Everything the campaign needs to know about one finished race. */
 export interface RunSummary {
@@ -233,6 +233,8 @@ export interface MissionOutcome {
   /** the part installed for free, if any (name of the tier); all of them in `partNames` */
   partName?: string;
   partNames?: string[];
+  /** cash paid instead of parts that were not in stock yet (or lines already maxed) */
+  partCredits?: number;
   log?: LogDef;
   /** this run claimed the circuit; `next` is the circuit that is now for sale (or planned) */
   claimed?: CircuitDef;
@@ -274,14 +276,14 @@ function applyMissionGoals(save: SaveData, m: MissionDef, r: RunSummary): Missio
     const campaign = { ...save.campaign, logs: [...save.campaign.logs, newFactionLog.id], unread: [...save.campaign.unread, newFactionLog.id] };
     return { save: { ...save, campaign }, met, checks, first: false, factionLog: newFactionLog };
   }
-  const inst = installParts(save.owned, rewardParts(m));
+  const inst = installParts(save.owned, rewardParts(m), partStock(save));
   const credits = save.credits + m.reward.credits + inst.credits, owned = inst.owned;
   const partName = inst.names[0], partNames = inst.names;
   const log = logById(m.log);
   const logs = [...save.campaign.logs], unread = [...save.campaign.unread];
   for (const l of [log, newFactionLog]) if (l && !logs.includes(l.id)) { logs.push(l.id); unread.push(l.id); }
   const campaign = { ...save.campaign, done: [...save.campaign.done, m.id], logs, unread };
-  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, partNames, log, factionLog: newFactionLog };
+  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, partNames, partCredits: inst.credits || undefined, log, factionLog: newFactionLog };
   if (m.claim) {
     const c = circuitById(m.circuit)!;
     out.claimed = c; out.next = CIRCUITS.find(n => n.n === c.n + 1);

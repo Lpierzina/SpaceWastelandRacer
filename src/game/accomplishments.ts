@@ -1,4 +1,4 @@
-import { installParts } from './economy';
+import { installParts, partStock } from './economy';
 import { ACCOMPLISHMENTS, CAREER, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { SaveData } from '../core/save';
@@ -113,7 +113,7 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       mp.progress = m.goal;
       mp.done = true;
       credits += m.rewardCredits;
-      if (m.rewardInstall) { const inst = installParts(owned, m.rewardInstall); owned = inst.owned; credits += inst.credits; }
+      if (m.rewardInstall) { const inst = installParts(owned, m.rewardInstall, partStock(save)); owned = inst.owned; credits += inst.credits; }
       if (m.rewardPart && !specials.includes(m.rewardPart)) specials.push(m.rewardPart);
       completed.push(m);
     }

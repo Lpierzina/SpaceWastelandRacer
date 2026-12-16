@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CIRCUITS, LOGS, MISSIONS, circuitById, missionById, missionsIn } from '../src/data/campaign';
 import { anyRacer } from '../src/data/rivals';
 import { RACERS } from '../src/data/racers';
+import { PART_MARKS, partLine } from '../src/data/parts';
 import { TRACKS } from '../src/data/tracks';
 import { defaultSave, type SaveData } from '../src/core/save';
 import { MAXED_PART_CREDITS, applyMission, campaignReach, checkMission, circuitState, enterCircuit, missionOpen, type RunSummary } from '../src/game/campaign';
@@ -111,10 +112,18 @@ describe('missions', () => {
     expect(applyMission(s0, m, run({ salvage: 11 })).save).toBe(s0);
   });
   it('pays cash instead of a part when that line is maxed', () => {
-    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...defaultSave().owned, thrusters: 3 } };
+    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...defaultSave().owned, thrusters: PART_MARKS } };
     const a = applyMission(s0, m, run({ perfectGates: 10 }));
-    expect(a.save.owned.thrusters).toBe(3);
+    expect(a.save.owned.thrusters).toBe(PART_MARKS);
     expect(a.save.credits).toBe(s0.credits + m.reward.credits + MAXED_PART_CREDITS);
+    expect(a.partCredits).toBe(MAXED_PART_CREDITS);
+  });
+  it('pays a part\'s price instead when its next mark is not in stock yet', () => {
+    // circuit 1: only Mk I is in stock, and this pilot already has it
+    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...defaultSave().owned, thrusters: 1 } };
+    const a = applyMission(s0, m, run({ perfectGates: 10 }));
+    expect(a.save.owned.thrusters).toBe(1); expect(a.partNames).toEqual([]);
+    expect(a.save.credits).toBe(s0.credits + m.reward.credits + partLine('thrusters').tiers[1].price);
   });
   it('a claim race reports the circuit claimed and the next one', () => {
     const a = applyMission(defaultSave(), missionById('c1-claim')!, run({ place: 3 }));

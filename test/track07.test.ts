@@ -8,6 +8,7 @@ import { shipStats } from '../src/game/stats';
 import { CIRCUITS, LOGS, MISSIONS, circuitById, missionsIn } from '../src/data/campaign';
 import { applyMission, checkMission, gridFor, rewardParts, rewardText, type RunSummary } from '../src/game/campaign';
 import { applyAccomplishments } from '../src/game/accomplishments';
+import { PART_MARKS, partLine } from '../src/data/parts';
 import { forgePrize, installParts, MAXED_PART_CREDITS, prizeFor } from '../src/game/economy';
 import { defaultSave } from '../src/core/save';
 import { RIVALS } from '../src/data/rivals';
@@ -186,8 +187,8 @@ describe('Circuit 07: Cinder Crown Forge', () => {
     expect(out.save.owned).toMatchObject({ engine: 1, thrusters: 1, boost: 1, armor: 0 });
     expect(out.partNames).toHaveLength(3);
     expect(out.save.credits).toBe(3500);
-    const maxed = applyMission({ ...s0, owned: { ...s0.owned, engine: 3 } }, crown, run({ place: 1 }));
-    expect(maxed.save.owned.engine).toBe(3);
+    const maxed = applyMission({ ...s0, owned: { ...s0.owned, engine: PART_MARKS } }, crown, run({ place: 1 }));
+    expect(maxed.save.owned.engine).toBe(PART_MARKS);
     expect(maxed.save.credits).toBe(3500 + MAXED_PART_CREDITS);
   });
 
@@ -198,8 +199,13 @@ describe('Circuit 07: Cinder Crown Forge', () => {
     expect(forgePrize(owned, 4)).toEqual([]);
     const inst = installParts(owned, forgePrize(owned, 1));
     expect(inst.owned).toMatchObject({ thrusters: 1, boost: 1 }); expect(inst.credits).toBe(0);
-    const full = { engine: 3, thrusters: 3, armor: 3, boost: 3, nanites: 3 };
+    const full = { engine: PART_MARKS, thrusters: PART_MARKS, armor: PART_MARKS, boost: PART_MARKS, nanites: PART_MARKS };
     expect(installParts(full, forgePrize(full, 1)).credits).toBe(MAXED_PART_CREDITS * 2);
+    // only what is in stock: with Mk II the highest, the lines still below it, then cash for the next mark
+    const two = { engine: 2, thrusters: 1, armor: 2, boost: 2, nanites: 2 };
+    expect(forgePrize(two, 1, 2)).toEqual(['thrusters', 'engine']);
+    const paid = installParts(two, forgePrize(two, 1, 2), 2);
+    expect(paid.owned).toMatchObject({ thrusters: 2, engine: 2 }); expect(paid.credits).toBe(partLine('engine').tiers[2].price);
   });
 
   it('iris and flare goals count from the race', () => {

@@ -23,7 +23,7 @@ export interface AccomplishmentDef {
   perRace: boolean;
   rewardCredits: number;
   rewardPart?: string;
-  /** part lines upgraded free on completion (the next tier; a maxed line pays cash instead): the forge pays in parts */
+  /** part lines upgraded free on completion (the next mark if it is in stock, else its price in cash; a maxed line pays cash): the forge pays in parts */
   rewardInstall?: PartCategory[];
   rewardText: string;
 }
