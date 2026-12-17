@@ -2,10 +2,9 @@
 export interface CreditBlock { title: string; lines: string[] }
 
 export const CREDITS: CreditBlock[] = [
-  { title: 'Created by', lines: ['Lpierzina'] },
-  { title: 'Game design, story and direction', lines: ['Lpierzina'] },
-  { title: 'Built with', lines: ['Claude Code'] },
-  { title: 'Engine and tools', lines: ['three.js (MIT licence)', 'Vite and TypeScript', 'Electron, for the desktop build'] },
+  { title: 'Created by', lines: ['Lucas Pierzina'] },
+  { title: 'Game design, story, characters and direction', lines: ['Lucas Pierzina'] },
+  { title: 'Engine and tools', lines: ['three.js (MIT licence)', 'Vite and TypeScript', 'Electron, for the desktop build', 'Claude Code'] },
   { title: 'Music and sound', lines: ['Synthesised live in the browser: every engine, blast and heartbeat is made as you play'] },
   { title: 'Thanks', lines: ['Every pilot who flew the Veil', 'and you, waster'] },
 ];
