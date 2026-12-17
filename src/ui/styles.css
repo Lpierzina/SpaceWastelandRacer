@@ -448,6 +448,40 @@ body.touch .hud .perkline { text-align: center; }
 body.touch .hud .section { top: calc(var(--u) * 11); }
 
 /* ---------------------------------------------------------------- phones and small tablets */
+/* pre-race intro (ui/raceIntro.ts): letterbox, the track strap over the grid, your pilot's card while the camera turns
+   round your ship, the radio briefing in the campaign; all of it clears as the camera drops in behind you */
+#ui .rintro { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; font-family: var(--sans); }
+.rintro::before, .rintro::after { content: ""; position: absolute; left: 0; right: 0; height: 9vh; background: #000; transition: transform .7s cubic-bezier(.6, 0, .4, 1); }
+.rintro::before { top: 0; } .rintro::after { bottom: 0; }
+.rintro[data-phase="2"]::before { transform: translateY(-100%); } .rintro[data-phase="2"]::after { transform: translateY(100%); }
+.rintro > div { position: absolute; transition: opacity .45s ease, transform .55s cubic-bezier(.2, .8, .2, 1); opacity: 0; }
+.ri-strap { left: calc(var(--sal) + var(--u) * 5); bottom: calc(9vh + var(--u) * 4); transform: translateX(calc(var(--u) * -4)); text-shadow: 0 2px 12px #000; }
+.rintro[data-phase="0"] .ri-strap { opacity: 1; transform: none; }
+.ri-strap .k { font-family: var(--mono); font-size: calc(var(--u) * 1.8); letter-spacing: .3em; color: var(--gold); }
+.ri-strap .n { font-weight: 900; font-size: calc(var(--u) * 8); line-height: 1; letter-spacing: .02em; color: #fff; margin: calc(var(--u) * .6) 0; }
+.ri-strap .s { font-size: calc(var(--u) * 2.2); color: var(--text); opacity: .85; }
+.ri-strap .m { font-family: var(--mono); font-size: calc(var(--u) * 1.7); letter-spacing: .2em; color: var(--cyan); margin-top: calc(var(--u) * 1.4); }
+.ri-card { left: calc(var(--sal) + var(--u) * 4); top: 50%; width: calc(var(--u) * 44); transform: translate(calc(var(--u) * -6), -50%);
+  padding: calc(var(--u) * 1.6); border-radius: calc(var(--u) * 1.4); background: var(--panel); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--c) 30%, transparent); }
+.rintro[data-phase="1"] .ri-card { opacity: 1; transform: translate(0, -50%); }
+.ri-card .stage { aspect-ratio: 16 / 10; margin-bottom: calc(var(--u) * 1.2); background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%); }
+.ri-card .who b { display: block; font-weight: 900; font-size: calc(var(--u) * 3.4); color: var(--c); line-height: 1.05; }
+.ri-card .who span { font-family: var(--mono); font-size: calc(var(--u) * 1.5); color: var(--dim); }
+.ri-card .ship { font-weight: 800; font-size: calc(var(--u) * 2.1); margin: calc(var(--u) * 1) 0 calc(var(--u) * .6); }
+.ri-card .ship i { display: block; font-style: normal; font-weight: 400; font-family: var(--mono); font-size: calc(var(--u) * 1.4); color: var(--dim); }
+.ri-card .ab, .ri-card .pk { font-size: calc(var(--u) * 1.55); line-height: 1.4; margin-top: calc(var(--u) * .6); color: var(--text); }
+.ri-card .ab b, .ri-card .pk b { color: var(--c); font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; margin-right: .4em; }
+.ri-radio { right: calc(var(--sar) + var(--u) * 4); bottom: calc(9vh + var(--u) * 3); width: calc(var(--u) * 50); transform: translateX(calc(var(--u) * 6));
+  padding: calc(var(--u) * 1.4); border-radius: calc(var(--u) * 1.2); background: var(--panel); }
+.rintro[data-phase="1"] .ri-radio { opacity: 1; transform: none; transition-delay: .25s; }
+.ri-radio .mn { font-family: var(--mono); font-size: calc(var(--u) * 1.6); letter-spacing: .2em; color: var(--gold); text-transform: uppercase; }
+.ri-radio .spk { margin-top: calc(var(--u) * .8); }
+.ri-radio ul { margin: calc(var(--u) * 1) 0 0; padding-left: 1.2em; font-size: calc(var(--u) * 1.55); color: var(--cyan); }
+.ri-skip { right: calc(var(--sar) + var(--u) * 3); top: calc(9vh + var(--u) * 2); font-family: var(--mono); font-size: calc(var(--u) * 1.5); letter-spacing: .15em; color: var(--dim); }
+.ri-skip b { color: var(--text); }
+.rintro[data-phase="0"] .ri-skip, .rintro[data-phase="1"] .ri-skip { opacity: .85; }
+
 @media (max-width: 820px), (max-height: 520px) {
   .topbar { position: static; order: -1; width: 100%; flex-wrap: wrap; gap: calc(var(--u) * 1); }
   .screen.camp { padding-top: calc(var(--sat) + var(--u) * 2); }
@@ -606,3 +640,15 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .mp-results i { font-family: var(--mono); font-style: normal; color: var(--dim); font-size: calc(var(--u) * 1.6); }
 .mp-results em { font-family: var(--mono); font-style: normal; color: var(--gold); font-size: calc(var(--u) * 2.2); }
 .mp-track { color: var(--cyan); letter-spacing: .1em; }
+/* pre-race intro on a phone: the card along the bottom (the camera keeps your ship in the middle), the briefing up top */
+@media (orientation: portrait) {
+  .ri-strap { right: calc(var(--sar) + var(--u) * 4); } .ri-strap .n { font-size: calc(var(--u) * 6); }
+  .ri-card { left: 4vw; right: 4vw; width: auto; top: auto; bottom: calc(9vh + var(--u) * 2); transform: translateY(calc(var(--u) * 5)); }
+  .rintro[data-phase="1"] .ri-card { transform: none; }
+  .ri-card .stage { display: none; }
+  .ri-radio { left: 4vw; right: 4vw; width: auto; top: calc(9vh + var(--u) * 7); bottom: auto; transform: translateY(calc(var(--u) * -4)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .ri-card { width: calc(var(--u) * 42); padding: calc(var(--u) * 1.2); } .ri-card .pk, .ri-radio ul { display: none; }
+  .ri-strap .n { font-size: calc(var(--u) * 6.5); }
+}

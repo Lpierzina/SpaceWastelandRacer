@@ -8,6 +8,7 @@ import type { Track } from '../game/track';
 import type { Race, RaceEvent, Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
+import { raceNumber } from '../data/rivals';
 import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
 import { glowTexture } from './textures';
 import { buildShip, disposeShip, type ShipModel } from './shipMesh';
@@ -17,12 +18,17 @@ import { Comets, GoldDust } from './comets';
 import { Battle } from './battle';
 import { THEMES, type ThemePalette } from './themes';
 import { AbilityFx } from './abilityFx';
+import { ShipFx, STYLE } from './exhaust';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _b2 = new THREE.Vector3(), _la = new THREE.Vector3();
 /** how far the chase camera aims toward the track ahead rather than along the nose (0..1) */
 const LOOK_INTO_TURN = 0.32;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+/** The pre-race intro's shots, in seconds: over the grid, round your ship, then down into the chase view (ui/raceIntro.ts). */
+export const INTRO = { pan: 2.1, orbit: 2.7, swoop: 1 };
+export const INTRO_LEN = INTRO.pan + INTRO.orbit + INTRO.swoop;
+const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _id = new THREE.Vector3(), _ie = new THREE.Vector3();
 
 /** World direction of a nose at (yaw, pitch) relative to the track at s. */
 function headingDir(tr: Track, s: number, yaw: number, pitch: number, out: THREE.Vector3) {
@@ -32,7 +38,7 @@ function headingDir(tr: Track, s: number, yaw: number, pitch: number, out: THREE
 }
 
 /** prev: progress, x, y, yaw, pitch before the last sim step (for interpolation) */
-interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number, number, number]; roll: number; pitch: number }
+interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number, number, number]; roll: number; pitch: number; thrust: number }
 
 /** Where a ship is on screen: CSS pixels, whether it is in front of the camera, camera-space direction and distance. */
 export interface ScreenPos { x: number; y: number; front: boolean; cx: number; cy: number; dist: number }
@@ -71,6 +77,8 @@ export class GameView {
   private camLat = new THREE.Vector2(); private camBack = 24; private camInit = false;
   private camYaw = 0; private camPitch = 0; private camRoll = 0;
   private fx: AbilityFx;
+  /** each hull's exhaust, boost and damage (render/exhaust.ts) */
+  private shipFx: ShipFx;
   private opts: ViewOptions;
   private track: Track | null = null;
   private attractS = 0;
@@ -98,6 +106,7 @@ export class GameView {
     this.scene.add(this.sparks.points);
     this.murk.scale.setScalar(1400); this.murk.frustumCulled = false; this.murk.visible = false; this.scene.add(this.murk);
     this.fx = new AbilityFx(this.glow); this.scene.add(this.fx.group);
+    this.shipFx = new ShipFx(this.glow, opts.quality); this.scene.add(this.shipFx.group);
     this.camera.add(this.speed.lines); this.scene.add(this.camera);
     this.applyOptions(opts);
     // if the browser resets the GPU (a driver hiccup, or a GPU watchdog on Windows), three.js brings the context back
@@ -239,11 +248,14 @@ export class GameView {
     for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env, this.shipEnv]); }
     this.shipEnv = this.env;
     this.ships = ships.map(ship => {
-      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.livery ? ship.racer.color : undefined);
+      // the Veil Heart: the championship final, everyone in the finale livery
+      const finale = this.track?.def.theme === 'veilHeart' ? { color: ship.racer.color, number: raceNumber(ship.racer.id) } : undefined;
+      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.livery ? ship.racer.color : undefined, finale);
       this.scene.add(model.group);
-      return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0 };
+      return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0, thrust: 0 };
     });
     this.fx.setShips(ships);
+    this.shipFx.setShips(this.ships);
     this.camInit = false;
   }
 
@@ -269,6 +281,7 @@ export class GameView {
       if (e.type === 'hit') {
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a);
         this.sparks.burst(p, e.smashed ? 26 : e.scrape ? 18 : 40, new THREE.Color(e.obstacle.pulse ? 0xff3050 : e.smashed ? 0xc080ff : e.scrape ? 0xffd080 : 0xffa040), e.smashed ? 30 : e.scrape ? 30 : 45);
+        if (!e.smashed) this.shipFx.hit(e.ship, e.scrape ? e.strength * 0.4 : e.strength);
         if (e.ship.isPlayer) this.shake = Math.min(1.4, this.shake + (e.scrape ? 0.15 + e.strength * 0.3 : 0.5 + e.strength * 0.6));
       } else if (e.type === 'wall' && e.ship.isPlayer) {
         const p = tr.toWorld(e.ship.progress, e.ship.x * 1.1, e.ship.y * 1.1, _a); this.sparks.burst(p, 10, new THREE.Color(0x80f0ff), 25); this.shake = Math.min(1, this.shake + 0.15);
@@ -307,23 +320,26 @@ export class GameView {
     headingDir(tr, prog, yaw, pitch, _f); tr.upAt(prog, _u);
     _r.crossVectors(_f, _u).normalize(); _u.crossVectors(_r, _f);
     _m.makeBasis(_r, _u, _t.copy(_f).negate()); g.quaternion.setFromRotationMatrix(_m);
-    // bank into turns, a little extra tilt from knock-back slides
-    const k = 1 - Math.exp(-8 * dt);
-    v.roll += (Math.max(-0.95, Math.min(0.95, -sh.yawRate * 0.45 - sh.vx * 0.008)) - v.roll) * k; v.pitch += (sh.vy * 0.004 - v.pitch) * k;
-    _q.setFromEuler(_e.set(v.pitch, 0, v.roll)); g.quaternion.multiply(_q);
+    // bank into turns, a little extra tilt from knock-back slides: each hull its own way (the Phantom knifes over, the
+    // Hauler leans slow and heavy, the Drone barely tilts and bobs on its thrusters)
+    const st = STYLE[v.model.kind], k = 1 - Math.exp(-st.rollRate * dt), kp = 1 - Math.exp(-8 * dt);
+    v.roll += (Math.max(-st.rollMax, Math.min(st.rollMax, -sh.yawRate * st.roll - sh.vx * 0.008)) - v.roll) * k; v.pitch += (sh.vy * 0.004 - v.pitch) * kp;
+    const shudder = v.model.kind === 'scrap' && sh.boosting ? (Math.random() - 0.5) * 0.03 : 0;
+    _q.setFromEuler(_e.set(v.pitch, 0, v.roll + shudder)); g.quaternion.multiply(_q);
+    if (st.bob) g.position.addScaledVector(_u, Math.sin(this.clock * 2.6 + sh.id * 1.7) * st.bob);
     g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6
       && !(sh.grace > 0 && Math.floor(sh.grace * 14) % 2 === 0); // blink while hit-immune
-    const thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting || sh.abilityT > 0 ? 1.9 : 1);
-    v.model.flames.forEach((f, i) => { const b = v.model.baseFlame[i]; f.scale.set(b * (sh.boosting ? 1.3 : 1), b * (sh.boosting ? 1.3 : 1), b * (2 + thrust * 7) * (0.9 + Math.random() * 0.2)); });
-    v.model.glows.forEach((gl, i) => gl.scale.setScalar(v.model.baseFlame[i] * (3 + thrust * 3)));
+    v.thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting || sh.abilityT > 0 ? 1.9 : 1);
+    g.updateMatrixWorld();
     return { prog, x, y, yaw, pitch };
   }
 
   /** Render a race frame. alpha = interpolation between the last two sim steps. */
-  renderRace(race: Race, player: Ship, alpha: number, dt: number, time: number) {
+  renderRace(race: Race, player: Ship, alpha: number, dt: number, time: number, intro?: number) {
     this.plate(this.scene);
     const tr = race.track;
     let pp = { prog: player.progress, x: player.x, y: player.y, yaw: player.yaw, pitch: player.pitch };
+    this.clock = time;
     for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }
     this.fx.update(dt, time, this.posOf);
     this.world?.update(time, race, player, []);
@@ -346,12 +362,13 @@ export class GameView {
     _r.crossVectors(_f, _c).normalize();
     this.camera.up.copy(_c).multiplyScalar(Math.cos(this.camRoll)).addScaledVector(_r, Math.sin(this.camRoll));
     this.camera.lookAt(_b);
-    if (this.opts.cameraShake && this.shake > 0.01) {
+    if (this.opts.cameraShake && this.shake > 0.01 && intro === undefined) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 1.6; this.camera.position.y += (Math.random() - 0.5) * this.shake * 1.6;
     }
     this.shake *= Math.exp(-5 * dt);
     const fov = 70 + Math.min(8, Math.max(0, (player.v - 200) / 16)) + boostK * 4; // less fish-eye at speed: easier to judge what is coming
     this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
+    if (intro !== undefined) this.introCam(race, player, intro, _b);
     // Pink Veil fog, Ash Storm murk (thicker); in the storm the ash streams past on the wind
     const fogKind = tr.sectionAt(player.progress)?.kind, inVeil = fogKind === 'veil' || fogKind === 'storm' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
@@ -371,9 +388,50 @@ export class GameView {
     this.veilHeartLight();
     this.updateSkyFx(dt, pp.prog);
     this.sparks.update(dt);
+    this.shipFx.update(dt, this.camera, this.renderer.domElement.height, this.thrustOf);
     this.speed.update(dt, player.v, player.boosting);
     this.draw();
   }
+  private clock = 0;
+
+  /**
+   * The pre-race intro's camera, `t` seconds in (ui/raceIntro.ts has the timings): a crane across the grid from
+   * ahead of it, a cut to a slow turn round your ship (framed off-centre, clear of your pilot's card), then down into
+   * the chase view. The chase camera has already been placed this frame (and keeps tracking through the intro), so
+   * the last shot blends into it exactly and the race picks up from there with no jump. `chaseAt`: where it looks.
+   */
+  private introCam(race: Race, player: Ship, t: number, chaseAt: THREE.Vector3) {
+    const me = this.ships.find(v => v.ship === player)?.model.group; if (!me) return;
+    const tr = race.track, cam = this.camera, pos = _ia, at = _ib, up = _ic;
+    const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
+    let fov: number, w = 0;
+    if (t < INTRO.pan) {
+      // the whole grid from ahead of it, the camera swinging out to its flank and sinking, the ships nose-on
+      let front = -Infinity, back = Infinity;
+      for (const s of race.ships) { front = Math.max(front, s.progress); back = Math.min(back, s.progress); }
+      const u = t / INTRO.pan, e = u * 0.7 + ease(u) * 0.3, mid = (front + back) / 2;
+      const th = 0.45 + e * 0.65, d = 42 + (front - back) * 0.22 - e * 7;
+      tr.toWorld(mid + Math.cos(th) * d, -Math.sin(th) * d, 17 - 8 * e, pos);
+      tr.toWorld(mid - 4, 0, 0, at); tr.upAt(mid, up);
+      fov = 46;
+    } else {
+      // round your ship from off its starboard bow to its quarter, closing in and rising a little
+      const u = (t - INTRO.pan) / (INTRO.orbit + INTRO.swoop), a = 0.5 + u * 1.9, r = 19 - u * 4;
+      pos.set(Math.sin(a) * r, 2.5 + u * 2.5, -Math.cos(a) * r).applyQuaternion(me.quaternion).add(me.position);
+      up.set(0, 1, 0).applyQuaternion(me.quaternion);
+      at.copy(me.position).addScaledVector(up, 0.8);
+      // on a wide screen the pilot's card is on the left: aim left of the ship so it sits in the right half
+      if (cam.aspect > 1.1) { _id.subVectors(at, pos).cross(up).normalize(); at.addScaledVector(_id, -pos.distanceTo(at) * 0.2); }
+      fov = 42;
+      w = ease((t - INTRO.pan - INTRO.orbit) / INTRO.swoop);
+    }
+    _id.copy(cam.position); _ie.copy(cam.up);
+    cam.position.lerpVectors(pos, _id, w);
+    cam.up.lerpVectors(up, _ie, w).normalize();
+    cam.lookAt(at.lerp(chaseAt, w));
+    this.setFov(fov + (this.baseFov - fov) * w);
+  }
+  private thrustOf = (s: Ship) => this.ships.find(v => v.ship === s)?.thrust ?? 0;
 
   /**
    * The Veil Heart: each pulse washes the scene violet for a moment, the great pulse shakes it, and once the Heart has

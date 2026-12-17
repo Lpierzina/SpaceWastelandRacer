@@ -45,6 +45,8 @@ export interface Look {
   /** carries her flight helmet when standing: the visor's colour (Nyla) */ helmet?: number;
   /** Thraskans: long ears swept out, the clan sigil on a chest plate, a wrench at the belt (Grokk) */ ears?: boolean; sigil?: boolean; wrench?: boolean;
   feminine?: boolean;
+  /** an admiral's dress: a half-cape with a gold hem, a ribbon rack and an order star, a sash, a gold aiguillette (Tuvak) */ admiral?: boolean;
+  /** a salvage crew's suit number, stencilled on the back (pressure suits) */ crewNo?: string;
   /** a hero's figure: taller, longer legs, an hourglass build, and a hand-on-hip stance when standing */ hero?: boolean;
 }
 
@@ -55,6 +57,14 @@ export interface Rig {
   /** standing hip height, for pose() */ stand: number;
   /** stands hand on hip, chin up */ hero?: boolean;
   /** a helmet carried in the hand, put away when seated */ helmet?: THREE.Object3D;
+  /** the face's moving parts (animateFace) */ face?: Face;
+}
+
+/** What moves in a face: lids that blink, a mouth that opens (the Thraskan jaw with it), K-7's visor band. */
+export interface Face {
+  lids: THREE.Object3D[]; mouth: THREE.Object3D | null; jaw: THREE.Object3D | null; jawY: number;
+  band: THREE.MeshBasicMaterial | null; bandBase: THREE.Color | null;
+  /** each face's own rhythm, so a crowd does not blink as one */ seed: number;
 }
 
 // ------------------------------------------------------------------------------------------------ the cast
@@ -73,14 +83,14 @@ export const GROKK: Look = {
 };
 export const TUVAK: Look = {
   people: 'thrask', skin: 0x66745e, eyes: 0xffc060, hair: 0x9a9a96, style: 'none', outfit: 'uniform', main: 0x5a1a18, accent: 0xd8a830,
-  legs: 0x2a1614, boots: 0x161210, trim: 0xd8a830, topknot: 0x9a9a96, rings: true, marks: 0.4, age: 0.7, beard: 0xb8b4ac,
+  legs: 0x2a1614, boots: 0x161210, trim: 0xd8a830, topknot: 0x9a9a96, rings: true, marks: 0.4, age: 0.7, beard: 0xb8b4ac, admiral: true,
 };
 export const K7: Look = {
   people: 'k7', skin: 0x2c2f37, eyes: 0x3ff0ff, hair: 0, style: 'none', outfit: 'k7', main: 0x24262d, accent: 0x3ff0ff, legs: 0x24262d, boots: 0x17181c,
 };
 /** someone in a pressure suit: helmet on, gold visor */
-export const EVA = (main = 0xd8d0c2, accent = 0xff8a30): Look => ({
-  people: 'human', skin: 0xd8a888, eyes: 0x3a2a1a, hair: 0x2a1a10, style: 'short', outfit: 'eva', main, accent, legs: main, boots: 0x3a3a3e, trim: 0xc9a24a, build: 1.25,
+export const EVA = (main = 0xd8d0c2, accent = 0xff8a30, crewNo = 'R9-07'): Look => ({
+  people: 'human', skin: 0xd8a888, eyes: 0x3a2a1a, hair: 0x2a1a10, style: 'short', outfit: 'eva', main, accent, legs: main, boots: 0x3a3a3e, trim: 0xc9a24a, build: 1.25, crewNo,
 });
 
 const SKINS = [0xf2cdb8, 0xe0b090, 0xc8916a, 0xa06a48, 0x7a4e34, 0x5a3826];
@@ -404,6 +414,19 @@ function torsoTexture(l: Look) {
         x.fillStyle = css(l.main, 0.6); x.fillRect(0, Vy(0.1), W, H * 0.1); // belt
         x.fillStyle = css(l.accent); x.fillRect(U(0.49), Vy(0.1), 12, H * 0.1);
         collar(css(l.accent, 0.8), 0.9);
+        if (l.admiral) {
+          // the sash, gold edged in dark red, from the right shoulder down to the left hip
+          x.lineCap = 'butt';
+          for (const [w, c] of [[26, css(l.main, 0.5)], [20, css(l.accent)], [4, css(l.main, 0.55)]] as const) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.moveTo(U(0.37), Vy(0.99)); x.lineTo(U(0.63), Vy(0.08)); x.stroke(); }
+          // the ribbon rack, three rows of three, over the left breast; the order's star below it
+          const rib = ['#d8b040', '#8a1a1a', '#2a5a9a', '#e8e0d0', '#3a7a3a', '#c84a1a', '#6a2a7a', '#c8a030', '#1a1a1a'];
+          rib.forEach((c, i) => { const rx = U(0.585) + (i % 3) * 13, ry = Vy(0.86) + Math.floor(i / 3) * 8; x.fillStyle = c; x.fillRect(rx, ry, 12, 7); x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(rx + 5, ry, 2, 7); });
+          const sx = U(0.615), sy = Vy(0.6);
+          x.beginPath(); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, rr = i % 2 ? 5 : 13; x.lineTo(sx + Math.sin(a) * rr, sy - Math.cos(a) * rr); }
+          x.closePath(); x.fillStyle = css(l.accent, 1.15); x.fill(); x.fillStyle = '#8a1a1a'; x.beginPath(); x.arc(sx, sy, 4, 0, 7); x.fill();
+          // gold braid round the hem
+          x.fillStyle = css(l.accent); x.fillRect(0, Vy(0.2), W, 5);
+        }
         break;
       }
       case 'work': {
@@ -416,8 +439,16 @@ function torsoTexture(l: Look) {
       }
       case 'eva': {
         for (let v = 0.15; v < 0.9; v += 0.18) { x.fillStyle = css(l.main, 0.82); x.fillRect(0, Vy(v), W, 4); } // quilting
-        x.fillStyle = css(l.accent); x.fillRect(U(0.3), Vy(0.65), U(0.4), 8);
+        // a hazard band round the chest: the crew's colour, chevroned in black
+        x.save(); x.beginPath(); x.rect(0, Vy(0.7), W, 14); x.clip(); x.fillStyle = css(l.accent); x.fillRect(0, Vy(0.7), W, 14);
+        x.fillStyle = '#1a1a1a'; for (let i = -2; i < 40; i++) { const o = i * 22; x.beginPath(); x.moveTo(o, Vy(0.7)); x.lineTo(o + 8, Vy(0.7)); x.lineTo(o + 15, Vy(0.7) + 14); x.lineTo(o + 7, Vy(0.7) + 14); x.fill(); }
+        x.restore();
         x.fillStyle = '#3a3e46'; x.fillRect(U(0.4), Vy(0.6), U(0.2), H * 0.22); // the chest pack
+        if (l.crewNo) { // the crew patch over the left breast
+          x.fillStyle = '#ece6da'; x.fillRect(U(0.6), Vy(0.88), 44, 16); x.strokeStyle = css(l.accent); x.lineWidth = 2; x.strokeRect(U(0.6), Vy(0.88), 44, 16);
+          x.fillStyle = '#22242a'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(l.crewNo, U(0.6) + 22, Vy(0.88) + 9);
+        }
+        for (let i = 0; i < 45; i++) { x.fillStyle = `rgba(60,48,36,${r() * 0.22})`; x.beginPath(); x.arc(r() * W, r() * H, 2 + r() * 7, 0, 7); x.fill(); } // grime from the yards
         x.fillStyle = '#6aff8a'; x.fillRect(U(0.43), Vy(0.55), 8, 6); x.fillStyle = '#ffb030'; x.fillRect(U(0.47), Vy(0.55), 8, 6);
         collar('#8a8e96', 0.94);
         break;
@@ -489,7 +520,9 @@ function head(l: Look, h: THREE.Group) {
     const glass = mat(0x04050a, 0.06, 0.9, undefined, 'k7glass');
     const visor = new THREE.Mesh(geo('k7visor', () => new THREE.CylinderGeometry(1, 0.92, 1, 40, 1, true, Math.PI - 1.45, 2.9)), glass);
     visor.position.set(0, cy + 0.012, 0); visor.scale.set(S.x * 1.05, 0.07, S.z * 1.05); h.add(visor);
-    const band = new THREE.Mesh(geo('visor', () => new THREE.CylinderGeometry(1, 1, 1, 36, 1, true, Math.PI - 1.25, 2.5)), glowMat(l.accent));
+    const bandMat = glowMat(l.accent).clone(); // its own: it brightens as K-7 speaks
+    const band = new THREE.Mesh(geo('visor', () => new THREE.CylinderGeometry(1, 1, 1, 36, 1, true, Math.PI - 1.25, 2.5)), bandMat);
+    h.userData.face = { lids: [], mouth: null, jaw: null, jawY: 0, band: bandMat, bandBase: bandMat.color.clone(), seed: 0.7 } satisfies Face;
     band.position.set(0, cy + 0.016, 0); band.scale.set(S.x * 1.065, 0.014, S.z * 1.065); h.add(band);
     // the crack in the forehead, its seam glowing
     const seam = glowMat(l.accent);
@@ -524,6 +557,11 @@ function head(l: Look, h: THREE.Group) {
     const m = new THREE.Mesh(g, bm); m.position.y = cy; m.scale.set(S.x * 1.1, S.y * 1.08, S.z * 1.15); h.add(m);
     for (const s of [-1, 1]) { const q = at(s * 0.16, -0.3, 1.04); part(SPH(), bm, h, q.x, q.y - 0.012, q.z, 0.05, 0.016, 0.022, 0, 0, s * 0.55); }
   };
+  const face: Face = { lids: [], mouth: null, jaw: null, jawY: 0, band: null, bandBase: null, seed: (l.skin % 997) / 97 + (l.eyes % 89) / 31 };
+  h.userData.face = face;
+  // the mouth, open: a dark hollow behind the painted lips, shown only while talking
+  // (a Thraskan's sits above the underbite, out over the lower jaw, and shows as the jaw drops)
+  { const m = thrask ? at(0, -0.4, 1.0) : at(0, -0.44, 0.985); face.mouth = part(SPH_LO(), mat(0x2a0b0e, 0.9, 0, undefined, 'mouth'), h, m.x, m.y, m.z - (thrask ? 0.02 : 0), S.x * (thrask ? 0.42 : 0.2), 0.002, thrask ? 0.02 : 0.01, -0.44); face.mouth.visible = false; }
   // eyes: white, iris, pupil, and a lid of skin over the top
   const white = mat(thrask ? 0xd8c890 : 0xf4f0ea, 0.2, 0), iris = mat(l.eyes, 0.25, 0, { emissive: thrask ? l.eyes : 0, emissiveIntensity: thrask ? 0.35 : 0 }, 'iris'), pupil = mat(0x060606, 0.1, 0);
   const er = thrask ? 0.015 : 0.0175;
@@ -536,6 +574,9 @@ function head(l: Look, h: THREE.Group) {
     const lid = new THREE.Mesh(geo('lid', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3)), plain);
     lid.scale.setScalar(er * 1.1); lid.rotation.x = thrask ? -0.45 : -0.25; eye.add(lid);
     if (l.hero) { lid.material = mat(0x24141c, 0.5, 0, undefined, 'liner'); lid.rotation.x = -0.12; lid.rotation.z = s * 0.18; } // dark liner, swept up at the outer corner
+    // the blink: a skin hemisphere that rolls down over the eye (hidden while the eye is open)
+    const blink = new THREE.Mesh(geo('blink', () => new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), plain);
+    blink.scale.setScalar(er * 1.14); blink.rotation.x = 0.75; blink.visible = false; eye.add(blink); face.lids.push(blink);
     if (thrask) part(BOX(), plain, h, c.x, c.y + 0.02, c.z + 0.002, 0.066, 0.022, 0.04, 0.3, 0, s * 0.2); // the brow ridge
     else if (!l.feminine) part(BOX(), plain, h, c.x, c.y + 0.021, c.z + 0.008, 0.044, 0.011, 0.022, 0.3, 0, s * 0.12);
   }
@@ -554,7 +595,7 @@ function head(l: Look, h: THREE.Group) {
   }
   if (thrask) {
     // the underbite: a heavy lower jaw pushed out past the upper lip, and tusks up out of it
-    const jaw = at(0, -0.6, 0.86); part(SPH(), plain, h, jaw.x, jaw.y, jaw.z - 0.012, S.x * 0.78, 0.055, 0.085);
+    const jaw = at(0, -0.6, 0.86); face.jaw = part(SPH(), plain, h, jaw.x, jaw.y, jaw.z - 0.012, S.x * 0.78, 0.055, 0.085); face.jawY = jaw.y;
     const ivory = mat(0xece0c4, 0.35, 0);
     for (const s of [-1, 1]) {
       const t = jaw.clone().add(new THREE.Vector3(s * S.x * 0.52, 0.02, -0.075)), tusk = new THREE.Mesh(CONE(), ivory), dir = new THREE.Vector3(s * 0.28, 0.9, -0.3).normalize();
@@ -684,7 +725,41 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
       head.position.set(0, y, 0); head.rotation.z = rz; w.add(head);
     }
   }
-  if (eva) { part(BOX(), mat(l.main, 0.7, 0.1, undefined, 'pack'), spine, 0, 0.27, 0.17 * T, 0.32, 0.4, 0.15); part(CYL(), accent, spine, 0.1, 0.42, 0.21 * T, 0.025, 0.12, 0.025); }
+  if (eva) { // the life-support pack: a shell with a hazard-coloured lid, twin air tanks, status lights, a hose up to the helmet
+    const z = 0.17 * T, tank = mat(0x9aa0a8, 0.3, 0.75, undefined, 'tank');
+    part(BOX(), mat(l.main, 0.7, 0.1, undefined, 'pack'), spine, 0, 0.27, z, 0.32, 0.4, 0.15);
+    part(BOX(), accent, spine, 0, 0.475, z, 0.33, 0.035, 0.16);
+    for (const s of [-1, 1]) {
+      part(CYL(), tank, spine, s * 0.085, 0.27, z + 0.09, 0.048, 0.32, 0.048);
+      for (const y of [0.11, 0.43]) part(SPH_LO(), tank, spine, s * 0.085, y, z + 0.09, 0.048, 0.03, 0.048);
+      part(RING(), mat(0x2a2c30, 0.5, 0.4, undefined, 'tankband'), spine, s * 0.085, 0.27, z + 0.09, 0.05, 0.25, 0.05);
+    }
+    for (let i = 0; i < 3; i++) part(BOX(), glowMat([0x6aff8a, 0x6aff8a, 0xffb030][i]), spine, -0.04 + i * 0.04, 0.12, z - 0.077 + 0.155, 0.022, 0.012, 0.004);
+    const hose = new THREE.Mesh(geo('hose', () => new THREE.TorusGeometry(0.12, 0.016, 6, 14, Math.PI * 0.75)), mat(0x2a2c30, 0.6, 0.2, undefined, 'hose'));
+    hose.position.set(0.13, 0.42, z * 0.55); hose.rotation.set(0, Math.PI / 2, 0.3); spine.add(hose);
+    // the tool belt: pouches, and a cutting torch on the right hip, its tip lit
+    const pouch = mat(0x4a4a44, 0.85, 0.05, undefined, 'evapouch');
+    for (const a of [-0.9, -0.5, 0.5]) part(BOX(), pouch, spine, Math.sin(a) * 0.2 * W, 0.0, -Math.cos(a) * 0.15 * LT, 0.07, 0.08, 0.05, 0, -a, 0);
+    part(CYL(), tank, spine, 0.21 * W, -0.02, -0.06, 0.016, 0.16, 0.016, 0.25, 0, 0.1);
+    part(SPH_LO(), glowMat(0x9fe8ff), spine, 0.215 * W, -0.1, -0.04, 0.012);
+  }
+  if (l.admiral) { // the half-cape off the shoulders, hemmed in gold; the aiguillette's gold loops across the right breast
+    const capeM = mat(new THREE.Color(l.main).multiplyScalar(0.62).getHex(), 0.8, 0.05, { side: THREE.DoubleSide }, 'cape');
+    const gold = mat(0xe8b840, 0.25, 0.6, { emissive: 0x3a2808 }, 'gold');
+    const cape = new THREE.Group(); cape.position.set(0, 0.46, 0.02); cape.rotation.x = -0.12; spine.add(cape);
+    // pleated: the folds deepen toward the hem
+    const pleat = (g: THREE.BufferGeometry, depth?: number) => { const p = g.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.x, v.z), k = 1 + 0.09 * (depth ?? -v.y) * Math.sin(a * 9); p.setXYZ(i, v.x * k, v.y, v.z * k); }
+      g.computeVertexNormals(); return g; };
+    part(geo('cape', () => pleat(new THREE.CylinderGeometry(1, 1.3, 1, 48, 6, true, -1.3, 2.6).translate(0, -0.5, 0))), capeM, cape, 0, 0, 0, 0.27 * W, 0.92, 0.2 * T);
+    part(geo('capehem', () => pleat(new THREE.CylinderGeometry(1.29, 1.31, 1, 48, 1, true, -1.3, 2.6).translate(0, -0.5, 0), 0.97)), gold, cape, 0, -0.875, 0, 0.272 * W, 0.045, 0.202 * T);
+    part(CYL(), gold, cape, 0, 0.0, -0.02, 0.24 * W, 0.025, 0.17 * T); // the gold collar it hangs from
+    const front = -0.165 * 0.8 * Math.min(T * 1.05, 1.5);
+    for (const [r, y] of [[0.075, 0.33], [0.055, 0.35]]) {
+      const loop = new THREE.Mesh(geo('aig', () => new THREE.TorusGeometry(1, 0.11, 6, 18, Math.PI)), gold);
+      loop.position.set(0.12 * W, y, front - 0.01); loop.rotation.set(0.15, 0, Math.PI - 0.35); loop.scale.setScalar(r); spine.add(loop);
+    }
+  }
 
   const neck = joint(spine, 0, 0.47);
   if (k7) { // cables for a neck round a lit core
@@ -700,7 +775,10 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     part(SPH(), shell, hd, 0, 0.13, 0.01, 0.185, 0.19, 0.19);
     part(SPH(), mat(0xc9a24a, 0.12, 0.6, { emissive: 0x3a2a08 }, 'visor'), hd, 0, 0.13, -0.04, 0.155, 0.13, 0.155);
     part(BOX(), accent, hd, 0, 0.31, 0.0, 0.045, 0.035, 0.18);
-    part(SPH_LO(), glowMat(0xfff0d0), hd, 0.145, 0.2, -0.07, 0.02);
+    part(RING(), accent, hd, 0, 0.13, 0.015, 0.188, 0.22, 0.193); // the hazard band round the crown
+    const lampBox = mat(0x3a3c42, 0.5, 0.4, undefined, 'lamp');
+    for (const sd of [-1, 1]) { part(BOX(), lampBox, hd, sd * 0.165, 0.2, -0.05, 0.035, 0.04, 0.05); part(SPH_LO(), glowMat(0xfff0d0), hd, sd * 0.17, 0.2, -0.078, 0.018); } // twin lamps
+    part(CYL(), lampBox, hd, -0.12, 0.33, 0.06, 0.004, 0.14, 0.004); part(SPH_LO(), glowMat(l.accent), hd, -0.12, 0.40, 0.06, 0.008); // the antenna
   } else head(l, hd);
 
   /** a layered shoulder plate, tilted out over the arm, trimmed round its edge, with rivets */
@@ -802,7 +880,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   };
   const LR = leg(1), LL = leg(-1);
 
-  const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand, hero, helmet };
+  const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand, hero, helmet, face: hd.userData.face };
   root.userData.rig = rig;
   pose(root, opts.seated ? 1 : 0);
   root.traverse(o => { o.userData.noDetail = true; o.userData.noGreeble = true; });
@@ -837,7 +915,7 @@ export function pose(g: THREE.Object3D, sit: number) {
 function bake(root: THREE.Group) {
   root.updateMatrixWorld(true);
   const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  root.traverse(o => {
+  root.traverseVisible(o => { // (not the hidden parts: a carried helmet put away, closed lids, a shut mouth)
     const m = o as THREE.Mesh; if (!m.isMesh) return;
     const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
     const list = by.get(m.material as THREE.Material) ?? []; list.push(g.index ? g.toNonIndexed() : g); by.set(m.material as THREE.Material, list);
@@ -850,6 +928,21 @@ function bake(root: THREE.Group) {
   }
   out.userData.noDetail = true;
   return out;
+}
+
+/**
+ * Bring a face to life at time t (seconds): a blink every few seconds, each face on its own rhythm, and while `talk`
+ * (0..1) the mouth opening and closing in syllables, the Thraskan jaw working with it. K-7 has no mouth: its visor
+ * band breathes slowly, and flares and flickers as it speaks. Depends on t alone, so a replayed scene plays the same.
+ */
+export function animateFace(g: THREE.Object3D, t: number, talk = 0) {
+  const f = rigOf(g)?.face; if (!f) return;
+  const syl = talk > 0 ? talk * Math.min(1, Math.max(0, 0.5 * Math.sin(t * 14.3 + f.seed) + 0.4 * Math.sin(t * 8.3 + f.seed * 2.3) + 0.35)) : 0;
+  if (f.band && f.bandBase) f.band.color.copy(f.bandBase).multiplyScalar(0.85 + 0.15 * Math.sin(t * 1.3 + f.seed) + syl * 1.3 + (talk > 0 ? 0.25 * talk : 0));
+  const every = 2.8 + (f.seed % 1.9), ph = (t + f.seed * 3.7) % every, b = ph < 0.17 ? Math.sin((ph / 0.17) * Math.PI) : 0;
+  for (const l of f.lids) { l.visible = b > 0.03; l.rotation.x = 0.75 - 1.55 * b; }
+  if (f.mouth) { f.mouth.visible = syl > 0.04; f.mouth.scale.y = 0.002 + (f.jaw ? 0.016 : 0.009) * syl; }
+  if (f.jaw) f.jaw.position.y = f.jawY - 0.024 * syl;
 }
 
 /** turn a character's head (yaw, pitch in radians) */

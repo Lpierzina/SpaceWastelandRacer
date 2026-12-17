@@ -217,3 +217,22 @@ export const RIVALS: RivalDef[] = [
 export const ALL_RACERS: RacerDef[] = [...RACERS, ...RIVALS];
 export const anyRacer = (id: string): RacerDef | undefined => ALL_RACERS.find(r => r.id === id);
 export const rivalById = (id: string): RivalDef | undefined => RIVALS.find(r => r.id === id);
+
+/** Race numbers, worn in the Circuit 10 finale livery: the legends' own, yours (10, for the tenth circuit),
+ *  and one for every rival from its id, never shared with anyone else on the roster. */
+const LEGEND_NUMBERS: Record<string, number> = { vex: 9, nyla: 1, grokk: 88, k7: 7, you: 10 };
+let numbers: Map<string, number> | null = null;
+function pick(id: string, taken: Set<number>): number {
+  let h = 7; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  let n = 11 + (h % 88);
+  for (let i = 0; i < 88 && taken.has(n); i++) n = n === 98 ? 11 : n + 1;
+  return n;
+}
+export function raceNumber(id: string): number {
+  if (!numbers) {
+    numbers = new Map(Object.entries(LEGEND_NUMBERS));
+    const taken = new Set(numbers.values());
+    for (const r of RIVALS) { const n = pick(r.id, taken); numbers.set(r.id, n); taken.add(n); }
+  }
+  return numbers.get(id) ?? pick(id, new Set(Object.values(LEGEND_NUMBERS)));
+}

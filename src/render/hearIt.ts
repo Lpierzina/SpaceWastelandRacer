@@ -6,7 +6,7 @@ import { disposeTree } from './dispose';
 import { HEAR_LEN } from '../data/circuitScenes';
 import type { FactionId } from '../data/factions';
 import type { CutscenePlayer } from './cutscene';
-import { NYLA, character, crewLook, pose, rigOf, type Look } from './characters';
+import { NYLA, animateFace, character, crewLook, pose, rigOf, type Look } from './characters';
 import { Cues, SCREEN_LEVEL, Screen, V, block, lerpV, room, smooth, sprite, starfield, std } from './sceneKit';
 
 /**
@@ -111,6 +111,7 @@ function unionHall({ scene, glow, rand }: Ctx): Vignette {
       if (t > B + 2.6) { const k = smooth((t - B - 2.6) / 1.4); pip.position.z = -7.4 + k * 0.7; pip.position.x = 0.2 + k * 0.7; }
       const up = t > B + 0.6 && t < B + 2.6 ? 1 : 0; rigOf(pip).shR.rotation.x = up ? 2.6 : 0; // the right arm, reaching
       card.mesh.visible = pin.visible = t > B + 1.6;
+      animateFace(pip, t);
     },
     shot(t, cam, look) {
       if (t < B) { const k = smooth(t / B); lerpV(V(1.6, 2.6, 6.8), V(1.0, 2.4, 3.6), k, cam.position); look.set(0, 2.9, -7.9); }
@@ -148,6 +149,7 @@ function courtRoom({ scene, glow, rand }: Ctx): Vignette {
       const rise = smooth((t - B - 1.6) / 1.2);
       pose(nyla, 1 - rise); nyla.position.y = 0.05 * (1 - rise); nyla.position.z = -4.6 - 0.4 * rise; // up, and a step clear of the bench
       spot.intensity = rise * 1.8; halo.material.opacity = rise * 0.12;
+      animateFace(nyla, t);
     },
     shot(t, cam, look) {
       if (t < B) { const k = smooth(t / B); lerpV(V(5.6, 4.2, 8.6), V(4.4, 3.6, 6.4), k, cam.position); look.set(-1, 2.6, -8); }
@@ -218,6 +220,7 @@ function hallOfNames({ scene, glow, rand, low, cues, hear }: Ctx): Vignette {
       carve(t);
       fires.forEach((f, i) => { f.intensity = 5 + Math.sin(t * 9 + i * 2) * 1.2 + Math.sin(t * 23 + i) * 0.6; });
       const tap = Math.floor(t * 2.6);
+      animateFace(mason, t);
       { const r = rigOf(mason), hit = Math.sin(t * 2.6 * Math.PI * 2) > 0.6; r.shR.rotation.x = 1.9 + (hit ? 0.35 : 0); r.elR.rotation.x = 0.6 - (hit ? 0.3 : 0); r.shL.rotation.x = 1.5; r.elL.rotation.x = 0.4; }
       if (tap !== lastTap) {
         lastTap = tap;

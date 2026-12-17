@@ -4,6 +4,8 @@ import { capitalMaterials, coalitionCapital, detailTitanHalf, thraskCapital, typ
 import { titanHalf, type WreckMaterials } from './titans';
 import { buildShip, type ShipModel } from './shipMesh';
 import type { ShipKind } from '../data/racers';
+import { raceNumber } from '../data/rivals';
+import { shipOwner } from '../data/ships';
 import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
@@ -270,7 +272,8 @@ export class VeilHeartCutscene implements CutscenePlayer {
     this.greatRing = flatRing(HOT, 0.9); this.greatRing.position.copy(HEART); this.scene.add(this.greatRing);
     this.flood = sprite(glow, VIOLET, 100, 0); this.flood.position.copy(HEART); this.scene.add(this.flood);
     this.trail = new Particles(low ? 900 : 1800, glow, true, 0.5); this.scene.add(this.trail.points);
-    for (const r of RACERS) { const m = buildShip(r.kind, glow, env, r.livery); m.group.scale.setScalar(4); m.group.visible = false; this.scene.add(m.group); this.racers.push(m); }
+    // the four legends into the final, in its livery
+    for (const r of RACERS) { const o = shipOwner(r.kind), m = buildShip(r.kind, glow, env, r.livery, { color: o.color, number: raceNumber(o.id) }); m.group.scale.setScalar(4); m.group.visible = false; this.scene.add(m.group); this.racers.push(m); }
     this.update(0, 800);
   }
   get done() { return this.time >= OPEN; }
@@ -382,7 +385,7 @@ export class EndingCutscene implements CutscenePlayer {
     for (const p of [6.5, 8.2, 9.9, 11.6, 13.3, 15.0, 16.7, 18.4]) this.field.ring(0xffffff, p, 1.4, 10, 180, 0.85, 0.9); // Node 0, singing
     for (let i = 0; i < 4; i++) this.field.ring(SIGNAL, E.channel + 0.4 + i * 1.1, 4.2, 120, 9000, 0.7, 0.985); // the open channel
     this.field.ring(K7, E.k7 + 1.6, 3.6, 20, 2600, 0.95, 0.93); // K-7's note
-    this.champ = buildShip(kind, glow, env, livery); this.champ.group.scale.setScalar(4); this.world.add(this.champ.group);
+    this.champ = buildShip(kind, glow, env, livery, { color: livery ?? shipOwner(kind).color, number: raceNumber('you') }); this.champ.group.scale.setScalar(4); this.world.add(this.champ.group);
     this.tug = buildShip('hauler', glow, env, '#9a948a'); this.tug.group.scale.setScalar(8); this.world.add(this.tug.group);
     this.k7 = buildShip('drone', glow, env); this.k7.group.scale.setScalar(3.6); this.world.add(this.k7.group);
     this.beacon = sprite(glow, 0xfff2e0, 120, 0); this.world.add(this.beacon);

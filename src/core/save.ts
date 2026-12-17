@@ -24,6 +24,8 @@ export interface Settings {
   vibration: boolean;
   /** how hard the AI rivals race (the player's ship is never changed) */
   difficulty: Difficulty;
+  /** the short camera intro before a race: over the grid, round your ship, your pilot's card (skippable) */
+  raceIntro: boolean;
 }
 
 /** the race speed settings, slowest first */
@@ -87,7 +89,7 @@ export const defaultSettings = (): Settings => ({
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
-  raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal',
+  raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true,
 });
 
 export const defaultSave = (): SaveData => ({
@@ -202,6 +204,7 @@ export function migrate(raw: unknown): SaveData {
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
   out.settings.vibration = out.settings.vibration !== false;
+  out.settings.raceIntro = out.settings.raceIntro !== false;
   if (!['easy', 'normal', 'hard'].includes(out.settings.difficulty)) out.settings.difficulty = 'normal';
   return out;
 }
