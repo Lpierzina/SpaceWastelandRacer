@@ -1,0 +1,38 @@
+// SteamPipe build script: uploads the Windows and Linux builds to Steam.
+//
+// 1. Replace 1000, 1001 and 1002 with your App ID and your two depot IDs (Steamworks › SteamPipe › Depots).
+// 2. Put the builds in release/: win-unpacked and linux-unpacked (npm run dist:win / dist:linux, or the
+//    "Desktop builds" workflow's artifacts), each with the Steamworks SDK library added (see the README).
+// 3. From the Steamworks SDK's tools/ContentBuilder/builder (or builder_linux) folder:
+//      steamcmd +login <your Steamworks account> +run_app_build <full path to this file> +quit
+//    Then set the build live on a branch in Steamworks › SteamPipe › Builds.
+"AppBuild"
+{
+	"AppID"			"1000"
+	"Desc"			"SpaceWasters desktop build"
+	"ContentRoot"	"../release/"
+	"BuildOutput"	"../release/steampipe-output/"
+	"Depots"
+	{
+		// Windows x64 (launch option: SpaceWasters.exe)
+		"1001"
+		{
+			"FileMapping"
+			{
+				"LocalPath"		"win-unpacked/*"
+				"DepotPath"		"."
+				"recursive"		"1"
+			}
+		}
+		// Linux x64 and Steam Deck (launch option: spacewasters, with the argument --no-sandbox)
+		"1002"
+		{
+			"FileMapping"
+			{
+				"LocalPath"		"linux-unpacked/*"
+				"DepotPath"		"."
+				"recursive"		"1"
+			}
+		}
+	}
+}

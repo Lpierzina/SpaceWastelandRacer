@@ -1,0 +1,45 @@
+# Desktop builds for Steam (npm run dist:win / npm run dist:linux). The output in release/ is a plain folder
+# (win-unpacked, linux-unpacked): that folder is what goes up to Steam with SteamPipe (see steam/ and the README).
+appId: com.spacewasters.wreckracing
+productName: SpaceWasters
+copyright: Copyright © 2026 Lucas Pierzina
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - electron/**
+  - build/icon.png
+  - package.json
+  - "!**/*.map"
+  # steamworks-ffi-node's optional build tools (node-gyp and its helpers): only for compiling from source, never run
+  - "!node_modules/{node-gyp,node-addon-api,abbrev,env-paths,exponential-backoff,fdir,graceful-fs,isexe,nopt,picomatch,proc-log,semver,tar,tinyglobby,undici,which}{,/**}"
+asar: true
+# refuses to build a platform whose native Steam library part isn't installed (see the script)
+beforePack: scripts/check-native.cjs
+# steamworks-ffi-node loads native code (koffi) that can't be read from inside the asar archive
+asarUnpack:
+  - node_modules/steamworks-ffi-node/**
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
+# each build takes the Steamworks SDK library for its platform when it's in steamworks_sdk/ (Valve's licence keeps the
+# SDK out of git: see the README); without it the game builds and runs, just without Steam
+win:
+  target: [dir]
+  icon: build/icon.png
+  executableName: SpaceWasters
+  extraResources:
+    - from: steamworks_sdk/redistributable_bin/win64
+      to: steamworks_sdk/redistributable_bin/win64
+      filter: ["steam_api64.dll"]
+linux:
+  target: [dir]
+  icon: build/icon.png
+  executableName: spacewasters
+  category: Game
+  extraResources:
+    - from: steamworks_sdk/redistributable_bin/linux64
+      to: steamworks_sdk/redistributable_bin/linux64
+      filter: ["libsteam_api.so"]
+electronLanguages: [en-US]
+publish: null

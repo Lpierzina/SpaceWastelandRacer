@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('spacewasteDesktop', {
   writeSave: data => ipcRenderer.invoke('save:write', data),
   quit: () => ipcRenderer.send('app:quit'),
   setFullscreen: on => ipcRenderer.send('app:fullscreen', on),
-  steamAvailable: () => ipcRenderer.sendSync('steam:available'),
+  steamInfo: () => ipcRenderer.sendSync('steam:info'),
   unlockAchievement: id => ipcRenderer.send('steam:achievement', id),
+  setPresence: p => ipcRenderer.send('steam:presence', p),
+  submitTime: (board, ms, details) => ipcRenderer.invoke('steam:time', board, ms, details),
+  onOverlay: cb => { ipcRenderer.on('steam:overlay', (_e, open) => cb(!!open)); },
 });

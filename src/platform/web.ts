@@ -16,6 +16,7 @@ export class LocalAchievements implements Achievements {
     this.got = new Set(ids);
   }
   isUnlocked(id: string) { return this.got.has(id); }
+  all() { return [...this.got]; }
   unlock(id: string) {
     if (this.got.has(id)) return; this.got.add(id);
     try { localStorage.setItem(this.key, JSON.stringify([...this.got])); } catch { /* ignore */ }
@@ -25,8 +26,8 @@ export class LocalAchievements implements Achievements {
 
 export function webPlatform(onUnlock: (id: string) => void): Platform {
   const info: PlatformInfo = {
-    kind: 'web', canQuit: false, steam: false, quit() { /* browsers cannot quit */ },
+    kind: 'web', canQuit: false, steam: false, deck: false, playerName: '', quit() { /* browsers cannot quit */ },
     setFullscreen(on) { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.(); },
   };
-  return { save: new LocalSaveStore(), achievements: new LocalAchievements(onUnlock), info };
+  return { save: new LocalSaveStore(), achievements: new LocalAchievements(onUnlock), info, steam: null };
 }

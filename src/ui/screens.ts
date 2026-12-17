@@ -84,6 +84,8 @@ export interface ResultData {
   bestLap: number;
   newBestLap: boolean;
   hits: number;
+  /** Steam: the line about the leaderboards, once the times are posted ('' if they didn't get through) */
+  steam?: Promise<string>;
 }
 
 /** Top-down outline of a track with its sections coloured, as an SVG string. */
@@ -324,6 +326,10 @@ export class Screens {
     items.forEach(i => menu.append(i.el));
     if (camp) { const cr = h('div', '', campaignResultHtml(camp)).firstElementChild as HTMLElement; el.append(t, cr, earn, menu); }
     else el.append(t, earn, menu);
+    if (r.steam) {
+      const lb = h('div', 'steamlb', 'Posting your times to the Steam leaderboards…'); earn.append(lb);
+      void r.steam.then(text => { if (text) lb.innerHTML = text; else lb.remove(); });
+    }
     this.app.menu.show({ el, items, horizontal: true, prompts: ['confirm'] });
   }
 }

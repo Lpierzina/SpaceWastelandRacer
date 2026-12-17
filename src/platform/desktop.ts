@@ -1,4 +1,4 @@
-import type { Achievements, Platform, SaveStore } from './types';
+import type { Achievements, LeaderboardStanding, Platform, Presence, SaveStore, SteamHooks } from './types';
 import { LocalAchievements } from './web';
 
 /** API exposed by electron/preload.cjs via contextBridge. */
@@ -7,8 +7,11 @@ export interface DesktopBridge {
   writeSave(data: string): Promise<void>;
   quit(): void;
   setFullscreen(on: boolean): void;
-  steamAvailable(): boolean;
+  steamInfo(): { steam: boolean; deck: boolean; name: string };
   unlockAchievement(id: string): void;
+  setPresence(p: Presence): void;
+  submitTime(board: string, ms: number, details: number[]): Promise<LeaderboardStanding | null>;
+  onOverlay(cb: (open: boolean) => void): void;
 }
 
 declare global { interface Window { spacewasteDesktop?: DesktopBridge } }
@@ -22,15 +25,24 @@ class FileSaveStore implements SaveStore {
 /** Mirrors achievements locally (for UI) and forwards them to Steam when the Steamworks adapter is active. */
 class DesktopAchievements implements Achievements {
   private local: LocalAchievements;
-  constructor(private b: DesktopBridge, onUnlock: (id: string) => void) { this.local = new LocalAchievements(onUnlock); }
+  constructor(private b: DesktopBridge, onUnlock: (id: string) => void, steam: boolean) {
+    this.local = new LocalAchievements(onUnlock);
+    // anything earned while Steam was away (offline, or before the Steam build) reaches Steam now
+    if (steam) for (const id of this.local.all()) b.unlockAchievement(id);
+  }
   isUnlocked(id: string) { return this.local.isUnlocked(id); }
   unlock(id: string) { this.local.unlock(id); this.b.unlockAchievement(id); }
 }
 
 export function desktopPlatform(b: DesktopBridge, onUnlock: (id: string) => void): Platform {
+  const s = b.steamInfo();
+  const steam: SteamHooks | null = s.steam
+    ? { presence: p => b.setPresence(p), submitTime: (board, ms, details) => b.submitTime(board, ms, details).catch(() => null), onOverlay: cb => b.onOverlay(cb) }
+    : null;
   return {
     save: new FileSaveStore(b),
-    achievements: new DesktopAchievements(b, onUnlock),
-    info: { kind: 'desktop', canQuit: true, steam: b.steamAvailable(), quit: () => b.quit(), setFullscreen: on => b.setFullscreen(on) },
+    achievements: new DesktopAchievements(b, onUnlock, s.steam),
+    info: { kind: 'desktop', canQuit: true, steam: s.steam, deck: s.deck, playerName: s.name, quit: () => b.quit(), setFullscreen: on => b.setFullscreen(on) },
+    steam,
   };
 }
