@@ -40,6 +40,8 @@ Open the printed URL (default http://localhost:5173).
 | `npm run preview` | Serve the production build |
 | `npm test` | Vitest unit tests: economy, accomplishments, campaign, save migration, tilt maths, boost, full AI races, and flight-difficulty balance |
 | `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
+| `npm run dist:win` | Windows x64 Steam build in `release/win-unpacked/` (run it on Windows) |
+| `npm run dist:linux` | Linux x64 / Steam Deck build in `release/linux-unpacked/` (run it on Linux) |
 
 ### Web hosting
 
@@ -336,9 +338,11 @@ src/
   render/    three.js world, ship meshes (full 3D hulls built in code, with the painted art on their decks), the pilots and story characters (jointed rigs built in code, with blinking and talking faces), each hull's exhaust, boost, banking and damage effects, the pre-race intro camera, the menus' 3D stage (pilot and ship previews), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), Thrask Minor (fork walls and route boards, the Hall of Names, cranes, the Skim, tow rail, Clan Marr yards), Cinder Crown Forge (the forge ring truss and burning titan, ribs and bulkheads, Crown Rings and their irises, flare plates and waves, the Molten Heart, the corona), the Silent Choir (the interceptor graveyard and its tracking eyes, gun pylons and lock beams, the Hollow Cathedral, the Choir Rings, Node 0), Halcyon Yards (dry docks and warships, the Assembly Canyon's battleship frames, gantries and crane loads, welding arms, the test engines and their plasma, the construction tunnel, the launching warship and its clamps), the Veil Heart (the Heart and its pulse rings, both dead fleets and the final lap's awakening, wreck slabs and hook spars, relics, ghost fire, the Pulse Corridor), comets, the background battle, the campaign cut-scenes and their capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
   assets/    pilot portraits (rendered from the 3D pilots)
-  platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
+  platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam), plus the Rich Presence and leaderboard wording
   main.ts    app state machine and frame loop
-electron/    main process, preload bridge, Steamworks stub
+electron/    main process (window, save file, logs), preload bridge, Steamworks (steam.cjs) and the App ID
+steam/       Rich Presence tokens and the SteamPipe build script for Steamworks
+scripts/     build helpers (the native-module check before packaging)
 test/        Vitest suites
 docs/        concept art, the original build prompt, the campaign plan (CAMPAIGN.md)
 ```
@@ -350,28 +354,50 @@ Design notes:
 
 ## Path to Steam
 
-What exists today:
-- An Electron wrapper (`electron/main.cjs`) loads `dist/`.
-- The save file is written atomically to the OS user-data folder.
-- Fullscreen and quit are wired.
-- Achievements route through `electron/steam.cjs`.
+### What the desktop build does
 
-Remaining steps:
+`electron/main.cjs` wraps the game for Windows and Linux (which covers the Steam Deck). It uses [steamworks-ffi-node](https://github.com/ArtyProf/steamworks-ffi-node) to talk to Steam:
 
-1. **Steamworks.** `npm i steamworks.js`, then run with `STEAM_APP_ID=480` (Spacewar) to test. `steam.cjs` already initialises it, enables the overlay and forwards achievements. Create the 28 achievements in Steamworks with the IDs in `src/platform/types.ts`: `FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `FULL_UPGRADE`; a win and an all-accomplishments achievement for each of the ten tracks (`TRACK_ACHIEVEMENTS` in the same file); and the career ones `GRAND_TOUR`, `TEN_FOR_TEN`, `WASTER_LEGEND`.
-2. **Steam Cloud.** Use Auto-Cloud on `save.json` in the app's userData folder. No code changes are needed.
-3. **Packaging.** Add electron-builder (or Electron Forge). Ship Windows x64 and Linux x64 builds, plus macOS if wanted, and upload them with SteamPipe depots.
-4. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=ability. The game reads the standard Gamepad API layout, which Steam Input provides.
-5. **Steam Deck verification:**
+- **Achievements.** All 28 go to Steam as they unlock. Any earned before Steam was available are sent again at the next launch.
+- **Rich Presence.** Friends see what you're doing, for example *Racing The Veil Graveyard · Lap 2/3 · P4*. The wording is in `steam/rich_presence_english.vdf`.
+- **Leaderboards.** Every finished single-player race posts your race time and best lap. There is one board per track and race speed (`track01_race_90`, `track01_lap_90`, …), so times at different speeds never mix. The results screen shows your global rank.
+- **Steam Cloud.** The save is written to Steam Cloud through the API as `save.json`. At launch the newer of the local and the Cloud copy is used.
+- **Steam Deck.** On the Deck, the first launch picks the Low graphics preset and goes fullscreen.
+- **Overlay.** Opening the Steam overlay (Shift+Tab) pauses the race. On Windows the overlay fixes for Electron are switched on.
+- **Launching from outside Steam.** In a release build, the game relaunches through Steam if it was started outside it.
+- **Without Steam,** the build runs as a plain desktop game: no App ID or no Steamworks library simply means no Steam features. The reason is written to the log.
+
+The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Windows and `~/.config/SpaceWasters` on Linux.
+
+### Setting it up
+
+1. **Steamworks SDK.** Valve's licence doesn't allow the SDK in a public repository, so it isn't here. Download it from the Steamworks partner site and copy its `redistributable_bin` folder to `steamworks_sdk/redistributable_bin/` in this repo (the folder is git-ignored). The builds then include `steam_api64.dll` (Windows) or `libsteam_api.so` (Linux).
+2. **App ID.** Put your App ID in `electron/steamAppId.cjs`. To test before you have one, run with the environment variable `STEAM_APP_ID=480` (Valve's Spacewar test app) while the Steam client is running.
+3. **Build.** Run `npm run dist:win` on Windows and `npm run dist:linux` on Linux. Each build has to be made on its own operating system, because the module that calls Steam has a native part for each one. A Windows build made on Linux would stop with a message that says so. The **Desktop builds** workflow on GitHub (Actions › Desktop builds › Run workflow) builds both and keeps them for 30 days. Those builds have no Steamworks SDK. Put the SDK file beside the executable as `steamworks_sdk/redistributable_bin/win64/steam_api64.dll` (Windows) or `steamworks_sdk/redistributable_bin/linux64/libsteam_api.so` (Linux) before you upload.
+4. **Upload.** Fill in your App ID and depot IDs in `steam/app_build.vdf`, then run `steamcmd +login <builder account> +run_app_build <full path>/steam/app_build.vdf +quit`.
+
+### In Steamworks
+
+- **Achievements:** create the 28 achievements with the IDs in `src/platform/types.ts`: `FIRST_FINISH`, `FIRST_WIN`, `FIRST_PART`, `CLEAN_RACE`, `FULL_UPGRADE`; a win and an all-accomplishments achievement for each of the ten tracks (`TRACK_ACHIEVEMENTS` in the same file); and the career ones `GRAND_TOUR`, `TEN_FOR_TEN`, `WASTER_LEGEND`.
+- **Leaderboards:** nothing to set up. The game creates each board the first time a time is posted to it (ascending, shown as times).
+- **Rich Presence:** upload `steam/rich_presence_english.vdf` on the Rich Presence localization page (in the Community section of the Steamworks settings).
+- **Steam Cloud:** use the Steam Cloud API, not Auto-Cloud, with a quota of 1 file and 1 MB.
+- **Launch options:** Windows `SpaceWasters.exe`; Linux and Steam Deck `spacewasters` with the argument `--no-sandbox`.
+- **Depots:** one for Windows (from `release/win-unpacked/`) and one for Linux (from `release/linux-unpacked/`), as in `steam/app_build.vdf`.
+
+### Still to do
+
+1. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=ability. The game reads the standard Gamepad API layout, which Steam Input provides.
+2. **Steam Deck verification:**
    - It starts at 1280×800, all UI is navigable with the pad, and text is at least 9px at 800p.
    - Prompts show pad glyphs.
    - It pauses on focus loss and suspend.
    - Test on the Deck with the "low" preset.
-6. **Store assets:** capsules, screenshots and a trailer. `docs/concept/` has key art to start from.
+3. **Store assets:** capsules, screenshots and a trailer. `docs/concept/` has key art to start from.
 
 ## Status
 
-**Done.** Playable in the browser, version 1.4.1:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.5.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits.
 - Pilots, ships and story characters built in 3D, with live previews in the menus, a pre-race intro, engines, banking and damage of each hull's own, Circuit 10 championship liveries, and faces that blink and talk in the story scenes.
@@ -379,12 +405,11 @@ Remaining steps:
 - Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, race intros, vibration, touch steering, a Controls page, and Save data (export to a file, import, reset progress).
 - A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
+- Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam).
 - Online multiplayer: quick match and private rooms of up to 8, with a lobby, a synchronised start, abilities between players, and results (server: [SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)).
 - Unit tests, including full AI races on every track.
 
-**Stubbed:**
-- Steamworks calls, which are no-ops until `steamworks.js` is installed and `STEAM_APP_ID` is set.
-- Electron packaging.
+**Not yet tested on Steam itself:** the Steam calls are covered by tests against a stand-in Steam library, and the desktop build was run without Steam. They need a first run with a real App ID and the Steam client.
 
 **Next ideas:**
 - More tracks after the Championship. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
@@ -392,4 +417,3 @@ Remaining steps:
 - Split-screen.
 - Online: rejoining a race after a dropped connection, and spectating.
 - Cosmetic paint and patina options.
-- Online leaderboards via Steam.

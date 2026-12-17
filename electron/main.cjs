@@ -1,35 +1,107 @@
-// Electron entry point: wraps the Vite build as a desktop app (the path to Steam).
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+// Electron entry point: the desktop build of the game (the one that ships on Steam), and its bridge to Steam.
+const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
 const path = require('node:path');
-const fs = require('node:fs/promises');
-const steam = require('./steam.cjs');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const { createSteam, newerSave, appIdFrom } = require('./steam.cjs');
+const { STEAM_APP_ID } = require('./steamAppId.cjs');
 
+// One fixed folder for the save and the log, whatever the build is called (Steam Cloud and the README point at it):
+// Windows %APPDATA%\SpaceWasters, Linux and Steam Deck ~/.config/SpaceWasters.
+app.setPath('userData', path.join(app.getPath('appData'), 'SpaceWasters'));
 const savePath = () => path.join(app.getPath('userData'), 'save.json');
-let win;
+const logPath = () => path.join(app.getPath('userData'), 'logs', 'main.log');
 
-function createWindow() {
-  win = new BrowserWindow({
-    width: 1280, height: 800, minWidth: 960, minHeight: 600,
-    backgroundColor: '#05010c', autoHideMenuBar: true, title: 'SpaceWasters: Wreck Racing',
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
-  });
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  // never navigate away or open external windows from inside the game
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', e => e.preventDefault());
+/** a line in logs/main.log (started afresh when it passes 1 MB), and on the console */
+function log(msg) {
+  console.log(msg);
+  try {
+    fs.mkdirSync(path.dirname(logPath()), { recursive: true });
+    fs.appendFileSync(logPath(), `${new Date().toISOString()} ${msg}\n`);
+  } catch { /* nowhere to write: keep going */ }
+}
+try { if (fs.statSync(logPath()).size > 1_000_000) fs.rmSync(logPath()); } catch { /* no log yet */ }
+process.on('uncaughtException', e => log(`[main] ${e && e.stack || e}`));
+
+const steam = createSteam({
+  appId: appIdFrom(process.env, STEAM_APP_ID),
+  // the Steamworks SDK's redistributable_bin: in the packaged game's resources, beside the executable, or in the repo
+  sdkDirs: app.isPackaged
+    ? [path.join(process.resourcesPath, 'steamworks_sdk'), path.join(path.dirname(app.getPath('exe')), 'steamworks_sdk')]
+    : [path.join(__dirname, '..', 'steamworks_sdk')],
+  release: app.isPackaged,
+  log,
+});
+
+let win = null;
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit(); // the game is already running: that window comes to the front (below)
+} else if (steam.start() === 'restart') {
+  app.quit(); // started outside Steam: Steam launches it again
+} else {
+  run();
 }
 
-ipcMain.handle('save:read', async () => { try { return await fs.readFile(savePath(), 'utf8'); } catch { return null; } });
-ipcMain.handle('save:write', async (_e, data) => {
-  if (typeof data !== 'string' || data.length > 1_000_000) return;
-  await fs.mkdir(path.dirname(savePath()), { recursive: true });
-  const tmp = savePath() + '.tmp';
-  await fs.writeFile(tmp, data, 'utf8'); await fs.rename(tmp, savePath()); // atomic replace
-});
-ipcMain.on('app:quit', () => app.quit());
-ipcMain.on('app:fullscreen', (_e, on) => win?.setFullScreen(!!on));
-ipcMain.on('steam:achievement', (_e, id) => steam.unlockAchievement(String(id)));
-ipcMain.on('steam:available', e => { e.returnValue = steam.available(); });
+function run() {
+  const deck = steam.info().deck || process.env.SteamDeck === '1';
+  // the Steam overlay draws over Chromium's output only when the GPU work happens in the main process (Windows)
+  if (steam.available() && process.platform === 'win32' && !process.env.SPACEWASTERS_NO_OVERLAY_FIX) {
+    app.commandLine.appendSwitch('in-process-gpu');
+    app.commandLine.appendSwitch('disable-direct-composition');
+  }
+  Menu.setApplicationMenu(null); // no menu bar, and no reload or dev-tools shortcuts in the shipped game
 
-app.whenReady().then(() => { steam.init(); createWindow(); });
-app.on('window-all-closed', () => app.quit());
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+  function createWindow() {
+    win = new BrowserWindow({
+      width: 1280, height: 800, minWidth: 960, minHeight: 600, fullscreen: deck, show: false,
+      backgroundColor: '#05010c', title: 'SpaceWasters: Wreck Racing',
+      icon: path.join(__dirname, '..', 'build', 'icon.png'),
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false },
+    });
+    win.once('ready-to-show', () => win.show());
+    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    // never navigate away or open other windows from inside the game: links open in the browser
+    win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+    win.webContents.on('will-navigate', e => e.preventDefault());
+    // errors from the page go into the log; a crashed page reloads (a few times at most)
+    win.webContents.on('console-message', (e, level, message) => {
+      const lv = typeof e?.level === 'string' ? e.level : level, msg = e?.message ?? message;
+      if (lv === 'error' || lv === 3) log(`[page] ${msg}`);
+    });
+    let reloads = 0;
+    win.webContents.on('render-process-gone', (_e, d) => {
+      log(`[main] page gone: ${d.reason} (${d.exitCode})`);
+      if (d.reason !== 'clean-exit' && reloads++ < 3) win.reload();
+    });
+    if (!app.isPackaged) win.webContents.on('before-input-event', (_e, input) => { if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools(); });
+    steam.onOverlay(open => win?.webContents.send('steam:overlay', open));
+    win.on('closed', () => { win = null; });
+  }
+
+  // the save: on disk (written atomically) and, with Steam Cloud on, in the cloud too; whichever is newer loads
+  ipcMain.handle('save:read', async () => {
+    let local = null;
+    try { local = { data: await fsp.readFile(savePath(), 'utf8'), time: (await fsp.stat(savePath())).mtimeMs }; } catch { /* first run */ }
+    return newerSave(local, steam.cloudRead());
+  });
+  ipcMain.handle('save:write', async (_e, data) => {
+    if (typeof data !== 'string' || data.length > 1_000_000) return;
+    await fsp.mkdir(path.dirname(savePath()), { recursive: true });
+    const tmp = savePath() + '.tmp';
+    await fsp.writeFile(tmp, data, 'utf8'); await fsp.rename(tmp, savePath());
+    steam.cloudWrite(data);
+  });
+  ipcMain.on('app:quit', () => app.quit());
+  ipcMain.on('app:fullscreen', (_e, on) => win?.setFullScreen(!!on));
+  ipcMain.on('steam:info', e => { e.returnValue = { ...steam.info(), deck }; });
+  ipcMain.on('steam:achievement', (_e, id) => steam.unlockAchievement(id));
+  ipcMain.on('steam:presence', (_e, p) => steam.setPresence(p));
+  ipcMain.handle('steam:time', (_e, board, ms, details) => steam.submitTime(board, ms, details));
+
+  app.whenReady().then(createWindow);
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => steam.shutdown());
+}

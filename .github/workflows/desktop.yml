@@ -1,0 +1,47 @@
+name: Desktop builds
+
+# Builds the Steam-ready desktop game for Windows and Linux, each on its own OS (the Steam library's native part is
+# per-platform). Download the folders from the run's Artifacts. Run it by hand from the Actions tab, or it runs on
+# every push to main and on version tags.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            folder: win-unpacked
+            artifact: SpaceWasters-windows-x64
+          - os: ubuntu-latest
+            script: dist:linux
+            folder: linux-unpacked
+            artifact: SpaceWasters-linux-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      # electron-builder fetches the Electron it packages; the npm package's own download isn't needed
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the game and package it
+        run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/${{ matrix.folder }}
+          if-no-files-found: error
+          retention-days: 30

@@ -15,6 +15,8 @@ import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
 import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
+import { leaderboardNames, presenceFor, standingText, toMs, type PresenceState } from './platform/steamText';
+import { SHIPS } from './data/ships';
 import { GameView, INTRO, INTRO_LEN, type ScreenPos } from './render/view';
 import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
@@ -107,6 +109,8 @@ class App implements AppApi {
   private acc = 0;
   private last = performance.now();
   private time = 0;
+  /** seconds to the next Steam Rich Presence update */
+  private presenceT = 0;
   private lastCount = 4;
   private debug: HTMLElement | null = null;
   private fps = 60;
@@ -141,6 +145,8 @@ class App implements AppApi {
       this.save.settings.quality = 'low';
       this.save.settings.resolutionScale = Math.min(window.devicePixelRatio || 1, 2) > 1.5 ? 0.8 : 1;
     }
+    // first launch on a Steam Deck: full screen, and the light preset for a steady frame rate on battery
+    if (raw === null && this.platform.info.deck) { this.save.settings.quality = 'low'; this.save.settings.fullscreen = true; }
     this.hud.el.append(this.touch.el);
     await new Promise(r => setTimeout(r, 30));
     const s = this.save.settings;
@@ -169,6 +175,7 @@ class App implements AppApi {
     // pause when the window loses focus (also covers the Steam overlay)
     addEventListener('blur', () => { if (this.mode === 'race') this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'race') this.pause(); });
+    this.platform.steam?.onOverlay(open => { if (open && this.mode === 'race') this.pause(); });
     this.input.onNav(a => this.onNav(a));
     const onDevice = (d: typeof this.input.lastDevice) => {
       this.menu.setDevice(d);
@@ -620,6 +627,8 @@ class App implements AppApi {
       this.view.renderAttract(dt, this.time);
       this.stage?.update(dt);
     }
+    // Steam: what your friends see you doing (once a second; Steam only hears about changes)
+    if (this.platform.steam && (this.presenceT -= dt) <= 0) { this.presenceT = 1; this.platform.steam.presence(presenceFor(this.presenceState())); }
     if (this.debug) {
       const i = this.view.info();
       this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`;
@@ -627,6 +636,30 @@ class App implements AppApi {
   }
 
   private project = (s: Ship, out: ScreenPos) => this.view.screenPos(s, out);
+
+  private presenceState(): PresenceState {
+    const race = this.race;
+    if (this.mode === 'cutscene') return { kind: 'story' };
+    if (race && (this.mode === 'race' || this.mode === 'paused')) {
+      const p = race.ships.find(s => s.isPlayer)!;
+      return { kind: 'race', track: race.track.def.name, lap: p.lap + 1, laps: race.laps, place: race.placeOf(p), online: !!this.mpRace, circuit: this.mission ? circuitById(this.mission.circuit)?.n ?? null : null };
+    }
+    if (race && this.mode === 'results') return { kind: 'results', track: race.track.def.name, place: race.placeOf(race.ships.find(s => s.isPlayer)!) };
+    return this.screens.mp.showing === 'lobby' ? { kind: 'lobby' } : { kind: 'menu' };
+  }
+
+  /** Steam: the race time and best lap to this track's leaderboards (a finished single-player race at full length) */
+  private postTimes(race: Race, player: Ship): Promise<string> | undefined {
+    const steam = this.platform.steam;
+    if (!steam || !player.finished || this.mpRace || race.laps !== race.track.def.laps) return undefined;
+    const speed = this.save.settings.raceSpeed || 1, names = leaderboardNames(race.track.def.id, speed);
+    // kept with each time: which hull, and how many part marks were fitted
+    const details = [SHIPS.findIndex(sd => sd.kind === player.racer.ship), Object.values(this.save.owned).reduce((a, n) => a + n, 0)];
+    const total = toMs(player.totalTime), lap = toMs(Math.min(...player.lapTimes));
+    const label = RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL';
+    return Promise.all([total ? steam.submitTime(names.race, total, details) : null, lap ? steam.submitTime(names.lap, lap, details) : null])
+      .then(([a, b]) => standingText(label, a, b), () => '');
+  }
 
   /** Crossfire: a zap whenever a beam just ahead of the player fires */
   private beamSounds(race: Race, player: Ship) {
@@ -838,6 +871,7 @@ class App implements AppApi {
       place, prize, purse: race.track.def.purse, partsPurse: race.track.def.partsPurse, forgeParts, salvageCredits: player.credits - player.styleCredits - player.worksCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
       styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
       works: race.track.def.theme === 'halcyon' ? { credits: player.worksCredits, dives: player.dives, rides: player.plasmaRides, launches: player.launchBeats, finishBonus } : undefined,
+      steam: this.postTimes(race, player),
     };
     // the championship won: the end of the story first, then the results
     const ending = !!this.mission && this.mission.circuit === 'c10' && place === 1;

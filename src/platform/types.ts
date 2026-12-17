@@ -1,8 +1,28 @@
 /** Platform abstraction: the game never talks to browser storage, Electron or Steam directly. */
 export interface SaveStore { load(): Promise<string | null>; save(data: string): Promise<void> }
 export interface Achievements { unlock(id: string): void; isUnlocked(id: string): boolean }
-export interface PlatformInfo { kind: 'web' | 'desktop'; canQuit: boolean; quit(): void; setFullscreen(on: boolean): void; steam: boolean }
-export interface Platform { save: SaveStore; achievements: Achievements; info: PlatformInfo }
+export interface PlatformInfo {
+  kind: 'web' | 'desktop'; canQuit: boolean; quit(): void; setFullscreen(on: boolean): void;
+  /** Steam is running and the game is connected to it */
+  steam: boolean;
+  /** running on a Steam Deck */
+  deck: boolean;
+  /** the player's Steam name ('' without Steam) */
+  playerName: string;
+}
+/** what your Steam friends see you doing: a token from steam/rich_presence_english.vdf, the values it fills in, and plain text */
+export interface Presence { display: string; params: Record<string, string>; text: string }
+/** where you stand on a Steam leaderboard after posting a time */
+export interface LeaderboardStanding { rank: number; total: number; best: number; improved: boolean }
+/** Steam features beyond achievements and the save (only on the desktop build, with Steam running) */
+export interface SteamHooks {
+  presence(p: Presence): void;
+  /** posts a time in ms (lower is better; your best is kept) */
+  submitTime(board: string, ms: number, details: number[]): Promise<LeaderboardStanding | null>;
+  /** cb(true) when the Steam overlay opens */
+  onOverlay(cb: (open: boolean) => void): void;
+}
+export interface Platform { save: SaveStore; achievements: Achievements; info: PlatformInfo; steam: SteamHooks | null }
 
 export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   FIRST_FINISH: { name: 'Wreck Racer', text: 'Finish your first race.' },

@@ -1,0 +1,14 @@
+"lang"
+{
+	"Language"	"english"
+	"Tokens"
+	{
+		"#Status_Menu"		"In the menus"
+		"#Status_Story"		"Watching the story"
+		"#Status_Lobby"		"In an online lobby"
+		"#Status_Race"		"Racing %track% · Lap %lap%/%laps% · P%place%"
+		"#Status_Campaign"	"Veil Championship, circuit %circuit%: %track% · Lap %lap%/%laps% · P%place%"
+		"#Status_Online"	"Online race: %track% · Lap %lap%/%laps% · P%place%"
+		"#Status_Results"	"Finished P%place% at %track%"
+	}
+}
