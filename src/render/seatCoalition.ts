@@ -6,8 +6,9 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { NYLA, character, rigOf } from './characters';
-import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std, win } from './sceneKit';
+import { NYLA, animateFace, character, rigOf } from './characters';
+import { speechSpans, talking } from '../data/speech';
+import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
  * Four Seats, the Coalition's: "Guns Safe". The minute the war began, from STARBREAK-2's cockpit. Nyla tells her wing
@@ -17,7 +18,7 @@ import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std, win } fro
  * Last shot: the empty cockpit and the blue eye.
  */
 
-const S = SEAT_SCENES.coalition;
+const S = SEAT_SCENES.coalition, SPEECH = speechSpans(S.captions);
 const T = { note: 10.2, k7: 14.8, volley: 19.6, reply: 22.6, hit: 24.6, eject: 29.4, empty: 34.4 };
 const EYE_SAFE = 0x7cc4ff, EYE_RED = 0xff2a3a, EYE_BLUE = 0x3ff0ff;
 /** the interior is built at human scale and fitted into the canopy */
@@ -156,9 +157,10 @@ export class CoalitionSeat implements CutscenePlayer {
     if (t > T.hit && t < T.empty + 4 && rand() < dt * 30) { this.hull.localToWorld(_v.set(-2.5, 0.5, (rand() - 0.5) * 8)); this.sparks.emit(_v, 2 + rand() * 2, new THREE.Color(0xffa040), t, 0.7); }
     this.alarm.intensity = t > T.hit ? (Math.sin(t * 12) > 0 ? 2.4 : 0.3) : 0;
     this.cabLight.color.setHex(t > T.note ? 0xffb0c0 : 0x8fd8ff);
-    // K-7's eye: steady blue, brighter when it speaks
-    const speak = win(t, T.k7, T.k7 + 4.4) + win(t, T.volley, T.volley + 4.6) + win(t, T.eject, T.eject + 4.4) + (t > T.empty ? 1 : 0);
-    this.k7Eye.scale.setScalar(0.14 + 0.05 * Math.min(1, speak) * (0.8 + 0.2 * Math.sin(t * 10)));
+    // K-7's eye: steady blue, flaring with each word it says (and bright, alone, at the end); Nyla's face as she talks
+    const speak = talking(SPEECH, 'k7', t), words = 0.55 + 0.45 * Math.abs(Math.sin(t * 11.3) * Math.sin(t * 6.7 + 0.8));
+    this.k7Eye.scale.setScalar(0.14 + 0.06 * Math.max(speak * words, t > T.empty ? 0.8 : 0));
+    animateFace(this.pilot, t, talking(SPEECH, 'nyla', t));
     // eject: the canopy off, the seat away, the cockpit empty
     const ej = t - T.eject - 0.6;
     this.pilot.visible = ej < 0;
@@ -178,8 +180,9 @@ export class CoalitionSeat implements CutscenePlayer {
     let inside = true;
     if (t < T.note) { // over the shoulder, dawn: the wing holding station ahead
       const k = smooth(t / T.note); this.cab.localToWorld(cam.position.copy(lerpV(V(0.55, 1.7, 1.25), V(0.4, 1.55, 0.95), k, _v))); this.cab.localToWorld(look.set(-0.1, 1.0, -5));
-    } else if (t < T.k7) { // the note: the helmet turns to the dash
-      const k = smooth((t - T.note) / 4.6); this.cab.localToWorld(cam.position.copy(lerpV(V(-0.75, 1.3, -0.15), V(-0.65, 1.25, -0.3), k, _v))); this.cab.localToWorld(look.set(0.15, 1.05, -0.7));
+    } else if (t < T.k7) { // the note: from the dash, K-7's view of her as she turns to it ("What is that?")
+      const k = smooth((t - T.note) / 4.6); this.cab.localToWorld(cam.position.copy(lerpV(V(0.52, 1.26, -0.68), V(0.4, 1.22, -0.56), k, _v)));
+      this.pilot.updateMatrixWorld(true); rigOf(this.pilot).head.localToWorld(look.set(0, 0.11, -0.02));
     } else if (t < T.volley) { // K-7 on the dash
       const k = smooth((t - T.k7) / 4.8); this.cab.localToWorld(cam.position.copy(lerpV(V(0.15, 1.35, -0.15), V(0.3, 1.2, -0.4), k, _v))); this.cab.localToWorld(look.set(0.5, 1.0, -0.7));
     } else if (t < T.volley + 2.4) { // through the canopy: thirty-nine guns

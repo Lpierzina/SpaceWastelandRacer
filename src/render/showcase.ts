@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { character, look, rigOf, VEX, NYLA, GROKK, K7, type Look } from './characters';
-import { buildShip, type ShipModel } from './shipMesh';
+import { animateFace, character, look, rigOf, VEX, NYLA, GROKK, K7, type Look } from './characters';
+import { buildShip, type Finale, type ShipModel } from './shipMesh';
 import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
 
 export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7';
 /** what to put on the stage: a pilot with their ship behind them, or (no pilot) a ship alone, to turn and look over */
-export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string }
+export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale }
 
 const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7 };
 const isPilot = (s: string): s is PilotId => s in LOOKS;
@@ -67,10 +67,10 @@ export class Showcase {
   }
 
   private stage(spec: StageSpec): Built {
-    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}`;
+    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}`;
     let b = this.built.get(k); if (b) return b;
     const holder = new THREE.Group(), spin = new THREE.Group(); holder.add(spin);
-    const ship = buildShip(spec.ship, this.glow, null, spec.livery);
+    const ship = buildShip(spec.ship, this.glow, null, spec.livery, spec.finale);
     // every ship the same size on the stage, centred on the turntable (the Hauler is far bulkier than the Phantom)
     const box = new THREE.Box3().setFromObject(ship.group), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
     ship.group.position.set(-c.x, -c.y, -c.z); const fit = 1 / Math.max(sz.x, sz.z, 1e-3);
@@ -101,6 +101,7 @@ export class Showcase {
       b.spin.position.y = 1.45 * tall + Math.sin(t * 1.3) * 0.04;
       const r = rigOf(b.pilot!);
       if (r) { r.spine.rotation.x = (r.hero ? -0.04 : 0) + Math.sin(t * 1.7) * 0.012; look(b.pilot!, Math.sin(t * 0.45) * 0.22, r.hero ? -0.12 : 0); }
+      animateFace(b.pilot!, t);
     } else {
       this.cam.position.set(0, 3.3, -6.6 * Math.max(1, 1.3 / aspect)); this.cam.lookAt(0, -0.15, 0);
       b.spin.rotation.y = Math.PI * 0.78 + yaw;
@@ -114,7 +115,7 @@ export class Showcase {
 
   /** a still of a stage, as an image URL (rendered once, then cached) */
   still(spec: StageSpec, w = 360, h = 270): string {
-    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.color}|${w}x${h}`;
+    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${spec.color}|${w}x${h}`;
     const hit = this.stills.get(k); if (hit) return hit;
     const b = this.stage(spec);
     this.r.setSize(w, h, false);

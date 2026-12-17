@@ -72,6 +72,53 @@ export function shipArt(kind: ShipKind, size = 512): HTMLCanvasElement {
   return c;
 }
 
+// ------------------------------------------------------------------------------------------------ finale livery
+/**
+ * Circuit 10's championship livery, worn by everyone on the grid at the Veil Heart (and in its cut-scenes): twin
+ * racing stripes nose to tail in the pilot's colour, edged in gold; a violet sheen rising from the tail (the Heart's
+ * light); the race number in a roundel on each wing; the final's four-point star on the nose; gold engine metal.
+ */
+export interface Finale { color: string; number: number }
+
+const GOLD = '#e8c25a', VEIL = '150, 80, 255';
+/** where the marks go on each hull (art units): stripe offset and width, roundels [x, y, r], the nose star [y, r] */
+const MARKS: Record<ShipKind, { stripe: [number, number]; nums: [number, number, number][]; star: [number, number] }> = {
+  scrap: { stripe: [7, 5], nums: [[-84, 44, 15], [54, 30, 12]], star: [-102, 6] },
+  phantom: { stripe: [4, 3], nums: [[-45, 56, 11], [45, 56, 11]], star: [-100, 4.5] },
+  hauler: { stripe: [18, 9], nums: [[-86, 58, 13], [86, 58, 13]], star: [-114, 9] },
+  drone: { stripe: [6, 4], nums: [[-78, 54, 13], [78, 54, 13]], star: [-80, 6] },
+};
+
+/** the hull art with the finale livery painted on (markings only where there is hull) */
+function finaleArt(kind: ShipKind, f: Finale, size = 512): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d')!, m = MARKS[kind];
+  x.drawImage(shipArt(kind, size), 0, 0);
+  x.translate(size / 2, size / 2); x.scale(size / 320, size / 320);
+  x.globalCompositeOperation = 'source-atop';
+  const sheen = x.createLinearGradient(0, 130, 0, -10);
+  sheen.addColorStop(0, `rgba(${VEIL}, 0.6)`); sheen.addColorStop(1, `rgba(${VEIL}, 0)`);
+  x.fillStyle = sheen; x.fillRect(-160, -160, 320, 320);
+  const [so, sw] = m.stripe;
+  for (const s of [-1, 1]) {
+    x.fillStyle = GOLD; x.fillRect(s * so - sw / 2 - 1.3, -160, sw + 2.6, 320);
+    x.fillStyle = f.color; x.fillRect(s * so - sw / 2, -160, sw, 320);
+  }
+  const disc = (cx: number, cy: number, r: number, fill: string) => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fillStyle = fill; x.fill(); };
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const [nx, ny, r] of m.nums) {
+    disc(nx, ny, r + 2.2, GOLD); disc(nx, ny, r, '#f4efe6');
+    const t = String(f.number);
+    x.font = `900 ${r * (t.length > 1 ? 1.15 : 1.4)}px "Segoe UI", system-ui, sans-serif`; x.fillStyle = '#15121c';
+    x.fillText(t, nx, ny + r * 0.08);
+  }
+  const [sy, sr] = m.star;
+  x.beginPath();
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, rr = i % 2 ? sr * 0.38 : sr * 1.5; x.lineTo(Math.sin(a) * rr, sy - Math.cos(a) * rr); }
+  x.closePath(); x.fillStyle = 'rgb(180, 108, 255)'; x.fill(); x.lineWidth = 1; x.strokeStyle = GOLD; x.stroke();
+  return c;
+}
+
 // ------------------------------------------------------------------------------------------------ hull pieces
 /**
  * What a piece is made of: `paint` wears the concept art on everything facing up or down (projected from above, so
@@ -265,12 +312,24 @@ function skin(src: THREE.BufferGeometry): THREE.BufferGeometry {
   return out;
 }
 
-export interface ShipModel { group: THREE.Group; flames: THREE.Mesh[]; glows: THREE.Sprite[]; baseFlame: number[]; engineColor: THREE.Color }
+export interface ShipModel {
+  group: THREE.Group; flames: THREE.Mesh[]; glows: THREE.Sprite[]; baseFlame: number[]; engineColor: THREE.Color;
+  kind: ShipKind;
+  /** where each engine's flame starts, in the ship's own space (the exhaust effects come out here: render/exhaust.ts) */
+  nozzles: THREE.Vector3[];
+  /** the wing tips, port then starboard, in the ship's own space */
+  tips: [THREE.Vector3, THREE.Vector3];
+  /** the painted hull, for scorching as it takes damage; the lit trim, brighter on boost */
+  paint: THREE.MeshStandardMaterial[]; lit: THREE.MeshBasicMaterial;
+}
 
-/** `livery`: a colour to paint over the stock art (your campaign ship, so it stands apart from the legend's). */
-export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Texture | null, livery?: string): ShipModel {
+/**
+ * `livery`: a colour to paint over the stock art (your campaign ship, so it stands apart from the legend's).
+ * `finale`: Circuit 10's championship livery on top (see Finale).
+ */
+export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Texture | null, livery?: string, finale?: Finale): ShipModel {
   const shape = SHAPES[kind];
-  const tex = new THREE.CanvasTexture(shipArt(kind));
+  const tex = new THREE.CanvasTexture(finale ? finaleArt(kind, finale) : shipArt(kind));
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.35, envMap: env, envMapIntensity: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
   const side = new THREE.MeshStandardMaterial({ color: shape.side, roughness: 0.6, metalness: 0.45, envMap: env, envMapIntensity: 0.5 });
@@ -282,6 +341,10 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     const lc = new THREE.Color(livery);
     top.color.set(0xffffff).lerp(lc, 0.45);
     side.color.copy(lc).multiplyScalar(0.45); side.emissive.copy(lc); side.emissiveIntensity = 0.35;
+  }
+  if (finale) {
+    metal.color.set(0xc9a24a); metal.metalness = 0.95; metal.roughness = 0.3; // championship gold
+    if (!livery) { side.emissive.set(finale.color); side.emissiveIntensity = 0.2; }
   }
   const group = new THREE.Group();
   const hull = new THREE.Group(); group.add(hull);
@@ -324,7 +387,10 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   }
   // unit cone: base at z=0, tip at z=+1 (points backwards)
   const flameGeo = new THREE.ConeGeometry(0.8, 1, 14, 1, true); flameGeo.rotateX(Math.PI / 2); flameGeo.translate(0, 0, 0.5);
-  const flames: THREE.Mesh[] = [], glows: THREE.Sprite[] = [], baseFlame: number[] = [];
+  const flames: THREE.Mesh[] = [], glows: THREE.Sprite[] = [], baseFlame: number[] = [], nozzles: THREE.Vector3[] = [];
+  // a white-hot core inside each flame (it scales with the flame), and the Phantom's shock diamonds down its length
+  const coreMat = new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
+  const diamond = new THREE.SpriteMaterial({ map: glowTex, color: color.clone().lerp(new THREE.Color(0xffffff), 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 });
   for (const [ex, ey, sz, eh] of shape.engines) {
     const y = eh * K;
     const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(sz * 0.9, sz * 1.1, 1.2, 14, 1, true), metal);
@@ -337,9 +403,13 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     glow.position.set(ex * K, y, ey * K + 0.4); glow.scale.setScalar(sz * 4); group.add(glow); glows.push(glow);
     const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 }));
     flame.position.set(ex * K, y, ey * K + 0.5); flame.scale.set(sz, sz, 1); group.add(flame); flames.push(flame); baseFlame.push(sz);
+    const core = new THREE.Mesh(flameGeo, coreMat); core.scale.set(0.42, 0.42, 0.55); flame.add(core);
+    if (kind === 'phantom') for (const z of [0.22, 0.42, 0.62]) { const d = new THREE.Sprite(diamond); d.position.z = z; d.scale.setScalar(0.9 - z * 0.6); flame.add(d); }
+    nozzles.push(new THREE.Vector3(ex * K, y, ey * K + 0.5));
   }
   group.userData.engine = { kind: 'small', ref: 6 };
-  return { group, flames, glows, baseFlame, engineColor: color };
+  const tips: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(minX * K, 0.3, tipL * K), new THREE.Vector3(maxX * K, 0.3, tipR * K)];
+  return { group, flames, glows, baseFlame, engineColor: color, kind, nozzles, tips, paint: [top, side], lit };
 }
 
 /** Free a ship's GPU resources. Textures shared between ships (glow sprite, environment map) are left alone. */

@@ -15,7 +15,8 @@ import { deserialize, serialize, type SaveData } from './core/save';
 import { Input, type NavAction } from './core/input';
 import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
-import { GameView, type ScreenPos } from './render/view';
+import { GameView, INTRO, INTRO_LEN, type ScreenPos } from './render/view';
+import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
 import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
@@ -23,7 +24,7 @@ import { MenuHost, h } from './ui/menu';
 import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, gridFor, inHull, missionShip } from './game/campaign';
+import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip } from './game/campaign';
 import { captionsFor, endingCaptionsFor, sceneCaptionsFor } from './data/factions';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
@@ -94,6 +95,8 @@ class App implements AppApi {
   private race: Race | null = null;
   /** the campaign mission being flown (null for a quick race) */
   private mission: MissionDef | null = null;
+  /** the pre-race intro on screen, and how far into it we are (the race waits on the grid until it ends) */
+  private intro: RaceIntro | null = null; private introT = 0;
   /** the campaign opener while it plays, and what to do once it (and the explainer) is over */
   private cutscene: CutscenePlayer | null = null; private afterCutscene: (() => void) | null = null;
   private ear: EngineEar | null = null;
@@ -264,7 +267,8 @@ class App implements AppApi {
     if (tier === PART_MARKS) this.platform.achievements.unlock('FULL_UPGRADE');
   }
 
-  startRace(racerId: string, missionId?: string) {
+  /** `intro`: play the pre-race camera intro first (if it is on in Settings); a restart goes straight to the grid */
+  startRace(racerId: string, missionId?: string, intro = true) {
     // a first Quick Race: the How to play card first (the campaign's explainer covers this for campaign pilots)
     if (!missionId && !this.save.campaign.introSeen && !this.save.tips.includes('howto')) {
       this.save.tips.push('howto'); this.persist();
@@ -301,10 +305,28 @@ class App implements AppApi {
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
     race.addShip(me, paced(shipStats(me, this.save)), true).assist = this.save.settings.steeringAssist;
     this.beginRace(race);
+    if (intro && this.save.settings.raceIntro) {
+      const m = this.mission;
+      this.intro = new RaceIntro({ track: this.track.def, laps: race.laps, racers: race.ships.length, me,
+        mission: m, circuit: m ? circuitById(m.circuit) : null, goals: m ? goalTexts(m) : undefined }, this.showcase, () => this.skipIntro());
+      this.introT = 0; this.hud.el.style.display = 'none'; this.ui.append(this.intro.el);
+    }
+  }
+
+  /** skip the intro: straight to the last shot, the camera dropping in behind your ship; a second skip ends it */
+  private skipIntro() {
+    if (!this.intro) return;
+    if (this.introT >= INTRO.pan + INTRO.orbit) this.endIntro(); else { this.introT = INTRO.pan + INTRO.orbit; this.audio.swoosh(); }
+  }
+  private endIntro() {
+    if (!this.intro) return;
+    this.intro.remove(); this.intro = null;
+    if (this.race) this.hud.el.style.display = '';
   }
 
   /** put a race on screen: the HUD, the ships, controls, race mode */
   private beginRace(race: Race) {
+    this.endIntro();
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);
@@ -423,7 +445,7 @@ class App implements AppApi {
   resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate();
     if (this.mpRace) { this.mpMenu = false; this.mode = this.race.phase === 'done' ? 'results' : 'race'; return; }
     this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
-  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id); }
+  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id, false); }
   /** controller rumble / phone buzz, if Vibration is on in Settings */
   private buzz(strong: number, weak: number, ms: number) {
     if (!this.save.settings.vibration || this.mode !== 'race') return;
@@ -511,6 +533,7 @@ class App implements AppApi {
 
   private pause() {
     if (this.mode !== 'race') return;
+    this.endIntro(); // pausing during the intro: the race is on the grid behind the menu, ready for the countdown
     this.touch.release();
     // online: nobody else stops, so neither does the race; your ship coasts while the menu is open
     if (this.mpRace) {
@@ -524,6 +547,7 @@ class App implements AppApi {
     if (a === 'debug') { this.toggleDebug(); return; }
     if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') this.endCutscene(); return; }
     if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.menu.nav(a); return; }
+    if (this.mode === 'race' && this.intro) { if (a === 'confirm' || a === 'back' || a === 'pause') this.skipIntro(); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
   }
 
@@ -549,7 +573,13 @@ class App implements AppApi {
     if (race && (this.mode === 'race' || this.mode === 'results')) {
       const player = race.ships.find(s => s.isPlayer)!;
       this.input.raceControls(this.save.settings.invertY, this.playerControls);
-      this.acc += dt;
+      // the intro: the race waits on the grid (no steps, the countdown held) while the camera does its turn
+      const intro = this.mode === 'race' ? this.intro : null;
+      if (intro) {
+        const was = this.introT; this.introT += dt; this.acc = 0;
+        if (was < INTRO.pan + INTRO.orbit && this.introT >= INTRO.pan + INTRO.orbit) this.audio.swoosh();
+        if (this.introT >= INTRO_LEN) this.endIntro();
+      } else this.acc += dt;
       const mr = this.mpRace;
       // online: the countdown runs to the server's GO; other ships are drawn a little behind the live clock (more when polling)
       if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
@@ -572,7 +602,8 @@ class App implements AppApi {
       }
       this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
       if (this.mode === 'race') { this.beamSounds(race, player); this.heartSounds(race, player); }
-      this.view.renderRace(race, player, this.acc / SIM_DT, dt, this.time);
+      this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
+      this.intro?.update(this.introT, dt);
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
       this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityReady ? 'ready' : 'used');

@@ -7,7 +7,8 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { GROKK, TUVAK, character, crewLook } from './characters';
+import { GROKK, TUVAK, animateFace, character, crewLook } from './characters';
+import { speechSpans, talking } from '../data/speech';
 import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
@@ -18,7 +19,7 @@ import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
  * Grokk in a hold of 1,200 shells he never loads, and Grokk towing both sides' lifeboats out of the wreckage.
  */
 
-const S = SEAT_SCENES.thrask;
+const S = SEAT_SCENES.thrask, SPEECH = speechSpans(S.captions);
 const T = { talk: 5.0, agreed: 10.0, note: 14.6, fire: 19.2, who: 24.0, ret: 28.8, tender: 33.4, tow: 38.4, card: 43.0 };
 /** where the Coalition line sits, seen through the bridge window (-Z) */
 const COAL = [V(-1500, 120, -7000), V(1300, 300, -8200), V(-200, -280, -9600)];
@@ -191,6 +192,9 @@ export class ThraskSeat implements CutscenePlayer {
     // Tender 9: Grokk in the hold, the battle shaking it
     this.holdLight.intensity = 6 + (Math.sin(t * 7) * Math.sin(t * 2.3) > 0.3 ? 30 : 0);
     this.grokk.rotation.y = Math.PI * 0.85 + Math.sin(t * 0.7) * 0.1;
+    // faces: the Admiral as he speaks, everyone blinking
+    animateFace(this.tuvak, t, talking(SPEECH, 'tuvak', t)); animateFace(this.grokk, t);
+    for (const c of this.crew) animateFace(c, t);
     // the tow
     const u = t - T.tow;
     this.tender.group.position.copy(TOW).add(_v.set(0, 0, -u * 26)); this.tender.group.rotation.set(0, 0, Math.sin(t * 0.6) * 0.05);
@@ -219,8 +223,8 @@ export class ThraskSeat implements CutscenePlayer {
       const k = smooth((t - T.note) / 4.6); cam.position.copy(lerpV(V(5.5, 2.2, 3.6), V(4.2, 2.5, 2.2), k, _v)); look.set(-2, 2.6, -2);
     } else if (t < T.who) { // the window: their guns, and ours, firing on their own
       const k = (t - T.fire) / 4.8; cam.position.set(-1.2 + k * 0.6, 2.0, -3.2); look.set(0, 1.4, -60);
-    } else if (t < T.ret) { // Tuvak
-      const k = smooth((t - T.who) / 4.8); cam.position.copy(lerpV(V(0.5, 2.0, -4.4), V(0.3, 1.95, -3.7), k, _v)); look.set(0, 1.8, -1.8); // his face, at Thraskan height
+    } else if (t < T.ret) { // Tuvak: pushing in on his face as he shouts
+      const k = smooth((t - T.who) / 4.8); cam.position.copy(lerpV(V(0.5, 2.0, -4.4), V(0.2, 1.97, -2.95), k, _v)); look.set(0, 1.85 + 0.03 * k, -1.8); // his face, at Thraskan height
     } else if (t < T.tender) { // outside: the torpedo
       scene = 'out'; const k = smooth((t - T.ret) / 4.6);
       cam.position.copy(OATH).add(lerpV(V(900, 600, 3400), V(300, 800, 3800), k, _v)); look.copy(OATH).add(_s.set(-300 - k * 900, 150, -1600 - k * 2600));

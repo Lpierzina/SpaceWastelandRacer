@@ -9,7 +9,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { EVA, VEX, character } from './characters';
+import { EVA, VEX, animateFace, character } from './characters';
 import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
@@ -92,7 +92,7 @@ export class BeltSeat implements CutscenePlayer {
     const hullPlate = std(0x4a4646, 0.7, 0.6);
     this.site.add(block(30, 1, 24, hullPlate, 0, -0.5, 0));
     this.site.add(block(4, 1.2, 4, std(0x1a1a1c, 0.9, 0.3), 0, -0.2, -1)); // the hole cut in the hull
-    this.worker = character(EVA(0xd8d0c2, 0xe0701e)); // Vex, suited up this.worker.position.set(-1.2, 0, 0.4); this.worker.rotation.y = -0.9; this.site.add(this.worker);
+    this.worker = character(EVA(0xd8d0c2, 0xe0701e)); this.worker.position.set(-1.2, 0, 0.4); this.worker.rotation.y = -0.9; this.site.add(this.worker); // Vex, suited up
     this.core = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 1.1), new THREE.MeshStandardMaterial({ color: 0x2e3034, roughness: 0.4, metalness: 0.85, emissive: 0x0a3a40 })); this.core.position.set(0, 0.3, -1); this.site.add(this.core);
     this.coreGlow = sprite(glow, 0x3ff0ff, 1.6, 0.8); this.coreGlow.position.set(0, 0.5, -1); this.site.add(this.coreGlow);
     this.torch = sprite(glow, 0xfff0c0, 0.6, 0); this.torch.position.set(-0.6, 0.6, -0.6); this.site.add(this.torch);
@@ -130,6 +130,7 @@ export class BeltSeat implements CutscenePlayer {
     const tone = t > T.note && t < T.week ? 1 : 0;
     this.radioGlow.scale.setScalar(0.22 + tone * (0.14 + 0.08 * Math.sin(t * 40))); this.radioGlow.material.color.setHex(tone ? 0xffffff : 0xffb050);
     this.vex.rotation.y = tone ? -0.6 * smooth((t - T.note) / 0.6) : 0;
+    animateFace(this.vex, t);
     this.cabLight.color.setHex(tone ? 0xffd8c0 : 0xffa060);
     // the far sky flickers toward the Veil, for an hour
     for (const f of this.flashes) {

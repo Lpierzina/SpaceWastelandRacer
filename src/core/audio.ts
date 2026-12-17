@@ -487,6 +487,8 @@ export class AudioSys {
   }
   /** tow-hook slingshot: released, and flung */
   sling() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.25); this.osc(o, 'sawtooth', 220, t, 0.01, 0.07, 0.35, 1800); this.nz(o, 'pink', 'bandpass', t, 0.08, 0.25, 0.3, 500, 4000, 1.5); this.metal(o, t, 900, 0.03, 0.3); }
+  /** the pre-race intro: the camera sweeping down in behind your ship */
+  swoosh() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.3); this.nz(o, 'pink', 'bandpass', t, 0.45, 0.32, 0.7, 260, 2600, 1.4); this.nz(o, 'white', 'highpass', t + 0.3, 0.25, 0.08, 0.5, 5000, 2500); this.osc(o, 'sine', 90, t + 0.35, 0.2, 0.18, 0.7, 48); }
   ui(confirm = false) { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.12); this.osc(o, 'square', confirm ? 990 : 660, t, 0.002, 0.035, 0.06); this.osc(o, 'sine', confirm ? 1980 : 1320, t, 0.002, 0.02, 0.06); }
   buy() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.3); this.osc(o, 'square', 523, t, 0.003, 0.06, 0.1); this.osc(o, 'triangle', 1046, t + 0.09, 0.003, 0.09, 0.3); this.metal(o, t + 0.09, 1046, 0.02, 0.5); }
   /** crossing the finish: a rising run into a held major chord, with a crowd-ish noise swell */
