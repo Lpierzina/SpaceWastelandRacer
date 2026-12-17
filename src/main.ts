@@ -16,6 +16,7 @@ import { Input, type NavAction } from './core/input';
 import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { GameView, type ScreenPos } from './render/view';
+import { Showcase } from './render/showcase';
 import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
@@ -86,6 +87,9 @@ class App implements AppApi {
   /** the online race's menu is open (the race goes on, your ship coasts) */
   private mpMenu = false;
   private screens = new Screens(this);
+  private stage?: Showcase | null;
+  /** the menus' 3D stage (pilots and ships), made the first time a menu asks for it */
+  get showcase() { if (this.stage === undefined) this.stage = Showcase.create(this.save.settings.quality !== 'low'); return this.stage; }
   private mode: Mode = 'menu';
   private race: Race | null = null;
   /** the campaign mission being flown (null for a quick race) */
@@ -583,6 +587,7 @@ class App implements AppApi {
       this.view.renderRace(race, race.ships.find(s => s.isPlayer)!, 1, 0, this.time);
     } else {
       this.view.renderAttract(dt, this.time);
+      this.stage?.update(dt);
     }
     if (this.debug) {
       const i = this.view.info();

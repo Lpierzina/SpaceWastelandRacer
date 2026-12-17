@@ -12,7 +12,8 @@ import { RACE_SPEEDS, type SaveData, type Quality } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
-import { shipImg, statBars } from './shipBits';
+import { stageHtml, statBars } from './shipBits';
+import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
 import { MenuHost, button, h, type Item } from './menu';
 import { fmtTime } from './hud';
 import type { Stats } from '../data/racers';
@@ -56,6 +57,8 @@ export interface AppApi {
   showTouchOptions(): boolean;
   /** Menus: fly through this track in the background. */
   previewTrack(id: string): void;
+  /** the menus' 3D stage for pilots and ships (null without WebGL: the cards fall back to the flat ship art) */
+  readonly showcase: Showcase | null;
   /** Swap in a whole save (an imported file, or a reset), store it and apply its settings. */
   replaceSave(save: SaveData): void;
 }
@@ -159,11 +162,12 @@ export class Screens {
   racerSelect() {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards');
-    const track = trackById(this.save.lastTrack);
-    const items: Item[] = RACERS.map(r => {
+    const track = trackById(this.save.lastTrack), sc = this.app.showcase;
+    const specs: StageSpec[] = RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
+    const items: Item[] = RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       const suits = r.ability === track.affinity || !!track.everyAbility;
-      c.innerHTML = `<img src="${shipImg(r.ship)}" alt=""><div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
+      c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? 'Twice per lap on this track.' : 'Once per lap.'}</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
@@ -172,7 +176,8 @@ export class Screens {
     });
     el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every ship'));
     const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
-    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'] });
+    this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'],
+      onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
   }
 
   garage(focus = 0) {
@@ -183,11 +188,14 @@ export class Screens {
     const split = h('div', 'split');
     const rows = h('div', 'rows garage-rows');
     const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);
+    // the ship on a turntable: drag it round
+    const sc = this.app.showcase, spec: StageSpec = { ship: racer.ship, color: racer.color };
+    side.innerHTML = stageHtml(sc, spec); const info = h('div'); side.append(info);
     const renderSide = (cat?: PartCategory) => {
       const now = effectiveStats(racer, this.save.owned);
       let next: Stats | undefined;
       if (cat) { const t = nextTier(this.save, cat); if (t && t.tier <= stock) next = effectiveStats(racer, { ...this.save.owned, [cat]: t.tier }); }
-      side.innerHTML = `<img src="${shipImg(racer.ship)}" alt=""><div class="nm" style="font-weight:900">${racer.shipName}</div>
+      info.innerHTML = `<div class="nm" style="font-weight:900">${racer.shipName}</div>
         <div class="cl" style="font-family:var(--mono);color:var(--dim);margin-bottom:8px">Preview: ${racer.name}</div>${statBars(now, next)}
         ${this.save.specials.map(s => `<div class="perk">${SPECIAL_PARTS[s]?.name}: ${SPECIAL_PARTS[s]?.text}</div>`).join('')}`;
     };
@@ -208,6 +216,7 @@ export class Screens {
     split.append(rows, side); el.append(split);
     renderSide(PART_LINES[focus]?.category);
     this.app.menu.show({ el, items, focus, onBack: () => this.title(), onFocus: i => renderSide(PART_LINES[i]?.category), prompts: ['buy', 'back'] });
+    sc?.attach(side.querySelector('.stage'), spec);
   }
 
   accomplishments() {

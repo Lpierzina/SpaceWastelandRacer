@@ -14,7 +14,8 @@ import {
 import { effectiveStats } from '../game/stats';
 import { button, h, type Item } from './menu';
 import { portrait, speakerCard } from './portraits';
-import { shipImg, statBars } from './shipBits';
+import { shipImg, stageHtml, statBars } from './shipBits';
+import { pilotOf, type StageSpec } from '../render/showcase';
 import type { AppApi } from './screens';
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
@@ -66,10 +67,12 @@ export class CampaignScreens {
     el.append(h('h2', '', cur ? 'CHANGE YOUR PEOPLE' : 'CHOOSE YOUR PEOPLE'),
       h('div', 'tag', 'Everyone starts in a Scrapper · your people set your perk, your mentor and your side of the war'));
     const wrap = h('div', 'cards fcards'); const pitch = h('div', 'panel fpitch');
-    const items: Item[] = FACTIONS.map(f => {
+    // each people's mentor in full, their ship behind them: live on the card with focus
+    const sc = this.app.showcase, specs: StageSpec[] = FACTIONS.map(f => ({ pilot: pilotOf(f.mentor), ship: f.homeShip, color: f.color }));
+    const items: Item[] = FACTIONS.map((f, i) => {
       const c = h('div', `card fcard ${f.id === cur ? 'cur' : ''}`); c.style.setProperty('--c', f.color);
       const home = RACERS.find(r => r.ship === f.homeShip)!, perk = RACERS.find(r => r.perk === f.perk)!;
-      c.innerHTML = `<div class="ftop">${portrait(f.mentor, 'fface')}<div><div class="nm">${f.name}</div><div class="nk">${f.people}</div>
+      c.innerHTML = `${stageHtml(sc, specs[i], '', 360, 225)}<div class="ftop">${portrait(f.mentor, 'fface')}<div><div class="nm">${f.name}</div><div class="nk">${f.people}</div>
         <div class="fmentor">Mentor · ${SPEAKERS[f.mentor].name}</div></div></div>
         <p class="fview">"${f.view}"</p>
         <div class="perk"><b>Perk · ${perk.perkName}</b> ${perk.perkText}</div>
@@ -79,6 +82,7 @@ export class CampaignScreens {
     });
     const showPitch = (i: number) => {
       const f = FACTIONS[i]; if (!f) return;
+      sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]);
       pitch.style.setProperty('--c', f.color);
       pitch.innerHTML = `<b>${f.name.toUpperCase()}</b> · ${f.pitch}${cur && cur !== f.id ? '<br><span class="dim">Switching keeps your circuits, ships and credits. Win a claim race again to recover your new people\'s log for it.</span>' : ''}`;
     };
@@ -273,7 +277,8 @@ export class CampaignScreens {
     const el = h('div', 'screen solid camp');
     const top = h('div', 'topbar'); top.append(h('h2', '', 'HANGAR'), h('div', 'credits', credits(this.save.credits))); el.append(top);
     const split = h('div', 'split'); const rows = h('div', 'rows hrows'); const side = h('div', 'panel hside');
-    const f = factionById(this.save.campaign.faction);
+    const f = factionById(this.save.campaign.faction), stg = this.app.showcase;
+    const stage = h('div'), info = h('div'); side.append(stage, info);
     const label = (k: ShipKind, st: ShipState) => {
       const d = shipDef(k), tm = missionById(d.trial), tc = tm && circuitById(tm.circuit);
       if (st === 'owned') return this.save.campaign.ship === k ? '<div class="cst">FLYING</div>' : '<div class="cst dim">OWNED</div>';
@@ -297,7 +302,10 @@ export class CampaignScreens {
         : at ? `Goes on sale when you enter circuit ${two(at.n)}, ${at.name} (${credits(d.price)}).${prizeNote}`
           : st === 'trial' ? `Fly the <b>${tm!.name}</b> in circuit ${two(tc!.n)}, ${tc!.name}, to put it up for sale (${credits(d.price)}).`
             : `Its trial, <b>${tm?.name ?? '?'}</b>, opens when you enter circuit ${tc ? `${two(tc.n)}, ${tc.name}` : '?'}. Price ${credits(d.price)}.`;
-      side.innerHTML = `<img src="${shipImg(d.kind)}" alt=""><div class="cname">${o.shipName}</div><div class="cplace">${o.shipClass} · ${o.name}'s design</div>
+      // the ship on a turntable (drag it round)
+      const spec: StageSpec = { ship: d.kind, color: o.color };
+      stage.innerHTML = stageHtml(stg, spec); stg?.attach(stage.querySelector('.stage'), spec);
+      info.innerHTML = `<div class="cname">${o.shipName}</div><div class="cplace">${o.shipClass} · ${o.name}'s design</div>
         ${statBars(effectiveStats(me, this.save.owned))}
         ${homeBond(this.save, d.kind) ? `<div class="perk bond"><b>Home-ship bond</b> · ${f!.name}: +1 to every stat (included above)</div>` : ''}
         <div class="perk ab"><b>⚡ ${o.abilityName}</b> · ${o.abilityText}</div>

@@ -1,5 +1,6 @@
 import type { ShipKind, Stats } from '../data/racers';
 import { shipArt } from '../render/shipMesh';
+import type { Showcase, StageSpec } from '../render/showcase';
 
 const STAT_KEYS: [keyof Stats, string][] = [['speed', 'SPEED'], ['armor', 'ARMOR'], ['handling', 'HANDLING'], ['boost', 'BOOST']];
 const artCache = new Map<ShipKind, string>();
@@ -18,4 +19,12 @@ export function statBars(s: Stats, next?: Stats): string {
     const f = (v: number) => String(Math.round(v * 10) / 10);
     return `<div class="stat"><span>${l} ${f(now)}${nx > now ? ` → ${f(nx)}` : ''}</span><div class="bar">${nx > now ? `<i class="next" style="width:${nx / 13 * 100}%"></i>` : ''}<i style="width:${now / 13 * 100}%"></i></div></div>`;
   }).join('');
+}
+
+/**
+ * A card's stage: a still of its pilot and ship, or of a ship alone (the live 3D view moves in when the card has
+ * focus: Showcase.attach). Without WebGL, the flat ship art. `w` x `h`: the still's size in pixels.
+ */
+export function stageHtml(sc: Showcase | null, spec: StageSpec, cls = '', w = 360, h = 270): string {
+  return `<div class="stage ${spec.pilot ? 'pilot' : 'ship'} ${cls}">${sc ? `<img src="${sc.still(spec, w, h)}" alt="">` : `<img class="flat" src="${shipImg(spec.ship)}" alt="">`}</div>`;
 }

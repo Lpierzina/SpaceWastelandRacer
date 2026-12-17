@@ -126,6 +126,8 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 | Grokk Marr "Bulkhead" | Iron Hauler | Ram Plow: smashes small debris without damage | **Ram Charge:** 3 s of shields-up charging that smashes any debris and shoves rivals off their line |
 | K-7 "Whisper" | Echo Drone | Ghost Line: always shows the ideal line through the next gates | **EMP Pulse:** jams every rival close by, with no boost and sluggish engines for 2.6 s |
 
+**The pilots and their ships** (redesigned in 1.3.0) are built in code, in 3D: Vex in his fur-collared bomber with goggles up and a teal-and-gold cyber arm, Nyla in her striped flight suit with her purple-visored helmet in hand, Grokk with his tusks, hazard straps, the Thrask sigil on his chest plate and a wrench at his belt, and K-7, slim and dark with a cyan visor band. Their ships are full hulls: the rounded Scrap Comet with its side pod, the needle-nosed Pink Phantom with twin canted fins, the armoured Iron Hauler with its hazard-striped plow, and the Echo Drone, a pyramid with lit edges and one cyan eye. **Choose Your People** and **Choose Your Racer** show each pilot full height on a lit pad, with their ship turning behind them. The **Garage** and **Hangar** put the ship on a turntable that you can drag round. On the Low graphics setting the menus show still pictures instead. The portraits are rendered from the same 3D pilots. Only the looks changed: handling, perks, progression and balance are the same as before.
+
 Abilities recharge at each new lap. Every track suits one ability, which recharges **twice a lap** there (at the line and at half distance): EMP Pulse on Track 01, Tow Hook on Track 02, Phase Dash on Tracks 03 and 05, Ram Charge on Track 04. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
 
 **Track 01 sections:**
@@ -323,9 +325,9 @@ src/
   data/      racers, parts, prizes, accomplishments, campaign (circuits, missions, wreck logs), factions, ships, cut-scene scripts, tracks  (pure data)
   game/      track spline model, race simulation, AI pilots, ship stats, economy, accomplishments, campaign rules  (pure, no DOM/three)
   net/       multiplayer: the wire protocol, the WebSocket client (with an HTTP long-polling fallback) and server clock, other players' ships (snapshot blending), the room session
-  render/    three.js world, ship meshes (extruded from the concept silhouettes and textured with the painted art), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), Thrask Minor (fork walls and route boards, the Hall of Names, cranes, the Skim, tow rail, Clan Marr yards), Cinder Crown Forge (the forge ring truss and burning titan, ribs and bulkheads, Crown Rings and their irises, flare plates and waves, the Molten Heart, the corona), the Silent Choir (the interceptor graveyard and its tracking eyes, gun pylons and lock beams, the Hollow Cathedral, the Choir Rings, Node 0), Halcyon Yards (dry docks and warships, the Assembly Canyon's battleship frames, gantries and crane loads, welding arms, the test engines and their plasma, the construction tunnel, the launching warship and its clamps), the Veil Heart (the Heart and its pulse rings, both dead fleets and the final lap's awakening, wreck slabs and hook spars, relics, ghost fire, the Pulse Corridor), comets, the background battle, the campaign cut-scenes and their capital ships, effects
+  render/    three.js world, ship meshes (full 3D hulls built in code, with the painted art on their decks), the pilots and story characters (jointed rigs built in code), the menus' 3D stage (pilot and ship previews), skies and themes, titan wrecks, the Ashfall Belt's machinery (ore lines, crushers, storm, Ring 9), Corvane Station (hub, blast doors, tractor emitters, catapult), Thrask Minor (fork walls and route boards, the Hall of Names, cranes, the Skim, tow rail, Clan Marr yards), Cinder Crown Forge (the forge ring truss and burning titan, ribs and bulkheads, Crown Rings and their irises, flare plates and waves, the Molten Heart, the corona), the Silent Choir (the interceptor graveyard and its tracking eyes, gun pylons and lock beams, the Hollow Cathedral, the Choir Rings, Node 0), Halcyon Yards (dry docks and warships, the Assembly Canyon's battleship frames, gantries and crane loads, welding arms, the test engines and their plasma, the construction tunnel, the launching warship and its clamps), the Veil Heart (the Heart and its pulse rings, both dead fleets and the final lap's awakening, wreck slabs and hook spars, relics, ghost fire, the Pulse Corridor), comets, the background battle, the campaign cut-scenes and their capital ships, effects
   ui/        DOM menus / garage / campaign screens / HUD / cut-scene captions, focus navigation for pad + mouse
-  assets/    racer portraits (cropped from the concept sheets)
+  assets/    pilot portraits (rendered from the 3D pilots)
   platform/  Platform interface: web (localStorage) and desktop (Electron bridge → Steam)
   main.ts    app state machine and frame loop
 electron/    main process, preload bridge, Steamworks stub
@@ -361,7 +363,7 @@ Remaining steps:
 
 ## Status
 
-**Done.** Playable in the browser, version 1.1.0:
+**Done.** Playable in the browser, version 1.3.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits.
 - Garage with persistent upgrades, 52 accomplishments (43 on the tracks, 9 career), results and prizes.
@@ -376,6 +378,7 @@ Remaining steps:
 - Electron packaging.
 
 **Next ideas:**
+- The rest of the character redesign: pre-race pilot and ship intros, exhaust and boost effects of each ship's own, hull damage you can see, faces that move in the story scenes, Circuit 10 finale liveries, and Tuvak and the suited salvage crews in the new style.
 - More tracks after the Championship. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.
 - Ghost replays.
 - Split-screen.
