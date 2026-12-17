@@ -134,9 +134,11 @@ Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and
 - **Scrap Comet:** a ragged orange flame that sputters, puffs of oily smoke and the odd backfire; on boost it throws sparks and bangs.
 - **Pink Phantom:** two long, steady needle flames with shock diamonds; vapour streams off its wing tips on boost and in hard turns.
 - **Iron Hauler:** four short, fat plumes and heavy smoke; on boost a shock ring kicks out behind it and the flames burn blue-white.
-- **Echo Drone:** three short ion jets that shed rings; on boost the rings come fast and its lit edges flare.
+- **Echo Drone:** one wide ion vent under its tail that sheds rings; on boost the rings come fast and its lit edges flare.
 
 They bank their own way too: the Phantom rolls hard into turns, the Hauler barely leans and bobs on its thrusters, and the Drone stays level and floats. Damage shows on every ship: sparks from about 70% hull, smoke from 50%, fire and a coughing engine from 25%, the paint scorching darker as it goes, and a hot flash where it's hit. At the Veil Heart (Circuit 10) every ship flies a **championship livery**: a violet sheen, twin stripes in its pilot's colour edged in gold, gold trim and its race number on roundels (Nyla 1, K-7 7, Vex 9, you 10, Grokk 88; every rival has a number of its own). The champion's ship in the ending wears it too. In the story scenes the characters **blink, and their mouths move when they speak** (K-7's visor band and CH-07's light pulse with the words instead). Admiral Tuvak now wears full dress (cape, sash, ribbons, the order star and gold aiguillettes), and the suited salvage crews have tanks, lamps, hazard bands, tool belts and cutting torches. All of this is visual: the race's physics, perks, progression and balance are unchanged.
+
+**Faces and figures (1.6.0).** The pilots were rebuilt closer to their concept art. Faces are carved into the head (brow, eye sockets, cheekbones, nose, lips and chin), with lids that give the eyes an almond shape. Hair is a shaped shell rather than stacked caps: Vex's loose dark curls with the goggles and their strap resting on them, Nyla's silver hair combed over to the right with her fringe down past her brow and the left side shaved and dyed pink. Grokk has his heavy scowl, broad nose, underbite and shorter tusks. Bodies have shaped arms and legs, jointed hands (fists, a grip on Nyla's helmet), boots, knee pads and pouches, and each pilot stands their own way: Vex with his weight on one leg, Grokk squared up with his fists out, K-7 upright on lit hinges. The Echo Drone now has a single cyan vent under its tail, as in the concept art. The portraits were rendered again from the new pilots.
 
 Abilities recharge at each new lap. Every track suits one ability, which recharges **twice a lap** there (at the line and at half distance): EMP Pulse on Track 01, Tow Hook on Track 02, Phase Dash on Tracks 03 and 05, Ram Charge on Track 04. Tow Hook and EMP need a rival in range; if there's none, nothing is used up. A ship that's phasing or ram-charging is immune to EMP. AI rivals use their abilities too (from a few seconds after the start).
 
@@ -397,7 +399,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.5.1:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.6.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits.
 - Pilots, ships and story characters built in 3D, with live previews in the menus, a pre-race intro, engines, banking and damage of each hull's own, Circuit 10 championship liveries, and faces that blink and talk in the story scenes.

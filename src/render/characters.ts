@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * The people of the story scenes, built from parts at human scale (a human stands about 1.8 units tall, a Thraskan
  * about 2.25): a jointed body (hips, spine, neck, head, shoulders, elbows, hips, knees) so scenes can sit people
- * down, turn heads and raise arms, and a head with a painted face (brows, lips, scars, stubble) and real eyes, nose,
- * ears and hair on it.
+ * down, turn heads and raise arms, and a head with its face carved in (brow, eye sockets, cheekbones, nose, lips,
+ * chin), painted (brows, lips, scars, stubble), with real eyes and lids, ears, and a shell of hair over it.
  *
  * - humans: the Coalition (navy and grey uniforms; Nyla Vos, white hair with a pink undercut, in her white, pink and
  *   black striped flight suit, her purple-visored helmet in her hand), the Belt (work gear; Vex Corrado, messy hair and
@@ -30,7 +30,7 @@ export interface Look {
   skin: number; eyes: number;
   hair: number; style: HairStyle; brows?: number;
   outfit: Outfit; main: number; accent: number; legs?: number; boots?: number; trim?: number;
-  /** Nyla: shaved right side, in this colour */ undercut?: number;
+  /** Nyla: shaved left side, in this colour */ undercut?: number;
   scar?: boolean; stubble?: boolean; goggles?: boolean; prosthetic?: boolean;
   /** a beard, in this colour */ beard?: number;
   /** Thraskans */ plate?: boolean; topknot?: number; rings?: boolean;
@@ -56,6 +56,8 @@ export interface Rig {
   hipL: THREE.Group; hipR: THREE.Group; knL: THREE.Group; knR: THREE.Group;
   /** standing hip height, for pose() */ stand: number;
   /** stands hand on hip, chin up */ hero?: boolean;
+  /** how they stand when not seated: weight on one leg (most), squared up with fists out (Grokk), upright (K-7) */
+  stance?: 'relaxed' | 'brute' | 'stiff';
   /** a helmet carried in the hand, put away when seated */ helmet?: THREE.Object3D;
   /** the face's moving parts (animateFace) */ face?: Face;
 }
@@ -74,8 +76,8 @@ export const NYLA: Look = {
 };
 export const VEX: Look = {
   people: 'human', skin: 0xc8916a, eyes: 0x5a3a1e, hair: 0x4a2e1a, style: 'messy', outfit: 'jacket', main: 0xa8541e, accent: 0x3a3028,
-  legs: 0x36302a, boots: 0x5a3820, trim: 0xc89a40, goggles: true, lens: 0x3ad8c8, prosthetic: true, cyber: [0x2a9a94, 0xc8a040], stubble: true, smile: 0.8,
-  fur: 0xe2d2b4, harness: 0x4a3020, build: 1.04,
+  legs: 0x4a3c2e, boots: 0x6a4224, trim: 0xc89a40, goggles: true, lens: 0x3ad8c8, prosthetic: true, cyber: [0x2a9a94, 0xc8a040], stubble: true, smile: 0.8,
+  fur: 0xe2d2b4, harness: 0x5a3a24, build: 0.98,
 };
 export const GROKK: Look = {
   people: 'thrask', skin: 0x5e8c3a, eyes: 0xffb030, hair: 0x101012, style: 'none', outfit: 'vest', main: 0x6a6c3c, accent: 0x18160e,
@@ -117,9 +119,7 @@ const cache = new Map<string, THREE.BufferGeometry>();
 const geo = (k: string, make: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) { g = make(); cache.set(k, g); } return g; };
 const SPH = () => geo('sph', () => new THREE.SphereGeometry(1, 18, 12));
 const SPH_LO = () => geo('sphlo', () => new THREE.SphereGeometry(1, 10, 6));
-/** a limb segment hanging down from its joint: radius 1 at the top, 0.78 at the bottom, length 1 */
-/** the same, flaring: 0.82 at the top, 1 at the bottom (forearms, boot shafts) */
-const LIMB_REV = () => geo('limbrev', () => new THREE.CylinderGeometry(0.82, 1, 1, 12, 1).translate(0, -0.5, 0));
+/** a straight tapering segment hanging from its joint: radius 1 at the top, 0.78 at the bottom, length 1 */
 const LIMB = () => geo('limb', () => new THREE.CylinderGeometry(1, 0.78, 1, 12, 1).translate(0, -0.5, 0));
 const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 10, 1));
 const BOX = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
@@ -130,12 +130,6 @@ const CONE = () => geo('cone', () => new THREE.ConeGeometry(1, 1, 8));
 const CONE_FLAT = () => geo('coneflat', () => {
   const g = new THREE.ConeGeometry(1, 1, 12, 4), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5, z = p.getZ(i); p.setZ(i, (z > 0 ? z * 0.35 : z) + 0.25 * y * y); }
-  g.computeVertexNormals(); return g;
-});
-/** a boot: toe forward (-Z), sole at y = 0 */
-const BOOT = () => geo('boot', () => {
-  const g = new THREE.CylinderGeometry(1, 1, 1, 10, 1).rotateX(Math.PI / 2); const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, (p.getY(i) * (z < 0 ? 0.75 : 1) + 1) * 0.5); }
   g.computeVertexNormals(); return g;
 });
 /** the torso: a lathe from the waist (y 0) to the base of the neck (y 0.5), uniform in v so clothes can be painted */
@@ -169,6 +163,105 @@ const FUR = () => geo('fur', () => {
   g.computeVertexNormals(); return g;
 });
 
+/**
+ * A limb segment hanging from its joint (y 0) down to y = -1, turned on a lathe: `radii` from the joint down (1 = the
+ * limb's nominal radius), and muscles or folds that push its front (side -1, toward -Z) or back (side 1) out:
+ * [where along it 0..1, how long, how much, side]. Closed at both ends, so it reads without a joint over it.
+ */
+const SEG = (key: string, radii: number[], bulges: [number, number, number, number][] = [], around = 18) => geo('seg' + key, () => {
+  const n = radii.length, pts = [new THREE.Vector2(0.0001, -1)];
+  for (let i = n - 1; i >= 0; i--) pts.push(new THREE.Vector2(radii[i], -i / (n - 1)));
+  pts.push(new THREE.Vector2(0.0001, 0));
+  const g = new THREE.LatheGeometry(pts, around), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z); if (r < 1e-3) continue;
+    const t = -p.getY(i); let k = 1;
+    for (const [bt, bw, amt, side] of bulges) k += amt * Math.exp(-(((t - bt) / bw) ** 2)) * Math.max(0, (z / r) * side) ** 1.5;
+    p.setX(i, x * k); p.setZ(i, z * k);
+  }
+  g.computeVertexNormals(); return g;
+});
+/** the shapes of arms and legs, bare or in clothes */
+const LIMB_SHAPES = {
+  /** a bare or close-fitting upper arm: the shoulder's round, the biceps in front, the triceps behind */
+  arm: () => SEG('arm', [0.94, 1.04, 1.05, 1.0, 0.94, 0.86, 0.78, 0.72], [[0.5, 0.22, 0.12, -1], [0.38, 0.25, 0.08, 1]]),
+  /** a forearm: full below the elbow, slim at the wrist */
+  fore: () => SEG('fore', [0.84, 0.97, 1.0, 0.95, 0.86, 0.76, 0.67, 0.62], [[0.25, 0.25, 0.06, -1]]),
+  /** a sleeve: roomy, a fold gathered behind the elbow */
+  sleeve: () => SEG('sleeve', [0.98, 1.04, 1.06, 1.04, 1.0, 0.95, 0.9, 0.86], [[0.5, 0.22, 0.06, -1], [0.62, 0.18, 0.06, 1]]),
+  /** a sleeve's forearm, gathered into the cuff */
+  cuffed: () => SEG('cuffed', [0.9, 0.98, 1.0, 0.97, 0.92, 0.86, 0.8, 0.78], [[0.3, 0.25, 0.05, -1]]),
+  /** a bare or close-fitting thigh */
+  thigh: () => SEG('thigh', [1.0, 1.02, 0.99, 0.94, 0.87, 0.8, 0.74, 0.7], [[0.38, 0.3, 0.07, -1], [0.3, 0.3, 0.05, 1]]),
+  /** a shin and its calf */
+  shin: () => SEG('shin', [0.74, 0.82, 0.87, 0.84, 0.76, 0.67, 0.6, 0.56], [[0.3, 0.2, 0.2, 1]]),
+  /** baggy work trousers, over the thigh */
+  cargo: () => SEG('cargo', [1.04, 1.08, 1.08, 1.05, 1.0, 0.94, 0.88, 0.84], [[0.45, 0.2, 0.04, -1]]),
+  /** and over the shin, straight down into the boot */
+  cargoShin: () => SEG('cargoshin', [0.84, 0.92, 0.95, 0.94, 0.9, 0.86, 0.84, 0.84], [[0.35, 0.3, 0.08, 1]]),
+  /** K-7's armour shells: narrow at the joints, flat-sided */
+  k7arm: () => SEG('k7arm', [0.62, 0.92, 1.0, 0.98, 0.92, 0.82, 0.6], [[0.45, 0.3, 0.06, -1]], 10),
+  k7fore: () => SEG('k7fore', [0.58, 0.9, 1.0, 0.96, 0.86, 0.72, 0.55], [], 10),
+  k7thigh: () => SEG('k7thigh', [0.7, 1.0, 1.0, 0.95, 0.86, 0.72, 0.52], [[0.4, 0.3, 0.08, -1]], 10),
+  k7shin: () => SEG('k7shin', [0.52, 0.86, 0.96, 0.92, 0.8, 0.64, 0.5], [[0.3, 0.25, 0.15, -1]], 10),
+  /** a boot's shaft, from its cuff down to the ankle */
+  shaft: () => SEG('shaft', [1.1, 1.04, 1.0, 0.97, 0.96, 0.98]),
+};
+
+export type Grip = 'relaxed' | 'fist' | 'grip' | 'flat';
+/**
+ * A hand hanging from the wrist (y 0), fingers down, palm toward the body (-X for the right hand, s = 1), thumb
+ * forward: palm, four fingers in three joints each, and a thumb, curled for `grip`, merged into one mesh. About a
+ * human hand at scale 1 (19 cm wrist to fingertip). `thick`: a Thraskan's or a glove's fingers; `slim`: K-7's.
+ * `knuckles`: just a ball at every joint, for a machine hand's second colour.
+ */
+const HAND = (s: number, grip: Grip, fingers: 'thick' | 'slim' | 'normal' = 'normal', knuckles = false) => geo(`hand${s}${grip}${fingers}${knuckles}`, () => {
+  const out: THREE.BufferGeometry[] = [], rk = fingers === 'thick' ? 1.3 : fingers === 'slim' ? 0.7 : 1;
+  const piece = (g: THREE.BufferGeometry, m: THREE.Matrix4) => { const x = g.index ? g.toNonIndexed() : g; x.applyMatrix4(m); for (const k of Object.keys(x.attributes)) if (k !== 'position' && k !== 'normal') x.deleteAttribute(k); out.push(x); };
+  const seg = (r: number, len: number, m: THREE.Matrix4) => {
+    if (knuckles) piece(new THREE.SphereGeometry(r * 1.18, 8, 6), m);
+    else piece(new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 3, 8).translate(0, -len / 2, 0), m);
+  };
+  const M = () => new THREE.Matrix4(), rx = (a: number) => M().makeRotationX(a), rz = (a: number) => M().makeRotationZ(a), tr = (x: number, y: number, z: number) => M().makeTranslation(x, y, z);
+  const fist = grip === 'fist';
+  // the palm: thin across, its back a little rounded; a fist balls it up
+  if (!knuckles) piece(new THREE.SphereGeometry(1, 12, 8).scale(0.021 * rk, fist ? 0.04 : 0.047, 0.04).translate(0, fist ? -0.04 : -0.045, 0), M());
+  const curl = { relaxed: [0.3, 0.45, 0.3], fist: [1.5, 1.65, 1.1], grip: [0.85, 1.0, 0.6], flat: [0.08, 0.1, 0.06] }[grip];
+  const len = [[0.04, 0.025, 0.02], [0.044, 0.028, 0.021], [0.041, 0.026, 0.02], [0.032, 0.02, 0.017]];
+  const rad = [0.0095, 0.0098, 0.0093, 0.0082];
+  for (let i = 0; i < 4; i++) {
+    let m = tr(0, fist ? -0.07 : -0.086, -0.029 + i * 0.0195).multiply(rx(0.07 * (1.5 - i))); // index in front, fanned a little
+    for (let j = 0; j < 3; j++) {
+      m = m.clone().multiply(rz(-s * curl[j] * (1 - 0.06 * i * (grip === 'relaxed' ? -1 : 0))));
+      seg(rad[i] * rk * (1 - j * 0.08), len[i][j], m);
+      m = m.clone().multiply(tr(0, -len[i][j], 0));
+    }
+  }
+  // the thumb, from the heel of the palm: forward and in; across the knuckles in a fist
+  let t = tr(-s * 0.012 * rk, -0.028, -0.034).multiply(rx(fist ? 1.15 : grip === 'grip' ? 0.9 : 0.55)).multiply(rz(-s * (fist ? 0.85 : grip === 'grip' ? 0.6 : 0.3)));
+  for (const [l, a] of [[0.032, 0], [0.026, fist ? 0.6 : 0.3]] as const) { t = t.multiply(rz(-s * a)); seg(0.011 * rk, l, t.clone()); t = t.clone().multiply(tr(0, -l, 0)); }
+  const g = mergeGeometries(out)!; g.computeVertexNormals(); return g;
+});
+
+/** a wrap or gauntlet over the lower forearm, following its taper */
+const WRAP = () => SEG('wrap', [1.0, 0.97, 0.92, 0.86, 0.8, 0.76]);
+/** half a sphere: shoulder plates, knee pads */
+const DOME = () => geo('dome', () => new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5));
+
+/** a boot's foot: toe forward (-Z), sole at y 0, unit length, for scaling to size */
+const FOOT = () => geo('foot', () => {
+  const g = new THREE.SphereGeometry(0.5, 22, 12), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i); const z = p.getZ(i);
+    const toe = Math.max(0, -z / 0.5);
+    y = Math.max(y, -0.3); // the sole, flat
+    y = (y + 0.3) * (1 - 0.42 * toe * toe); // the toe lower than the instep
+    x *= 1 - 0.18 * Math.max(0, z / 0.5); // a narrower heel
+    p.setXYZ(i, x * 0.92, y / 0.8, z * (z < 0 ? 1.12 : 0.88));
+  }
+  g.computeVertexNormals(); return g;
+});
+
 /** the head's shape on a unit sphere: a narrower jaw, a chin, a longer back of the skull (Thraskans: a wide jaw) */
 function shape(v: THREE.Vector3, thrask: boolean) {
   if (v.y < 0) {
@@ -181,10 +274,100 @@ function shape(v: THREE.Vector3, thrask: boolean) {
   if (thrask && v.y > 0.2 && v.z < 0) v.y *= 0.9; // a low forehead
   return v;
 }
-const HEAD = (thrask: boolean) => geo('head' + thrask, () => {
-  const g = new THREE.SphereGeometry(1, 32, 22), p = g.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) { shape(v.fromBufferAttribute(p, i), thrask); p.setXYZ(i, v.x, v.y, v.z); }
+/** where a point of the unit sphere sits round the head: `a` from the front towards the right (+X), `e` up from the eyes' line */
+const angles = (v: THREE.Vector3): [number, number] => [Math.atan2(v.x, -v.z), Math.asin(THREE.MathUtils.clamp(v.y, -1, 1))];
+const dirOf = (a: number, e: number) => new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+const smooth = THREE.MathUtils.smoothstep;
+/** a soft round rise, 1 at (a0, e0), falling away over `wa` round the head and `we` up and down */
+const bump = (a: number, e: number, a0: number, e0: number, wa: number, we: number) => Math.exp(-(((a - a0) / wa) ** 2) - ((e - e0) / we) ** 2);
+/** whose face a head carries: a man's, a woman's, a Thraskan's, or none (K-7) */
+type FaceKind = 'm' | 'f' | 't' | 'k';
+/**
+ * The face carved into the front of the head, as a scale out from its centre at (a, e): a brow ridge over both
+ * eyes, the eye sockets under it, cheekbones, a nose running down from between the brows to a tip with its wings,
+ * the lips, and a chin. They sit where the face texture paints the brows, eyes and lips.
+ */
+function carve(a: number, e: number, f: FaceKind) {
+  if (f === 'k' || Math.abs(a) > 1.3) return 1;
+  const t = f === 't', w = f === 'f';
+  let d = Math.exp(-((a / (t ? 0.75 : 0.62)) ** 4)) * Math.exp(-(((e - (t ? 0.15 + 0.12 * Math.abs(a) : 0.21 - 0.14 * a * a)) / (t ? 0.09 : 0.065)) ** 2)) * (t ? 0.12 : w ? 0.02 : 0.042); // the brow (a Thraskan's in a scowl, low between the eyes)
+  for (const s of [-1, 1]) {
+    d -= bump(a, e, s * (t ? 0.36 : 0.33), 0.05, t ? 0.19 : 0.16, 0.1) * (t ? 0.075 : 0.055); // the eye sockets
+    d += bump(a, e, s * 0.52, -0.15, 0.2, 0.12) * (t ? 0.07 : w ? 0.045 : 0.035); // the cheekbones
+    d += bump(a, e, s * (t ? 0.15 : 0.085), t ? -0.13 : -0.17, t ? 0.075 : 0.05, t ? 0.06 : 0.045) * (t ? 0.09 : 0.06); // the nose's wings
+  }
+  // the nose: a ridge from between the brows that rises to the tip, steep underneath
+  const tip = t ? -0.12 : -0.15, top = 0.16;
+  const along = e >= tip ? (e > top ? Math.exp(-(((e - top) / 0.06) ** 2)) * 0.2 : 0.2 + 0.8 * smooth(top - e, 0, top - tip)) : Math.exp(-(((e - tip) / (t ? 0.06 : 0.042)) ** 2));
+  const wide = (t ? 0.13 : w ? 0.055 : 0.065) * (0.7 + 0.3 * along);
+  d += Math.exp(-((a / wide) ** 2)) * along * (t ? 0.17 : w ? 0.15 : 0.18);
+  d += bump(a, e, 0, -0.42, 0.21, 0.055) * (t ? 0.02 : w ? 0.035 : 0.03); // the lips
+  d -= bump(a, e, 0, -0.53, 0.2, 0.035) * 0.014; // the dip under the lower lip
+  d += bump(a, e, 0, -0.68, t ? 0.4 : w ? 0.17 : 0.22, 0.1) * (t ? 0.03 : w ? 0.03 : 0.05); // the chin
+  if (f === 'm') for (const s of [-1, 1]) { d -= bump(a, e, s * 0.45, -0.38, 0.16, 0.12) * 0.03; d += bump(a, e, s * 0.72, -0.55, 0.18, 0.14) * 0.03; } // hollow under the cheekbones, the angle of the jaw
+  return 1 + d;
+}
+/**
+ * A head: a sphere with its rows and columns drawn in towards the face, so the carved features have the vertices
+ * to hold them, shaped, then carved. Its texture still wraps by angle, so the paint lands on the carving.
+ */
+const HEAD = (f: FaceKind, lo = false) => geo(`head${f}${lo}`, () => {
+  const g = new THREE.SphereGeometry(1, lo ? 48 : 96, lo ? 36 : 72), p = g.attributes.position, uv = g.attributes.uv, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let [a, e] = angles(v);
+    if (Math.abs(e) < Math.PI / 2 - 1e-4) { // (the poles stay put)
+      const a2 = a - 0.3 * Math.sin(2 * a), th = Math.PI / 2 - e, e2 = Math.PI / 2 - (th - 0.25 * Math.sin(2 * th)); // denser at the front and round the eyes' line
+      uv.setXY(i, uv.getX(i) - (a2 - a) / (Math.PI * 2), uv.getY(i) + (e2 - e) / Math.PI);
+      a = a2; e = e2; v.copy(dirOf(a, e));
+    }
+    shape(v, f === 't').multiplyScalar(carve(a, e, f)); p.setXYZ(i, v.x, v.y, v.z);
+  }
   g.computeVertexNormals(); return g;
+});
+/** the hairline: how far down the hair comes at each angle round the head (forehead, temples, sideburns, over the ear, the nape), with each style's fringe and shaved side */
+function hairline(style: HairStyle, a: number) {
+  const A = Math.abs(a), L: [number, number][] = [[0, 0.55], [0.55, 0.5], [0.95, 0.32], [1.22, -0.1], [1.36, -0.08], [1.5, 0.2], [1.75, 0.16], [2.1, -0.28], [Math.PI, -0.4]];
+  let e = -0.4;
+  for (let i = 1; i < L.length; i++) if (A <= L[i][0]) { const [a0, e0] = L[i - 1], [a1, e1] = L[i]; e = e0 + (e1 - e0) * (A - a0) / (a1 - a0); break; }
+  if (style === 'messy') e -= 0.25 * Math.max(0, Math.sin(5.2 * a + 0.9)) ** 1.5 * Math.max(0, 1 - A / 1.0); // locks down over the forehead
+  if (style === 'swept') {
+    e = THREE.MathUtils.lerp(e, 0.8, smooth(-a, 0.75, 1.05) * smooth(a, -2.75, -2.35)); // the left side shaved up to the crown
+    e -= 0.44 * Math.exp(-(((a - 0.4) / 0.24) ** 2)); // the fringe, down past the right brow
+  }
+  return e;
+}
+/** the crown Nyla's hair is combed out from (back, left, high), and two directions across it */
+const SWEEP_W = new THREE.Vector3(-0.45, 0.75, 0.5).normalize(), SWEEP_U = new THREE.Vector3(0, 0, -1).projectOnPlane(SWEEP_W).normalize(), SWEEP_V = SWEEP_W.clone().cross(SWEEP_U);
+/**
+ * How far out the hair stands from the skull, as a scale on the head's shape (inside the skin below the hairline),
+ * and how light it is there (dark down between the curls and the combed strands), for a point on the unit sphere.
+ */
+function hairAt(style: HairStyle, v: THREE.Vector3): [number, number] {
+  const [a, e] = angles(v), on = smooth(e - hairline(style, a), -0.05, 0.12);
+  let th = 0.04, c = 1;
+  if (style === 'messy') { // thick loose curls in clumps, fuller on top
+    const n = Math.sin(9 * v.x + 1.3) * Math.sin(8 * v.y + 0.4) * Math.sin(9 * v.z + 2.1);
+    const m = Math.sin(23 * v.x + 5 * v.y) * Math.sin(21 * v.z - 4 * v.y + 1) * Math.sin(19 * v.y + 3 * v.x);
+    const k = 1 - Math.abs(Math.sin(31 * v.x - 12 * v.z + 2) * Math.sin(29 * v.y + 9 * v.x)); // ridges between the locks
+    th = 0.11 + 0.15 * smooth(e, 0.05, 0.8) + 0.06 * n + 0.035 * m + 0.02 * k;
+    c = 0.45 + 0.55 * smooth(0.5 + 0.4 * n + 0.45 * m + 0.25 * k, 0.15, 1.05);
+  } else if (style === 'swept') { // combed from the crown up and over to the right, piled on that side, a quiff at the front, the fringe thick
+    const az = Math.atan2(v.dot(SWEEP_V), v.dot(SWEEP_U)); // the strands run out from the crown, so they are lines of one angle round it
+    const g = Math.sin(26 * az + 2 * Math.sin(5 * az)), g2 = Math.sin(83 * az);
+    th = 0.05 + 0.05 * smooth(a, -0.9, 1.3) + 0.07 * bump(a, e, 0.2, 0.72, 0.55, 0.3) + 0.04 * bump(a, e, 0.4, 0.25, 0.25, 0.25) + 0.01 * g;
+    c = 0.76 + 0.12 * g + 0.1 * g2;
+  } else if (style === 'short') th = 0.045 + 0.01 * Math.sin(13 * v.x) * Math.sin(11 * v.z + 2 * v.y);
+  else if (style === 'bun') th = 0.035;
+  return [0.965 + (th + 0.035) * on, c * (0.7 + 0.3 * on)];
+}
+const hairOut = (style: HairStyle, v: THREE.Vector3) => hairAt(style, v)[0];
+const HAIR = (style: HairStyle, lo: boolean) => geo(`hair${style}${lo}`, () => {
+  let g: THREE.BufferGeometry = new THREE.SphereGeometry(1, lo ? 40 : 84, lo ? 28 : 60);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g); // one surface, no seam in its shading
+  const p = g.attributes.position, v = new THREE.Vector3(), col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const [r, c] = hairAt(style, v); shape(v, false).multiplyScalar(r); p.setXYZ(i, v.x, v.y, v.z); col.fill(c, i * 3, i * 3 + 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 });
 const CAP = (thrask: boolean, theta: number) => geo(`cap${thrask}${theta}`, () => {
   const g = new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI * theta), p = g.attributes.position, v = new THREE.Vector3();
@@ -288,9 +471,9 @@ function faceTexture(l: Look) {
       }
       for (let i = 0; i < 1800; i++) { const a = (r() - 0.5) * Math.PI * 2, e = 0.45 + r() * 0.6; const [px, py] = P(a, e); x.fillStyle = `rgba(0,0,0,${r() * 0.15})`; x.fillRect(px, py, 2, 2); }
     }
-    if (l.undercut !== undefined) { // the shaved right side, dyed
-      blob(1.55, 0.35, 0.7, 0.42, css(l.undercut, 0.7), 0.85);
-      for (let i = 0; i < 9000; i++) { const a = 1.0 + r() * 1.2, e = 0.0 + r() * 0.7; if (((a - 1.6) / 0.65) ** 2 + ((e - 0.35) / 0.38) ** 2 > 1) continue; const [px, py] = P(a, e); x.fillStyle = css(l.undercut, 0.6 + r() * 0.6); x.fillRect(px, py, 2, 2); }
+    if (l.undercut !== undefined) { // the shaved left side, dyed
+      blob(-1.6, 0.4, 0.75, 0.45, css(l.undercut, 0.7), 0.85);
+      for (let i = 0; i < 12000; i++) { const a = -1.0 - r() * 1.3, e = 0.0 + r() * 0.8; if (((a + 1.65) / 0.68) ** 2 + ((e - 0.4) / 0.42) ** 2 > 1) continue; const [px, py] = P(a, e); x.fillStyle = css(l.undercut, 0.6 + r() * 0.6); x.fillRect(px, py, 2, 2); }
     }
     // brows
     const browCol = css(l.brows ?? hairCol, thrask ? 0.35 : 0.85);
@@ -298,7 +481,8 @@ function faceTexture(l: Look) {
     for (const s of [-1, 1]) {
       x.lineWidth = thrask ? 13 : l.feminine ? 6 : 9;
       if (l.hero) { x.beginPath(); x.moveTo(...P(s * 0.13, 0.2)); x.quadraticCurveTo(...P(s * 0.3, 0.35), ...P(s * 0.54, 0.27)); x.stroke(); continue; } // high, sharp arches
-      x.beginPath(); x.moveTo(...P(s * 0.14, 0.21)); x.quadraticCurveTo(...P(s * 0.33, thrask ? 0.27 : 0.29), ...P(s * 0.52, l.feminine ? 0.22 : 0.2)); x.stroke();
+      if (thrask) { x.beginPath(); x.moveTo(...P(s * 0.12, 0.15)); x.quadraticCurveTo(...P(s * 0.3, 0.23), ...P(s * 0.56, 0.27)); x.stroke(); continue; } // a scowl, down between the eyes
+      x.beginPath(); x.moveTo(...P(s * 0.14, 0.21)); x.quadraticCurveTo(...P(s * 0.33, 0.29), ...P(s * 0.52, l.feminine ? 0.22 : 0.2)); x.stroke();
     }
     // the scar through the right brow (Nyla)
     if (l.scar) {
@@ -505,17 +689,17 @@ function sigilTexture(l: Look) {
 }
 
 // ------------------------------------------------------------------------------------------------ the head
-function head(l: Look, h: THREE.Group) {
-  const thrask = l.people === 'thrask', k7 = l.people === 'k7';
+function head(l: Look, h: THREE.Group, lo = false) {
+  const thrask = l.people === 'thrask', k7 = l.people === 'k7', fk: FaceKind = k7 ? 'k' : thrask ? 't' : l.feminine ? 'f' : 'm';
   // the skull's size, and where its centre sits above the top of the neck
   const S = (thrask ? new THREE.Vector3(0.125, 0.125, 0.13) : k7 ? new THREE.Vector3(0.098, 0.128, 0.11) : new THREE.Vector3(l.feminine ? 0.088 : 0.094, 0.116, 0.104)).multiplyScalar(thrask ? 1.08 : 1.16);
   const cy = thrask ? 0.11 : 0.12;
-  const at = (a: number, e: number, out = 1) => shape(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)), thrask)
-    .multiply(S).multiplyScalar(out).add(new THREE.Vector3(0, cy, 0));
+  /** a point on the face, at (a, e), `out` times as far from the head's centre as the skin */
+  const at = (a: number, e: number, out = 1) => shape(dirOf(a, e), thrask).multiplyScalar(carve(a, e, fk)).multiply(S).multiplyScalar(out).add(new THREE.Vector3(0, cy, 0));
 
   if (k7) { // a smooth helmet of a head: a black glass visor round the face with the cyan band lit inside it
     const shell = mat(l.skin, 0.28, 0.5, undefined, 'k7shell');
-    part(HEAD(false), shell, h, 0, cy, 0, S.x, S.y, S.z);
+    part(HEAD('k', lo), shell, h, 0, cy, 0, S.x, S.y, S.z);
     part(CAP(false, 0.5), shell, h, 0, cy + 0.004, 0.004, S.x * 1.03, S.y * 1.04, S.z * 1.04); // the crown, a shell over the skull
     const glass = mat(0x04050a, 0.06, 0.9, undefined, 'k7glass');
     const visor = new THREE.Mesh(geo('k7visor', () => new THREE.CylinderGeometry(1, 0.92, 1, 40, 1, true, Math.PI - 1.45, 2.9)), glass);
@@ -540,7 +724,7 @@ function head(l: Look, h: THREE.Group) {
   }
 
   const skin = mat(0xffffff, thrask ? 0.75 : 0.55, 0, { map: faceTexture(l) }, 'face' + JSON.stringify(l));
-  part(HEAD(thrask), skin, h, 0, cy, 0, S.x, S.y, S.z);
+  part(HEAD(fk, lo), skin, h, 0, cy, 0, S.x, S.y, S.z);
   const plain = mat(l.skin, thrask ? 0.75 : 0.55, 0);
   /** a full beard over the jaw and cheeks, and a moustache that droops past the mouth */
   const beard = (color: number) => {
@@ -563,27 +747,23 @@ function head(l: Look, h: THREE.Group) {
   // (a Thraskan's sits above the underbite, out over the lower jaw, and shows as the jaw drops)
   { const m = thrask ? at(0, -0.4, 1.0) : at(0, -0.44, 0.985); face.mouth = part(SPH_LO(), mat(0x2a0b0e, 0.9, 0, undefined, 'mouth'), h, m.x, m.y, m.z - (thrask ? 0.02 : 0), S.x * (thrask ? 0.42 : 0.2), 0.002, thrask ? 0.02 : 0.01, -0.44); face.mouth.visible = false; }
   // eyes: white, iris, pupil, and a lid of skin over the top
-  const white = mat(thrask ? 0xd8c890 : 0xf4f0ea, 0.2, 0), iris = mat(l.eyes, 0.25, 0, { emissive: thrask ? l.eyes : 0, emissiveIntensity: thrask ? 0.35 : 0 }, 'iris'), pupil = mat(0x060606, 0.1, 0);
+  const white = mat(thrask ? 0xd8c890 : 0xe2dad2, 0.25, 0), iris = mat(l.eyes, 0.25, 0, { emissive: thrask ? l.eyes : 0, emissiveIntensity: thrask ? 0.35 : 0 }, 'iris'), pupil = mat(0x060606, 0.1, 0);
   const er = thrask ? 0.015 : 0.0175;
   for (const s of [-1, 1]) {
     const c = at(s * (thrask ? 0.36 : 0.33), 0.06, thrask ? 0.95 : 0.93);
     const eye = new THREE.Group(); eye.position.copy(c); h.add(eye);
     part(SPH(), white, eye, 0, 0, 0, er);
-    part(SPH_LO(), iris, eye, 0, 0, -er * 0.72, er * 0.62, er * 0.62, er * 0.4);
-    part(SPH_LO(), pupil, eye, 0, 0, -er * 0.95, er * 0.28, er * 0.28, er * 0.12);
+    part(SPH_LO(), iris, eye, 0, 0, -er * 0.72, er * 0.7, er * 0.7, er * 0.4);
+    part(SPH_LO(), pupil, eye, 0, 0, -er * 0.97, er * 0.3, er * 0.3, er * 0.12);
     const lid = new THREE.Mesh(geo('lid', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3)), plain);
-    lid.scale.setScalar(er * 1.1); lid.rotation.x = thrask ? -0.45 : -0.25; eye.add(lid);
+    lid.scale.setScalar(er * 1.1); lid.rotation.x = thrask ? -0.45 : -0.3; if (thrask) lid.rotation.z = s * 0.35; eye.add(lid);
+    const low = new THREE.Mesh(geo('lidlow', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.32)), plain); // the lower lid: the eye shows as an almond, not a ball
+    low.scale.setScalar(er * 1.08); low.rotation.x = Math.PI + (thrask ? 0.2 : 0.3); eye.add(low);
     if (l.hero) { lid.material = mat(0x24141c, 0.5, 0, undefined, 'liner'); lid.rotation.x = -0.12; lid.rotation.z = s * 0.18; } // dark liner, swept up at the outer corner
     // the blink: a skin hemisphere that rolls down over the eye (hidden while the eye is open)
     const blink = new THREE.Mesh(geo('blink', () => new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), plain);
     blink.scale.setScalar(er * 1.14); blink.rotation.x = 0.75; blink.visible = false; eye.add(blink); face.lids.push(blink);
-    if (thrask) part(BOX(), plain, h, c.x, c.y + 0.02, c.z + 0.002, 0.066, 0.022, 0.04, 0.3, 0, s * 0.2); // the brow ridge
-    else if (!l.feminine) part(BOX(), plain, h, c.x, c.y + 0.021, c.z + 0.008, 0.044, 0.011, 0.022, 0.3, 0, s * 0.12);
   }
-  // nose
-  const nz = at(0, -0.14, 1);
-  if (thrask) part(SPH_LO(), plain, h, 0, nz.y, nz.z + 0.006, 0.03, 0.02, 0.022);
-  else { part(CONE(), plain, h, 0, nz.y + 0.004, nz.z + 0.006, 0.016, 0.06, l.feminine ? 0.013 : 0.018, -1.75); part(SPH_LO(), plain, h, 0, nz.y - 0.014, nz.z - 0.008, l.feminine ? 0.012 : 0.016, 0.012, 0.012); }
   // ears
   for (const s of [-1, 1]) {
     const e = at(s * 1.5, 0.0, 0.98);
@@ -595,11 +775,11 @@ function head(l: Look, h: THREE.Group) {
   }
   if (thrask) {
     // the underbite: a heavy lower jaw pushed out past the upper lip, and tusks up out of it
-    const jaw = at(0, -0.6, 0.86); face.jaw = part(SPH(), plain, h, jaw.x, jaw.y, jaw.z - 0.012, S.x * 0.78, 0.055, 0.085); face.jawY = jaw.y;
+    const jaw = at(0, -0.6, 0.86); face.jaw = part(SPH(), plain, h, jaw.x, jaw.y + 0.006, jaw.z - 0.004, S.x * 0.68, 0.042, 0.072); face.jawY = jaw.y;
     const ivory = mat(0xece0c4, 0.35, 0);
     for (const s of [-1, 1]) {
-      const t = jaw.clone().add(new THREE.Vector3(s * S.x * 0.52, 0.02, -0.075)), tusk = new THREE.Mesh(CONE(), ivory), dir = new THREE.Vector3(s * 0.28, 0.9, -0.3).normalize();
-      tusk.scale.set(0.02, 0.09, 0.02); tusk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); tusk.position.copy(t).addScaledVector(dir, 0.034); h.add(tusk);
+      const t = jaw.clone().add(new THREE.Vector3(s * S.x * 0.48, 0.015, -0.07)), tusk = new THREE.Mesh(CONE(), ivory), dir = new THREE.Vector3(s * 0.28, 0.9, -0.3).normalize();
+      tusk.scale.set(0.017, 0.066, 0.017); tusk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); tusk.position.copy(t).addScaledVector(dir, 0.026); h.add(tusk);
     }
     if (l.beard !== undefined) beard(l.beard);
     if (l.plate) { // a riveted steel plate over the crown
@@ -624,36 +804,22 @@ function head(l: Look, h: THREE.Group) {
   // hair
   const hairCol = (l.age ?? 0) > 0.55 ? 0xa8a49e : l.hair;
   const hm = mat(hairCol, l.style === 'swept' ? 0.38 : 0.7, l.style === 'swept' ? 0.15 : 0.02, undefined, 'hair');
-  const cap = (theta: number, k: number, rx: number, rz = 0, dx = 0) => { const c = new THREE.Mesh(CAP(false, theta), hm); c.position.set(dx, cy, 0); c.scale.copy(S).multiplyScalar(k); c.rotation.set(rx, 0, rz); h.add(c); return c; };
-  switch (l.style) {
-    case 'swept': // long on top, swept over to the left, the right side shaved
-      cap(0.4, 1.08, 0.22, 0.26, -0.006); cap(0.33, 1.14, 0.05, 0.5, -0.012); cap(0.24, 1.19, -0.15, 0.62, -0.018); // layers, swept to the left
-      { const q = at(-0.42, 0.42, 1.05); part(SPH(), hm, h, q.x, q.y - 0.02, q.z, 0.02, 0.06, 0.012, 0.15, 0.3, -0.35); } // the fringe, down past the left brow
-      break;
-    case 'short': cap(0.42, 1.06, 0.3); break;
-    case 'bun': cap(0.48, 1.06, 0.3); part(SPH(), hm, h, 0, cy + 0.04, S.z * 1.05, 0.04); break;
-    case 'messy': {
-      cap(0.44, 1.1, 0.25); cap(0.34, 1.17, 0.1);
-      const r = lcg(l.hair + 7);
-      for (let i = 0; i < 26; i++) { const q = at((r() - 0.5) * 2.8, 0.45 + r() * 0.6, 1.1);
-        part(SPH(), hm, h, q.x, q.y, q.z, 0.03 + r() * 0.012, 0.018, 0.04 + r() * 0.015, (r() - 0.5) * 1.2, r() * 3, (r() - 0.5) * 1.2); }
-      for (const [a, e] of [[-0.25, 0.42], [0.05, 0.46], [0.3, 0.4]]) { const q = at(a, e, 1.1); part(CONE(), hm, h, q.x, q.y - 0.02, q.z, 0.022, 0.07, 0.014, 0.6 + a, 0, a * 1.4 + 3.1); } // locks over the brow
-      break;
-    }
-    default: break;
-  }
+  if (l.style !== 'none' && l.style !== 'buzz') { const hr = new THREE.Mesh(HAIR(l.style, lo), mat(hairCol, l.style === 'swept' ? 0.38 : 0.7, l.style === 'swept' ? 0.15 : 0.02, { vertexColors: true }, 'hairv')); hr.position.y = cy; hr.scale.copy(S); h.add(hr); } // a shell of hair over the painted scalp
+  if (l.style === 'bun') part(SPH(), hm, h, 0, cy + 0.04, S.z * 1.07, 0.04);
   if (l.beard !== undefined) beard(l.beard);
-  if (l.goggles) { // pushed up on the forehead, a strap round the head
+  if (l.goggles) { // pushed up on the hair over the forehead, a strap round the head that lies on the hair
     const brass = mat(l.trim ?? 0xb08040, 0.3, 0.55, undefined, 'brass'), strap = mat(0x2a1e16, 0.8, 0);
     const lens = l.lens !== undefined ? mat(l.lens, 0.08, 0.4, { emissive: l.lens, emissiveIntensity: 0.45 }, 'lens') : glowMat(0xffa030);
-    const up = l.style === 'messy' ? 1.17 : 1.06; // on top of the hair
-    const band = new THREE.Mesh(RING_THIN(), strap); band.position.set(0, cy + 0.075 + (up - 1.06) * 0.6, 0.005); band.scale.set(S.x * (up - 0.03), 0.4, S.z * up); band.rotation.x = -0.22; h.add(band);
+    const onHair = (a: number, e: number, lift: number) => { const d = dirOf(a, e); return shape(d.clone(), false).multiplyScalar(hairOut(l.style, d) + lift).multiply(S).add(new THREE.Vector3(0, cy, 0)); };
+    const path = new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * Math.PI * 2 - Math.PI; return onHair(a, 0.4 + 0.24 * Math.cos(a), 0.012); }), true);
+    const band = new THREE.Mesh(new THREE.TubeGeometry(path, 80, 0.0055, 6, true), strap); h.add(band);
     for (const s of [-1, 1]) {
-      const c = at(s * 0.3, 0.62, up), n = c.clone().sub(new THREE.Vector3(0, cy, 0)).normalize();
-      const g = new THREE.Group(); g.position.copy(c); g.lookAt(c.clone().add(n)); h.add(g);
-      part(CYL(), brass, g, 0, 0, 0.01, 0.03, 0.03, 0.03, Math.PI / 2);
-      part(SPH_LO(), lens, g, 0, 0, 0.024, 0.024, 0.024, 0.01);
+      const c = onHair(s * 0.25, 0.64, 0.045), n = c.clone().sub(new THREE.Vector3(0, cy, 0)).normalize();
+      const g = new THREE.Group(); g.position.copy(c); g.lookAt(c.clone().add(n).add(new THREE.Vector3(0, -0.5, -0.4))); h.add(g); // tipped forward, the lenses catching the light
+      part(CYL(), brass, g, 0, 0, 0.0, 0.026, 0.028, 0.026, Math.PI / 2);
+      part(SPH_LO(), lens, g, 0, 0, 0.013, 0.021, 0.021, 0.008);
     }
+    part(BOX(), brass, h, ...onHair(0, 0.66, 0.04).toArray() as [number, number, number], 0.03, 0.007, 0.009); // the bridge between the lenses
   }
 }
 
@@ -698,8 +864,12 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   part(SPH(), k7 ? plate : legsM, hips, 0, -0.01, 0, 0.165 * W * (hero ? 1.12 : 1), 0.115, 0.12 * LT * (hero ? 1.08 : 1));
   const spine = joint(hips, 0, 0.04);
   part(k7 ? TORSO_K7() : TORSO(fem, hero), main, spine, 0, 0, 0, 1.34 * W * (fem ? 0.94 : 1), 1, 0.8 * Math.min(T * 1.05, 1.5));
-  if (k7) { // a segmented belly instead of a belt
-    for (let i = 0; i < 3; i++) part(RING(), plate, spine, 0, 0.025 + i * 0.045, 0, 0.1 * W * 1.34 * (1 - i * 0.08), 0.35, 0.056 - i * 0.004);
+  if (k7) { // a belly of three armoured segments over a dark spine, lit between them
+    part(CYL(), mat(0x15161a, 0.4, 0.7, undefined, 'k7core'), spine, 0, 0.07, 0.01, 0.06, 0.16, 0.04);
+    for (let i = 0; i < 3; i++) {
+      part(CYL(), plate, spine, 0, 0.012 + i * 0.042, -0.006, 0.088 - i * 0.004, 0.032, 0.054);
+      if (i) part(BOX(), lit, spine, 0, i * 0.042 - 0.009, -0.058, 0.05, 0.003, 0.004);
+    }
   } else { // the belt: wide, with a big buckle
     part(RING(), mat(0x2a2420, 0.6, 0.2, undefined, 'belt'), spine, 0, 0.02, 0, 0.168 * W, 0.42, 0.125 * LT);
     part(BOX(), trim, spine, 0, 0.02, -0.12 * LT - 0.005, 0.07, 0.055, 0.02);
@@ -710,7 +880,13 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
       part(FUR(), fur, spine, 0, 0.43, 0.005, 0.125 * W, 0.22, 0.1 * Math.min(T * 1.05, 1.5));
       for (const s of [-1, 1]) part(SPH(), fur, spine, s * 0.07, 0.37, -0.118 * Math.min(T * 1.05, 1.5), 0.055, 0.095, 0.022, 0.15, s * 0.45, -s * 0.4);
     } else for (const s of [-1, 1]) part(BOX(), mat(l.main, 0.8, 0.05, undefined, 'collar'), spine, s * 0.065, 0.47, -0.02, 0.08, 0.085, 0.018, 0.2, s * 0.6, 0); // the collar, turned up
-    for (const s of [-1, 1]) part(BOX(), mat(0x4a3a2a, 0.8, 0, undefined, 'pouch'), spine, s * 0.14, 0.035, -0.11, 0.06, 0.09, 0.05); // pouches
+    const front = -0.165 * 0.8 * Math.min(T * 1.05, 1.5), jk = mat(l.main, 0.8, 0.05, undefined, 'lapel');
+    for (const s of [-1, 1]) part(BOX(), jk, spine, s * 0.047, 0.3, front + 0.004, 0.045, 0.2, 0.012, 0.12, s * 0.42, -s * 0.12); // the open front's lapels
+    part(RING(), mat(new THREE.Color(l.main).multiplyScalar(0.7).getHex(), 0.9, 0, undefined, 'waistband'), spine, 0, 0.07, 0, 0.158 * W, 0.45, 0.124 * LT); // the knitted waistband
+    // pouches round the belt, and a holster-bag on the right hip
+    const pouch = mat(0x5a4430, 0.8, 0, undefined, 'pouch');
+    for (const a of [-0.55, 0.55, -1.05]) part(BOX(), pouch, spine, Math.sin(a) * 0.165 * W, 0.0, -Math.cos(a) * 0.128 * LT, 0.06, 0.075, 0.045, 0, -a, 0);
+    part(BOX(), pouch, spine, 0.175 * W, -0.06, -0.02, 0.04, 0.12, 0.09, 0, 0, 0.05);
   }
   if (l.sigil) { // the clan sigil on a riveted chest plate, pouches round the belt, a wrench hung off it
     const front = -0.165 * 0.8 * Math.min(T * 1.05, 1.5);
@@ -779,30 +955,38 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     const lampBox = mat(0x3a3c42, 0.5, 0.4, undefined, 'lamp');
     for (const sd of [-1, 1]) { part(BOX(), lampBox, hd, sd * 0.165, 0.2, -0.05, 0.035, 0.04, 0.05); part(SPH_LO(), glowMat(0xfff0d0), hd, sd * 0.17, 0.2, -0.078, 0.018); } // twin lamps
     part(CYL(), lampBox, hd, -0.12, 0.33, 0.06, 0.004, 0.14, 0.004); part(SPH_LO(), glowMat(l.accent), hd, -0.12, 0.40, 0.06, 0.008); // the antenna
-  } else head(l, hd);
+  } else head(l, hd, !!opts.crowd);
 
-  /** a layered shoulder plate, tilted out over the arm, trimmed round its edge, with rivets */
+  /** a shoulder plate: a low shell over the top of the shoulder, tilted out, a second lame under it, trimmed and riveted */
   const pauldron = (parent: THREE.Object3D, s: number, size: number, rivets = true) => {
-    const g = new THREE.Group(); g.position.set(s * size * 0.18, size * 0.15, 0); g.rotation.z = -s * 0.42; parent.add(g);
-    const dome = geo('dome', () => new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5));
-    part(dome, plate, g, 0, 0, 0, size * 1.1, size * 0.75, size);
-    part(RING_THIN(), edge, g, 0, 0, 0, size * 1.12, size * 1.2, size * 1.02);
-    part(dome, plate, g, s * size * 0.12, -size * 0.32, 0, size * 1.02, size * 0.5, size * 0.92);
-    part(RING_THIN(), edge, g, s * size * 0.12, -size * 0.32, 0, size * 1.04, size * 1.0, size * 0.94);
-    if (rivets) for (let i = 0; i < 5; i++) { const a = Math.PI * (0.65 + i * 0.175); part(SPH_LO(), edge, g, Math.cos(a) * size * 0.9 * -s * -1, size * 0.18, Math.sin(a) * size * 0.85, size * 0.07); }
+    const g = new THREE.Group(); g.position.set(s * size * 0.2, size * 0.3, 0); g.rotation.z = -s * 0.5; parent.add(g);
+    const m = flight ? mat(l.trim ?? 0x1c1c24, 0.45, 0.15, undefined, 'fpad') : plate;
+    part(DOME(), m, g, 0, 0, 0, size * 1.12, size * 0.52, size * 1.05);
+    part(RING_THIN(), edge, g, 0, 0, 0, size * 1.14, size * 1.3, size * 1.07);
+    if (!flight) {
+      part(DOME(), m, g, s * size * 0.16, -size * 0.3, 0, size * 1.02, size * 0.42, size * 0.96);
+      part(RING_THIN(), edge, g, s * size * 0.16, -size * 0.3, 0, size * 1.04, size * 1.1, size * 0.98);
+    }
+    if (rivets) for (let i = 0; i < 5; i++) { const a = Math.PI * (0.65 + i * 0.175); part(SPH_LO(), edge, g, Math.cos(a) * size * 0.95 * s, size * 0.14, Math.sin(a) * size * 0.9, size * 0.06); }
   };
-  const bracer = (parent: THREE.Object3D, r: number) => {
-    part(LIMB_REV(), plate, parent, 0, -0.07, 0, r * 1.18, 0.15, r * 1.18);
-    part(RING_THIN(), edge, parent, 0, -0.075, 0, r * 1.15, 1.2, r * 1.15); part(RING_THIN(), edge, parent, 0, -0.215, 0, r * 1.36, 1.2, r * 1.36);
+  // hands: Grokk's are fists; Nyla's right holds her helmet and her left sits on her hip
+  const gripOf = (s: number): Grip => l.sigil ? 'fist' : l.helmet !== undefined ? (s > 0 ? 'grip' : 'flat') : 'relaxed';
+  const hand = (parent: THREE.Object3D, s: number, m: THREE.Material, k: number, fingers: 'thick' | 'slim' | 'normal' = 'normal', knuckles?: THREE.Material) => {
+    const wr = joint(parent, 0, -FA);
+    part(HAND(s, gripOf(s), fingers), m, wr, 0, 0, 0, k);
+    if (knuckles) part(HAND(s, gripOf(s), fingers, true), knuckles, wr, 0, 0, 0, k);
+    return wr;
   };
-  /** a big hand: a palm block, a fist of fingers, a thumb */
-  const hand = (parent: THREE.Object3D, s: number, m: THREE.Material, k: number) => {
-    part(BOX(), m, parent, 0, -0.27, 0, 0.07 * k, 0.07 * k, 0.05 * k);
-    part(SPH(), m, parent, 0, -0.31 * (0.95 + 0.05 * k), -0.006, 0.04 * k, 0.04 * k, 0.03 * k);
-    part(SPH(), m, parent, s * -0.03 * k, -0.27, -0.022 * k, 0.016 * k, 0.034 * k, 0.016 * k, 0.3, 0, s * 0.5);
+  const core = mat(0x15161a, 0.4, 0.7, undefined, 'k7core');
+  /** K-7's joints: a hinge drum across the limb, its rim lit */
+  const hinge = (parent: THREE.Object3D, r: number) => {
+    part(CYL(), core, parent, 0, 0, 0, r, r * 1.7, r, 0, 0, Math.PI / 2);
+    part(SPH(), plate, parent, 0, 0, 0, r * 0.95);
+    for (const s of [-1, 1]) part(RING_THIN(), lit, parent, s * r * 0.86, 0, 0, r * 0.62, 0.6, r * 0.62, 0, 0, Math.PI / 2);
   };
 
   // arms: shoulder joint at the top of the arm; the upper arm, elbow, forearm and hand hang from it
+  const UA = 0.27, FA = 0.235;
   const arm = (s: number) => {
     const sh = joint(spine, s * 0.235 * W, 0.41);
     // the prosthetic: Vex's is teal and gold from the elbow down, his sleeve rolled back over it
@@ -810,34 +994,50 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     const steel = cyber ? mat(l.cyber![0], 0.3, 0.6, undefined, 'cybershell') : mat(0xa8acb4, 0.3, 0.5, undefined, 'prosthetic');
     const joints = cyber ? mat(l.cyber![1], 0.25, 0.75, undefined, 'cybergold') : mat(l.main, 0.6, 0.3, undefined, 'pjoint');
     const dark = mat(0x3a3c42, 0.5, 0.4, undefined, 'pdark');
-    part(SPH(), upperMetal ? dark : k7 ? plate : sleeve, sh, 0, -0.015, 0, 0.068 * T, 0.07 * T, 0.068 * T);
-    part(LIMB(), upperMetal ? steel : sleeve, sh, 0, 0, 0, (upperMetal ? 0.055 : 0.06) * T, 0.27, (upperMetal ? 0.055 : 0.06) * T);
-    const pad = thrask ? 0.13 : k7 ? 0 : l.outfit === 'uniform' ? 0.085 : flight ? 0.07 : l.outfit === 'work' && s < 0 ? 0.075 : upperMetal ? 0.095 : 0;
-    if (pad) pauldron(sh, s, pad * Math.min(W, 1.3), !fem && !flight);
-    if (k7) { part(SPH(), plate, sh, s * 0.01, 0.0, 0, 0.05, 0.042, 0.048); strip(sh, s * 0.041 * T / 0.66, -0.14, 0, 0.18); } // a round shoulder cap, a lit seam
-    if (upperMetal) part(BOX(), joints, sh, s * 0.05, -0.13, 0, 0.012, 0.18, 0.05); // an orange strut
-    if (flight) part(BOX(), accent, sh, s * 0.06 * T, -0.14, 0, 0.007, 0.22, 0.028);
-    const el = joint(sh, 0, -0.27);
-    part(SPH(), metal ? joints : k7 ? plate : sleeve, el, 0, 0, 0, 0.056 * T);
-    const fore = l.outfit === 'vest' ? skinM : sleeve;
-    // forearms widen toward the wrist (the heroic look)
-    part(LIMB_REV(), metal ? steel : fore, el, 0, 0, 0, (metal ? 0.058 : 0.052) * T, 0.24, (metal ? 0.058 : 0.052) * T);
-    if (metal) { // pistons, bands and a big metal fist
-      part(CYL(), dark, el, s * 0.045, -0.12, -0.02, 0.01, 0.2, 0.01);
-      part(CYL(), dark, el, -s * 0.045, -0.12, 0.02, 0.01, 0.2, 0.01);
-      part(RING(), joints, el, 0, -0.06, 0, 0.06, 0.3, 0.06);
-      if (cyber) { part(RING(), joints, el, 0, -0.2, 0, 0.066, 0.3, 0.066); part(RING(), mat(l.main, 0.75, 0, undefined, 'cuff'), el, 0, 0.015, 0, 0.068 * T, 0.7, 0.068 * T); }
-      part(BOX(), steel, el, 0, -0.15, -0.055, 0.06, 0.12, 0.012);
-      hand(el, s, steel, 1.25);
-      for (let i = 0; i < 4; i++) part(BOX(), cyber ? joints : dark, el, -0.027 + i * 0.018, -0.335, -0.03, 0.012, 0.022, 0.012);
+    // in clothes, the sleeves are roomy; a flight suit and bare arms show the muscle
+    const clothed = !k7 && !flight && l.outfit !== 'vest', sleeved = clothed || !!l.sigil;
+    if (k7) {
+      part(CYL(), core, sh, 0, -UA / 2, 0, 0.014, UA, 0.014);
+      part(LIMB_SHAPES.k7arm(), plate, sh, 0, -0.035, 0, 0.04, UA - 0.075, 0.037);
+      part(SPH(), plate, sh, s * 0.008, 0.0, 0, 0.05, 0.044, 0.05); // a round shoulder cap
+      strip(sh, s * 0.04, -0.14, 0, 0.15);
     } else {
-      if (l.sigil) { part(LIMB_REV(), leather, el, 0, -0.1, 0, 0.06 * T, 0.12, 0.06 * T); part(RING_THIN(), mat(0x8a7a50, 0.4, 0.6, undefined, 'buckle'), el, 0, -0.13, 0, 0.066 * T, 0.6, 0.066 * T); } // leather wrist wraps
-      else if (thrask) bracer(el, 0.052 * T);
-      if (k7) { strip(el, s * 0.036, -0.12, 0, 0.17); strip(el, 0, -0.12, -0.036, 0.12); part(RING(), plate, el, 0, -0.2, 0, 0.04, 0.3, 0.04); }
-      if (l.outfit === 'jacket') part(RING(), mat(l.main, 0.7, 0, undefined, 'cuff'), el, 0, -0.22, 0, 0.06 * T, 0.5, 0.06 * T);
-      if (flight) part(LIMB_REV(), gloves, el, 0, -0.12, 0, 0.056 * T, 0.12, 0.056 * T); // gauntlets
-      if (l.outfit === 'work') part(RING(), mat(l.accent, 0.4, 0, undefined, 'hivisr'), el, 0, -0.12, 0, 0.058 * T, 0.4, 0.058 * T);
-      hand(el, s, gloves, k7 ? 0.85 : T * (fem ? 0.95 : 1.1));
+      part(upperMetal ? LIMB_SHAPES.arm() : sleeved ? LIMB_SHAPES.sleeve() : LIMB_SHAPES.arm(), upperMetal ? steel : sleeve, sh, 0, 0, 0, 0.056 * T, UA, 0.056 * T);
+      part(SPH(), upperMetal ? dark : sleeve, sh, 0, -0.012, 0, 0.061 * T * (sleeved ? 1.07 : 1), 0.064 * T, 0.061 * T * (sleeved ? 1.07 : 1));
+    }
+    const pad = thrask ? 0.13 : k7 ? 0 : l.outfit === 'uniform' ? 0.08 : flight ? 0.062 : l.outfit === 'work' && s < 0 ? 0.075 : upperMetal ? 0.095 : 0;
+    if (pad) pauldron(sh, s, pad * Math.min(W, 1.3), !fem && !flight);
+    if (upperMetal) part(BOX(), joints, sh, s * 0.05, -0.13, 0, 0.012, 0.18, 0.05); // an orange strut
+    if (flight) part(BOX(), accent, sh, s * 0.058 * T, -0.15, 0, 0.007, 0.2, 0.026);
+    const el = joint(sh, 0, -UA);
+    if (k7) hinge(el, 0.026);
+    else part(SPH(), metal ? joints : sleeve, el, 0, 0, 0, 0.046 * T * (sleeved ? 1.1 : 1));
+    const fore = l.outfit === 'vest' ? skinM : sleeve;
+    if (metal) { // the machine forearm: a shell over pistons, bands, a plate, and a metal hand with gold knuckles
+      part(LIMB_SHAPES.fore(), steel, el, 0, 0, 0, 0.058 * T, FA, 0.058 * T);
+      part(CYL(), dark, el, s * 0.047, -0.12, -0.02, 0.01, 0.2, 0.01);
+      part(CYL(), dark, el, -s * 0.047, -0.12, 0.02, 0.01, 0.2, 0.01);
+      part(RING(), joints, el, 0, -0.06, 0, 0.058, 0.3, 0.058);
+      if (cyber) { part(RING(), joints, el, 0, -0.205, 0, 0.045, 0.3, 0.045); part(RING(), mat(l.main, 0.75, 0, undefined, 'cuff'), el, 0, 0.015, 0, 0.066 * T, 0.7, 0.066 * T); }
+      part(BOX(), steel, el, 0, -0.14, -0.052, 0.05, 0.11, 0.012);
+      hand(el, s, steel, 1.08 * T, 'normal', joints);
+    } else if (k7) {
+      part(CYL(), core, el, 0, -FA / 2, 0, 0.012, FA, 0.012);
+      part(LIMB_SHAPES.k7fore(), plate, el, 0, -0.03, 0, 0.036, FA - 0.06, 0.034);
+      strip(el, s * 0.033, -0.12, 0, 0.13); strip(el, 0, -0.12, -0.032, 0.1);
+      part(RING(), plate, el, 0, -FA + 0.005, 0, 0.026, 0.3, 0.026); // the wrist
+      hand(el, s, mat(0x1e222a, 0.4, 0.6, undefined, 'k7hand'), 0.95, 'slim', plate);
+    } else {
+      part(clothed ? LIMB_SHAPES.cuffed() : LIMB_SHAPES.fore(), fore, el, 0, 0, 0, 0.054 * T, FA, 0.054 * T);
+      const over = (shape: () => THREE.BufferGeometry, m: THREE.Material, top: number, len: number, r: number) => part(shape(), m, el, 0, -top, 0, r * T, len, r * T);
+      if (l.sigil) { // leather wrist wraps, buckled
+        over(WRAP, leather, 0.1, 0.13, 0.058);
+        part(RING_THIN(), mat(0x8a7a50, 0.4, 0.6, undefined, 'buckle'), el, 0, -0.14, 0, 0.05 * T, 0.6, 0.05 * T);
+      } else if (thrask) { over(WRAP, plate, 0.08, 0.15, 0.06); part(RING_THIN(), edge, el, 0, -0.08, 0, 0.056 * T, 1.2, 0.056 * T); part(RING_THIN(), edge, el, 0, -0.225, 0, 0.042 * T, 1.2, 0.042 * T); }
+      if (l.outfit === 'jacket') part(RING(), mat(l.main, 0.7, 0, undefined, 'cuff'), el, 0, -FA + 0.025, 0, 0.051 * T, 0.6, 0.051 * T); // knitted cuffs
+      if (flight) over(WRAP, gloves, 0.11, 0.125, 0.057); // gauntlets
+      if (l.outfit === 'work') part(RING(), mat(l.accent, 0.4, 0, undefined, 'hivisr'), el, 0, -0.12, 0, 0.051 * T, 0.4, 0.051 * T);
+      hand(el, s, gloves, thrask ? T * 0.86 : eva ? 1.18 : fem ? 0.92 : 1, thrask || eva ? 'thick' : 'normal');
     }
     sh.rotation.z = s * 0.1; el.rotation.x = 0.2;
     return { sh, el };
@@ -846,7 +1046,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   // Nyla's helmet, carried in her right hand while she stands
   let helmet: THREE.Group | undefined;
   if (l.helmet !== undefined) {
-    helmet = new THREE.Group(); helmet.position.set(0.12, -0.36, -0.02); helmet.rotation.set(0.2, -0.7, 0.15); R.el.add(helmet);
+    helmet = new THREE.Group(); helmet.position.set(0.1, -0.36, -0.03); helmet.rotation.set(0.2, -0.7, 0.15); R.el.add(helmet);
     part(SPH(), mat(l.main, 0.3, 0.15, undefined, 'hshell'), helmet, 0, 0, 0, 0.13, 0.14, 0.145);
     part(RING(), accent, helmet, 0, 0.0, 0.0, 0.133, 0.3, 0.148, 0, 0, Math.PI / 2); // the stripe over the crown
     const vis = new THREE.Mesh(geo('hvisor', () => new THREE.SphereGeometry(1, 20, 10, Math.PI * 1.5 - 0.85, 1.7, Math.PI * 0.3, Math.PI * 0.32)), mat(l.helmet, 0.05, 0.5, { emissive: l.helmet, emissiveIntensity: 0.3 }, 'hvisor'));
@@ -854,33 +1054,53 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     part(BOX(), gloves, helmet, 0, -0.09, -0.07, 0.11, 0.04, 0.06, 0.3); // the chin bar
   }
 
-  // legs: short and solid, big boots
+  // legs: a suit hugs the leg, work trousers are baggy and tucked into the boots
   const leg = (s: number) => {
     const hp = joint(hips, s * 0.095 * W, -0.04);
-    part(LIMB(), thighM, hp, 0, 0, 0, 0.085 * LT, thigh, 0.088 * LT);
-    if (l.outfit === 'work' || l.outfit === 'jacket') part(BOX(), mat(0x2a2420, 0.8, 0, undefined, 'tpocket'), hp, s * 0.085, -0.2, 0, 0.014, 0.1, 0.08);
-    if (thrask && !l.sigil) { // tassets: plates hanging over the thighs
-      part(BOX(), plate, hp, s * 0.02, -0.08, -0.06 * LT, 0.15 * LT, 0.16, 0.02, 0.12);
-      part(BOX(), edge, hp, s * 0.02, -0.16, -0.07 * LT, 0.15 * LT, 0.014, 0.022, 0.12);
+    const tight = flight;
+    if (k7) {
+      part(CYL(), core, hp, 0, -thigh / 2, 0, 0.018, thigh, 0.018);
+      part(LIMB_SHAPES.k7thigh(), plate, hp, 0, -0.02, 0, 0.062, thigh - 0.06, 0.058);
+      strip(hp, s * 0.058, -0.2, 0, 0.26);
+    } else part(tight ? LIMB_SHAPES.thigh() : LIMB_SHAPES.cargo(), thighM, hp, 0, 0, 0, 0.088 * LT, thigh, 0.09 * LT);
+    if (l.outfit === 'work' || l.outfit === 'jacket') { // a cargo pocket on the outside of the thigh, its flap buttoned
+      const pk = mat(new THREE.Color(l.legs ?? l.main).multiplyScalar(0.82).getHex(), 0.85, 0, undefined, 'tpocket');
+      part(BOX(), pk, hp, s * 0.1 * LT, -0.21, 0.005, 0.02, 0.11, 0.085, 0, 0, s * 0.06);
+      part(BOX(), pk, hp, s * 0.103 * LT, -0.158, 0.005, 0.024, 0.028, 0.09, 0, 0, s * 0.06);
+      part(SPH_LO(), trim, hp, s * 0.116 * LT, -0.165, -0.015, 0.006);
     }
-    if (l.sigil) { part(BOX(), mat(0x5e4e32, 0.85, 0, undefined, 'kpouch'), hp, s * 0.1, -0.17, -0.04, 0.05, 0.1, 0.08); part(RING(), leather, hp, 0, -0.2, 0, 0.09 * LT, 0.25, 0.092 * LT); }
-    if (k7) strip(hp, s * 0.058, -0.2, 0, 0.3);
+    if (thrask && !l.sigil) { // tassets: plates hanging over the thighs
+      part(BOX(), plate, hp, s * 0.02, -0.08, -0.07 * LT, 0.15 * LT, 0.16, 0.02, 0.12);
+      part(BOX(), edge, hp, s * 0.02, -0.16, -0.08 * LT, 0.15 * LT, 0.014, 0.022, 0.12);
+    }
+    if (l.sigil) { part(BOX(), mat(0x5e4e32, 0.85, 0, undefined, 'kpouch'), hp, s * 0.105 * LT, -0.17, -0.02, 0.05, 0.1, 0.08); part(RING(), leather, hp, 0, -0.2, 0, 0.1 * LT, 0.25, 0.102 * LT); }
     const kn = joint(hp, 0, -thigh);
-    part(SPH(), k7 ? plate : flight ? shinM : legsM, kn, 0, 0, 0, 0.066 * LT);
-    const kneePad = l.sigil ? mat(0x4a3a28, 0.7, 0.1, undefined, 'kneeleather') : thrask || k7 || l.outfit === 'work' || eva ? plate : l.outfit === 'jacket' && l.harness !== undefined ? leather : null;
-    if (kneePad) { const kp = geo('dome', () => new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)); part(kp, kneePad, kn, 0, 0, -0.03 * LT, 0.07 * LT, 0.06, 0.07 * LT, -Math.PI / 2); }
-    part(LIMB(), shinM, kn, 0, 0, 0, 0.064 * LT, shin - 0.02, 0.066 * LT);
-    if (k7) { strip(kn, 0, -0.19, -0.05, 0.28); strip(kn, s * 0.044, -0.17, 0, 0.22); }
+    if (k7) hinge(kn, 0.036);
+    else part(SPH(), flight ? shinM : legsM, kn, 0, 0, 0, (tight ? 0.062 : 0.072) * LT);
+    const kneePad = l.sigil ? mat(0x4a3a28, 0.7, 0.1, undefined, 'kneeleather') : thrask || l.outfit === 'work' || eva ? plate : l.outfit === 'jacket' && l.harness !== undefined ? mat(0x8a6244, 0.62, 0.05, undefined, 'kneetan') : null;
+    if (kneePad) { part(DOME(), kneePad, kn, 0, -0.018, -0.058 * LT, 0.05 * LT, 0.026, 0.074 * LT, -Math.PI / 2); part(RING_THIN(), mat(0x2a2420, 0.7, 0.1, undefined, 'padedge'), kn, 0, -0.018, -0.058 * LT, 0.052 * LT, 0.8, 0.076 * LT, -Math.PI / 2); }
+    if (k7) {
+      part(CYL(), core, kn, 0, -shin / 2, 0, 0.016, shin, 0.016);
+      part(LIMB_SHAPES.k7shin(), plate, kn, 0, -0.03, 0, 0.056, shin - 0.08, 0.05);
+      strip(kn, 0, -0.17, -0.05, 0.22); strip(kn, s * 0.044, -0.17, 0, 0.2);
+    } else part(tight ? LIMB_SHAPES.shin() : LIMB_SHAPES.cargoShin(), shinM, kn, 0, 0, 0, (tight ? 0.07 : 0.085) * LT, shin, (tight ? 0.07 : 0.085) * LT);
     const ft = joint(kn, 0, -shin);
-    part(LIMB_REV(), bootM, ft, 0, 0.13, 0, 0.066 * LT, 0.15, 0.068 * LT); // the boot's shaft, flaring to the cuff
-    part(RING_THIN(), k7 ? lit : flight ? accent : mat(l.boots ?? 0x222222, 0.5, 0.3, undefined, 'bootcuff'), ft, 0, 0.13, 0, 0.082 * LT, k7 ? 0.3 : 1.6, 0.084 * LT);
-    if (l.sigil) for (const y of [0.03, 0.09]) part(RING(), leather, ft, 0, y, 0, 0.08 * LT, 0.3, 0.082 * LT); // straps
-    part(BOOT(), bootM, ft, 0, -0.08, -0.045, 0.072 * LT, 0.1, 0.16 * Math.min(LT, 1.3));
+    // boots: a shaft up the shin (a flight suit's to mid-calf), a cuff, the foot and its sole
+    const sh = tight ? 0.27 : k7 ? 0.08 : 0.15, br = (tight ? 0.066 : k7 ? 0.05 : 0.079) * LT;
+    if (!k7) part(LIMB_SHAPES.shaft(), bootM, ft, 0, sh - 0.02, 0, br, sh + 0.02, br * 1.02);
+    part(RING_THIN(), k7 ? lit : flight ? accent : mat(l.boots ?? 0x222222, 0.5, 0.3, undefined, 'bootcuff'), ft, 0, sh - 0.02, 0, br * 1.12, k7 ? 0.3 : 2.2, br * 1.14);
+    if (l.outfit === 'jacket') part(RING(), bootM, ft, 0, sh - 0.035, 0, br * 1.06, 0.35, br * 1.08); // the cuff turned down
+    if (l.sigil) for (const y of [0.02, 0.08]) part(RING(), leather, ft, 0, y, 0, br * 1.06, 0.3, br * 1.08); // straps
+    const fl = 0.27 * Math.min(LT, 1.3) * (fem ? 0.92 : 1), fw = (k7 ? 0.075 : 0.098) * Math.min(LT, 1.35) * (fem ? 0.9 : 1);
+    part(FOOT(), bootM, ft, 0, -0.072, -0.055 * Math.min(LT, 1.3), fw, 0.115, fl);
+    part(FOOT(), mat(0x17140f, 0.9, 0, undefined, 'sole'), ft, 0, -0.082, -0.055 * Math.min(LT, 1.3), fw * 1.08, 0.022, fl * 1.04);
+    if (k7) strip(ft, 0, -0.01, -0.12, 0.08, Math.PI / 2);
     return { hp, kn };
   };
   const LR = leg(1), LL = leg(-1);
 
-  const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand, hero, helmet, face: hd.userData.face };
+  const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand, hero, helmet, face: hd.userData.face,
+    stance: hero ? undefined : l.sigil ? 'brute' : k7 ? 'stiff' : 'relaxed' };
   root.userData.rig = rig;
   pose(root, opts.seated ? 1 : 0);
   root.traverse(o => { o.userData.noDetail = true; o.userData.noGreeble = true; });
@@ -903,8 +1123,20 @@ export function pose(g: THREE.Object3D, sit: number) {
   for (const s of [r.shL, r.shR]) s.rotation.x = 0.35 * k;
   for (const e of [r.elL, r.elR]) e.rotation.x = 0.18 + 0.55 * k;
   if (r.helmet) r.helmet.visible = k < 0.5;
+  const st = 1 - k;
+  if (r.stance === 'brute') { // squared up: feet wide, arms out from the body, elbows bent, fists ready
+    r.shL.rotation.z = -0.1 - 0.2 * st; r.shR.rotation.z = 0.1 + 0.2 * st;
+    for (const e of [r.elL, r.elR]) e.rotation.x = 0.18 + 0.55 * k + 0.25 * st;
+    r.hipL.rotation.z = -0.09 * st; r.hipR.rotation.z = 0.09 * st;
+  } else if (r.stance === 'relaxed') { // weight on the right leg, the left eased out, hips and shoulders tilted against each other
+    r.hips.rotation.z = 0.035 * st; r.spine.rotation.z = -0.045 * st; r.neck.rotation.z = 0.02 * st;
+    r.hipR.rotation.z = -0.02 * st; r.hipL.rotation.z = -0.07 * st; r.knL.rotation.x = -0.12 * st - 1.5 * k; r.hipL.rotation.x = 1.5 * k + 0.07 * st;
+    r.shL.rotation.z = -0.1 - 0.02 * st; r.shR.rotation.z = 0.1 + 0.03 * st;
+  } else if (r.stance === 'stiff') { // upright, arms straight at its sides
+    r.shL.rotation.z = -0.07; r.shR.rotation.z = 0.07;
+    for (const e of [r.elL, r.elR]) e.rotation.x = 0.06 + 0.67 * k;
+  }
   if (r.hero) { // standing tall: left hand on the hip, chin up, feet apart
-    const st = 1 - k;
     r.shL.rotation.z = -0.1 - 0.42 * st; r.elL.rotation.z = 1.25 * st; r.elL.rotation.x = 0.18 + 0.55 * k - 0.1 * st; r.elL.rotation.y = -0.4 * st;
     r.neck.rotation.x = -0.1 * st; r.spine.rotation.x = 0.06 * k - 0.04 * st;
     r.hipL.rotation.z = -0.07 * st; r.hipR.rotation.z = 0.07 * st;

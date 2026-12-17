@@ -53,7 +53,7 @@ const SHAPES: Record<ShipKind, ShipShape> = {
       { poly: [[0, -116], [152, 72], [112, 86], [0, 52], [-112, 86], [-152, 72]], depth: 10, y: 0 },
       { poly: [[0, -100], [14, -20], [10, 50], [-10, 50], [-14, -20]], depth: 22, y: 0 },
     ],
-    engines: [[-40, 62, 0.5, -4], [0, 58, 0.6, -2], [40, 62, 0.5, -4]], engineColor: 0x3ff0ff, canopy: [0, -40, 8, 8, 0x3ff0ff], side: 0x16181f,
+    engines: [[0, 56, 0.95, -6]], engineColor: 0x3ff0ff, canopy: [0, -40, 8, 8, 0x3ff0ff], side: 0x16181f,
   },
 };
 
@@ -395,12 +395,13 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     const y = eh * K;
     const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(sz * 0.9, sz * 1.1, 1.2, 14, 1, true), metal);
     nozzle.rotation.x = Math.PI / 2; nozzle.position.set(ex * K, y, ey * K); hull.add(nozzle);
+    if (kind === 'drone') nozzle.scale.y = 0.4; // one flush vent under the tail, not a can
     // the nozzle's lip and its glowing throat
     const lip = new THREE.Mesh(new THREE.TorusGeometry(sz * 1.05, sz * 0.14, 6, 16), dark); lip.position.set(ex * K, y, ey * K + 0.6); hull.add(lip);
     const throat = new THREE.Mesh(new THREE.CircleGeometry(sz * 0.85, 16), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(2.4), toneMapped: false }));
     throat.position.set(ex * K, y, ey * K + 0.35); hull.add(throat);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    glow.position.set(ex * K, y, ey * K + 0.4); glow.scale.setScalar(sz * 4); group.add(glow); glows.push(glow);
+    glow.position.set(ex * K, y, ey * K + 0.4); glow.scale.setScalar(sz * (kind === 'drone' ? 6 : 4)); group.add(glow); glows.push(glow);
     const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 }));
     flame.position.set(ex * K, y, ey * K + 0.5); flame.scale.set(sz, sz, 1); group.add(flame); flames.push(flame); baseFlame.push(sz);
     const core = new THREE.Mesh(flameGeo, coreMat); core.scale.set(0.42, 0.42, 0.55); flame.add(core);
