@@ -1,5 +1,5 @@
 // Electron entry point: the desktop build of the game (the one that ships on Steam), and its bridge to Steam.
-const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -44,7 +44,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function run() {
-  const deck = steam.info().deck || process.env.SteamDeck === '1';
+  const deck = steam.info().deck;
   // the Steam overlay draws over Chromium's output only when the GPU work happens in the main process (Windows)
   if (steam.available() && process.platform === 'win32' && !process.env.SPACEWASTERS_NO_OVERLAY_FIX) {
     app.commandLine.appendSwitch('in-process-gpu');
@@ -101,7 +101,11 @@ function run() {
   ipcMain.on('steam:presence', (_e, p) => steam.setPresence(p));
   ipcMain.handle('steam:time', (_e, board, ms, details) => steam.submitTime(board, ms, details));
 
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    // the game has no text boxes worth checking; this also stops Chromium downloading spelling dictionaries from Google
+    session.defaultSession.setSpellCheckerEnabled(false);
+    createWindow();
+  });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => steam.shutdown());
 }

@@ -14,13 +14,14 @@ function fakeSdk(opts: { init?: boolean; restart?: boolean; cloud?: boolean } = 
   const presence = new Map<string, string>();
   const files = new Map<string, { data: Bytes; time: number }>();
   let overlay: ((e: { active: boolean }) => void) | null = null;
+  let logger: { warn: (...a: unknown[]) => void; error: (...a: unknown[]) => void } | null = null;
   const inst = {
     setSdkPath: (p: string) => calls.push(`sdk ${p}`),
     restartAppIfNecessary: () => !!opts.restart,
     init: ({ appId }: { appId: number }) => { calls.push(`init ${appId}`); return opts.init !== false; },
     runCallbacks: () => {},
     shutdown: () => calls.push('shutdown'),
-    utils: { isSteamRunningOnSteamDeck: () => true },
+    setLogger: (l: typeof logger) => { logger = l; },
     friends: { getPersonaName: () => 'Waster' },
     achievements: { unlockAchievement: async (id: string) => { calls.push(`ach ${id}`); return true; } },
     richPresence: { clearRichPresence: () => presence.clear(), setRichPresence: (k: string, v: string) => { presence.set(k, v); return true; } },
@@ -44,12 +45,12 @@ function fakeSdk(opts: { init?: boolean; restart?: boolean; cloud?: boolean } = 
     LeaderboardSortMethod: { Ascending: 1 }, LeaderboardDisplayType: { TimeMilliseconds: 3 },
     LeaderboardUploadScoreMethod: { KeepBest: 1 }, LeaderboardDataRequest: { GlobalAroundUser: 1 },
   };
-  return { lib, calls, presence, files, fireOverlay: (active: boolean) => overlay?.({ active }) };
+  return { lib, calls, presence, files, fireOverlay: (active: boolean) => overlay?.({ active }), libLogger: () => logger };
 }
 
 const quiet = () => {};
-const make = (f: ReturnType<typeof fakeSdk>, o: Partial<{ appId: number; release: boolean; exists: (p: string) => boolean }> = {}) =>
-  createSteam({ appId: o.appId ?? 480, sdkDirs: ['/sdk'], release: o.release ?? false, log: quiet, load: () => f.lib, exists: o.exists ?? (() => true) });
+const make = (f: ReturnType<typeof fakeSdk>, o: Partial<{ appId: number; release: boolean; exists: (p: string) => boolean; env: Record<string, string>; log: (m: string) => void }> = {}) =>
+  createSteam({ appId: o.appId ?? 480, sdkDirs: ['/sdk'], release: o.release ?? false, log: o.log ?? quiet, load: () => f.lib, exists: o.exists ?? (() => true), env: o.env ?? {} });
 
 describe('Steam adapter (electron/steam.cjs)', () => {
   it('stays off without an App ID or the SDK library, and every call is then a no-op', async () => {
@@ -66,10 +67,27 @@ describe('Steam adapter (electron/steam.cjs)', () => {
   });
 
   it('starts, finds the Deck and the player name, and points the SDK at the library folder', () => {
-    const f = fakeSdk(), s = make(f);
+    const f = fakeSdk(), s = make(f, { env: { SteamDeck: '1' } });
     expect(s.start()).toBe(true);
     expect(s.info()).toEqual({ steam: true, deck: true, name: 'Waster' });
     expect(f.calls).toEqual(['sdk /sdk', 'init 480']);
+    s.shutdown();
+    const pc = make(fakeSdk());
+    expect(pc.start()).toBe(true);
+    expect(pc.info().deck).toBe(false);
+    pc.shutdown();
+    // Steam sets SteamDeck=1 whether or not the Steam API starts
+    expect(make(fakeSdk(), { appId: 0, env: { SteamDeck: '1' } }).info()).toEqual({ steam: false, deck: true, name: '' });
+  });
+
+  it("writes the library's warnings and errors to the game's log", () => {
+    const f = fakeSdk(), lines: string[] = [];
+    const s = make(f, { log: m => lines.push(m) });
+    s.start();
+    f.libLogger()?.error('[Steamworks] Failed to do a thing:', 'boom');
+    f.libLogger()?.warn('careful');
+    expect(lines).toContain('[steamworks] [Steamworks] Failed to do a thing: boom');
+    expect(lines).toContain('[steamworks] careful');
     s.shutdown();
   });
 

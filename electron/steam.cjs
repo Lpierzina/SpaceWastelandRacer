@@ -34,9 +34,12 @@ const TOKEN = /^#[A-Za-z0-9_]{1,64}$/;
  * @param {(msg: string) => void} [o.log]
  * @param {() => any} [o.load] loads steamworks-ffi-node (tests pass a fake)
  * @param {(p: string) => boolean} [o.exists]
+ * @param {Record<string, string | undefined>} [o.env]
  */
-function createSteam({ appId, sdkDirs, release, log = console.log, load = () => require('steamworks-ffi-node'), exists = fs.existsSync }) {
-  let lib = null, sdk = null, timer = null, deck = false, name = '';
+function createSteam({ appId, sdkDirs, release, log = console.log, load = () => require('steamworks-ffi-node'), exists = fs.existsSync, env = process.env }) {
+  // Steam sets SteamDeck=1 for games it starts on a Deck. (SDK 1.65 dropped the old IsSteamRunningOnSteamDeck call.)
+  const deck = env.SteamDeck === '1';
+  let lib = null, sdk = null, timer = null, name = '';
   const boards = new Map(); // leaderboard name -> Promise<handle | null>
   let lastPresence = '';
 
@@ -50,11 +53,12 @@ function createSteam({ appId, sdkDirs, release, log = console.log, load = () => 
         lib = load();
         const SDK = lib.default ?? lib.SteamworksSDK;
         const s = SDK.getInstance();
+        // the library's own warnings and errors go to the game's log (a packaged game has no console to read)
+        s.setLogger?.({ debug() {}, info() {}, warn: (...a) => log(`[steamworks] ${a.join(' ')}`), error: (...a) => log(`[steamworks] ${a.join(' ')}`) });
         s.setSdkPath(dir);
         if (release && appId !== 480 && s.restartAppIfNecessary(appId)) { log('[steam] relaunching through Steam'); return 'restart'; }
         if (!s.init({ appId })) { log('[steam] Steam did not start (is the Steam client running and logged in?)'); return false; }
         sdk = s;
-        try { deck = !!s.utils.isSteamRunningOnSteamDeck(); } catch { deck = false; }
         try { name = s.friends.getPersonaName() || ''; } catch { name = ''; }
         // async calls poll for themselves; this keeps plain callbacks (the overlay opening and closing) coming
         timer = setInterval(() => { try { s.runCallbacks(); } catch { /* Steam went away */ } }, 100);

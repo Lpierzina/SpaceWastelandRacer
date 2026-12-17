@@ -371,8 +371,8 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ### Setting it up
 
-1. **Steamworks SDK.** Valve's licence doesn't allow the SDK in a public repository, so it isn't here. Download it from the Steamworks partner site and copy its `redistributable_bin` folder to `steamworks_sdk/redistributable_bin/` in this repo (the folder is git-ignored). The builds then include `steam_api64.dll` (Windows) or `libsteam_api.so` (Linux).
-2. **App ID.** Put your App ID in `electron/steamAppId.cjs`. To test before you have one, run with the environment variable `STEAM_APP_ID=480` (Valve's Spacewar test app) while the Steam client is running.
+1. **Steamworks SDK.** Valve's licence doesn't allow the SDK in a public repository, so it isn't here. Sign in at partner.steamgames.com with your Steam account and use **Download latest SDK** on the home page (this needs no fee). Copy the zip's `sdk/redistributable_bin` folder to `steamworks_sdk/redistributable_bin/` in this repo (the folder is git-ignored). The builds then include `steam_api64.dll` (Windows) or `libsteam_api.so` (Linux). Tested with SDK 1.65.
+2. **App ID.** Put your App ID in `electron/steamAppId.cjs`. To test before you have one, run with the environment variable `STEAM_APP_ID=480` (Valve's Spacewar test app) while the Steam client is running. In Windows PowerShell, in the game's folder: `$env:STEAM_APP_ID=480; .\SpaceWasters.exe`. Spacewar has its own achievements and no Rich Presence text, so with 480 you can check that Steam starts, the overlay, the leaderboards and the Cloud save, but not our achievements or presence. The log says what happened.
 3. **Build.** Run `npm run dist:win` on Windows and `npm run dist:linux` on Linux. Each build has to be made on its own operating system, because the module that calls Steam has a native part for each one. A Windows build made on Linux would stop with a message that says so. The **Desktop builds** workflow on GitHub (Actions › Desktop builds › Run workflow) builds both and keeps them for 30 days. Those builds have no Steamworks SDK. Put the SDK file beside the executable as `steamworks_sdk/redistributable_bin/win64/steam_api64.dll` (Windows) or `steamworks_sdk/redistributable_bin/linux64/libsteam_api.so` (Linux) before you upload.
 4. **Upload.** Fill in your App ID and depot IDs in `steam/app_build.vdf`, then run `steamcmd +login <builder account> +run_app_build <full path>/steam/app_build.vdf +quit`.
 
@@ -397,7 +397,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.5.0:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.5.1:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits.
 - Pilots, ships and story characters built in 3D, with live previews in the menus, a pre-race intro, engines, banking and damage of each hull's own, Circuit 10 championship liveries, and faces that blink and talk in the story scenes.
