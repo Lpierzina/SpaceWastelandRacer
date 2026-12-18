@@ -274,7 +274,7 @@ describe('Circuit 10: The Veil Heart', () => {
     for (const f of FACTIONS) {
       expect(f.circuits.c10?.line, f.id).toBeTruthy();
       expect(f.circuits.c10?.log.circuit).toBe('c10');
-      expect(Object.keys(f.scenes.c10 ?? {}).length).toBe(2);
+      expect(Object.keys(f.scenes.c10 ?? {}).map(Number).sort((a, b) => a - b), 'every line told by the mentor').toEqual(sc.captions.flatMap((c, i) => (c.big ? [] : [i])));
       for (const i of Object.keys(f.scenes.c10 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
       for (const i of Object.keys(f.ending)) expect(Number(i)).toBeLessThan(ENDING_SCENE.captions.length - 2); // never the last two cards
       expect(sceneCaptionsFor('c10', f.id).length).toBe(sc.captions.length);

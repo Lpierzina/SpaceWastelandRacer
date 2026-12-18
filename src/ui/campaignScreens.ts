@@ -3,6 +3,7 @@ import { CAMPAIGN_NAME, CIRCUITS, SPEAKERS, circuitById, logById, missionById, m
 import { FACTIONS, factionById } from '../data/factions';
 import { sceneFor } from '../data/circuitScenes';
 import { FIELD_SUPPORT, seatFor } from '../data/storyScenes';
+import { MENTOR_PLACES, debriefFor } from '../data/mentorScenes';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
 import { RACERS, type RacerDef, type ShipKind } from '../data/racers';
 import { anyRacer, rivalById, type RivalDef } from '../data/rivals';
@@ -170,6 +171,11 @@ export class CampaignScreens {
     // your people's Seat, the first time you open a circuit with a people (again whenever you switch people)
     const seat = seatFor(this.save.campaign.faction);
     if (inside && seat && !seen.includes(seat.id)) { this.app.playSeat(() => this.circuit(id, focus)); return; }
+    // your mentor's debrief, in their own place, the first time you open the circuit you have just claimed (1 to 9; older
+    // claims, from before you had a people or before debriefs, are on the replay button instead of all playing at once)
+    const fid = this.save.campaign.faction, debrief = fid && st === 'claimed' ? debriefFor(fid, c.id) : undefined;
+    const latest = [...CIRCUITS].reverse().find(x => circuitState(this.save, x) === 'claimed');
+    if (debrief && latest === c && !seen.includes(debrief.id)) { this.app.playDebrief(c.id, () => this.circuit(id, focus)); return; }
     // Field Support, 02:10: once circuit 7 is claimed, the next time you open a circuit
     if (inside && circuitState(this.save, circuitById('c7')!) === 'claimed' && !seen.includes(FIELD_SUPPORT.id)) { this.app.playFieldSupport(() => this.circuit(id, focus)); return; }
     // the circuit's cut-scene plays the first time you come in (once the entry fee is paid)
@@ -220,6 +226,11 @@ export class CampaignScreens {
     if (scene) {
       const replay = button('Replay cut-scene', `${scene.title}, told your people's way`, () => this.app.playCircuitScene(c.id, () => this.circuit(c.id, items.indexOf(replay))));
       items.push(replay); rows.append(replay.el);
+    }
+    if (debrief) {
+      const mentor = RACERS.find(r => r.id === factionById(fid)!.mentor)!;
+      const db = button(`Debrief with ${mentor.name}`, `${MENTOR_PLACES[fid!].place} · what you brought back from here`, () => this.app.playDebrief(c.id, () => this.circuit(c.id, items.indexOf(db))));
+      items.push(db); rows.append(db.el);
     }
     if (c.id === 'c7' && this.save.campaign.scenes.includes(FIELD_SUPPORT.id)) {
       const fs = button('Replay Field Support', `${FIELD_SUPPORT.title} · four hours before the talks`, () => this.app.playFieldSupport(() => this.circuit(c.id, items.indexOf(fs))));

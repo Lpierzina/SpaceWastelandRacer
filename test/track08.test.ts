@@ -258,7 +258,7 @@ describe('Circuit 08: the Silent Choir', () => {
       expect(f.circuits.c8?.line, f.id).toBeTruthy();
       expect(f.circuits.c8?.log.circuit).toBe('c8');
       for (const i of Object.keys(f.scenes.c8 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
-      expect(Object.keys(f.scenes.c8 ?? {}).length).toBe(2);
+      expect(Object.keys(f.scenes.c8 ?? {}).map(Number).sort((a, b) => a - b), 'every line told by the mentor').toEqual(sc.captions.flatMap((c, i) => (c.big ? [] : [i])));
     }
   });
 });

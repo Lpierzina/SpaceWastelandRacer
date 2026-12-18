@@ -4,16 +4,20 @@ import { h } from './menu';
 /** Letterbox bars, captions, a skip hint and fades over the campaign cut-scene. */
 export class CutsceneUi {
   readonly el = h('div', 'cutscene');
-  private caption = h('div', 'cap'); private flashEl = h('div', 'cflash'); private fade = h('div', 'cfade');
+  private caption = h('div', 'cap'); private teller = h('div', 'teller'); private flashEl = h('div', 'cflash'); private fade = h('div', 'cfade');
   private shown = -1; private caps: Caption[] = CUTSCENE_CAPTIONS; private length = CUTSCENE_LENGTH;
   constructor(onSkip: () => void) {
     const skip = h('div', 'cskip', '<span class="k-key"><b class="key">Enter</b> skip</span><span class="k-pad"><b class="key a">A</b> skip</span><span class="k-touch">Tap to skip</span>');
-    this.el.append(h('div', 'lb top'), h('div', 'lb bot'), this.caption, this.flashEl, this.fade, skip);
+    this.el.append(h('div', 'lb top'), h('div', 'lb bot'), this.teller, this.caption, this.flashEl, this.fade, skip);
     this.el.addEventListener('click', onSkip);
   }
-  /** `caps`: the captions told from the player's people's side (see captionsFor); `length`: the scene's, for the fade out */
-  show(root: HTMLElement, caps: Caption[] = CUTSCENE_CAPTIONS, length = CUTSCENE_LENGTH) {
+  /**
+   * `caps`: the captions told from the player's people's side (see captionsFor); `length`: the scene's, for the fade out;
+   * `teller`: who is telling it (your people's mentor), shown small in the top bar.
+   */
+  show(root: HTMLElement, caps: Caption[] = CUTSCENE_CAPTIONS, length = CUTSCENE_LENGTH, teller?: { name: string; color: string }) {
     this.caps = caps; this.length = length; this.shown = -1; this.caption.className = 'cap'; root.append(this.el);
+    this.teller.textContent = teller ? `TOLD BY ${teller.name.toUpperCase()}` : ''; this.teller.style.setProperty('--tc', teller?.color ?? '#fff');
   }
   hide() { this.el.remove(); }
   /** a white flash (the Dauntless breaking, the exchange going up) */

@@ -229,7 +229,7 @@ describe('Circuit 09: Halcyon Yards', () => {
       expect(f.circuits.c9?.line, f.id).toBeTruthy();
       expect(f.circuits.c9?.log.circuit).toBe('c9');
       for (const i of Object.keys(f.scenes.c9 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
-      expect(Object.keys(f.scenes.c9 ?? {}).length).toBe(2);
+      expect(Object.keys(f.scenes.c9 ?? {}).map(Number).sort((a, b) => a - b), 'every line told by the mentor').toEqual(sc.captions.flatMap((c, i) => (c.big ? [] : [i])));
     }
     expect(CIRCUITS.find(c => c.n === 10)?.track).toBe('track10');
   });

@@ -43,6 +43,8 @@ export interface AppApi {
   playSeat(done: () => void): void;
   /** "Field Support, 02:10" (after claiming circuit 7) */
   playFieldSupport(done: () => void): void;
+  /** your mentor's debrief after claiming a circuit (1 to 9) */
+  playDebrief(circuit: string, done: () => void): void;
   /** Menu sound cues. */
   cue(sound: 'buy' | 'locked'): void;
   persist(): void;
