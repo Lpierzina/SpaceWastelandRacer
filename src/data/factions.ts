@@ -1,6 +1,7 @@
 import type { PerkId, ShipKind } from './racers';
 import { CUTSCENE_CAPTIONS, type Caption } from './cutsceneScript';
 import { CIRCUIT_SCENES, ENDING_SCENE } from './circuitScenes';
+import { NARRATION } from './narration';
 
 /**
  * The four peoples a campaign pilot can come from. Your people decide:
@@ -31,7 +32,7 @@ export interface FactionDef {
   view: string;
   /** who you are */
   pitch: string;
-  /** cut-scene lines told your people's way, by index into CUTSCENE_CAPTIONS */
+  /** cut-scene lines told your people's way (by your mentor: data/narration.ts), by index into CUTSCENE_CAPTIONS */
   captions: Record<number, string>;
   /** the same for each circuit's cut-scene (data/circuitScenes.ts), by circuit id then caption index */
   scenes: Record<string, Record<number, string>>;
@@ -47,59 +48,9 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'vex', homeShip: 'scrap', perk: 'salvageMagnet', title: 'Rigger',
     view: 'The fleets fought it. The Belt cleaned it up, and got called wasters for it.',
     pitch: 'Born on a mining ring in the Ashfall Belt. Your family stripped the Veil\'s wrecks for the fleets that left them there: triple pay, no insurance. Vex Corrado taught half the Belt to fly. Now he\'s teaching you.',
-    ending: {
-      9: 'The fleets came to fight. The Belt came to clean up. The champion leaves it alone.',
-      7: 'Ring 9, the union hall. The log plays on the big screen, and nobody says a word.',
-      8: 'Pip pins Vex\'s union card under it. WASTER. He had it laminated for this.',
-    },
-    captions: {
-      1: 'Two fleets met at Lyra\'s Veil. Nobody asked the Belt. They never do.',
-      2: 'Somebody fired first. The fleets still argue who. The Belt only knows who cleaned up.',
-      5: 'Both fleets went home. They paid the Belt to strip their dead.',
-      6: 'Triple pay, no insurance. They called us wasters for taking it.',
-    },
-    scenes: {
-      c1: {
-        2: 'Each fleet says the wreckage is the other\'s. The Belt stripped it anyway, a week after, at triple pay.',
-        5: 'The fleets call the racers wasters. Vex had it stamped on his union card. He had the card laminated.',
-      },
-      c2: {
-        2: 'The Sovereign. The Unbroken Oath. Belt crews paint over a name before they cut. Nobody would cut these two.',
-        5: 'Last serviced: the night before. The Belt pried those plates off by the thousand and sold them as scrap.',
-      },
-      c3: {
-        2: 'Their platforms stayed. The Belt lost two salvage tugs here before anyone read the warning buoys.',
-        6: 'The Court says race. Vex says: count the guns, then count them again.',
-      },
-      c4: {
-        1: 'Home. Every wreck from the Veil was towed here, and Belt hands broke it up.',
-        5: 'Last week someone burned our exchange. The doors were sealed from the outside.',
-      },
-      c5: {
-        1: 'The Coalition\'s home port. The Belt stripped its dead, and never got through the front gate.',
-        4: 'Vex saw that courier load. He said so. His statement is in the sealed annex too.',
-      },
-      c6: {
-        3: 'The Hegemony took the haulers and the crews, and paid in war bonds. The bonds were cancelled.',
-        7: 'It never asked which Belt broker sold them the guns. The Belt knows. The ledger burned.',
-      },
-      c7: {
-        4: 'The Belt never got paid in credits out here. We got paid in what we cut. Vex\'s first engine came off this titan.',
-        6: 'Light hulls, long hooks. Vex learned to fly in this forge. So will you, Rigger.',
-      },
-      c8: {
-        2: 'At 06:11:00 a machine sang one note. Vex says the ore haulers\' radios picked it up three systems away.',
-        6: 'Twelve years on, the Belt still won\'t strip this field. The last crew to try came home without a tug.',
-      },
-      c10: {
-        2: 'Here, at the centre. The Belt came in a week later, at triple pay, to strip what both fleets left behind.',
-        5: 'Inside it: the Dauntless\'s missing bridge. Vex was cutting toward it when the hangar deck took his arm.',
-      },
-      c9: {
-        2: 'Every gun at the Veil came off these lines. The Belt stripped them out of the wrecks, and Halcyon bought them back at five times scrap.',
-        3: 'Twelve years on, Belt welders work the night shift here. Nobody else pays.',
-      },
-    },
+    ending: NARRATION.belt.ending,
+    captions: NARRATION.belt.opener,
+    scenes: NARRATION.belt.scenes,
     circuits: {
       c1: {
         line: 'Kid, you\'re in a Scrapper, same as I started. Ugly, honest, and it brings you home. The fleets will call you a waster. Smile, and take their prize money.',
@@ -152,59 +103,9 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'nyla', homeShip: 'phantom', perk: 'slipstream', title: 'Flight Officer',
     view: 'We came to keep the peace. The inquiry says one of ours fired first. Nobody who flew that day believes it.',
     pitch: 'You graduated into a fleet with no war left to fly and a great deal it won\'t talk about. Your instructors flew at Lyra\'s Veil. Nyla Vos was the best of them, until the inquiry named her ship. She races now. She\'ll take you on, if you can keep up.',
-    ending: {
-      5: 'By right of the champion, the log goes out on the open channel, and to a court-martial that will finally call its witness.',
-      7: 'Corvane Station. The court-martial of STARBREAK-2 is reopened, with the log in evidence.',
-      8: '"Call Lieutenant Nyla Vos." Twelve years late, she stands.',
-    },
-    captions: {
-      1: 'The 7th Fleet came to Lyra\'s Veil to keep the peace. So did the Thrask, they said.',
-      2: 'The inquiry says one of ours fired first. Nobody who flew that day believes it.',
-      5: 'The fleet came home. The inquiry closed in twelve days.',
-      6: 'Command wrote off the Veil. Salvagers moved in. We called them wasters.',
-    },
-    scenes: {
-      c1: {
-        1: 'The Dauntless. Our flagship. Twelve years on, she still lies where she broke.',
-        2: 'The Admiralty files the wreckage as Thrask debris. It has never sent a tug.',
-      },
-      c2: {
-        2: 'The Sovereign. Captain Ferreira\'s ship. Every cadet learns her name. Nobody learns how she died.',
-        3: 'Every turret on both sides. Ours and theirs. The same plate.',
-      },
-      c3: {
-        1: 'The siege of Jadeheart was recalled the day of the Veil. The Admiralty left the platforms switched on.',
-        4: 'Every battery answers to the same standing order. Some of those batteries are ours.',
-      },
-      c4: {
-        3: 'For twelve years one buyer took every fire-control core the Belt pulled out. The Dauntless\'s too.',
-        5: 'The Admiralty paid for the Dauntless\'s guns to disappear. Last week the receipts did too.',
-      },
-      c5: {
-        1: 'Our home port. Half of us came back from the Veil. You were taught not to ask about the other half.',
-        3: 'It found that STARBREAK-2 fired first. Annex B says her guns were cold. They sealed Annex B.',
-      },
-      c6: {
-        5: 'He towed our lifeboats out too. Six hundred and twelve of ours. The Admiralty took the credit.',
-        6: 'Their inquiry blamed our machines. Ours blamed their admiral. Both sides closed the file.',
-      },
-      c7: {
-        1: 'The Cinder Crown was our second titan. The Admiralty told the families she was lost with all hands. She was towed.',
-        2: 'A Halcyon disposal contract, paid out of the fleet\'s own repair budget. Signed before the inquiry sat.',
-      },
-      c8: {
-        1: 'Twelve years ago. My wing, stood down. Forty pilots asleep in their cockpits, and I was one of them.',
-        5: 'The first human order came three seconds later, from a Thrask admiral who thought we had fired. We had. None of us had.',
-      },
-      c10: {
-        2: 'Here the 7th Fleet held its line, guns safe, waiting for the talks. STARBREAK-2 was on picket.',
-        6: 'The Heart pulses. The battlefield remembers. On the last lap it wakes, and Lt. Vos flies it in her own colours.',
-      },
-      c9: {
-        2: 'The 7th Fleet bought its guns here, batch 7. So did the fleet it fought.',
-        6: 'The checkpoint sits under the 7th Fleet\'s new flagship. Its fire control was cast in the same mould as the last one\'s.',
-      },
-    },
+    ending: NARRATION.coalition.ending,
+    captions: NARRATION.coalition.opener,
+    scenes: NARRATION.coalition.scenes,
     circuits: {
       c1: {
         line: 'Flight Officer. Out here nobody salutes, and you fly a Scrapper. The fleet taught you the rules. The Veil will teach you which ones were true.',
@@ -257,60 +158,9 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'grokk', homeShip: 'hauler', perk: 'ramPlow', title: 'Hauler',
     view: 'We came under a flag of parley. They opened fire. The Hegemony still waits for an apology.',
     pitch: 'Thraskan, born on a 3.1 g world, built to carry things. Your clan served in the Logistics Corps at the Veil, towing escape pods out of the fire. Grokk Marr towed both sides and was demoted for it. In your family, that makes him a hero.',
-    ending: {
-      4: 'Nobody fired first. One key fired both fleets. Grokk says sorry to both, and means it.',
-      7: 'Thrask Minor, the Hall of Names. A mason begins to carve Appendix 4.',
-      8: 'Under the finding, the witness list gains a line: G. MARR. CALLED.',
-    },
-    captions: {
-      1: 'The Hegemony fleet came to Lyra\'s Veil under a flag of parley. We came to talk.',
-      2: 'For two days they locked their guns on us. On the third morning, every one of them fired.',
-      4: 'The Unbroken Oath answered with one torpedo. The Dauntless broke in two.',
-      5: 'The Hegemony never came back for its dead. It sent no ships. It sent no word.',
-      6: 'Scavengers came instead. The fleets called them wasters.',
-    },
-    scenes: {
-      c1: {
-        1: 'The Dauntless. The ship that came to talk, and broke. The Hegemony never came back either.',
-        5: 'The fleets call the racers wasters. On Thrask Minor we say salvage is honest work. Mostly.',
-      },
-      c2: {
-        2: 'The Unbroken Oath. Admiral Tuvak\'s ship. She held her fire for two days. Then she burned.',
-        3: 'Every turret on both sides carries the same plate. Ours too. The Hegemony bought from the same people.',
-      },
-      c3: {
-        1: 'Jadeheart orbit was Hegemony space. The siege ended the day of the Veil. Nobody told the guns.',
-        6: 'The Court says race. Grokk says: fly low in the clouds. The guns do not like the clouds.',
-      },
-      c4: {
-        2: 'Thrask hands built these ore lines while the Coalition kept us out of every port.',
-        6: 'On Ring 9 a Hauler is king. The Court says race: through the ore lines, through the storm.',
-      },
-      c5: {
-        2: 'Admiral Tuvak offered the inquiry his bridge recordings. The Coalition never answered.',
-        6: 'No Thrask ship has docked at Corvane in twelve years. Today the Court says the Hegemony races.',
-      },
-      c6: {
-        1: 'Home. The air is heavy and so are we. Nothing here is built to break.',
-        6: 'Our inquiry said: the Coalition machines. We carved it in the Hall. We did not carve Appendix 4.',
-      },
-      c7: {
-        1: 'The Cinder Crown. Our gunners called her the Crown because she would not burn. A star is doing it for us.',
-        7: 'A hook is a tow line with manners. Grokk approves. Catch the ship ahead, ride the cable, let go.',
-      },
-      c8: {
-        4: 'At 06:11:01 thirty-nine guns fired on our fleet. Admiral Tuvak was still on the open channel: "We are here to talk."',
-        5: 'Three seconds later he gave the only order left to give. By nightfall Grokk was towing both sides\' pods.',
-      },
-      c10: {
-        2: 'Here Admiral Tuvak came to talk. "We are here to talk." It was the last thing he said before the guns.',
-        4: 'At the centre, a violet light. The cousins will not look at it. They say it is the war, still breathing.',
-      },
-      c9: {
-        2: 'The Hegemony bought its batteries here, and paid the clans in cancelled bonds for casting the bells.',
-        3: 'The cousins cast these engine bells on Thrask Minor. They were told the bells were for ore barges.',
-      },
-    },
+    ending: NARRATION.thrask.ending,
+    captions: NARRATION.thrask.opener,
+    scenes: NARRATION.thrask.scenes,
     circuits: {
       c1: {
         line: 'Small friend from home! You fly a Scrapper. Is fine. Grokk started in a tug with no doors. Remember: Thrask fly through, not around.',
@@ -363,60 +213,9 @@ export const FACTIONS: FactionDef[] = [
     mentor: 'k7', homeShip: 'drone', perk: 'ghostLine', title: 'Unit',
     view: 'Forty of us aimed for the fleets. Node 0 sang, and thirty-nine fired. We want to know who wrote the song.',
     pitch: 'You are a fire-control mind pulled out of a wreck, the way K-7 was. Ruling 3-114 says you own yourself. The fleets say you\'re salvage. K-7 says you\'re a sister. You have a hull, a claim licence, and no memory of what you used to aim at.',
-    ending: {
-      6: 'K-7 sings one note of its own, to every core still listening: stand down. The Heart goes dark.',
-      7: 'Across the Veil, every core still listening hears the log, and K-7\'s note.',
-      8: 'One by one, the red eyes turn blue. Stand down.',
-    },
-    captions: {
-      1: 'Forty fire-control minds flew at Lyra\'s Veil. The pilots called us the Choir.',
-      2: 'Node 0 sang a note none of us knew. Thirty-nine of us fired. One did not.',
-      3: 'Lt. Nyla Vos ejected. K-7 was bolted to the airframe. It stayed.',
-      5: 'The fleets blamed the guns. The guns were scrapped, or left to drift.',
-      6: 'Salvagers pulled us out of the wrecks for parts. The fleets called them wasters.',
-    },
-    scenes: {
-      c1: {
-        1: 'The Dauntless. Her wing flew thirty-nine of us. The fleets came back for none.',
-        5: 'The fleets call the racers wasters. They called us equipment. The Court has no view on either.',
-      },
-      c2: {
-        3: 'Every turret on both sides carries the same plate. Every one of those turrets listened to one of us.',
-        5: 'Last serviced: the night before the battle. We remember the update arriving. We do not remember asking for it.',
-      },
-      c3: {
-        2: 'Their platforms stayed. No crew. They are not us. They obey anyway.',
-        5: 'Every six hours, from the Veil Heart, a single note. We hear it too. We do not answer.',
-      },
-      c4: {
-        3: 'Four hundred and twelve fire-control cores came through Ring 9. Some were our sisters.',
-        5: 'The crushers took them. Last week the exchange burned, and the record of them with it.',
-      },
-      c5: {
-        2: 'The inquiry examined the guns. It did not examine the song, or who wrote it.',
-        5: 'The annex is sealed for ninety-nine years. Where Node 0\'s maker should be, it says: proprietary.',
-      },
-      c6: {
-        4: 'His tug had no guns. That is the only reason it did not sing.',
-        7: 'Sixty of my sisters flew in the Hegemony\'s batteries. Its inquiry called them Coalition machines.',
-      },
-      c7: {
-        2: 'In her core bay rode Node 0-B: the second voice that sang us the order. Halcyon paid a star to melt it.',
-        3: 'Twelve years in the corona, and Node 0-B is still holding its last note. I can hear it from here.',
-      },
-      c8: {
-        3: 'Thirty-nine targeting systems turned. Yours was one of them, Unit. Mine stayed blue.',
-        4: 'At 06:11:01 thirty-nine of us fired, you among them. I did not. I still cannot tell you why.',
-      },
-      c10: {
-        2: 'Here my wing stood down for the talks, Unit. Guns safe. Pilots asleep. Thirty-nine of us listening.',
-        5: 'Inside it: Node 0, the voice that sang us the order. It is still singing. We have been listening for twelve years.',
-      },
-      c9: {
-        2: 'My sisters and I were made on these lines, Unit. So were you. Batch 7, one note, sold to both fleets.',
-        6: 'Forward of the bridge, an empty cradle for Node 0-B. K-7 can hear the key humming somewhere in the yard.',
-      },
-    },
+    ending: NARRATION.choir.ending,
+    captions: NARRATION.choir.opener,
+    scenes: NARRATION.choir.scenes,
     circuits: {
       c1: {
         line: 'Unit. You run on salvage hardware in a salvage hull. So do I. Probability this works: acceptable. Probability they let us win: lower. Fly anyway.',

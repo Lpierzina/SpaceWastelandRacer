@@ -27,7 +27,9 @@ import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
 import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip } from './game/campaign';
-import { captionsFor, endingCaptionsFor, sceneCaptionsFor } from './data/factions';
+import { captionsFor, endingCaptionsFor, factionById, sceneCaptionsFor } from './data/factions';
+import { debriefFor } from './data/mentorScenes';
+import { MentorScene } from './render/mentorScene';
 import type { Caption } from './data/cutsceneScript';
 import { Cutscene, type CutscenePlayer } from './render/cutscene';
 import { EngineEar } from './render/engineEar';
@@ -43,7 +45,7 @@ import { CinderCutscene } from './render/cinderCutscene';
 import { ThraskCutscene } from './render/thraskCutscene';
 import { EndingCutscene, VeilHeartCutscene } from './render/veilCutscene';
 import { sceneFor } from './data/circuitScenes';
-import { FIELD_SUPPORT, SEAT_SCENES } from './data/storyScenes';
+import { FIELD_SUPPORT, SEAT_SCENES, fieldCaptionsFor } from './data/storyScenes';
 import { CoalitionSeat } from './render/seatCoalition';
 import { ThraskSeat } from './render/seatThrask';
 import { ChoirSeat } from './render/seatChoir';
@@ -467,7 +469,7 @@ class App implements AppApi {
   playIntro(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
     this.runScene(new Cutscene(this.view.glowTexture, sky, env, this.view.quality), captionsFor(this.save.campaign.faction),
-      () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); }));
+      () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); }), this.teller());
   }
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
   playCircuitScene(circuit: string, done: () => void) {
@@ -481,7 +483,7 @@ class App implements AppApi {
     this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
       done();
-    });
+    }, this.teller());
   }
   /**
    * The end of the story, after winning the final at the Veil Heart (and replayable from its circuit screen): your own
@@ -495,7 +497,7 @@ class App implements AppApi {
       const seen = this.save.campaign.scenes;
       if (!seen.includes('ending')) { seen.push('ending'); this.persist(); }
       this.screens.extra.credits(done, true);
-    });
+    }, this.teller());
   }
   /**
    * Four Seats: the minute the war began, from inside your own people's ship (data/storyScenes.ts). Only your people's;
@@ -511,10 +513,27 @@ class App implements AppApi {
   /** "Field Support, 02:10": Halcyon at work four hours before the talks (once circuit 7 is claimed). */
   playFieldSupport(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
-    this.runScene(new FieldSupportScene(this.view.glowTexture, sky, env, this.view.quality), FIELD_SUPPORT.captions, () => { this.markSeen(FIELD_SUPPORT.id); done(); });
+    this.runScene(new FieldSupportScene(this.view.glowTexture, sky, env, this.view.quality), fieldCaptionsFor(this.save.campaign.faction),
+      () => { this.markSeen(FIELD_SUPPORT.id); done(); }, this.teller());
+  }
+  /**
+   * Your mentor's debrief after claiming `circuit` (1 to 9), in their own place (data/mentorScenes.ts,
+   * render/mentorScene.ts); straight to `done` without a people.
+   */
+  playDebrief(circuit: string, done: () => void) {
+    const f = this.save.campaign.faction, d = f ? debriefFor(f, circuit) : undefined;
+    if (!f || !d) { done(); return; }
+    const { sky, env } = this.view.backdrop(f === 'coalition' ? 4 : f === 'thrask' ? 5 : f === 'choir' ? 7 : 3);
+    const cs = new MentorScene(this.view.glowTexture, sky, env, this.view.quality, f, Number(circuit.slice(1)), d.captions, d.length);
+    this.runScene(cs, d.captions, () => { this.markSeen(d.id); done(); }, this.teller());
+  }
+  /** who tells the story: your people's mentor (nobody before you have a people) */
+  private teller() {
+    const f = factionById(this.save.campaign.faction), m = f && racerById(f.mentor);
+    return m ? { name: m.name, color: m.color } : undefined;
   }
   private markSeen(id: string) { const seen = this.save.campaign.scenes; if (!seen.includes(id)) { seen.push(id); this.persist(); } }
-  private runScene(cs: CutscenePlayer, caps: Caption[], after: () => void) {
+  private runScene(cs: CutscenePlayer, caps: Caption[], after: () => void, teller?: { name: string; color: string }) {
     this.menu.close(); clearTimeout(this.previewTimer);
     this.audio.unlock();
     cs.onBlast = (v, big) => {
@@ -526,7 +545,7 @@ class App implements AppApi {
     cs.onNote = n => { if (n === 'pulse') this.audio.heartPulse(0.8); else if (n === 'great') this.audio.greatPulse(); else this.audio.note(n); };
     this.cutscene = cs; this.mode = 'cutscene';
     this.ear = new EngineEar(cs.scene); this.audio.ambience(cs.ambience ?? 'space');
-    this.csUi.show(this.ui, caps, cs.length);
+    this.csUi.show(this.ui, caps, cs.length, teller);
     this.afterCutscene = after;
   }
   private endCutscene() {

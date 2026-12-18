@@ -240,7 +240,7 @@ describe('Circuit 07: Cinder Crown Forge', () => {
       expect(f.circuits.c7?.line, f.id).toBeTruthy();
       expect(f.circuits.c7?.log.circuit).toBe('c7');
       for (const i of Object.keys(f.scenes.c7 ?? {})) expect(Number(i)).toBeLessThan(sc.captions.length);
-      expect(Object.keys(f.scenes.c7 ?? {}).length).toBe(2);
+      expect(Object.keys(f.scenes.c7 ?? {}).map(Number).sort((a, b) => a - b), 'every line told by the mentor').toEqual(sc.captions.flatMap((c, i) => (c.big ? [] : [i])));
     }
     expect(CIRCUITS.find(c => c.n === 8)?.track).toBe('track08');
     void racerById;

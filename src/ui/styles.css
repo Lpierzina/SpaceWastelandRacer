@@ -208,6 +208,8 @@ h2 { margin: 0; font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing:
 .cutscene .cflash.go { animation: cflash 1.4s ease-out both; }
 @keyframes cflash { 0% { opacity: .95; } 100% { opacity: 0; } }
 .cutscene .cfade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+.cutscene .teller { position: absolute; left: calc(var(--sal) + var(--u) * 3); top: calc(3.5% + var(--sat)); font-family: var(--mono); font-size: calc(var(--u) * 1.5);
+  letter-spacing: .18em; color: var(--tc, #fff); opacity: .85; text-shadow: 0 1px 6px #000; }
 .cutscene .cskip { position: absolute; right: calc(var(--sar) + var(--u) * 3); bottom: calc(3.5% + var(--sab)); font-family: var(--mono); font-size: calc(var(--u) * 1.5); color: rgba(255, 255, 255, .6); }
 .cutscene .k-touch, body.touch .cutscene .k-key, body.touch .cutscene .k-pad { display: none; }
 body.touch .cutscene .k-touch { display: inline; }

@@ -1,5 +1,6 @@
 import type { Caption } from './cutsceneScript';
 import type { FactionId } from './factions';
+import { NARRATION } from './narration';
 
 /**
  * Words for the story scenes that are not a circuit's opener (the visuals are in render/seat*.ts and render/fieldSupport.ts):
@@ -86,3 +87,9 @@ export const FIELD_SUPPORT: StoryScene = {
 
 /** The seat for a people (none before a people is chosen). */
 export const seatFor = (faction: FactionId | null | undefined): StoryScene | undefined => (faction ? SEAT_SCENES[faction] : undefined);
+
+/** Field Support told by your people's mentor (data/narration.ts); the base lines before you have a people. */
+export function fieldCaptionsFor(faction: FactionId | null | undefined): Caption[] {
+  const lines = faction ? NARRATION[faction].field : {};
+  return FIELD_SUPPORT.captions.map((c, i) => (lines[i] ? { ...c, text: lines[i] } : c));
+}
