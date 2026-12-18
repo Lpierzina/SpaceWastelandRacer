@@ -3,8 +3,7 @@ import { Track, type Door, type Section, type Tractor } from '../game/track';
 import { frameQuat } from './titans';
 import { bannerTexture, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
-import { FACTIONS } from './battle';
-import { capitalMaterials, coalitionCapital } from './capitalShips';
+import { buildCapital, familyMaterials } from './capitalRegistry';
 
 /*
  * Set pieces for Corvane Station (Track 05), the Coalition 7th Fleet's anchorage, and its circuit cut-scene:
@@ -62,8 +61,8 @@ export function corvaneHub(mats: CorvaneMaterials, glow: THREE.Texture, rand: ()
     for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, l = glowSprite(glow, i % 3 ? NAVY_LIGHT : PINK, 26, 0.9); l.position.set(Math.cos(a) * (r + 36), 0, Math.sin(a) * (r + 36)); ring.add(l); }
     g.add(ring); rings.push(ring);
   }
-  // docking arms with the fleet moored along them
-  const cmats = capitalMaterials(FACTIONS[0], 77);
+  // docking arms with the fleet moored along them: the 7th Fleet's frigates, today (from the capital-ship registry)
+  const cfam = familyMaterials('coalition');
   const arms = low ? 3 : 5;
   for (let i = 0; i < arms; i++) {
     const a = (i + 0.3) / arms * Math.PI * 2, y = (i % 2 ? -1 : 1) * (40 + i * 30), len = 900 + rand() * 300;
@@ -73,7 +72,7 @@ export function corvaneHub(mats: CorvaneMaterials, glow: THREE.Texture, rand: ()
     const lp: number[] = []; for (let x = 100; x < len + 80; x += 40) lp.push(x, 16, 0, x, -16, 0);
     arm.add(points(lp, PINK, 9, glow, 0.9));
     if (i < (low ? 2 : 4)) {
-      const ship = coalitionCapital(420 + rand() * 180, FACTIONS[0], cmats, glow, rand, low);
+      const ship = buildCapital('coalition.frigate', { glow, rand, quality: low ? 'low' : 'medium', length: 420 + rand() * 180, materials: cfam });
       ship.group.position.set(len * 0.62 + 80, i % 2 ? 110 : -110, 0); ship.group.rotation.y = Math.PI / 2 * (rand() < 0.5 ? 1 : -1);
       arm.add(ship.group);
     }
@@ -239,12 +238,13 @@ export function catapult(track: Track, sec: Section, mats: CorvaneMaterials, glo
   return { group: g, update: time => { coils.forEach((ls, k) => { const on = ((time * 9 - k) % coils.length + coils.length) % coils.length < 2.5; ls.forEach(l => { l.material.opacity = on ? 1 : 0.25; }); }); } };
 }
 
-/** Coalition carriers riding at anchor along the course, off in the distance either side. */
+/** The 7th Fleet riding at anchor along the course, off in the distance either side. */
 export function mooredFleet(track: Track, glow: THREE.Texture, rand: () => number, low: boolean): THREE.Group {
-  const g = new THREE.Group(), cmats = capitalMaterials(FACTIONS[0], 91);
+  // (cruisers, and every third a titan; far off, so the low-detail hulls)
+  const g = new THREE.Group(), cfam = familyMaterials('coalition');
   const n = low ? 3 : 6;
   for (let i = 0; i < n; i++) {
-    const ship = coalitionCapital(500 + rand() * 400, FACTIONS[0], cmats, glow, rand, low);
+    const ship = buildCapital(i % 3 === 2 ? 'coalition.battleship' : 'coalition.cruiser', { glow, rand, quality: 'low', length: 500 + rand() * 400, materials: cfam });
     const s = (i + 0.3 + rand() * 0.4) / n * track.length, a = rand() * Math.PI * 2, d = 900 + rand() * 900;
     track.toWorld(s, Math.cos(a) * d, Math.abs(Math.sin(a)) * d * 0.5 + 150, ship.group.position);
     ship.group.rotation.set((rand() - 0.5) * 0.15, rand() * Math.PI * 2, (rand() - 0.5) * 0.1);

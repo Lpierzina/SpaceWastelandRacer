@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { pushClear } from './clearance';
+import { clearProxy, pushClear, pushClearShortest } from './clearance';
+import { brokenHalf, namedRand } from './capitalScene';
+import type { Quality } from '../core/save';
 import type { Track, Section, TitanPlacement, Barrel } from '../game/track';
 import { hazardTexture, windowTexture } from './textures';
 
@@ -36,67 +38,15 @@ const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y:
 };
 
 /**
- * One half of a broken dreadnought. Local frame: the hull runs along +X from the broken end (x = 0) to `len`;
- * Y is up, Z is the beam. `end`: what the far end looks like (bow or engines).
+ * One half of a titan broken in two, from the capital-ship registry, twelve years dead: the broken end at x = 0 and the
+ * hull running along +X to its bow or its engines (brokenHalf's frame). A named wreck is the same hull wherever she
+ * appears (namedRand). No drifting fragments: the track keeps its own debris clear of the tube.
  */
-export function titanHalf(len: number, beam: number, end: 'bow' | 'engines', mats: WreckMaterials, glow: THREE.Texture, rand: () => number): THREE.Group {
-  const g = new THREE.Group(), H = beam * 0.62;
-  g.add(box(len, H, beam, mats.hull, len / 2, 0, 0));
-  g.add(box(len * 0.82, H * 0.3, beam * 0.5, mats.hull, len * 0.47, H * 0.64, 0));     // dorsal ridge
-  g.add(box(len * 0.9, H * 0.32, beam * 0.62, mats.plate, len * 0.48, -H * 0.62, 0));   // keel
-  for (const z of [-1, 1]) g.add(box(len * 0.92, H * 0.36, 7, mats.plate, len * 0.49, -H * 0.05, z * (beam / 2 + 3.5))); // armour belts
-  // greebles: plates and vents scattered over the top and sides
-  const plates = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.plate, 90);
-  for (let i = 0; i < plates.count; i++) {
-    const top = rand() < 0.5, x = 20 + rand() * (len - 40), w = 14 + rand() * 50;
-    if (top) _p.set(x, H * 0.5 + 2, (rand() - 0.5) * beam * 0.9), _s.set(w, 3 + rand() * 6, 8 + rand() * 30);
-    else _p.set(x, (rand() - 0.5) * H * 0.8, (rand() < 0.5 ? -1 : 1) * (beam / 2 + 2)), _s.set(w, 6 + rand() * 18, 3);
-    plates.setMatrixAt(i, _m.compose(_p, _q.identity(), _s));
-  }
-  g.add(plates);
-  // turrets with twin barrels along the spine
-  const nT = 2 + Math.floor(rand() * 3);
-  for (let i = 0; i < nT; i++) {
-    const x = len * (0.2 + 0.6 * (i + rand() * 0.5) / nT), z = (rand() - 0.5) * beam * 0.3;
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(beam * 0.11, beam * 0.13, beam * 0.08, 10), mats.dark); t.position.set(x, H * 0.82, z); g.add(t);
-    const aim = rand() * Math.PI * 2;
-    for (const k of [-1, 1]) {
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, beam * 0.45, 8), mats.dark);
-      b.rotation.set(0, aim, Math.PI / 2 - rand() * 0.2); b.position.set(x + Math.cos(aim) * beam * 0.2, H * 0.85, z + k * 6 - Math.sin(aim) * beam * 0.2); g.add(b);
-    }
-  }
-  // command tower
-  if (end === 'engines') {
-    g.add(box(len * 0.12, H * 0.7, beam * 0.3, mats.hull, len * 0.7, H * 1.1, 0));
-    g.add(box(len * 0.07, H * 0.35, beam * 0.22, mats.hull, len * 0.7, H * 1.6, 0));
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, H * 0.8, 5), mats.dark); mast.position.set(len * 0.7, H * 2.1, 0); g.add(mast);
-  }
-  // far end: bow wedge or dead engine bells with a dying glow
-  if (end === 'bow') {
-    const bow = new THREE.Mesh(new THREE.ConeGeometry(beam * 0.62, beam * 1.6, 4), mats.hull);
-    bow.rotation.set(Math.PI / 4, 0, -Math.PI / 2); bow.scale.set(1, 1, H / beam); bow.position.set(len + beam * 0.8, 0, 0); g.add(bow);
-  } else {
-    for (const [y, z] of [[-H * 0.2, -beam * 0.25], [-H * 0.2, beam * 0.25], [H * 0.22, 0]]) {
-      const bell = new THREE.Mesh(new THREE.CylinderGeometry(beam * 0.12, beam * 0.17, beam * 0.3, 14, 1, true), mats.dark);
-      bell.rotation.z = Math.PI / 2; bell.position.set(len + beam * 0.15, y, z); g.add(bell);
-      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff9a40, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
-      gl.position.set(len + beam * 0.25, y, z); gl.scale.setScalar(beam * 0.45); g.add(gl);
-    }
-  }
-  // the broken end: a burning cut face, ragged ribs and fires
-  const cut = new THREE.Mesh(new THREE.PlaneGeometry(beam * 0.92, H * 0.9), mats.burn); cut.rotation.y = -Math.PI / 2; cut.position.x = 3; g.add(cut);
-  const dimCut = new THREE.Mesh(new THREE.PlaneGeometry(beam * 0.98, H * 0.96), new THREE.MeshBasicMaterial({ color: 0x150c08, transparent: true, opacity: 0.7, depthWrite: false })); dimCut.rotation.y = -Math.PI / 2; dimCut.position.x = 2; g.add(dimCut);
-  const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.plate, 22);
-  for (let i = 0; i < ribs.count; i++) {
-    const a = (i / ribs.count) * Math.PI * 2, y = Math.sin(a) * H * 0.5, z = Math.cos(a) * beam * 0.5, l = 4 + rand() * 10; // short: must stay clear of the tube
-    _p.set(-l / 2 + 2, y, z); _q.setFromEuler(new THREE.Euler(rand() * 0.4, 0, (rand() - 0.5) * 0.5)); _s.set(l, 2 + rand() * 2, 2 + rand() * 2);
-    ribs.setMatrixAt(i, _m.compose(_p, _q, _s));
-  }
-  g.add(ribs);
-  for (let i = 0; i < 6; i++) {
-    const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: rand() < 0.5 ? 0xff6a20 : 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 + rand() * 0.35 }));
-    f.position.set(8 + rand() * 30, (rand() - 0.5) * H * 0.8, (rand() - 0.5) * beam * 0.8); f.scale.setScalar(30 + rand() * 60); g.add(f);
-  }
+function wreckHalf(t: TitanPlacement, end: 'bow' | 'engines', glow: THREE.Texture, quality: Quality): THREE.Group {
+  const g = brokenHalf(t.def.hull ?? 'coalition.battleship', end, {
+    glow, rand: namedRand(t.def.name), quality, length: t.def.length, state: 'wrecked', fragments: false, salvaged: t.def.salvaged ?? true,
+  }).group;
+  clearProxy(g);
   return g;
 }
 
@@ -114,13 +64,13 @@ function wreckDebris(track: Track, s: number, spread: number, count: number, mat
   return mesh;
 }
 
-/** A dreadnought broken in two, with the track flying through the gap between the halves. */
-export function splitTitan(track: Track, t: TitanPlacement, mats: WreckMaterials, glow: THREE.Texture, rand: () => number): THREE.Group {
-  const g = new THREE.Group(), R = track.def.radius, gap = R + 30, half = t.def.length / 2, beam = Math.min(220, t.def.length * 0.15);
-  // own vectors: titanHalf() reuses the module scratch vectors
+/** A titan broken in two, with the track flying through the gap between the halves (beside the line: medium at most). */
+export function splitTitan(track: Track, t: TitanPlacement, mats: WreckMaterials, glow: THREE.Texture, rand: () => number, quality: Quality): THREE.Group {
+  const g = new THREE.Group(), R = track.def.radius, gap = R + 30, q: Quality = quality === 'high' ? 'medium' : quality;
+  // own vectors: the placement below reuses the module scratch vectors
   const right = track.rightAt(t.s, new THREE.Vector3()), up = track.upAt(t.s, new THREE.Vector3()), centre = track.pointAt(t.s, new THREE.Vector3());
   for (const side of [-1, 1]) {
-    const h = titanHalf(half, beam, side > 0 ? 'bow' : 'engines', mats, glow, rand);
+    const h = wreckHalf(t, side > 0 ? 'bow' : 'engines', glow, q);
     // local X runs away from the track, sideways; Y up; Z completes a right-handed frame
     const X = _a.copy(right).multiplyScalar(side), Y = up, Z = _b.crossVectors(X, Y).normalize();
     _m.makeBasis(X, Y, Z); h.quaternion.setFromRotationMatrix(_m);
@@ -134,20 +84,22 @@ export function splitTitan(track: Track, t: TitanPlacement, mats: WreckMaterials
   return g;
 }
 
-/** A broken titan far off the track: pure backdrop. */
-export function distantTitan(track: Track, t: TitanPlacement, mats: WreckMaterials, glow: THREE.Texture, rand: () => number): THREE.Group {
-  const g = new THREE.Group(), half = t.def.length / 2, beam = t.def.length * 0.13, gap = beam * 0.9;
+/** A broken titan far off the track: pure backdrop (the low-detail hull). */
+export function distantTitan(track: Track, t: TitanPlacement, glow: THREE.Texture, rand: () => number): THREE.Group {
+  const g = new THREE.Group(), gap = t.def.length * 0.12;
   track.rightAt(t.s, _r); track.pointAt(t.s, _p);
   g.position.copy(_p).addScaledVector(_r, (t.def.side ?? 1) * (t.def.offset ?? 1000)).add(_a.set(0, 120 + rand() * 260, 0));
   g.rotation.set((rand() - 0.5) * 0.4, rand() * Math.PI * 2, (rand() - 0.5) * 0.3);
   for (const side of [-1, 1]) {
-    const h = titanHalf(half, beam, side > 0 ? 'bow' : 'engines', mats, glow, rand);
+    const h = wreckHalf(t, side > 0 ? 'bow' : 'engines', glow, 'low');
     h.rotation.y = side > 0 ? 0 : Math.PI; h.position.x = side * gap / 2;
     h.rotateZ((rand() - 0.5) * 0.3); h.rotateX((rand() - 0.5) * 0.4);
     g.add(h);
   }
-  // a random heading can swing 1,300 units of hull back across the track: slide it further out until it is clear
-  pushClear(track, g, _a.copy(_r).multiplyScalar(t.def.side ?? 1).setY(0).normalize());
+  // a random heading can swing 1,300 units of hull back across the track, and one on the inside of the lap has the
+  // infield's track beyond it: move it the shortest way clear, further out, up, out and up, or down
+  const out = _a.copy(_r).multiplyScalar(t.def.side ?? 1).setY(0).normalize();
+  pushClearShortest(track, g, [out.clone(), new THREE.Vector3(0, 1, 0), out.clone().setY(1).normalize(), new THREE.Vector3(0, -1, 0)]);
   return g;
 }
 

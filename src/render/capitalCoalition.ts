@@ -11,11 +11,16 @@ import type { CapitalAttach, Detail } from './capitalRegistry';
  *   runway lines, prow chevrons and fleet bands, her name on both bows, and a blue-white engine block of three big
  *   bells and four small ones.
  * - Line cruiser: the same spine, prow and engines, one flight deck, a low superstructure in place of the island.
+ * - Battleship (the titans: Sovereign, Cinder Crown, Aurelian, Last Light): no flight deck; an armoured citadel down
+ *   the spine, six main turrets superfiring fore and aft, a centre-line bridge tower, and a gun gallery down each
+ *   flank whose casemate barrels the wasters race past on Titan's Fall.
+ * - Frigate: the escort; the same prow and spine on a short hull, one turret, a sensor mast, two engines.
  *
  * Steel-blue plate, white markings, gunmetal machinery. Bow along +X.
  */
 
-export interface CoalitionSpec { L: number; carrier: boolean; name?: string; detail: Detail }
+export type CoalitionKind = 'carrier' | 'cruiser' | 'battleship' | 'frigate';
+export interface CoalitionSpec { L: number; kind: CoalitionKind; name?: string; detail: Detail }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -45,7 +50,9 @@ function flakMount(k: HullKit, s: number, x: number, y: number, z: number, dir: 
 }
 
 export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
-  const { L, carrier, detail } = spec, B = L * 0.105, H = L * 0.07, rand = k.rand;
+  const { L, kind, detail } = spec, carrier = kind === 'carrier', decks = carrier || kind === 'cruiser', rand = k.rand;
+  // a frigate is short and stocky beside the long line ships; a battleship deeper and heavier than a cruiser
+  const B = L * (kind === 'frigate' ? 0.17 : kind === 'battleship' ? 0.12 : 0.105), H = L * (kind === 'frigate' ? 0.12 : kind === 'battleship' ? 0.085 : 0.07);
   const X = (f: number) => f * L;
   const at: CapitalAttach = { engines: [], guns: [], flak: [], fires: [], lights: [], windows: [], letters: [], cameras: {} as CapitalAttach['cameras'] };
 
@@ -72,11 +79,12 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
   }
 
   // ---- flight decks
-  const dW = carrier ? B * 2.05 : B * 1.7, d0 = carrier ? -0.3 : -0.22, d1 = carrier ? 0.36 : 0.3, dY = -H * 0.2, dH = H * 0.32;
+  const dW = carrier ? B * 2.05 : decks ? B * 1.7 : B, d0 = carrier ? -0.3 : -0.22, d1 = carrier ? 0.36 : 0.3, dY = decks ? -H * 0.2 : 0, dH = decks ? H * 0.32 : H;
+  const deckTop = dY + dH * 0.5, runZ = (B * 0.5 + dW * 0.5) / 2;
+  if (decks) {
   k.loft('panel', [{ x: X(d0), w: dW * 0.82, h: dH * 0.6, y: dY }, { x: X(d0 + 0.04), w: dW, h: dH, y: dY }, { x: X(d1 - 0.04), w: dW, h: dH, y: dY }, { x: X(d1), w: dW * 0.94, h: dH * 0.8, y: dY }], DECK(), true);
   // the deck's underside, in shadow: a dark strake along each overhang
   for (const s of [-1, 1]) k.bar('dark', X(d0 + 0.05), X(d1 - 0.05), dY - dH * 0.42, s * (B * 0.5 + (dW - B) * 0.22), (dW - B) * 0.3, dH * 0.2, 0.3);
-  const deckTop = dY + dH * 0.5, runZ = (B * 0.5 + dW * 0.5) / 2;
   for (const s of [-1, 1]) {
     // bay mouths at the front of each runway, with a lit floor
     k.box('dark', X(0.012), dH * 0.62, (dW - B) * 0.36, X(d1) + 1, dY - dH * 0.05, s * runZ);
@@ -90,6 +98,7 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
     k.bar('paint', X(d0 + 0.02), X(d1 - 0.02), deckTop - dH * 0.22, s * (dW * 0.5 + 0.2), 0.6, dH * 0.12);
   }
   at.windows.push({ x: X((d0 + d1) / 2 - 0.02), y: dY - dH * 0.18, z: dW * 0.47, len: X(d1 - d0 - 0.14), h: dH * 0.22 });
+  }
 
   let topY = H * 0.5;
   if (carrier) {
@@ -121,7 +130,7 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
     k.add('dark', new THREE.CylinderGeometry(B * 0.09, B * 0.04, B * 0.02, 14), iX + X(0.03), iY + H * 1.36, iZ, 0.5, 0, 0.4);
     at.lights.push({ p: V(iX - X(0.012), iY + H * 2.16, iZ), color: 0xff4038, size: B * 0.16 });
     at.cameras.bridge = { pos: V(iX + X(0.12), iY + H * 1.4, iZ - B * 1.6), look: V(iX, iY + H * 1.0, iZ) };
-  } else {
+  } else if (kind === 'cruiser') {
     // cruiser: a low, stepped superstructure on the spine instead of a second deck
     k.loft('panel', [{ x: X(-0.24), w: B * 0.5, h: H * 0.2, y: H * 0.58 }, { x: X(-0.2), w: B * 0.62, h: H * 0.3, y: H * 0.62 }, { x: X(0.06), w: B * 0.62, h: H * 0.3, y: H * 0.62 }, { x: X(0.1), w: B * 0.4, h: H * 0.16, y: H * 0.56 }], chamfered(0.35), true);
     k.plate('hull', X(0.07), H * 0.32, B * 0.4, X(-0.12), H * 0.92, 0, B * 0.03);
@@ -131,6 +140,47 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
     at.lights.push({ p: V(X(-0.14), H * 1.76, 0), color: 0xff4038, size: B * 0.18 });
     at.cameras.bridge = { pos: V(X(0.02), H * 1.6, B * 1.4), look: V(X(-0.12), H * 0.9, 0) };
     topY = H * 0.77;
+  } else if (kind === 'battleship') {
+    // battleship: an armoured citadel down the spine, a centre-line bridge tower, gun galleries down both flanks
+    k.loft('panel', [{ x: X(-0.36), w: B * 0.5, h: H * 0.2, y: H * 0.56 }, { x: X(-0.32), w: B * 0.72, h: H * 0.34, y: H * 0.62 }, { x: X(0.16), w: B * 0.72, h: H * 0.34, y: H * 0.62 }, { x: X(0.22), w: B * 0.5, h: H * 0.18, y: H * 0.56 }], chamfered(0.35), true);
+    // the tower: a tall stepped block on the citadel, the bridge on top, a mast and a fire-control dish above that
+    const tX = X(-0.06), tY = H * 0.79, up = H * 0.55;
+    k.plate('hull', X(0.11), up + H * 0.1, B * 0.5, tX + X(0.006), tY + (up + H * 0.1) / 2, 0, B * 0.03);
+    k.plate('hull', X(0.09), H * 0.5, B * 0.42, tX, up + tY + H * 0.25, 0, B * 0.03);
+    k.plate('panel', X(0.07), H * 0.4, B * 0.34, tX - X(0.006), up + tY + H * 0.68, 0, B * 0.03);
+    k.plate('hull', X(0.078), H * 0.2, B * 0.44, tX + X(0.004), up + tY + H * 0.98, 0, B * 0.025);
+    k.box('paint', X(0.079), H * 0.025, B * 0.442, tX + X(0.004), up + tY + H * 0.86, 0);
+    k.box('paint', X(0.111), H * 0.03, B * 0.502, tX + X(0.006), tY + up * 0.5, 0);
+    at.windows.push({ x: tX + X(0.004), y: up + tY + H * 0.98, z: B * 0.221, len: X(0.072), h: H * 0.07, bright: true });
+    at.windows.push({ x: tX + X(0.006), y: tY + up * 0.75, z: B * 0.251, len: X(0.1), h: H * 0.05 });
+    for (const dz of [-1, 1]) k.add('dark', new THREE.CylinderGeometry(B * 0.008, B * 0.014, H * 0.9, 6), tX - X(0.012), up + tY + H * 1.55, dz * B * 0.05);
+    k.add('dark', new THREE.CylinderGeometry(B * 0.08, B * 0.035, B * 0.02, 14), tX + X(0.025), up + tY + H * 1.25, 0, 0.5, 0, 0.4);
+    at.lights.push({ p: V(tX - X(0.012), up + tY + H * 2.02, 0), color: 0xff4038, size: B * 0.16 });
+    at.cameras.bridge = { pos: V(tX + X(0.14), up + tY + H * 1.4, B * 1.5), look: V(tX, up + tY + H * 0.9, 0) };
+    // the gun galleries: a dark strake down each flank, a casemate barrel every few paces
+    const gN = detail === 'low' ? 8 : 14;
+    for (const s of [-1, 1]) {
+      k.bar('dark', X(-0.36), X(0.24), -H * 0.08, s * B * 0.5, B * 0.08, H * 0.22, 0.3);
+      for (let i = 0; i < gN; i++) {
+        const gx = X(-0.33 + i * 0.55 / (gN - 1));
+        k.plate('panel', X(0.022), H * 0.16, B * 0.06, gx, -H * 0.08, s * B * 0.55, B * 0.01);
+        const bar = new THREE.CylinderGeometry(B * 0.012, B * 0.016, B * 0.2, 6); bar.rotateX(Math.PI / 2);
+        k.add('dark', bar, gx, -H * 0.08, s * B * 0.66);
+        at.guns.push(V(gx, -H * 0.08, s * B * 0.76));
+      }
+    }
+    topY = H * 0.79;
+  } else {
+    // frigate: a small superstructure, a sensor mast and dish
+    k.loft('panel', [{ x: X(-0.2), w: B * 0.5, h: H * 0.2, y: H * 0.56 }, { x: X(-0.16), w: B * 0.66, h: H * 0.34, y: H * 0.64 }, { x: X(0.04), w: B * 0.66, h: H * 0.34, y: H * 0.64 }, { x: X(0.1), w: B * 0.42, h: H * 0.16, y: H * 0.56 }], chamfered(0.35), true);
+    k.plate('hull', X(0.08), H * 0.34, B * 0.46, X(-0.06), H * 0.95, 0, B * 0.03);
+    k.box('paint', X(0.081), H * 0.03, B * 0.462, X(-0.06), H * 0.9, 0);
+    at.windows.push({ x: X(-0.06), y: H * 1.0, z: B * 0.23 + 0.3, len: X(0.07), h: H * 0.07, bright: true });
+    k.add('dark', new THREE.CylinderGeometry(B * 0.012, B * 0.02, H * 1.2, 6), X(-0.12), H * 1.6, 0);
+    k.add('dark', new THREE.CylinderGeometry(B * 0.16, B * 0.06, B * 0.03, 14), X(-0.12), H * 1.9, 0, 0.6, 0, 0.3);
+    at.lights.push({ p: V(X(-0.12), H * 2.25, 0), color: 0xff4038, size: B * 0.2 });
+    at.cameras.bridge = { pos: V(X(0.1), H * 1.8, B * 1.6), look: V(X(-0.06), H * 0.9, 0) };
+    topY = H * 0.81;
   }
   at.windows.push({ x: X(-0.12), y: H * 0.18, z: B * 0.5 + 0.8, len: X(0.5), h: H * 0.1 });
 
@@ -150,7 +200,9 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
   // ---- engines: the stern block, three big bells and four small, blue-white
   k.loft('panel', [{ x: X(-0.56), w: B * 1.08, h: H * 1.02 }, { x: X(-0.53), w: B * 1.18, h: H * 1.14 }, { x: X(-0.46), w: B * 1.18, h: H * 1.14 }, { x: X(-0.43), w: B * 1.0, h: H * 0.96 }], HULL(), true);
   k.loft('paint', [{ x: X(-0.465), w: B * 1.19, h: H * 1.15 }, { x: X(-0.458), w: B * 1.19, h: H * 1.15 }], HULL());
-  const bells: [number, number, number][] = [[0, -B * 0.34, B * 0.17], [0, 0, B * 0.19], [0, B * 0.34, B * 0.17], [H * 0.36, -B * 0.4, B * 0.08], [H * 0.36, B * 0.4, B * 0.08], [-H * 0.34, -B * 0.4, B * 0.08], [-H * 0.34, B * 0.4, B * 0.08]];
+  const bells: [number, number, number][] = kind === 'frigate'
+    ? [[0, -B * 0.25, B * 0.2], [0, B * 0.25, B * 0.2], [H * 0.36, 0, B * 0.09], [-H * 0.34, 0, B * 0.09]]
+    : [[0, -B * 0.34, B * 0.17], [0, 0, B * 0.19], [0, B * 0.34, B * 0.17], [H * 0.36, -B * 0.4, B * 0.08], [H * 0.36, B * 0.4, B * 0.08], [-H * 0.34, -B * 0.4, B * 0.08], [-H * 0.34, B * 0.4, B * 0.08]];
   for (const [y, z, r] of bells) {
     k.add('dark', nozzleGeometry(r * 0.62, r, r * 1.5, detail === 'low' ? 10 : 16), X(-0.56), y, z);
     k.add('glow', new THREE.CircleGeometry(r * 0.66, 16), X(-0.56) - r * 0.25, y, z, 0, -Math.PI / 2, 0);
@@ -159,14 +211,28 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
   at.cameras.stern = { pos: V(X(-0.85), H * 2.4, B * 3.2), look: V(X(-0.5), 0, 0) };
 
   // ---- main batteries and point defence
-  const tS = B * 0.16;
-  at.guns.push(turret(k, tS, X(0.27), H * 0.5, 0, 0.15));
-  at.guns.push(turret(k, tS, X(0.36), H * 0.46, 0, -0.1));
-  at.guns.push(turret(k, tS, X(-0.32), H * 0.5, 0, Math.PI - 0.2));
-  if (!carrier) at.guns.push(turret(k, tS, X(0.16), H * 0.5, 0, 0.3));
-  at.guns.push(turret(k, tS * 0.9, X(0.18), -H * 0.8, 0, 0.2, -1));
-  at.guns.push(turret(k, tS * 0.9, X(-0.12), -H * 0.8, 0, -0.3, -1));
-  const nPd = detail === 'low' ? 10 : detail === 'medium' ? 18 : 26, pS = B * 0.035;
+  const tS = B * (kind === 'battleship' ? 0.26 : 0.16);
+  if (kind === 'battleship') {
+    // six main turrets, superfiring: two on the citadel above one on the spine, fore and aft
+    at.guns.push(turret(k, tS, X(0.3), H * 0.5, 0, 0.1));
+    at.guns.push(turret(k, tS, X(0.2), H * 0.79, 0, 0.2));
+    at.guns.push(turret(k, tS, X(0.1), H * 0.79, 0, -0.15));
+    at.guns.push(turret(k, tS, X(-0.2), H * 0.79, 0, Math.PI + 0.15));
+    at.guns.push(turret(k, tS, X(-0.3), H * 0.79, 0, Math.PI - 0.2));
+    at.guns.push(turret(k, tS, X(-0.4), H * 0.5, 0, Math.PI));
+  } else if (kind === 'frigate') {
+    at.guns.push(turret(k, tS * 1.3, X(0.24), H * 0.5, 0, 0));
+  } else {
+    at.guns.push(turret(k, tS, X(0.27), H * 0.5, 0, 0.15));
+    at.guns.push(turret(k, tS, X(0.36), H * 0.46, 0, -0.1));
+    at.guns.push(turret(k, tS, X(-0.32), H * 0.5, 0, Math.PI - 0.2));
+    if (!carrier) at.guns.push(turret(k, tS, X(0.16), H * 0.5, 0, 0.3));
+  }
+  if (kind !== 'frigate') {
+    at.guns.push(turret(k, tS * 0.9, X(0.18), -H * 0.8, 0, 0.2, -1));
+    at.guns.push(turret(k, tS * 0.9, X(-0.12), -H * 0.8, 0, -0.3, -1));
+  }
+  const nPd = Math.round((detail === 'low' ? 10 : detail === 'medium' ? 18 : 26) * (kind === 'frigate' ? 0.4 : 1)), pS = B * 0.035;
   for (let i = 0; i < nPd; i++) {
     const s = rand() < 0.5 ? -1 : 1, x = X(d0 + 0.03 + rand() * (d1 - d0 - 0.06)), r = rand();
     if (r < 0.5) at.flak.push(flakMount(k, pS, x, deckTop, s * (dW * 0.5 - B * 0.12), 1, rand));
@@ -176,13 +242,13 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
 
   // ---- small machinery on the spine between the decks and the stern: vents, conduits, sensor blisters
   // raised armour panels over the big flat areas: the upper flanks and the deck tops
-  const nPanels = detail === 'low' ? 12 : 48;
+  const nPanels = detail === 'low' ? 12 : detail === 'medium' ? 48 : 64;
   for (let i = 0; i < nPanels; i++) {
     const s = rand() < 0.5 ? -1 : 1, x = X(-0.42 + rand() * 0.62), w = X(0.02 + rand() * 0.05);
     if (rand() < 0.55) k.plate(rand() < 0.5 ? 'panel' : 'hull', w, H * (0.08 + rand() * 0.14), B * 0.025, x, H * (0.06 + rand() * 0.24), s * B * 0.505, B * 0.008);
-    else k.plate('hull', w, H * 0.025, B * (0.1 + rand() * 0.25), x, deckTop + H * 0.0125, s * (B * 0.55 + rand() * (dW - B) * 0.4), B * 0.008);
+    else k.plate('hull', w, H * 0.025, B * (0.1 + rand() * 0.25), x, deckTop + H * 0.0125, s * (decks ? B * 0.55 + rand() * (dW - B) * 0.4 : rand() * B * 0.3), B * 0.008);
   }
-  const nSmall = detail === 'low' ? 20 : 60;
+  const nSmall = detail === 'low' ? 20 : detail === 'medium' ? 60 : 80;
   for (let i = 0; i < nSmall; i++) {
     const r = rand(), x = X(-0.44 + rand() * 0.6), s = rand() < 0.5 ? -1 : 1;
     if (r < 0.5) k.plate(rand() < 0.5 ? 'panel' : 'dark', B * (0.06 + rand() * 0.12), H * (0.03 + rand() * 0.05), B * (0.05 + rand() * 0.1), x, H * 0.5 + H * 0.02, (rand() - 0.5) * B * 0.6, B * 0.01);

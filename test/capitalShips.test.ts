@@ -49,8 +49,30 @@ describe('capital-ship registry', () => {
     expect(() => capitalById('nope')).toThrow();
   });
 
-  it('keeps the Ashfall Belt out of the historical battle', () => {
-    for (const c of CAPITALS.filter(c => c.faction === 'belt')) expect(c.historical).toBe(false);
+  it('keeps the Ashfall Belt and the Choir out of the historical battle', () => {
+    // the Belt came after the battle; at the Veil the Choir was the interceptor wing and flew no capital ships
+    for (const c of CAPITALS.filter(c => c.faction === 'belt' || c.faction === 'choir')) expect(c.historical).toBe(false);
+    for (const c of CAPITALS.filter(c => c.faction === 'coalition' || c.faction === 'thrask')) expect(c.historical).toBe(true);
+    for (const f of ['coalition', 'thrask', 'choir', 'belt'] as const) expect(CAPITALS.some(c => c.faction === f)).toBe(true);
+  });
+
+  it('gives each family its own silhouette', () => {
+    // beam and height against length, from the hull sections (collision boxes), per faction
+    const shape = (id: string) => {
+      const { def, kit } = hull(id, 'low'), b = new THREE.Box3();
+      for (const x of kit.boxes) b.union(new THREE.Box3().setFromCenterAndSize(x.c, x.s));
+      const s = b.getSize(new THREE.Vector3()); return { beam: s.z / def.length, height: s.y / def.length, boxes: kit.boxes.length };
+    };
+    const reps = ['coalition.battleship', 'thrask.cruiser', 'choir.carrier', 'belt.salvage'].map(shape);
+    for (let i = 0; i < reps.length; i++) for (let j = i + 1; j < reps.length; j++) {
+      const a = reps[i], b = reps[j];
+      expect(Math.abs(a.beam - b.beam) + Math.abs(a.height - b.height)).toBeGreaterThan(0.02);
+    }
+  });
+
+  it('keeps the Belt unarmed and the Choir without a bridge or windows', () => {
+    for (const c of CAPITALS.filter(c => c.faction === 'belt')) { const h = hull(c.id); expect(h.attach.guns.length + h.attach.flak.length).toBe(0); }
+    const ch = hull('choir.carrier'); expect(ch.attach.windows.length).toBe(0); expect(ch.attach.letters.length).toBe(0);
   });
 
   for (const c of CAPITALS) it(`${c.id}: builds at every quality, finite, about its stated length, with attachment points`, () => {
@@ -61,8 +83,10 @@ describe('capital-ship registry', () => {
       const len = h.box.max.x - h.box.min.x;
       expect(len).toBeGreaterThan(c.length * 0.95); expect(len).toBeLessThan(c.length * 1.2);
       expect(h.attach.engines.length).toBeGreaterThan(1);
-      expect(h.attach.guns.length).toBeGreaterThan(2);
-      expect(h.attach.flak.length).toBeGreaterThan(4);
+      // warships carry a battery and point defence; a frigate or a drone carrier fewer; the Belt's working ships none
+      const [guns, flak] = { carrier: [3, 5], cruiser: [3, 5], dreadnought: [3, 5], battleship: [3, 5], frigate: [1, 2], 'drone-carrier': [1, 2], salvage: [0, 0], mining: [0, 0] }[c.cls];
+      expect(h.attach.guns.length).toBeGreaterThanOrEqual(guns);
+      expect(h.attach.flak.length).toBeGreaterThanOrEqual(flak);
       for (const k of ['hero', 'broadside', 'stern', 'bridge'] as const) expect(h.attach.cameras[k]).toBeDefined();
       expect(h.kit.boxes.length).toBeGreaterThan(2); // simplified collision
       expect(h.tris).toBeLessThanOrEqual(prev); prev = h.tris; // lower quality never costs more

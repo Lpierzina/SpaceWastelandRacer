@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { FACTIONS, Particles, type Faction } from './battle';
+import { Particles } from './battle';
 import { box, glowSprite } from './ashfall';
-import { capitalMaterials, coalitionCapital, type CapitalShip } from './capitalShips';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
+import { hullTop, namedRand } from './capitalScene';
 import { halcyonCourier, type CourierModel } from './courier';
 import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
@@ -47,7 +48,8 @@ const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SPARK = new THREE.Color(0xffe0a0), EMBERC = new THREE.Color(0xff7a30), CABLE = new THREE.Color(0xffc080);
 /** the titan as it is now: burnt black, its decks still lit by fire */
-const BURNT: Faction = { laser: 0xff6a2a, engine: 0xff6a2a, hull: 0x4a3a32, accent: 0xff6a2a, base: '#1a100c', warm: true };
+/** the Cinder Crown: a Coalition titan, the same hull then and now (the same seed builds the same ship) */
+const CROWN_LEN = 2600; // (the same hull as Field Support's and Titan's Fall's: namedRand)
 
 const banner = (text: string, color: string, w: number, h: number) =>
   new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -62,9 +64,9 @@ export class CinderCutscene implements CutscenePlayer {
   time = 0;
   private rand = rng(7310);
   private sparks: Particles;
-  private wreck: CapitalShip; private fires: { sp: THREE.Sprite; ph: number }[] = []; private torches: THREE.Vector3[] = [];
+  private wreck: BuiltCapital; private salvager: BuiltCapital; private fires: { sp: THREE.Sprite; ph: number }[] = []; private torches: THREE.Vector3[] = [];
   private truss = new THREE.Group();
-  private towed: CapitalShip; private tugs: ShipModel[] = []; private towCable: THREE.LineSegments; private courier: CourierModel;
+  private towed: BuiltCapital; private tugs: ShipModel[] = []; private towCable: THREE.LineSegments; private courier: CourierModel;
   private contract: THREE.Mesh; private paid: THREE.Mesh;
   private pay: { m: THREE.Object3D; from: THREE.Vector3; label: THREE.Mesh; at: number }[] = []; private payee: ShipModel;
   private plate: THREE.Group; private hider: ShipModel; private wave: THREE.Mesh; private waveCore: THREE.Mesh; private alleyLights: THREE.Sprite[] = [];
@@ -84,18 +86,22 @@ export class CinderCutscene implements CutscenePlayer {
     scene.add(this.sparks.points);
 
     // the titan as it is now, burning, and the forge's truss ring round the star behind it
-    this.wreck = coalitionCapital(3000, BURNT, capitalMaterials(BURNT, 77), glow, rand, low);
+    // (the registry's Coalition titan, twelve years wrecked and being cut up: salvage marks, beacons, plates drifting off)
+    this.wreck = buildCapital('coalition.battleship', { glow, rand: namedRand('Cinder Crown'), quality, length: CROWN_LEN, state: 'wrecked', materials: familyMaterials('coalition', 'wrecked') });
+    // the crews' torches: on the hull's back, found before she is turned into place
+    for (let i = 0; i < 10; i++) { const x = (rand() - 0.5) * CROWN_LEN * 0.85, z = (rand() - 0.5) * CROWN_LEN * 0.1; this.torches.push(V(x, hullTop(this.wreck.group, x, z, 160) + 4, z)); }
     this.wreck.group.position.copy(TITAN); this.wreck.group.rotation.set(0.12, -0.6, 0.18); scene.add(this.wreck.group);
     for (let i = 0; i < (low ? 16 : 30); i++) {
       const sp = glowSprite(glow, rand() < 0.35 ? 0xffe8b0 : 0xff6a2a, 140 + rand() * 260, 0.8); sp.position.set((rand() - 0.5) * 2600, (rand() - 0.5) * 300, (rand() - 0.5) * 360);
       this.wreck.group.add(sp); this.fires.push({ sp, ph: rand() * 6 });
     }
-    for (let i = 0; i < 10; i++) this.torches.push(V((rand() - 0.5) * 2400, 150 + rand() * 60, (rand() - 0.5) * 300));
+    // a Belt salvage mothership standing off her back, cranes out: the cutting crews' ship
+    this.salvager = buildCapital('belt.salvage', { glow, rand, quality, length: 640, materials: familyMaterials('belt') });
+    this.salvager.group.position.set(260, 620, -520); this.salvager.group.rotation.set(0.05, -0.75, 0.1); scene.add(this.salvager.group);
     this.buildTruss(low);
 
     // twelve years back: the titan, intact and dark, dragged toward the star by tugs; the Halcyon courier alongside
-    this.towed = coalitionCapital(2600, FACTIONS[0], capitalMaterials(FACTIONS[0], 71), glow, rand, low);
-    for (const l of this.towed.lights) l.sp.visible = false; // lights out: nobody aboard
+    this.towed = buildCapital('coalition.battleship', { glow, rand: namedRand('Cinder Crown'), quality, length: CROWN_LEN, powered: false }); // lights out: nobody aboard
     scene.add(this.towed.group);
     for (let i = 0; i < 3; i++) { const m = buildShip('hauler', glow, env, '#6e6a66'); m.group.scale.setScalar(9); scene.add(m.group); this.tugs.push(m); }
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(new Array(18).fill(0), 3));
@@ -229,8 +235,10 @@ export class CinderCutscene implements CutscenePlayer {
   /** the burning titan (now): fires breathe, crews' torches spark along the hull */
   private updateTitan(t: number) {
     const now = t < SHOT.tow || (t >= SHOT.burn && t < SHOT.flare);
-    this.wreck.group.visible = now; this.truss.visible = now;
+    this.wreck.group.visible = now; this.truss.visible = now; this.salvager.group.visible = now;
     if (!now) return;
+    this.wreck.update(t); this.salvager.update(t);
+    for (const l of this.salvager.lights) l.sp.material.opacity = Math.sin(t * l.rate * 3 + l.ph) > -0.3 ? 1 : 0.3;
     for (const f of this.fires) f.sp.material.opacity = 0.55 + 0.3 * Math.sin(t * 1.7 + f.ph);
     for (const l of this.wreck.lights) l.sp.material.opacity = Math.sin(t * l.rate * 3 + l.ph) > 0 ? 1 : 0.2;
     if (t >= SHOT.burn) for (const p of this.torches) {

@@ -4,7 +4,7 @@ import type { Race, Ship } from '../game/race';
 import { glowSprite, type SetPiece } from './ashfall';
 import { frameQuat } from './titans';
 import { windowTexture } from './textures';
-import { capitalMaterials, coalitionCapital, thraskCapital, type CapitalMats } from './capitalShips';
+import { buildCapital, familyMaterials, type CapitalMaterials } from './capitalRegistry';
 import { FACTIONS } from './battle';
 import { choirMaterials, gunBattery, interceptorGeometry, type ChoirMaterials } from './choir';
 import { fitOutside } from './clearance';
@@ -36,7 +36,8 @@ export interface VeilState {
 export const veilState = (): VeilState => ({ flood: 0, awake: false, lit: 0, burst: 0, great: 0 });
 
 export interface VeilMaterials {
-  coal: CapitalMats; thr: CapitalMats; choir: ChoirMaterials;
+  /** the dead fleets' hulls, twelve years on (capital-ship registry, wrecked) */
+  coal: CapitalMaterials; thr: CapitalMaterials; choir: ChoirMaterials;
   coalPlate: THREE.MeshStandardMaterial; thrPlate: THREE.MeshStandardMaterial; spar: THREE.MeshStandardMaterial;
   core: THREE.MeshBasicMaterial; bridge: THREE.MeshStandardMaterial;
 }
@@ -47,7 +48,7 @@ export function veilMaterials(env: THREE.Texture | null): VeilMaterials {
     return new THREE.MeshStandardMaterial({ color, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 0.7, roughness: 0.6, metalness: 0.55, envMap: env, envMapIntensity: 0.5 });
   };
   return {
-    coal: capitalMaterials(FACTIONS[0], 1101), thr: capitalMaterials(FACTIONS[1], 1102), choir: choirMaterials(env),
+    coal: familyMaterials('coalition', 'wrecked'), thr: familyMaterials('thrask', 'wrecked'), choir: choirMaterials(env),
     coalPlate: hullMat(1103, FACTIONS[0].base, false, 0xa4acb4), thrPlate: hullMat(1104, FACTIONS[1].base, true, 0x7a6a6e),
     spar: new THREE.MeshStandardMaterial({ color: 0x5a5660, roughness: 0.5, metalness: 0.8, envMap: env, envMapIntensity: 0.6 }),
     core: new THREE.MeshBasicMaterial({ color: new THREE.Color(HEART_HOT).multiplyScalar(1.4), fog: false }),
@@ -99,8 +100,10 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
     // the Coalition held the bearings the Coalition Line runs past; the Thrask the far side
     const a = ((fleet ? 205 : 320) + (i - (nEach - 1) / 2) * (fleet ? 15 : 13) + (rand() - 0.5) * 6) * Math.PI / 180;
     const d = ringR + rand() * 1400, len = 900 + rand() * 900;
-    const ship = fleet ? thraskCapital(len, FACTIONS[1], mats.thr, glow, rand, low) : coalitionCapital(len, FACTIONS[0], mats.coal, glow, rand, low);
-    const grp = ship.group; for (const l of ship.lights) l.sp.visible = false; // dead: no running lights
+    // the registry's hulls, twelve years dead (far off the line: the low-detail build, no drifting fragments)
+    const id = fleet ? (i % 3 === 1 ? 'thrask.cruiser' : 'thrask.dreadnought') : (i % 3 === 1 ? 'coalition.battleship' : 'coalition.cruiser');
+    const ship = buildCapital(id, { glow, rand, quality: 'low', length: len, state: 'wrecked', fragments: false, materials: fleet ? mats.thr : mats.coal });
+    const grp = ship.group; for (const l of ship.lights) l.sp.visible = false; // dark until the battlefield wakes
     grp.position.set(H.x + Math.cos(a) * d, H.y + (rand() - 0.45) * 1300, H.z + Math.sin(a) * d);
     grp.lookAt(H); grp.rotateY(Math.PI / 2 + (rand() - 0.5) * 0.9); grp.rotateX((rand() - 0.5) * 0.7); grp.rotateZ((rand() - 0.5) * 0.5);
     g.add(grp);

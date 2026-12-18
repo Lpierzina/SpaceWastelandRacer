@@ -27,7 +27,8 @@ const VERT = /* glsl */`
     sdP = (instanceMatrix * vec4(position, 1.0)).xyz;
   #endif
   vec3 sdS = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
-  vSdPos = sdP * sdS; vSdNrm = normalize(normal * sdS);
+  vec3 sdNv = normal * sdS;
+  vSdPos = sdP * sdS; vSdNrm = sdNv / max(length(sdNv), 1e-6); // (a zero normal must not become NaN)
 }`;
 const FRAG_PARS = /* glsl */`
 uniform float uSdPanel; uniform float uSdAmt; uniform float uSdBump;
@@ -59,7 +60,7 @@ vec4 sdPlane(vec2 p) {
 }
 float sdHeight; float sdTone; float sdSeam; float sdGrime;
 void sdEval() {
-  vec3 n = abs(normalize(vSdNrm)); n = pow(n, vec3(4.0)); n /= (n.x + n.y + n.z);
+  vec3 n = pow(abs(vSdNrm) + 1e-4, vec3(4.0)); n /= (n.x + n.y + n.z); // (scale-free: no normalize, so never NaN)
   vec4 a = sdPlane(vSdPos.zy + 11.0), b = sdPlane(vSdPos.xz + 23.0), c = sdPlane(vSdPos.xy + 37.0);
   vec4 r = a * n.x + b * n.y + c * n.z;
   sdHeight = r.x * r.w; sdTone = r.y; sdSeam = r.z;
@@ -67,12 +68,16 @@ void sdEval() {
   vec2 gp = (n.y > 0.5 ? vSdPos.xz : vec2(vSdPos.x + vSdPos.z, vSdPos.y * 0.25)) / (uSdPanel * 3.0);
   sdGrime = smoothstep(0.45, 0.95, sdN(gp) * 0.65 + sdN(gp * 3.7 + 5.0) * 0.35);
 }
+// every normalize here is guarded: one NaN pixel in the HDR buffer and the bloom spreads it over the whole frame (black)
 vec3 sdPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDir) {
-  vec3 sx = normalize(dFdx(surfPos)), sy = normalize(dFdy(surfPos));
+  vec3 dx = dFdx(surfPos), dy = dFdy(surfPos);
+  if (dot(dx, dx) < 1e-20 || dot(dy, dy) < 1e-20 || !(dot(surfNorm, surfNorm) > 1e-12)) return surfNorm;
+  vec3 sx = normalize(dx), sy = normalize(dy);
   vec3 r1 = cross(sy, surfNorm), r2 = cross(surfNorm, sx);
   float det = dot(sx, r1) * faceDir;
   vec3 grad = sign(det) * (dHdxy.x * r1 + dHdxy.y * r2);
-  return normalize(abs(det) * surfNorm - grad);
+  vec3 p = abs(det) * surfNorm - grad;
+  return dot(p, p) > 1e-20 ? normalize(p) : surfNorm;
 }`;
 
 function patch(mat: THREE.MeshStandardMaterial, panel: number) {

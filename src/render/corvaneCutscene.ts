@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { greeble } from './greeble';
-import { FACTIONS, Particles } from './battle';
+import { Particles } from './battle';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { corvaneHub, corvaneMaterials, NAVY_LIGHT, PINK, type CorvaneMaterials } from './corvane';
-import { capitalMaterials, coalitionCapital } from './capitalShips';
+import { buildCapital, familyMaterials } from './capitalRegistry';
 import { halcyonCourier, type CourierModel } from './courier';
 import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture, hazardTexture } from './textures';
@@ -85,7 +85,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     scene.add(this.trails.points);
 
     this.hub = corvaneHub(mats, glow, rand, low); scene.add(this.hub.group);
-    this.buildBerths(low);
+    this.buildBerths(quality);
     this.buildArchive();
     this.spot = this.buildPad();
     this.finding = banner('FINDING · STARBREAK-2 FIRED FIRST', '#ff5a5a', 150, 29); this.finding.position.copy(PAD).add(V(0, 62, -30)); scene.add(this.finding);
@@ -115,8 +115,8 @@ export class CorvaneCutscene implements CutscenePlayer {
   get done() { return this.time >= LENGTH; }
 
   /** The fleet at anchor: six berths along a spine, every other one empty, its clamps open and blinking red. */
-  private buildBerths(low: boolean) {
-    const g = new THREE.Group(), rand = this.rand, cm = capitalMaterials(FACTIONS[0], 63);
+  private buildBerths(quality: 'low' | 'medium' | 'high') {
+    const g = new THREE.Group(), rand = this.rand, cm = familyMaterials('coalition'), low = quality === 'low';
     const len = (BERTHS - 1) * BERTH_STEP + 400;
     g.add(box(len, 26, 26, this.mats.panel, BERTH.x + len / 2 - 200, BERTH.y - 120, BERTH.z));
     for (let i = 0; i < BERTHS; i++) {
@@ -127,7 +127,7 @@ export class CorvaneCutscene implements CutscenePlayer {
         this.berthLights.push({ sp: l, ph: full ? -1 : rand() * 6 });
       }
       if (full && !(low && i === 4)) {
-        const ship = coalitionCapital(330, FACTIONS[0], cm, this.glow, rand, low);
+        const ship = buildCapital('coalition.frigate', { glow: this.glow, rand, quality, length: 330, materials: cm }); // the fleet's frigates, at anchor
         ship.group.position.set(x, BERTH.y + 20, BERTH.z); ship.group.rotation.y = Math.PI / 2; g.add(ship.group);
       } else {
         const tag = banner('VACANT', '#ff5050', 80, 15); tag.position.set(x, BERTH.y - 20, BERTH.z + 40); g.add(tag);

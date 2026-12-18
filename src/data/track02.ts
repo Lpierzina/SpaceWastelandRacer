@@ -30,11 +30,12 @@ export const TRACK02: TrackDef = {
     { kind: 'reactor', name: 'Drive Core', from: 12.2, to: 13.4, theme: 'driveCore' },
   ],
   titans: [
-    { at: 0.75, kind: 'split', name: 'Sovereign', length: 1500 },
-    { at: 8.55, kind: 'split', name: 'Unbroken Oath', length: 1300 },
-    { at: 3.2, kind: 'distant', name: 'Aurelian', length: 2600, offset: 900, side: -1 },
-    { at: 11.3, kind: 'distant', name: 'Last Light', length: 3000, offset: 1200, side: 1 },
-    { at: 14.6, kind: 'distant', name: 'Cinder Crown', length: 2200, offset: 800, side: -1 },
+    // "Nobody would cut these two": the Sovereign and the Unbroken Oath carry no salvage marks
+    { at: 0.75, kind: 'split', name: 'Sovereign', length: 1500, hull: 'coalition.battleship', salvaged: false },
+    { at: 8.55, kind: 'split', name: 'Unbroken Oath', length: 1300, hull: 'thrask.unbroken-oath', salvaged: false },
+    { at: 3.2, kind: 'distant', name: 'Aurelian', length: 2600, offset: 900, side: -1, hull: 'coalition.battleship' },
+    { at: 11.3, kind: 'distant', name: 'Last Light', length: 3000, offset: 1200, side: 1, hull: 'coalition.battleship' },
+    { at: 14.6, kind: 'distant', name: 'Resolute', length: 2200, offset: 800, side: -1, hull: 'coalition.battleship' }, // not the Cinder Crown: she was towed into Lyra B's corona (Track 07)
   ],
   seed: 4242,
   theme: 'goldDust',

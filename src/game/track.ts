@@ -194,6 +194,8 @@ export class Track {
   readonly step = 2;
   readonly count: number;
   private P: Float32Array; private T: Float32Array; private N: Float32Array; private B: Float32Array;
+  /** The centreline, x y z for each of the `count` samples, `step` apart (for clearance checks: read it, never write it). */
+  get centreline(): Float32Array { return this.P; }
   /** how fast the centerline turns, per unit of s: [toward right, toward up] (rad per unit) */
   private K: Float32Array;
   private kOut: [number, number] = [0, 0];

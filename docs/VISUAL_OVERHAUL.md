@@ -22,7 +22,7 @@ downloaded or licensed assets, no external model URLs.
 
 | Area | Files | How it is built today |
 | --- | --- | --- |
-| Capital ships (battle, story scenes) | `capitalShips.ts`, `battle.ts`, `titans.ts` | Boxes and cylinders merged per material; every hull face wears a tiled window texture; a Coalition carrier and a Thrask needle-bowed warship. The opening's Dauntless was two `titanHalf` box sections with extra ribs and turrets. |
+| Capital ships (battle, story scenes) | `capitalShips.ts` (removed in Phase 3), `battle.ts`, `titans.ts` | Boxes and cylinders merged per material; every hull face wears a tiled window texture; a Coalition carrier and a Thrask needle-bowed warship. The opening's Dauntless was two `titanHalf` box sections with extra ribs and turrets. |
 | Wrecks on the tracks | `titans.ts`, `world.ts`, per-track files | `titanHalf` boxes split around the racing tube, with collision kept separate (`pushClear`). |
 | Racing ships | `shipMesh.ts`, `exhaust.ts` | Full 3D hulls built in code (Stage 1 of the character redesign), with each hull's own exhaust, boost, banking and damage. |
 | Characters | `characters.ts`, `mentorScene.ts`, the seat scenes | Jointed rigs of primitives, with blinking and talking faces; a chunky, toy-like style. |
@@ -185,6 +185,170 @@ it: the hull and the plume close up cover far more pixels, and SwiftShader's cos
 ### Not in Phase 2
 
 - The other story scenes and the track wrecks still use the older builders (`capitalShips.ts`, `titans.ts`), so a
-  Thrask ship in a later circuit's scene still has the old needle bow until Phase 3 moves it.
-- Damaged states for the escorts, and the Choir and Ashfall families.
+  Thrask ship in a later circuit's scene still has the old needle bow until Phase 3 moves it. (Done in Phase 3.)
+- Damaged states for the escorts, and the Choir and Ashfall families. (Done in Phase 3.)
+- Characters, racing ships, the mentors' rooms, the circuits and the menus: Phases 4 to 6.
+
+## Phase 3: delivered
+
+- **Every family** (`render/capitalRegistry.ts`). Ten hulls now:
+  - **Coalition:** the CSV Dauntless (2.2 km), a titan-class battleship (1.5 km), a line cruiser (1 km) and a frigate
+    (500 m).
+  - **Thrask Hegemony:** the TSV Unbroken Oath (1.6 km), the Hegemony dreadnought (1 km) and a battery cruiser
+    (1.1 km). The battery cruiser is the Iron Psalm's class: a narrower bow, three segments, one great engine and two
+    small ones.
+  - **The Choir** (`capitalChoir.ts`): a drone carrier (1.4 km), built for minds, not crews. It has an obsidian
+    triangular keel with cyan channels along its edges and an open lattice round a lit core where a bridge would be. Two
+    outriggers carry drone racks, and a grid of small engines replaces a few big ones. It has no bridge and no
+    windows.
+  - **The Ashfall Belt Union** (`capitalBelt.ts`), unarmed working ships:
+    - a salvage mothership: an old Coalition frigate prow on an open truss, mismatched containers, cranes, grapples, a
+      slab of wreck in its cradle, and three engines from three different ships;
+    - a mining hauler: a drill head, open ore hoppers and a cab on top.
+
+  The Choir and the Belt are marked as never in the historical battle (at the Veil the Choir was the 7th Fleet's
+  interceptor wing, and the Belt came afterwards to clean up), and no scene set at the Veil builds them.
+- **Three states for every hull** (`render/capitalDamage.ts`), as the brief sets them:
+  - **Intact:** the ship in service.
+  - **Battle-damaged:** breaches with torn armour curling out, burning rims, exposed ribs, fires, venting atmosphere,
+    electrical arcs, loose plates drifting off and engines that falter.
+  - **Twelve years later:** bigger, cold breaches with severed ribs, scorch and soot, missing armour, floating
+    fragments, the Belt's salvage cut-marks with a beacon, and the odd emergency light still blinking. No rust.
+
+  Breach sites are found by casting rays at the built hull, so they sit on its real surface whatever its shape. The
+  scorch is painted in the hull shader from each breach, on the faces that took the hit. A broken half gets torn plates
+  and severed ribs at the cut.
+
+  Two options cover the story's in-between ships:
+  - `powered: false` builds a ship with its lights out. The Cinder Crown under tow is built this way.
+  - A damaged ship days later with nobody aboard keeps the battle's breaches but no fires. This is the Dauntless a
+    week on, in the Belt's seat scene.
+- **Continuity rules**, so the wreck you race past is the ship that fought:
+  - A build takes exactly one number from its scene's random stream, whatever its state, half or power. Changing
+    one ship's state never reshuffles the rest of the scene.
+  - Named ships carry their own seed: the Dauntless and the Unbroken Oath always have the same hull.
+  - Named wrecks are seeded by their name (`namedRand` in `capitalScene.ts`). The Sovereign is the same hull in the
+    Circuit 2 scene and on Track 02. The Cinder Crown is the same hull at 02:10 in Field Support, intact and dark
+    under tow in Circuit 7's flashback, and wrecked and being cut up in Circuit 7 today.
+  - The Veil battle lines have one layout (`battleLines`). The opening builds it alive, and Circuit 10 and the ending
+    build it dead from the same seed, so every wreck there is the ship that fought in that place.
+  - Track 02's far wreck called *Cinder Crown* (named so before this phase) is renamed *Resolute*. The Cinder Crown
+    has been in Lyra B's corona since eight days after the battle (Circuit 7), and with names now seeding hulls, the
+    old name made it the same ship in two places.
+- **Where each scene's ships come from:**
+
+  | Scene | Ships |
+  | --- | --- |
+  | The opening | Both Veil lines through `battleLines`. The Dauntless is damaged after the hit, in two halves. |
+  | Circuit 1 | The Dauntless's halves, wrecked. Today's Coalition and Hegemony ships far off, intact. |
+  | Circuit 2 | The Sovereign and the Unbroken Oath in halves, and the Aurelian far off, all wrecked by name. The Sovereign and the Oath are unsalvaged. |
+  | Circuit 5 | Coalition frigates at the Corvane anchorage. |
+  | Circuit 6 | A Hegemony dreadnought and a battery cruiser. |
+  | Circuit 7 | The Cinder Crown, as above, and a Belt salvage mothership standing off her back. |
+  | Circuit 8 | The Dauntless whole and broken, the Unbroken Oath and a dreadnought. In the top-down shot the Dauntless's plate is toned down so Node 0's red reads. |
+  | Circuit 10 and the ending | Both lines dead, and the Dauntless's halves wrecked. |
+  | Field Support | Both fleets alive at 02:10, the Cinder Crown by name. |
+  | The seat scenes | The Coalition and Thrask lines through the canopy and bridge windows. In the Belt's telling, the Dauntless a week later: broken, cold and unpowered. |
+  | Track 02 | The Sovereign and the Unbroken Oath split round the racing tube, and the Aurelian, Last Light and Resolute far off. |
+  | Track 03 | The Iron Psalm split round the tube. The Jadeheart Siege's battle lines (`battle.ts`, a battle still being fought) are registry battleships, cruisers and dreadnoughts at low detail, the second ship of each line damaged. |
+  | Track 05 | Coalition frigates on the anchorage arms and the moored fleet. |
+  | Track 10 | Both dead fleets, wrecked. |
+- **Keeping the racing tube clear** (`render/clearance.ts`).
+  - Each wreck's clearance proxy is now a box in the wreck's own frame, measured exactly against the track's
+    centreline (`Track.centreline`) rather than by sampling the mesh. Track 02 took 5.3 s to start a race with the new
+    hulls measured the old way; it now takes under 0.9 s.
+  - A far wreck on the inside of a lap cannot be pushed outward, because it only meets the other side of the track.
+    `pushClearShortest` tries several directions and keeps the shortest move that clears.
+  - The old capital-ship builder, `capitalShips.ts`, is removed.
+- **Three older bugs fixed along the way** (all also on main):
+  - **The ending dropped parts of the union-hall audience.** `characters.ts` merged geometries with different
+    attributes, `mergeGeometries` failed, and main's capture logs that error on every frame of the ending. Every part
+    now gets normals and texture coordinates before merging.
+  - **The Coalition seat whited out between 25 and 38 s.** A bolt's impact callback read a shared scratch vector after
+    it had been reused, so the explosions went off at the camera's look point inside the cockpit.
+  - **One frame of Circuit 6 rendered black at 7.5 s.** The hull plating shader (`surfaceDetail.ts`) produced a NaN on
+    one face at that angle, and bloom spread the single bad pixel across the whole frame. The shader now guards its
+    normalisations and its screen-space derivatives.
+- **Tests:**
+  - `test/capitalDamage.test.ts`: every hull builds in every state with finite geometry and breaches on its surface.
+    Wrecks carry beacons and no fires; damaged ships carry fires and no beacons. Broken halves are torn at the cut,
+    wrecks have lost armour, and damage never shrinks with quality.
+  - `test/capitalShips.test.ts`: each family has its own silhouette. The Belt is unarmed and the Choir has no bridge or
+    windows. Neither appears in the historical battle.
+  - `test/capitalContinuity.test.ts`:
+    - the one-draw rule, for every hull, state, half and power;
+    - named and unnamed hulls;
+    - a wreck keeps the ship's bow and stern within 5 %;
+    - named wrecks are repeatable, and no present-day track holds the Cinder Crown;
+    - the battle lines are identical alive and dead;
+    - the exact clearance measure agrees with the sampled mesh, and `pushClear` clears.
+
+### Phase 3 numbers
+
+Medium quality, 1280×720, headless Chromium with SwiftShader, the same machine and method for both columns.
+
+- Each scene is frozen every 3 s from 1.5 s on a virtual clock.
+- Draw calls and triangles come from the renderer for one render of the frame. The render time is a second render,
+  timed with a pixel read.
+- Main (d302966) is in brackets.
+- The cut-scenes' white flash and fade are CSS, so a frozen frame can catch them partway; they are not in these
+  numbers.
+
+| Scene | Draw calls | Triangles | Render, median | Building the scene |
+| --- | --- | --- | --- | --- |
+| The opening | 137 to 266 | 97k to 149k | 130 ms | 406 ms |
+| Circuit 1 | 64 to 301 (72 to 303) | 12k to 72k (21k to 43k) | 121 ms (109) | 362 ms (340) |
+| Circuit 2 | 68 to 281 (47 to 293) | 59k to 96k (2k to 20k) | 221 ms (139) | 686 ms (169) |
+| Circuit 5 | 102 to 749 (116 to 791) | 65k to 105k (122k to 183k) | 113 ms (129) | 267 ms (331) |
+| Circuit 6 | 60 to 401 (60 to 404) | 11k to 48k (15k to 57k) | 101 ms (111) | 187 ms (179) |
+| Circuit 7 | 70 to 261 (63 to 261) | 4k to 53k (4k to 40k) | 98 ms (97) | 335 ms (204) |
+| Circuit 8 | 53 to 157 (50 to 177) | 20k to 59k (23k to 45k) | 103 ms (100) | 392 ms (182) |
+| Circuit 10 | 125 to 402 (124 to 406) | 126k to 251k (123k to 168k) | 158 ms (132) | 868 ms (225) |
+| The ending | 39 to 762 (39 to 725) | 4k to 897k (4k to 737k) | 165 ms (131) | 1506 ms (836) |
+| Field Support | 56 to 201 (68 to 217) | 37k to 130k (105k to 139k) | 96 ms (110) | 195 ms (86) |
+| Coalition seat | 55 to 160 (63 to 161) | 21k to 77k (48k to 93k) | 122 ms (144) | 101 ms (68) |
+| Thrask seat | 94 to 569 (101 to 584) | 8k to 235k (51k to 261k) | 140 ms (136) | 129 ms (88) |
+| Belt seat | 115 to 386 (115 to 409) | 14k to 89k (14k to 64k) | 134 ms (134) | 235 ms (156) |
+
+The opening was measured in Phase 2 (above); this harness's run on main did not include it.
+
+| Race start, medium | Starting the race | Draw calls | Triangles |
+| --- | --- | --- | --- |
+| Track 02, Titan's Fall | 855 to 895 ms (1061) | 452 (463) | 243k (150k) |
+| Track 03, Jadeheart Siege | 413 ms (366) | 524 (537) | 173k (139k) |
+| Track 05, Corvane Station | 296 ms (385) | 635 (677) | 163k (273k) |
+| Track 10, the Veil Heart | 625 ms (478) | 692 (730) | 242k (318k) |
+
+Every wreck group on those four tracks measures clear of the racing tube with no margin, and no run logged an error.
+Main's runs logged the ending's merge error.
+
+- **Costlier:**
+  - Circuit 2 draws about four times the triangles it did, and SwiftShader takes about 80 ms longer over its median
+    frame. Its wrecks were plain boxes and are now full hulls with their damage.
+  - Circuit 10 and the ending take 0.6 to 0.7 s longer to build, once, before the first frame: the whole dead
+    battle line is built with its damage.
+  - The ending's 897k-triangle peak is the union hall at 37.5 s, the audience restored by the merge fix, not a ship.
+  - Track 02 carries 93k more triangles in all, yet starts faster than main.
+  - Track 03 starts 50 ms slower. An earlier run of the same build measured 690 ms there; SwiftShader runs vary.
+- **Cheaper:** Circuit 5, Field Support, the seats and Tracks 05 and 10 draw fewer triangles and calls. The registry
+  merges each hull into one mesh per material and switches distant hulls to their far level of detail.
+- None of this was measured on a real GPU.
+
+### Not in Phase 3
+
+- **Track 07's burning titan** (`cinder.ts`) is still its own model. The course is built round it: its ribs are
+  collision, and the ribcage fork, the Crown Rings and the Molten Heart sit inside it. Moving it to the registry hull
+  means refitting that course. Until then it does not match the Circuit 7 scene's Cinder Crown, which is the registry
+  hull.
+- **The warships building at Halcyon Yards** (`halcyon.ts`: Track 09 and the Circuit 9 launch) still come from the
+  yard's own builder.
+- **Two hulls are built but not placed.** The Choir drone carrier and the Belt mining hauler are in the registry and
+  tested, but no scene uses them yet. No story scene so far calls for a Choir capital ship.
+- **Track 10's dead fleets** are registry wrecks, but they are laid out round the racing line, not ship for ship where
+  the Circuit 10 scene's `battleLines` puts them.
+- **Lengths vary** from scene to scene for framing. The Dauntless is 2.2 km in the registry and up to 2.8 km in a
+  close scene.
+- **A few hundred vertices have no normal:** the Coalition paint and the Thrask glow meshes have zero-length normals
+  on degenerate triangles from the hull kit. They are harmless now that the shader guards them; they can be cleaned up
+  in Phase 7.
 - Characters, racing ships, the mentors' rooms, the circuits and the menus: Phases 4 to 6.
