@@ -138,7 +138,7 @@ export const FACTIONS: FactionDef[] = [
       c7: {
         line: 'The Cinder Crown, pilot. My squadron flew escort for her at the Veil. The Admiralty told her crews\' families she was lost with all hands. She was towed here eight days later, empty, and somebody had already been aboard.',
         log: { id: 'coal-crown-manifest', circuit: 'c7', title: 'Crew Manifest · CSV Cinder Crown', source: 'Fleet personnel office, misfiled',
-          text: 'Complement: 4,120. Evacuated before the tow: 4,120, by fleet launches, under orders "not to discuss the vessel\'s condition". Official record: lost with all hands. Core bay: sealed by HDS field support at 02:40 on the night of the battle, one hour before the first shot. Nobody aboard was ever asked why a contractor sealed a warship\'s core bay.' } },
+          text: 'Complement: 4,120. Evacuated before the tow: 4,120, by fleet launches, under orders "not to discuss the vessel\'s condition". Official record: lost with all hands. Core bay: sealed by HDS field support at 02:40 on the night of the battle, three and a half hours before the first shot. Nobody aboard was ever asked why a contractor sealed a warship\'s core bay.' } },
       c8: {
         line: 'The Silent Choir. My wing. Thirty-nine of the forty fighters I flew with are parked in there, canopies shut, nobody in them. I was asleep in STARBREAK-2 when they fired. Fly through the ranks, pilot. Look in the cockpits. Then tell me a pilot pulled a trigger.',
         log: { id: 'coal-wing-roster', circuit: 'c8', title: 'Ready Room Board · 7th Fleet Interceptor Wing', source: 'Wiped from the flagship, recovered by the Court',

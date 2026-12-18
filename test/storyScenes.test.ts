@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD_SUPPORT, SEAT_SCENES, seatFor, type StoryScene } from '../src/data/storyScenes';
 import { ENDING_SCENE, HEAR_AT, HEAR_LEN } from '../src/data/circuitScenes';
-import { FACTIONS, endingCaptionsFor } from '../src/data/factions';
+import { FACTIONS, FACTION_LOGS, endingCaptionsFor } from '../src/data/factions';
+import { LOGS } from '../src/data/campaign';
+import { NARRATION } from '../src/data/narration';
 
 const wellFormed = (s: StoryScene) => {
   expect(s.captions.length).toBeGreaterThan(3);
@@ -47,6 +49,18 @@ describe('story scenes: Four Seats, Field Support, Who Hears It', () => {
     expect(text).toMatch(/02:40/);
     expect(text).toMatch(/Node 0-B/);
     expect(FIELD_SUPPORT.captions[FIELD_SUPPORT.captions.length - 1].text).toMatch(/HALCYON/);
+  });
+
+  it('the night of the talks keeps one clock: firmware 02:10, core bay sealed 02:40, first shot 06:11', () => {
+    const strings = (v: unknown): string[] =>
+      typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [];
+    const texts = [...LOGS, ...FACTION_LOGS].map(l => `${l.id}: ${l.text}`)
+      .concat(FIELD_SUPPORT.captions.map(c => c.text), strings(NARRATION));
+    // 02:40 to 06:11 is three and a half hours; nothing may call it "an hour"
+    for (const t of texts) expect(t).not.toMatch(/\b(an|one) hours? before (the first|a single) shot/i);
+    const gaps = texts.filter(t => /02:40/.test(t) && /hours? before the first shot/.test(t));
+    expect(gaps.map(t => t.split(':')[0]).sort()).toEqual(['coal-crown-manifest', 'forge-boss-tally']);
+    for (const t of gaps) expect(t).toMatch(/three and a half hours before the first shot/);
   });
 
   it('Who Hears It sits inside the ending, after K-7\'s note and before the lone flight; the ending is still last', () => {
