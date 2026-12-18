@@ -260,15 +260,16 @@ it: the hull and the plume close up cover far more pixels, and SwiftShader's cos
   - A far wreck on the inside of a lap cannot be pushed outward, because it only meets the other side of the track.
     `pushClearShortest` tries several directions and keeps the shortest move that clears.
   - The old capital-ship builder, `capitalShips.ts`, is removed.
-- **Three older bugs fixed along the way** (all also on main):
+- **Three older bugs fixed along the way** (the first two show in main's capture as well):
   - **The ending dropped parts of the union-hall audience.** `characters.ts` merged geometries with different
     attributes, `mergeGeometries` failed, and main's capture logs that error on every frame of the ending. Every part
     now gets normals and texture coordinates before merging.
   - **The Coalition seat whited out between 25 and 38 s.** A bolt's impact callback read a shared scratch vector after
     it had been reused, so the explosions went off at the camera's look point inside the cockpit.
-  - **One frame of Circuit 6 rendered black at 7.5 s.** The hull plating shader (`surfaceDetail.ts`) produced a NaN on
-    one face at that angle, and bloom spread the single bad pixel across the whole frame. The shader now guards its
-    normalisations and its screen-space derivatives.
+  - **The hull plating shader could produce a NaN** (`surfaceDetail.ts`), and bloom spreads a single bad pixel across
+    the whole frame. The flaw is on main, though no frame captured on main showed it. During this phase it blacked
+    out Circuit 6 at 7.5 s, where the new dreadnought fills the view. The shader now guards its normalisations and
+    its screen-space derivatives.
 - **Tests:**
   - `test/capitalDamage.test.ts`: every hull builds in every state with finite geometry and breaches on its surface.
     Wrecks carry beacons and no fires; damaged ships carry fires and no beacons. Broken halves are torn at the cut,
