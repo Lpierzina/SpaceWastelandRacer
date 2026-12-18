@@ -1071,6 +1071,25 @@ export class Race {
     }
   }
 
+  /**
+   * Multiplayer: fly here a ship that was flown elsewhere (a bot whose host left the race). It carries on from where it
+   * was last drawn: lap and position came over the network; the gate it is due at next, and the last one it passed
+   * (where a wreck respawns), are worked out from its progress.
+   */
+  adopt(sh: Ship) {
+    if (!sh.remote) return;
+    sh.remote = false;
+    const L = this.track.length, gates = this.track.gates;
+    sh.gateLap = Math.max(0, Math.floor(sh.progress / L));
+    let i = gates.findIndex(g => g.s > sh.progress - sh.gateLap * L);
+    if (i < 0) { i = 0; sh.gateLap++; }
+    sh.nextGate = i;
+    const pi = i > 0 ? i - 1 : gates.length - 1, plap = i > 0 ? sh.gateLap : sh.gateLap - 1;
+    if (plap >= 0) { const g = gates[pi]; sh.lastGateProgress = plap * L + g.s; sh.lastGateX = g.cx; sh.lastGateY = g.cy; }
+    sh.lapStart = this.time; sh.respawn = 0; sh.jammed = 0; sh.abilityT = 0; sh.vx = sh.vy = 0;
+    sh.boost = Math.max(sh.boost, 0.3);
+  }
+
   updateOrder() {
     this.order.sort((a, b) => {
       if (a.gone !== b.gone) return a.gone ? 1 : -1;

@@ -23,6 +23,8 @@ export class AiPilot {
   /** the Silent Choir: whether to sidestep the gun locked on us (decided once per shot), and whether to ride the carrier channel this lap */
   private dodge: { key: number; go: boolean } | null = null;
   private ride: { key: number; go: boolean } | null = null;
+  /** rubber-band to the player (off for bots in online races: there is no one player to keep close to) */
+  band = true;
   constructor(readonly ship: Ship, seed: number) { this.rand = rng(seed); }
 
   update(race: Race, dt: number): Controls {
@@ -123,7 +125,7 @@ export class AiPilot {
     // rubber band relative to the player (light touch)
     const p = race.ships.find(s => s.isPlayer);
     let band = 0;
-    if (p) { const gap = sh.progress - p.progress; band = gap < -350 ? 0.06 : gap > 450 ? -0.06 : 0; }
+    if (p && this.band) { const gap = sh.progress - p.progress; band = gap < -350 ? 0.06 : gap > 450 ? -0.06 : 0; }
     sh.aiSpeed = 0.88 + skill * 0.1 + band;
     return this.c;
   }

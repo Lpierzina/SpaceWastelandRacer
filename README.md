@@ -323,11 +323,14 @@ Rewards pay out once.
 
 - **Quick match** puts you in a public room with whoever is waiting. It starts by itself once two or more players are all ready.
 - **Create a room** gives you a four-character code to share. You pick the track and start the race once everyone is ready. Friends use **Join room** with the code.
+- **Bots (1.8.0).** The host can fill empty seats with up to 7 AI racers and pick how well they fly (**Bot skill**: Easy, Normal or Hard, as in single player). They are wasters from the campaign (Rivet, Lancer, Anvil, Lyre and others), each in their own people's ship, picked so the room gets a spread of ships. A bot gives its seat up whenever a player joins, and comes back when a player leaves. A host on their own can race the bots. Bots are marked BOT in the lobby and the results, and a win only counts in your online wins when you beat another player.
 - Pick your racer in the lobby. Every ship flies **stock** at the standard race speed (no Garage upgrades), so the race is decided by flying. Online races pay no credits and don't count for accomplishments; Multiplayer keeps your online races and wins.
 - Abilities work between players: K-7's **EMP** jams the players it reaches, Vex's **Tow Hook** catches them, Grokk's **Ram Charge** shoves them and Nyla's **Phase Dash** passes through them.
 - **Esc** opens a menu, but the race doesn't stop: your ship coasts until you're back. A player who drops out is taken off the grid.
 
 How it works: each game flies its own ship and sends its position 20 times a second. The server ([SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)) starts every race on one shared clock, relays the ships, effects and finishes, and settles the results. Other players' ships are drawn about a tenth of a second behind, blended between their last two positions, so they move smoothly. Bumps are worked out by each game for its own ship.
+
+The host's game flies the bots with the single-player AI (without its rubber band: online there is no one player for it to stay close to) and sends their positions along with its own ship, so everyone sees them like any other player. EMPs between players and bots go through the host's game. If the host leaves mid-race, the server makes another player host and that player's game takes the bots over from where they were (`Race.adopt` works out which gate each one is due at). Once every player has finished, bots still flying get 10 seconds to cross the line. This needs the server's protocol 2 (server 1.2.0); older games can still join a room with bots and see them as players.
 
 The game connects to `wss://spacewastersserver.shadw.app`. If a WebSocket can't get through (some hosts' edges block them), it switches to HTTP long-polling on the same server within a few seconds and stays on it for the rest of the visit. Polling keeps each player to about three requests a second (hosts limit requests per IP address: Shadw allows 100 per 10 seconds, shared by everyone on that address), so other ships are drawn about 0.7 s behind instead of 0.13 s. To use another server, set **Multiplayer › Server**, or open the game with `?server=ws://localhost:8080` (for a server running on your own computer: `node server.mjs` in the server repo).
 
@@ -401,7 +404,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.7.1:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.8.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits. The whole story is told by your people's mentor, with a debrief in the mentor's own place after each of circuits 1 to 9.
 - Pilots, ships and story characters built in 3D, with live previews in the menus, a pre-race intro, engines, banking and damage of each hull's own, Circuit 10 championship liveries, and faces that blink and talk in the story scenes.
@@ -410,7 +413,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 - A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
 - Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam).
-- Online multiplayer: quick match and private rooms of up to 8, with a lobby, a synchronised start, abilities between players, and results (server: [SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)).
+- Online multiplayer: quick match and private rooms of up to 8, with a lobby, bots for empty seats, a synchronised start, abilities between players, and results (server: [SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)).
 - Unit tests, including full AI races on every track.
 
 **Not yet tested on Steam itself:** the Steam calls are covered by tests against a stand-in Steam library, and the desktop build was run without Steam. They need a first run with a real App ID and the Steam client.

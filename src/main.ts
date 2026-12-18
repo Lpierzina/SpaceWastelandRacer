@@ -71,6 +71,8 @@ interface MpRace {
   race: number; startAt: number; me: string;
   ships: Map<string, Ship>; ids: Map<Ship, string>;
   remote: RemoteShips; lastSend: number; seq: number; finishSent: boolean;
+  /** the room's bots this game flies (as host), and those whose finish has been sent */
+  flown: Set<Ship>; botsDone: Set<Ship>;
 }
 
 type Mode = 'menu' | 'race' | 'paused' | 'results' | 'cutscene';
@@ -126,6 +128,7 @@ class App implements AppApi {
     this.mp.onRaceMsg = m => this.onMpRaceMsg(m);
     this.mp.onResults = m => this.onMpResults(m);
     this.mp.onRoom = () => {
+      this.adoptBots();
       if (this.mode !== 'menu') return;
       const at = this.screens.mp.showing;
       if (at === 'lobby' || (this.mp.room && (at === 'connecting' || at === 'menu'))) this.screens.mp.lobby();
@@ -370,21 +373,57 @@ class App implements AppApi {
     race.net = true;
     // online, every ship flies stock at the standard race speed, so nobody's garage decides the race
     const pace = RACE_SPEEDS[1].value, hull = this.track.def.hull;
-    const ships = new Map<string, Ship>(), ids = new Map<Ship, string>();
+    const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
+    // bots: the host's game flies them, at the skill the host picked; everyone else draws them like players
+    const host = m.room.host === me, level = m.room.botLevel ?? 'normal';
+    const ships = new Map<string, Ship>(), ids = new Map<Ship, string>(), flown = new Set<Ship>();
+    let people = 0, bots = 0;
     for (const id of m.grid) {
       const p = m.room.players.find(x => x.id === id); if (!p) continue;
-      const racer = netRacer(p, hull), st = shipStats(racer);
-      const sh = race.addShip(racer, { ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace }, id === me);
-      if (id === me) sh.assist = this.save.settings.steeringAssist; else sh.remote = true;
+      let sh: Ship;
+      if (p.bot) {
+        const racer = rivalAt(netRacer(p, hull), level);
+        sh = race.addShip(racer, paced(rivalStatsAt(shipStats(racer), level)), false);
+        if (host) flown.add(sh); else sh.remote = true;
+        bots++;
+      } else {
+        sh = race.addShip(netRacer(p, hull), paced(shipStats(netRacer(p, hull))), id === me);
+        if (id === me) sh.assist = this.save.settings.steeringAssist; else sh.remote = true;
+        people++;
+      }
       ships.set(id, sh); ids.set(sh, id);
     }
     race.countdown = Math.max(0, (m.startAt - this.mp.net.serverNow()) / 1000);
-    this.pilots = [];
-    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false };
+    this.pilots = [...flown].map((sh, i) => this.botPilot(sh, i));
+    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set() };
     this.mpMenu = false;
     this.screens.mp.showing = null;
     this.beginRace(race);
-    this.hud.toast(`ONLINE · ${m.grid.length} RACER${m.grid.length === 1 ? '' : 'S'}`, '#3ff0ff');
+    const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 'S'}`;
+    this.hud.toast(`ONLINE · ${n(people, 'PLAYER')}${bots ? ` · ${n(bots, 'BOT')}` : ''}`, '#3ff0ff');
+  }
+
+  /** a bot's brain: the single-player AI, without the rubber band (online there is no one player to keep close to) */
+  private botPilot(sh: Ship, i: number) {
+    const p = new AiPilot(sh, 211 + i * 31 + Math.floor(Math.random() * 1000));
+    p.band = false;
+    return p;
+  }
+
+  /** the host left mid-race and the server made us host: our game flies the room's bots from here on */
+  private adoptBots() {
+    const mr = this.mpRace, race = this.race, room = this.mp.room;
+    if (!mr || !race || !room || room.host !== mr.me || race.phase === 'done') return;
+    let n = 0;
+    for (const [sh, id] of mr.ids) {
+      if (!sh.remote || sh.gone || !room.players.some(p => p.id === id && p.bot)) continue;
+      race.adopt(sh);
+      mr.remote.forget(id); mr.flown.add(sh);
+      if (sh.finished) mr.botsDone.add(sh);
+      this.pilots.push(this.botPilot(sh, this.pilots.length));
+      n++;
+    }
+    if (n && this.mode === 'race') this.hud.toast(`YOU'RE HOST NOW · FLYING ${n} BOT${n === 1 ? '' : 'S'}`, '#9ffcff');
   }
 
   private onMpRaceMsg(m: Extract<ServerMsg, { t: 'states' | 'fx' | 'finished' | 'left' }>) {
@@ -392,10 +431,14 @@ class App implements AppApi {
     switch (m.t) {
       case 'states':
         if (m.race !== mr.race) return;
-        for (const s of m.p) if (s.id !== mr.me) mr.remote.push(s.id, m.s, s);
+        // our own ship, and bots we fly, are simulated here
+        for (const s of m.p) if (s.id !== mr.me && mr.ships.get(s.id)?.remote !== false) mr.remote.push(s.id, m.s, s);
         break;
       case 'fx': {
-        const from = mr.ships.get(m.from), player = mr.ships.get(mr.me);
+        const from = mr.ships.get(m.from);
+        // another player's EMP caught a bot we fly
+        if (m.to) { const bot = mr.ships.get(m.to); if (m.kind === 'emp' && bot && mr.flown.has(bot)) applyEmp(bot); break; }
+        const player = mr.ships.get(mr.me);
         if (m.kind === 'emp' && player && applyEmp(player)) { this.audio.jammed(); this.hud.toast(`JAMMED BY ${from?.racer.nick ?? 'A RIVAL'}`, '#6ad8ff'); this.buzz(0.4, 0.4, 200); }
         break;
       }
@@ -423,7 +466,8 @@ class App implements AppApi {
     const mr = this.mpRace, race = this.race;
     const mine = m.results.find(r => r.id === this.mp.me);
     if (mine) {
-      const n = this.save.net; n.races++; if (mine.place === 1 && m.results.length > 1) n.wins++; this.persist();
+      // a win counts when there was another player to beat (beating only bots is a race, not a win)
+      const n = this.save.net; n.races++; if (mine.place === 1 && m.results.some(r => !r.bot && r.id !== mine.id)) n.wins++; this.persist();
     }
     const show = () => { this.mode = 'results'; this.hud.el.style.display = 'none'; this.screens.mp.results(m.results, m.track, () => this.backToLobby()); };
     if (!mr || !race || mr.race !== m.race) { if (this.mode === 'menu') show(); return; }
@@ -442,13 +486,15 @@ class App implements AppApi {
     this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false);
   }
 
-  /** send our ship to the others (SEND_HZ a second) and say when we cross the line */
+  /** send our ship (and the bots we fly) to the others, SEND_HZ a second, and say when one crosses the line */
   private mpSend(player: Ship) {
     const mr = this.mpRace!; const now = performance.now();
     if (player.finished && !mr.finishSent) { mr.finishSent = true; this.mp.net.send({ t: 'finish', race: mr.race, time: player.finishTime }); }
+    for (const sh of mr.flown) if (sh.finished && !mr.botsDone.has(sh)) { mr.botsDone.add(sh); this.mp.net.send({ t: 'finish', race: mr.race, time: sh.finishTime, as: mr.ids.get(sh) }); }
     if (now - mr.lastSend < 1000 / SEND_HZ - 2) return;
     mr.lastSend = now;
-    this.mp.net.send({ t: 'state', race: mr.race, k: ++mr.seq, d: encodeState(player) });
+    const bots = [...mr.flown].filter(sh => !sh.gone).map(sh => ({ id: mr.ids.get(sh), d: encodeState(sh) }));
+    this.mp.net.send({ t: 'state', race: mr.race, k: ++mr.seq, d: encodeState(player), ...(bots.length ? { bots } : {}) });
   }
 
   resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate();
@@ -809,6 +855,12 @@ class App implements AppApi {
   /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {
     const player = race.ships.find(s => s.isPlayer)!, r = e.ship.racer;
+    // online: a bot we fly pulsed other players' ships; their own games jam them
+    const fm = this.mpRace;
+    if (fm && fm.flown.has(e.ship) && e.ability === 'empPulse' && e.victims?.length) {
+      const to = e.victims.filter(v => v.remote && !v.gone).map(v => fm.ids.get(v)!).filter(Boolean);
+      if (to.length) this.mp.net.send({ t: 'fx', kind: 'emp', to, as: fm.ids.get(e.ship) });
+    }
     if (e.ship.isPlayer) {
       // online: an EMP's victims are other players; their own games jam their ships
       const mr = this.mpRace;
