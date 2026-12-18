@@ -1,5 +1,5 @@
 import { NetClient } from './client';
-import { cleanName, serverUrl, type NetRoom, type ResultEntry, type ServerMsg } from './protocol';
+import { cleanName, serverUrl, type BotLevel, type NetRoom, type ResultEntry, type ServerMsg } from './protocol';
 import type { SaveData } from '../core/save';
 
 type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
@@ -66,6 +66,9 @@ export class MpSession {
   setName(name: string) { this.net.send({ t: 'set', name }); }
   setReady(ready: boolean) { this.net.send({ t: 'set', ready }); }
   setTrack(track: string) { this.net.send({ t: 'config', track }); }
+  /** host: how many bots fill the empty seats, and how well they fly */
+  setBots(bots: number) { this.net.send({ t: 'config', bots }); }
+  setBotLevel(botLevel: BotLevel) { this.net.send({ t: 'config', botLevel }); }
   start() { this.net.send({ t: 'start' }); }
 }
 

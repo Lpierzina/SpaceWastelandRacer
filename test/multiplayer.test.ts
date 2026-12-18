@@ -4,11 +4,12 @@ import { TRACK01 } from '../src/data/track01';
 import { Race, idleControls, type Controls } from '../src/game/race';
 import { RACERS, type RacerDef } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
-import { FLAG, DEFAULT_SERVER, INTERP_DELAY_MS, cleanName, encodeState, normalizeServer, serverUrl, type NetState } from '../src/net/protocol';
+import { FLAG, DEFAULT_SERVER, INTERP_DELAY_MS, PROTOCOL_VERSION, cleanName, encodeState, normalizeServer, serverUrl, type NetState } from '../src/net/protocol';
 import { RemoteShips, applyEmp } from '../src/net/remote';
 import { NetClient } from '../src/net/client';
 import { POLL_SPACING_MS, PollSocket, httpBase } from '../src/net/poll';
 import { MpSession } from '../src/net/session';
+import { AiPilot } from '../src/game/ai';
 import { defaultSave, migrate } from '../src/core/save';
 
 const track = new Track(TRACK01);
@@ -159,6 +160,69 @@ describe('an online race', () => {
   });
 });
 
+describe('bots online', () => {
+  it('fly without the rubber band (there is no one player to keep close to)', () => {
+    const { race, ships: [me] } = netRace('vex');
+    const bot = race.addShip(racer('grokk'), shipStats(racer('grokk')), false);
+    park(me, 3000); park(bot, 100);
+    const banded = new AiPilot(bot, 1); banded.update(race, 1 / 60);
+    const withBand = bot.aiSpeed;
+    const online = new AiPilot(bot, 1); online.band = false; online.update(race, 1 / 60);
+    expect(withBand - bot.aiSpeed).toBeCloseTo(0.06, 5);
+  });
+
+  it('a bot taken over from a host who left works out the gate it is due at, and the last one it passed', () => {
+    const L = track.length, g = track.gates;
+    const { race } = netRace('vex', 'grokk');
+    const bot = race.ships[1];
+    // on the grid: nothing passed yet, the respawn point stays the grid slot
+    bot.progress = -40; bot.remote = true; race.adopt(bot);
+    expect([bot.remote, bot.nextGate, bot.gateLap, bot.lastGateProgress]).toEqual([false, 0, 0, -40]);
+    // lap 2, just past gate 3
+    bot.remote = true; bot.progress = L + g[3].s + 5; race.adopt(bot);
+    expect([bot.nextGate, bot.gateLap, bot.lastGateProgress, bot.lastGateX, bot.lastGateY]).toEqual([4, 1, L + g[3].s, g[3].cx, g[3].cy]);
+    // past the lap's last gate: due at the first gate of the next lap
+    bot.remote = true; bot.progress = L + g[g.length - 1].s + 1; race.adopt(bot);
+    expect([bot.nextGate, bot.gateLap, bot.lastGateProgress]).toEqual([0, 2, L + g[g.length - 1].s]);
+    // short of lap 2's first gate: the last gate passed was lap 1's last
+    bot.remote = true; bot.progress = L + g[0].s - 1; race.adopt(bot);
+    expect([bot.nextGate, bot.gateLap, bot.lastGateProgress]).toEqual([0, 1, g[g.length - 1].s]);
+  });
+
+  it('a bot drawn from the host\'s snapshots, then taken over mid-race, keeps its laps and gates and finishes', () => {
+    // the host's game flies the bot; ours draws it, then takes it over on lap 2
+    const host = new Race(track, 3); host.net = true;
+    const hp = host.addShip(racer('vex'), shipStats(racer('vex')), true);
+    const hb = host.addShip(racer('nyla'), shipStats(racer('nyla')), false);
+    const hostPilot = new AiPilot(hb, 5); hostPilot.band = false;
+    const { race, ships: [, bot] } = netRace('vex', 'nyla');
+    host.countdown = 0.01;
+    const remote = new RemoteShips(), dt = 1 / 60;
+    let steps = 0;
+    while (hb.progress < track.length * 1.4 && steps < 60 * 300) {
+      host.step(dt, [idleControls(), hostPilot.update(host, dt)]); host.drainEvents();
+      remote.push('b1', host.time * 1000, { id: 'b1', k: steps, ...encodeState(hb) });
+      remote.apply(bot, 'b1', host.time * 1000);
+      race.step(dt, [idleControls(), idleControls()]); race.drainEvents();
+      steps++;
+    }
+    expect(bot.lap).toBe(1);
+    expect(hp.progress).toBeLessThan(0); // the host's own ship sat on the grid
+    race.adopt(bot);
+    const ours = new AiPilot(bot, 9); ours.band = false;
+    const missedBefore = bot.missedGates;
+    steps = 0;
+    while (!bot.finished && steps < 60 * 400) {
+      race.step(dt, [idleControls(), ours.update(race, dt)]); race.drainEvents();
+      steps++;
+    }
+    expect(bot.finished).toBe(true);
+    expect(bot.lap).toBe(3);
+    expect(bot.lapTimes).toHaveLength(2); // laps 2 and 3, flown here
+    expect(bot.missedGates - missedBefore).toBeLessThanOrEqual(2);
+  });
+});
+
 function park(sh: { progress: number; x: number; y: number; v: number; resetHeading(): void }, progress: number, x = 0, y = 0) {
   sh.progress = progress; sh.x = x; sh.y = y; sh.v = 0; sh.resetHeading();
 }
@@ -181,7 +245,7 @@ describe('the connection', () => {
     const c = new NetClient(() => ws, () => t);
     const p = c.connect('ws://x', 'Ana', 'nyla');
     ws.open();
-    expect(ws.sent[0]).toEqual({ t: 'hello', v: 1, name: 'Ana', racer: 'nyla' });
+    expect(ws.sent[0]).toEqual({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ana', racer: 'nyla' });
     ws.recv({ t: 'welcome', id: 'p7', name: 'Ana', v: 1, s: 50_000, tracks: [], racers: [], roomSize: 8 });
     await p;
     expect(c.id).toBe('p7');
@@ -235,6 +299,8 @@ describe('the connection', () => {
     expect(seen).toEqual(['room', 'start', 'states', 'results', 'error:host']);
     mp.setReady(true); mp.setTrack('track02'); mp.join('wxyz');
     expect(ws.sent.slice(-3)).toEqual([{ t: 'set', ready: true }, { t: 'config', track: 'track02' }, { t: 'join', code: 'wxyz' }]);
+    mp.setBots(3); mp.setBotLevel('hard');
+    expect(ws.sent.slice(-2)).toEqual([{ t: 'config', bots: 3 }, { t: 'config', botLevel: 'hard' }]);
     mp.disconnect();
   });
 });

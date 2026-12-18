@@ -634,6 +634,9 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .mp-p span { grid-column: 2; font-family: var(--mono); font-size: calc(var(--u) * 1.5); color: var(--dim); }
 .mp-p em { grid-column: 3; grid-row: 1 / 3; font-style: normal; font-family: var(--mono); font-size: calc(var(--u) * 1.5); letter-spacing: .14em; color: #8a7a9e; }
 .mp-p em.ok { color: #7dffb0; }
+.mp-p.bot { border-style: dashed; border-left-style: solid; }
+.mp-p.bot em { color: #9ffcff; }
+.mp-results b small { font-family: var(--mono); font-size: .55em; letter-spacing: .14em; color: #9ffcff; vertical-align: middle; }
 .mp-p.empty { display: block; text-align: center; font-family: var(--mono); font-size: calc(var(--u) * 1.5); color: rgba(185, 163, 214, .4); border-style: dashed; border-left-width: 2px; padding: calc(var(--u) * 1.1); }
 .mp-results { display: flex; flex-direction: column; gap: calc(var(--u) * .6); width: min(calc(var(--u) * 70), 94vw); }
 .mp-results > div { display: grid; grid-template-columns: calc(var(--u) * 5) 1fr auto auto; gap: calc(var(--u) * 2); align-items: baseline;

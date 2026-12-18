@@ -5,7 +5,8 @@ import { fmtTime } from './hud';
 import { shipImg } from './shipBits';
 import type { AppApi } from './screens';
 import type { MpSession } from '../net/session';
-import { DEFAULT_SERVER, SLOT_COLORS, cleanName, type ResultEntry } from '../net/protocol';
+import { BOT_MAX, DEFAULT_SERVER, SLOT_COLORS, cleanName, type BotLevel, type ResultEntry } from '../net/protocol';
+import { DIFFICULTIES } from '../game/difficulty';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -60,7 +61,7 @@ export class MpScreens {
     const items: Item[] = [
       name,
       button('Quick match', 'Race whoever is waiting. Starts when everyone is ready', () => go('quick')),
-      button('Create a room', 'Get a code to share with friends. You pick the track', () => go('create')),
+      button('Create a room', 'Get a code to share with friends. You pick the track, and bots for empty seats', () => go('create')),
       join,
       button('Join room', 'Enter the code a friend gave you, above', () => go('join')),
       server,
@@ -99,16 +100,17 @@ export class MpScreens {
     const el = h('div', 'screen solid mp');
     const top = h('div', 'mp-head');
     top.append(h('h2', '', room.public ? 'QUICK MATCH' : `ROOM <span class="mp-code">${room.code}</span>`),
-      h('div', 'tag', room.public ? 'Starts when everyone is ready' : 'Share the code · the host picks the track and starts'),
+      h('div', 'tag', room.public ? 'Starts when everyone is ready' : 'Share the code · the host picks the track and bots, and starts'),
       h('div', 'tag mp-track', `${track.label} · ${track.name} · ${track.laps} laps${track.hull ? ' · Iron Haulers only' : ''}`));
     el.append(top);
     const split = h('div', 'mp-split');
     const list = h('div', 'mp-players');
     list.innerHTML = room.players.map(p => {
       const r = racerById(p.racer);
-      return `<div class="mp-p${p.id === this.mp.me ? ' me' : ''}" style="--c:${SLOT_COLORS[p.slot % SLOT_COLORS.length]}">
+      const status = p.bot ? 'BOT' : p.id === room.host && !room.public ? 'HOST' : p.ready ? 'READY' : 'NOT READY';
+      return `<div class="mp-p${p.id === this.mp.me ? ' me' : ''}${p.bot ? ' bot' : ''}" style="--c:${SLOT_COLORS[p.slot % SLOT_COLORS.length]}">
         <img src="${shipImg(r.ship)}" alt=""><b>${esc(p.name)}${p.id === room.host ? ' <i title="host">★</i>' : ''}</b>
-        <span>${r.name} · ${r.abilityName}</span><em class="${p.ready || p.id === room.host && !room.public ? 'ok' : ''}">${p.id === room.host && !room.public ? 'HOST' : p.ready ? 'READY' : 'NOT READY'}</em></div>`;
+        <span>${r.name} · ${r.abilityName}</span><em class="${p.bot || p.ready || p.id === room.host && !room.public ? 'ok' : ''}">${status}</em></div>`;
     }).join('') + Array.from({ length: Math.max(0, 8 - room.players.length) }, () => '<div class="mp-p empty">open slot</div>').join('');
     const items: Item[] = [];
     const racerIdx = Math.max(0, RACERS.findIndex(r => r.id === (me?.racer ?? this.save.net.racer)));
@@ -123,11 +125,25 @@ export class MpScreens {
     const setTrack = (d: number) => this.mp.setTrack(cycle(TRACKS, tIdx, d).id);
     const trackRow = setRow('Track', track.name, host);
     items.push(host ? { el: trackRow, onLeft: () => setTrack(-1), onRight: () => setTrack(1), onConfirm: () => setTrack(1) } : { el: trackRow });
-    const others = room.players.filter(p => p.id !== room.host);
+    // bots: the host asks for some; they fill the empty seats and give them up to players who join
+    const want = room.bots ?? 0, level: BotLevel = room.botLevel ?? 'normal', inRoom = room.players.filter(p => p.bot).length;
+    const levelName = (l: BotLevel) => { const d = DIFFICULTIES.find(x => x.id === l)!; return d.label[0] + d.label.slice(1).toLowerCase(); };
+    if (host) {
+      const setBots = (d: number) => this.mp.setBots(Math.max(0, Math.min(BOT_MAX, want + d)));
+      const botsRow = setRow('Bots', want ? `${want}${inRoom < want ? ` · room for ${inRoom}` : ''}` : 'None', true);
+      items.push({ el: botsRow, onLeft: () => setBots(-1), onRight: () => setBots(1), onConfirm: () => this.mp.setBots(want >= BOT_MAX ? 0 : want + 1) });
+      if (want) {
+        const li = Math.max(0, DIFFICULTIES.findIndex(d => d.id === level));
+        const setLevel = (d: number) => this.mp.setBotLevel(cycle(DIFFICULTIES, li, d).id);
+        const levelRow = setRow('Bot skill', levelName(level), true);
+        items.push({ el: levelRow, onLeft: () => setLevel(-1), onRight: () => setLevel(1), onConfirm: () => setLevel(1) });
+      }
+    } else items.push({ el: setRow('Bots', inRoom ? `${inRoom} · ${levelName(level)}` : 'None', false) });
+    const others = room.players.filter(p => p.id !== room.host && !p.bot);
     if (!host || room.public) items.push(button(me?.ready ? 'Ready ✓' : 'Ready?', me?.ready ? 'Waiting for the others' : 'Say you\'re set to race', () => this.mp.setReady(!me?.ready)));
     if (host) {
       const waiting = others.filter(p => !p.ready).length;
-      items.push(button('Start race', waiting ? `Waiting for ${waiting} to be ready` : others.length ? 'Everyone is ready' : 'Race on your own, or wait for others to join', () => this.mp.start(), waiting > 0));
+      items.push(button('Start race', waiting ? `Waiting for ${waiting} to be ready` : others.length ? 'Everyone is ready' : inRoom ? 'Race the bots, or wait for others to join' : 'Race on your own, or wait for others to join', () => this.mp.start(), waiting > 0));
     }
     items.push(button('Leave room', '', () => this.leave()));
     const menu = h('div', 'menu'); items.forEach(i => menu.append(i.el));
@@ -150,7 +166,7 @@ export class MpScreens {
     const table = h('div', 'mp-results');
     const slot = (id: string) => room?.players.find(p => p.id === id)?.slot ?? 7;
     table.innerHTML = list.map(r => `<div class="${r.id === me ? 'me' : ''}" style="--c:${SLOT_COLORS[slot(r.id) % SLOT_COLORS.length]}">
-      <span>${r.place}</span><b>${esc(r.name)}</b><i>${racerById(r.racer).name}</i><em>${r.time === null ? 'DNF' : fmtTime(r.time)}</em></div>`).join('');
+      <span>${r.place}</span><b>${esc(r.name)}${r.bot ? ' <small>BOT</small>' : ''}</b><i>${racerById(r.racer).name}</i><em>${r.time === null ? 'DNF' : fmtTime(r.time)}</em></div>`).join('');
     const back = button('Back to lobby', room ? `Room ${room.public ? '(quick match)' : room.code}` : '', onBack);
     const leave = button('Leave room', '', () => { onBack(); this.leave(); });
     const menu = h('div', 'menu menu-row'); menu.append(back.el, leave.el);
