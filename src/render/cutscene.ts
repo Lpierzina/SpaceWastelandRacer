@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Ambience } from '../core/audio';
-import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry, shipMaterials } from './battle';
-import { capitalMaterials, coalitionCapital, detailTitanHalf, thraskCapital, type CapitalShip } from './capitalShips';
-import { titanHalf, type WreckMaterials } from './titans';
+import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry } from './battle';
+import type { CapitalShip } from './capitalShips';
+import { buildCapital, familyMaterials } from './capitalRegistry';
 import { buildShip, type ShipModel } from './shipMesh';
 import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
@@ -94,12 +94,14 @@ export class Cutscene implements CutscenePlayer {
     this.flak = new Particles(low ? 700 : 1800, glow, true, 0.8);
     for (const b of [...this.bolts, ...this.small]) this.scene.add(b.mesh);
     this.scene.add(this.blasts.group, this.smoke.points, this.fire.points, this.flak.points);
-    // two battle lines, broadside to broadside, both steaming along +X
-    const mats = FACTIONS.map((f, i) => capitalMaterials(f, 300 + i * 17));
+    // two battle lines, broadside to broadside, both steaming along +X (ships from the capital-ship registry);
+    // the Unbroken Oath, Admiral Tuvak's flagship, holds the centre of the Hegemony line
+    const fam = [familyMaterials('coalition'), familyMaterials('thrask')];
     for (let f = 0; f < 2; f++) for (let i = 0; i < 5; i++) {
       if (f === 0 && i === 2) continue; // the Dauntless holds the centre of the Coalition line
-      const len = f ? 750 + rand() * 600 : 650 + rand() * 650;
-      const ship = f ? thraskCapital(len, FACTIONS[1], mats[1], glow, rand, low) : coalitionCapital(len, FACTIONS[0], mats[0], glow, rand, low);
+      const oath = f === 1 && i === 2;
+      const len = oath ? 1500 : f ? 750 + rand() * 600 : 650 + rand() * 650;
+      const ship = buildCapital(f ? (oath ? 'thrask.unbroken-oath' : 'thrask.dreadnought') : 'coalition.cruiser', { glow, rand, quality, length: len, materials: fam[f] });
       const group = ship.group;
       group.position.set((i - 2) * 1700 + (rand() - 0.5) * 500, (rand() - 0.5) * 700, f ? 1500 + rand() * 500 : -1600 - rand() * 500);
       group.rotation.x = (rand() - 0.5) * 0.12;
@@ -107,15 +109,14 @@ export class Cutscene implements CutscenePlayer {
       this.caps.push({ group, faction: f, len, turrets: ship.turrets, next: rand(), salvo: 1 + rand() * 3, lights: ship.lights });
       for (const p of ship.pd) this.flakSrc.push({ obj: group, p, faction: f });
     }
-    // CSV Dauntless: two titan halves back to back; the cut faces and fires inside stay hidden until it breaks
-    const dm = shipMaterials(FACTIONS[0], 911);
-    const wm: WreckMaterials = { hull: dm.hull, plate: dm.dark, dark: dm.dark, burn: new THREE.MeshBasicMaterial({ color: 0xff7a30 }) };
-    this.bow = titanHalf(1100, 300, 'bow', wm, glow, rand); this.stern = titanHalf(1100, 300, 'engines', wm, glow, rand);
-    this.stern.rotation.y = Math.PI;
-    const dmc = capitalMaterials(FACTIONS[0], 911);
-    for (const [half, end] of [[this.bow, 'bow'], [this.stern, 'engines']] as const) for (const p of detailTitanHalf(half, 1100, 300, end, dmc, glow, rand, low)) this.flakSrc.push({ obj: half, p, faction: 0 });
+    // CSV Dauntless: built as two halves that meet at x = 0; the burning cut faces stay hidden inside her until she breaks
+    const half = (h: 'bow' | 'stern') => buildCapital('coalition.dauntless', { glow, rand, quality, state: 'wrecked', half: h, materials: fam[0] });
+    const bow = half('bow'), stern = half('stern');
+    this.bow = bow.group; this.stern = stern.group;
+    for (const h of [bow, stern]) for (const p of h.pd) this.flakSrc.push({ obj: h.group, p, faction: 0 });
     this.dauntless.add(this.bow, this.stern); this.dauntless.position.set(0, -60, -1050); this.scene.add(this.dauntless);
-    this.caps.push({ group: this.dauntless, faction: 0, len: 2200, turrets: [V(500, 220, 0), V(-300, 220, 0), V(900, 200, 0), V(-800, 200, 0)], next: 0.5, salvo: 99, lights: [] });
+    this.caps.push({ group: this.dauntless, faction: 0, len: 2200, turrets: [...bow.turrets, ...stern.turrets], next: 0.5, salvo: 99, lights: [...bow.lights, ...stern.lights] });
+    const debrisMat = fam[0].mats.panel;
     // the bomb
     this.torpHead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xd8f0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     this.torpHead.visible = false; this.scene.add(this.torpHead);
@@ -143,7 +144,7 @@ export class Cutscene implements CutscenePlayer {
         w: V(0.25 + rand() * 0.35, 0.3 + rand() * 0.4, 0.25 + rand() * 0.35), ph: V(rand() * 6, rand() * 6, rand() * 6), next: rand() * 2, pos: slot.clone(), prev: slot.clone() });
     }
     // drifting debris thrown out when the Dauntless breaks
-    this.chunks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), wm.plate, low ? 30 : 60);
+    this.chunks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), debrisMat, low ? 30 : 60);
     this.chunks.count = 0; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
     // STARBREAK-2 (Nyla's interceptor, K-7 aboard) and her escape pod
     this.nyla = buildShip('phantom', glow, env); this.scene.add(this.nyla.group);
@@ -224,7 +225,7 @@ export class Cutscene implements CutscenePlayer {
       if ((this.fx.smokeT -= dt) <= 0) {
         this.fx.smokeT = 0.05;
         for (const half of [this.bow, this.stern]) {
-          _v.set(4 + rand() * 20, (rand() - 0.5) * 150, (rand() - 0.5) * 240).applyMatrix4(half.matrixWorld); // the broken end is at local x = 0
+          _v.set((half === this.bow ? 1 : -1) * (4 + rand() * 20), (rand() - 0.5) * 150, (rand() - 0.5) * 240).applyMatrix4(half.matrixWorld); // the broken ends meet at local x = 0
           this.smoke.emit(_v, 26 + rand() * 30, SMOKE, t, 3 + rand() * 3);
           if (rand() < 0.6) this.fire.emit(_v, 14 + rand() * 18, FIRE, t, 0.5 + rand() * 0.4);
         }
