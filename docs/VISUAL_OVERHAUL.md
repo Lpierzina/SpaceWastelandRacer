@@ -101,16 +101,36 @@ triangles are the portable numbers. Draw calls include the post-processing passe
   frame rib standing proud round each gap; a squat citadel instead of a tower; two great amber engines and a third
   above. Iron, bronze and red.
 - **The opening** (`cutscene.ts`) now builds both battle lines and the Dauntless from the registry, with the
-  Unbroken Oath at the centre of the Hegemony line. The shots, timings, captions, narration and skip are unchanged.
+  Unbroken Oath at the centre of the Hegemony line. The timings, captions, narration and skip are unchanged. One
+  shot is new: from 19.7 to 21.4 s, where the narration is silent in every people's telling, the camera rides with
+  the torpedo from the Oath's bow, then cuts back to the wide shot for the hit.
+- **Nyla's escape pod** (`render/escapePod.ts`) replaces a plain capsule: a ten-sided armoured Coalition lifeboat in
+  white ceramic with steel-blue collars, a rescue-orange band, a dark heat shield on the nose, a lit viewport each
+  side, *SB-2* on its flanks, four stabiliser fins, attitude thrusters, a beacon mast and a strobe. Its ejection
+  motor burns for about a second and a half and gutters out; it flies nose first, rolling slowly, and the thrusters
+  puff to steady it.
+- **The Thrask heavy torpedo** (`render/torpedo.ts`) replaces a glowing dot, built like the ships that fire it: a
+  broad armoured warhead with a bronze ram, bronze bands and a red crest, its payload glowing white-blue through the
+  seams; three armoured segments with amber coolant rings and pipe runs showing between them; four cruciform fins;
+  one great amber engine flanked by two small ones. It flies nose first along its curve. Point-defence flak chases
+  it and falls behind. The shot's camera checks each side of the torpedo against every hull at launch, because the
+  fleets are laid out at random and a fixed camera can end up inside the next ship in the line.
 - **Tests** (`test/capitalShips.test.ts`): every hull builds at every quality with finite geometry at about its
   stated length, with attachment points and collision; lower quality never costs more triangles; the Dauntless
   halves meet at the cut with burning faces; the Thrask bow is more than 1.3 times as wide as its body while the
-  Coalition prow narrows; the Ashfall Belt is never marked as historical.
+  Coalition prow narrows; the Ashfall Belt is never marked as historical. `test/podTorpedo.test.ts`: the pod and
+  the torpedo build with finite geometry (the plumes' fade colours included: a NaN there blacks out the bloom), at
+  their stated lengths; the pod's motor burns and goes out and its beacon blinks; the torpedo's warhead is more than
+  1.3 times as wide as its body, and its engine glow grows with distance so it still reads across the battle.
 
 ### Phase 2 numbers
 
 Same machine, same method and the same nine frames as the baseline, taken after the change. The baseline is in
 brackets.
+
+The scene kept playing while each of these frames was captured, so each landed about 0.8 to 0.9 s after its label
+(measured at medium and high). The baseline was captured the same way, so before and after still compare like for
+like. The escape-pod and torpedo numbers further down freeze the scene, so they land on their exact times.
 
 | Opening battle | Low (1280×720) | Medium (1280×720) | High (2560×1440) |
 | --- | --- | --- | --- |
@@ -144,6 +164,23 @@ One ship alone, seen from the quarter, as draw calls / triangles:
 The new hulls carry more triangles each but fewer draw calls, because each is merged into one mesh per material. In
 the battle the totals still fell at medium and high. Distant hulls there switch to their far level of detail; how
 much of the drop that accounts for was not measured separately.
+
+### Escape pod and torpedo numbers
+
+High quality (2560×1440), the scene frozen at each time, before and after the pod and torpedo:
+
+| Time | Before | After |
+| --- | --- | --- |
+| 17.5 s, the pod launches | 169 calls, 114k triangles, 337 ms | 181 calls, 116k triangles, 422 ms |
+| 18.3 s, the pod's motor | 145 calls, 111k triangles, 354 ms | 147 calls, 102k triangles, 419 ms |
+| 19.3 s, the pod | 154 calls, 111k triangles, 332 ms | 153 calls, 113k triangles, 355 ms |
+| 19.8 to 21.3 s, the torpedo shot (new) | 236 to 238 calls, 109k triangles, 353 to 435 ms (the wide shot) | 91 to 169 calls, 71k to 119k triangles, 441 to 610 ms |
+| 21.6 s, wide | 197 calls, 106k triangles, 359 ms | 229 calls, 110k triangles, 362 ms |
+| 22.3 s, the hit | 211 calls, 111k triangles, 396 ms | 215 calls, 113k triangles, 473 ms |
+| Building the scene, then the first frame | 374 + 321 ms | 430 + 381 ms |
+
+The torpedo shot draws fewer calls and triangles than the wide shot it replaces, but SwiftShader takes longer over
+it: the hull and the plume close up cover far more pixels, and SwiftShader's cost is per pixel.
 
 ### Not in Phase 2
 

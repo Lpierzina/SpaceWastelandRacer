@@ -4,6 +4,8 @@ import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry } from './battle';
 import type { CapitalShip } from './capitalShips';
 import { buildCapital, familyMaterials } from './capitalRegistry';
 import { buildShip, type ShipModel } from './shipMesh';
+import { buildEscapePod, type EscapePod } from './escapePod';
+import { buildThraskTorpedo, type Torpedo } from './torpedo';
 import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
@@ -22,8 +24,10 @@ import { CUTSCENE_LENGTH } from '../data/cutsceneScript';
 const T_VOLLEY = 8.8, T_HIT = 16.3, T_EJECT = 17.0, T_BREAK = 22.2;
 /** the Thrask torpedo (the bomb) launches here and detonates against the Dauntless at T_BREAK */
 const T_TORP = 19.7;
+/** the camera rides with the torpedo until here (narration is silent from 19.4 s to 22.6 s), then cuts wide for the hit */
+const T_TORP_SHOT = 21.4;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
-const _s = new THREE.Vector3(), _e = new THREE.Euler();
+const _s = new THREE.Vector3(), _e = new THREE.Euler(), _t = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3) => out.copy(a).lerp(b, k);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -69,7 +73,7 @@ export class Cutscene implements CutscenePlayer {
   private fighterMeshes: THREE.InstancedMesh[];
   private bow: THREE.Group; private stern: THREE.Group; private dauntless = new THREE.Group();
   private chunks: THREE.InstancedMesh; private chunkState: { p: THREE.Vector3; v: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; s: number }[] = [];
-  private nyla: ShipModel; private pod: THREE.Group; private podLight: THREE.Sprite;
+  private nyla: ShipModel; private pod: EscapePod;
   private nylaPos = new THREE.Vector3(); private podPos = new THREE.Vector3();
   private shake = 0; private broke = false; private hit = false;
   private fx = { nextChain: T_BREAK - 2, smokeT: 0, flakT: 0 };
@@ -77,7 +81,9 @@ export class Cutscene implements CutscenePlayer {
   private flak: Particles; private flakSrc: FlakSource[] = []; private missiles: Missile[] = [];
   /** the bomb: a Thrask heavy torpedo, then a nuclear flash, a plasma bubble and two shockwave rings */
   private torp = { p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(), pos: new THREE.Vector3(), launched: false };
-  private torpHead: THREE.Sprite;
+  private torpedo: Torpedo; private torpDir = new THREE.Vector3(1, 0, 0);
+  /** which side of the torpedo its shot rides on (picked at launch to stay clear of every ship) */
+  private torpCam = { side: 1, up: 1 };
   private nuke: { core: THREE.Sprite; bubble: THREE.Mesh; ring: THREE.Mesh; wave: THREE.Mesh; light: THREE.PointLight };
 
   constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high') {
@@ -118,8 +124,8 @@ export class Cutscene implements CutscenePlayer {
     this.caps.push({ group: this.dauntless, faction: 0, len: 2200, turrets: [...bow.turrets, ...stern.turrets], next: 0.5, salvo: 99, lights: [...bow.lights, ...stern.lights] });
     const debrisMat = fam[0].mats.panel;
     // the bomb
-    this.torpHead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xd8f0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    this.torpHead.visible = false; this.scene.add(this.torpHead);
+    this.torpedo = buildThraskTorpedo(fam[1].mats, glow);
+    this.torpedo.group.visible = false; this.scene.add(this.torpedo.group);
     const add = (o: THREE.Object3D) => { o.visible = false; this.scene.add(o); return o; };
     const glowMat = (c: number) => new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
     this.nuke = {
@@ -148,11 +154,7 @@ export class Cutscene implements CutscenePlayer {
     this.chunks.count = 0; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
     // STARBREAK-2 (Nyla's interceptor, K-7 aboard) and her escape pod
     this.nyla = buildShip('phantom', glow, env); this.scene.add(this.nyla.group);
-    this.pod = new THREE.Group();
-    const podBody = new THREE.Mesh(new THREE.CapsuleGeometry(1.6, 2.8, 4, 12), new THREE.MeshStandardMaterial({ color: 0xe8e0f0, metalness: 0.4, roughness: 0.4, emissive: 0x402030, emissiveIntensity: 0.4 }));
-    podBody.rotation.z = Math.PI / 2; this.pod.add(podBody);
-    this.podLight = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff3050, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.podLight.scale.setScalar(9); this.podLight.position.y = 1.8; this.pod.add(this.podLight); this.pod.visible = false; this.scene.add(this.pod);
+    this.pod = buildEscapePod(glow, env); this.pod.group.visible = false; this.scene.add(this.pod.group);
     this.camera.position.set(-1800, 900, -3600); this.camera.lookAt(0, 0, 0);
   }
 
@@ -251,7 +253,8 @@ export class Cutscene implements CutscenePlayer {
     if (!src || (src.faction === 1 && rand() < 0.6)) return; // the Coalition line throws up most of the flak
     const from = src.p.clone().applyMatrix4(src.obj.matrixWorld), out = src.faction ? -1 : 1;
     const p = _w.set(from.x + (rand() - 0.5) * 600, from.y + (rand() - 0.2) * 450, from.z + out * (160 + rand() * 700));
-    if (this.torp.launched && rand() < 0.5) p.copy(this.torp.pos).add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(260));
+    // point defence trying for the torpedo: the bursts lag behind it, never quite catching it
+    if (this.torp.launched && rand() < 0.4) p.copy(this.torp.pos).addScaledVector(this.torpDir, -90 - rand() * 520).add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize().multiplyScalar(90 + rand() * 260));
     this.flak.emit(p, 50 + rand() * 55, src.faction ? FLAK_RED : FLAK, t, 0.25 + rand() * 0.25);
     this.flak.emit(p, 18 + rand() * 12, FLAK_CORE, t, 0.12);
     this.smoke.emit(p, 12 + rand() * 10, FLAK_SMOKE, t, 1.3 + rand() * 1.1);
@@ -292,15 +295,63 @@ export class Cutscene implements CutscenePlayer {
       flag.group.localToWorld(T.p0.set(flag.len * 0.5, 0, 0));
       T.p2.copy(this.dauntless.position).add(_a.set(40, 60, 120));
       T.p1.copy(T.p0).lerp(T.p2, 0.45).add(_a.set(700, 1100, -300));
-      T.launched = true; this.torpHead.visible = true; this.blasts.flash(T.p0, 0xd8f0ff, 160, 0.4);
+      T.launched = true; this.torpedo.group.visible = true; this.blasts.flash(T.p0, 0xffd8a0, 70, 0.3);
+      this.pickTorpCam();
     }
     if (!T.launched) return;
-    const k = Math.min(1, (t - T_TORP) / (T_BREAK - T_TORP)), e = k * k * (0.4 + 0.6 * k), u = 1 - e;
-    T.pos.set(0, 0, 0).addScaledVector(T.p0, u * u).addScaledVector(T.p1, 2 * u * e).addScaledVector(T.p2, e * e);
-    this.torpHead.position.copy(T.pos); this.torpHead.scale.setScalar(150 + Math.sin(t * 40) * 30);
-    for (let i = 0; i < 3; i++) this.smoke.emit(_v.copy(T.pos).add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(18)), 26 + rand() * 14, TRAIL, t, 2.8 + rand());
-    this.fire.emit(T.pos, 60, TORP, t, 0.16); this.flak.emit(T.pos, 40, FLAK_CORE, t, 0.25);
-    if (t >= T_BREAK) { T.launched = false; this.torpHead.visible = false; }
+    // along its curve, nose on the tangent, rolling slowly on its fins
+    const d = this.torpDir;
+    this.torpAt(Math.min(1, (t - T_TORP) / (T_BREAK - T_TORP)), T.pos, d);
+    const g = this.torpedo.group, len = this.torpedo.length;
+    g.position.copy(T.pos); g.quaternion.setFromUnitVectors(_v.set(1, 0, 0), d).multiply(_q.setFromAxisAngle(_v, (t - T_TORP) * 0.9));
+    this.torpedo.update(t, T.pos.distanceTo(this.camera.position));
+    // its smoke trail and engine fire, from the stern
+    const stern = _w.copy(T.pos).addScaledVector(d, -0.55 * len);
+    for (let i = 0; i < 3; i++) this.smoke.emit(_v.copy(stern).addScaledVector(d, -rand() * 40).add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(14)), 22 + rand() * 16, TRAIL, t, 2.8 + rand());
+    this.fire.emit(stern, 10, TORP, t, 0.1);
+    if (t >= T_BREAK) { T.launched = false; g.visible = false; }
+  }
+
+  /** the torpedo at fraction k of its flight (0 at launch, 1 at the hit): position and heading */
+  private torpAt(k: number, pos: THREE.Vector3, dir: THREE.Vector3) {
+    const T = this.torp, e = k * k * (0.4 + 0.6 * k), u = 1 - e;
+    pos.set(0, 0, 0).addScaledVector(T.p0, u * u).addScaledVector(T.p1, 2 * u * e).addScaledVector(T.p2, e * e);
+    dir.copy(T.p1).sub(T.p0).multiplyScalar(2 * u).addScaledVector(_t.copy(T.p2).sub(T.p1), 2 * e);
+    if (dir.lengthSq() > 1e-6) dir.normalize(); else dir.set(1, 0, 0);
+  }
+
+  /**
+   * The torpedo shot's camera: out ahead of it in the open space between the lines, to one side (side ±1) and above or
+   * below (up), looking back at it with the Oath behind; as s goes 0 -> 1 the torpedo overtakes it into profile.
+   */
+  private torpCamAt(pos: THREE.Vector3, dir: THREE.Vector3, s: number, out: THREE.Vector3, side = this.torpCam.side, up = this.torpCam.up) {
+    const len = this.torpedo.length;
+    _t.crossVectors(dir, UP).normalize();
+    return out.copy(pos).addScaledVector(dir, (1.9 - 2.3 * s) * len).addScaledVector(_t, side * (1.5 - 0.25 * s) * len).addScaledVector(UP, up * (0.5 - 0.15 * s) * len);
+  }
+
+  /**
+   * The fleets are laid out at random, so a fixed camera can end up inside the next ship in the line. At launch, try
+   * each side of the torpedo over the whole shot and keep the first that stays well clear of every hull (or the
+   * clearest, if none does). Each hull is taken as a box round its length.
+   */
+  private pickTorpCam() {
+    const p = new THREE.Vector3(), d = new THREE.Vector3(), c = new THREE.Vector3(), l = new THREE.Vector3();
+    let best = -Infinity;
+    for (const [side, up] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 2.5], [-1, 2.5]]) {
+      let clear = Infinity;
+      for (let i = 0; i <= 10; i++) {
+        const s = i / 10, t = T_TORP + s * (T_TORP_SHOT - T_TORP);
+        this.torpAt((t - T_TORP) / (T_BREAK - T_TORP), p, d);
+        this.torpCamAt(p, d, smooth(s), c, side, up);
+        for (const cap of this.caps) {
+          cap.group.worldToLocal(l.copy(c));
+          clear = Math.min(clear, Math.max(Math.abs(l.x) - cap.len * 0.56, Math.abs(l.y) - cap.len * 0.14, Math.abs(l.z) - cap.len * 0.15));
+        }
+      }
+      const score = Math.min(clear, 150); // anything this clear will do: keep the earlier (preferred) framing
+      if (score > best) { best = score; this.torpCam = { side, up }; }
+    }
   }
 
   /** nuclear detonation against the Dauntless: blinding core, plasma bubble, shockwave rings, a light that floods the fleets */
@@ -383,14 +434,17 @@ export class Cutscene implements CutscenePlayer {
       if (rand() < 0.5) this.smoke.emit(_v.copy(this.nylaPos).add(V(-6, 0, 0)), 1.6 + rand() * 1.4, SMOKE, t, 1.4);
       if (rand() < 0.4) this.fire.emit(_v.copy(this.nylaPos), 1.2 + rand(), FIRE, t, 0.25);
     }
-    // the pod: up and away, its beacon blinking
-    this.pod.visible = t >= T_EJECT;
+    // the pod: its motor fires it up and away, nose first, rolling slowly; then the beacon and the thrusters
+    this.pod.group.visible = t >= T_EJECT;
     if (t >= T_EJECT) {
-      const k = t - T_EJECT;
+      const k = t - T_EJECT, vx = Math.max(25, 70 - k * 30);
       if (k < dt * 1.5) { this.podPos.copy(this.nylaPos).add(V(0, 2, 0)); this.blasts.flash(this.podPos, 0xffffff, 14, 0.2); }
-      this.podPos.x += dt * Math.max(25, 70 - k * 30); this.podPos.y += dt * 16; this.podPos.z -= dt * 6;
-      this.pod.position.copy(this.podPos); this.pod.rotation.z += dt * 0.8;
-      this.podLight.material.opacity = Math.sin(k * 12) > 0 ? 1 : 0.15;
+      this.podPos.x += dt * vx; this.podPos.y += dt * 16; this.podPos.z -= dt * 6;
+      const g = this.pod.group, wob = Math.exp(-k * 1.5) * 0.25;
+      g.position.copy(this.podPos);
+      g.quaternion.setFromUnitVectors(_v.set(1, 0, 0), _a.set(vx, 16, -6).normalize())
+        .multiply(_q.setFromEuler(_e.set(k * 0.7, Math.sin(k * 5) * wob, Math.cos(k * 4) * wob)));
+      this.pod.update(k);
     }
   }
 
@@ -403,12 +457,15 @@ export class Cutscene implements CutscenePlayer {
       const k = smooth((t - 5) / 4.6); lerpV(V(-2400, 900, -3300), V(-1300, 700, -2900), k, cam.position); look.set(200 + k * 200, 0, -300);
     } else if (t < 14) { // the battle erupts: a slow orbit between the lines
       const k = (t - 9.6) / 4.4, a = -2.7 + k * 0.9; cam.position.set(Math.cos(a) * 2300, 520 - k * 160, Math.sin(a) * 650); look.set(0, 0, -100);
-    } else if (t < 19.6) { // STARBREAK-2: chase her, then stay with the pod as the interceptor tumbles away with K-7
+    } else if (t < T_TORP) { // STARBREAK-2: chase her, then stay with the pod as the interceptor tumbles away with K-7
       const u = Math.min(t, T_EJECT) - 13;
       cam.position.set(-900 + u * 140 - 34, 380 + 9, -300 - 20);
-      if (t > T_EJECT) { const k = smooth((t - T_EJECT) / 1.4); _w.copy(this.podPos).add(_v.set(-26, 5, -22)); cam.position.lerp(_w, k); }
+      if (t > T_EJECT) { const k = smooth((t - T_EJECT) / 1.4); _w.copy(this.podPos).add(_v.set(-10, 4, -19)); cam.position.lerp(_w, k); }
       const k = smooth((t - T_EJECT) / 1.0);
       look.copy(this.nylaPos).add(_v.set(20, 0, 0)).lerp(this.podPos, t > T_EJECT ? k * 0.75 : 0);
+    } else if (t < T_TORP_SHOT) { // the bomb: alongside the Thrask torpedo as it leaves the Oath's bow and turns for the Dauntless
+      this.torpCamAt(this.torp.pos, this.torpDir, smooth((t - T_TORP) / (T_TORP_SHOT - T_TORP)), cam.position);
+      look.copy(this.torp.pos).addScaledVector(this.torpDir, 0.15 * this.torpedo.length);
     } else if (t < 25.2) { // the Dauntless breaks
       const k = smooth((t - 19.6) / 5.6); lerpV(V(-1600, 700, -3500), V(-900, 420, -3200), k, cam.position); look.set(0, -60, -1050);
     } else if (t < 31) { // the aftermath: the halves drift apart in fire and smoke while the fleets limp away
@@ -419,7 +476,7 @@ export class Cutscene implements CutscenePlayer {
     if (this.shake > 0.01) { cam.position.x += (Math.random() - 0.5) * this.shake * 14; cam.position.y += (Math.random() - 0.5) * this.shake * 14; }
     this.shake *= Math.exp(-4 * dt);
     cam.up.set(0, 1, 0); cam.lookAt(look);
-    cam.fov = t >= 13 && t < 19.6 ? 58 : 50; cam.updateProjectionMatrix();
+    cam.fov = t >= 13 && t < T_TORP ? 58 : t < T_TORP_SHOT ? 46 : 50; cam.updateProjectionMatrix();
   }
 
   resize(aspect: number) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
@@ -430,4 +487,4 @@ export class Cutscene implements CutscenePlayer {
 
 const SMOKE = new THREE.Color(0.4, 0.38, 0.4), FIRE = new THREE.Color(1, 0.55, 0.22);
 const FLAK_CORE = new THREE.Color(1, 1, 0.95), FLAK = new THREE.Color(1, 0.74, 0.42), FLAK_RED = new THREE.Color(1, 0.5, 0.34), FLAK_SMOKE = new THREE.Color(0.16, 0.14, 0.16);
-const TRAIL = new THREE.Color(0.62, 0.6, 0.64), TORP = new THREE.Color(0.75, 0.9, 1);
+const TRAIL = new THREE.Color(0.62, 0.6, 0.64), TORP = new THREE.Color(1, 0.72, 0.4);
