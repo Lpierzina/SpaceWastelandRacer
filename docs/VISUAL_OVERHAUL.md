@@ -831,3 +831,356 @@ this branch and captured with the same scripts.
 - **The garage and hangar still show the stock hulls,** not your people's colours and mark (as Phase 5 noted).
 - **The menus' cards are still stills** apart from the one with focus.
 - Testing and optimisation across every scene and preset: Phase 7.
+
+## Phase 7: delivered
+
+Three builds were served side by side and measured with the same scripts: **1.8.0**, the last build before the
+overhaul (fa01ecd); **1.13.0**, the end of Phase 6 (0eb3cdf); and **1.14.0**, this phase. Every system the overhaul
+touched was tested again, every regression the measurements showed was traced to its cause, and the causes were
+fixed: all but one without changing what is drawn (the exception is the mentor-room lamps on medium, below).
+
+### What was checked
+
+Through the real menus in headless Chromium, with the keyboard, a gamepad or touch as each row says. Races are
+flown to the finish by an AI pilot in the player's seat, fast-forwarded with the game's own fixed step.
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Every campaign people | Coalition, Thrask, Choir and Belt each from a fresh save: Choose Your People with the keyboard, the opening battle (plays, then skipped), the four explainer cards, circuit 1, the people's Seat, the circuit 1 scene, the claim race, the results and rewards, the mentor's debrief | 4 of 4, 13 checks each, no page errors. The Belt, Coalition and Thrask pilots took the podium and the claim; the Choir's autopilot came fourth (paid, no claim), so the sweep marked the claim to reach the debrief |
+| Every historical cinematic | The opening, the ten circuit scenes, the championship ending, Field Support and the four Seats: built, played and skipped. Each scene's fingerprint (every object's type, transform, geometry bytes, instance matrices and colours) is identical before and after this phase's optimisations: 31 of 31 scenes | Pass |
+| All mentor dialogue scenes | 36 debriefs (four peoples × circuits 1 to 9): open, play, skip, no errors | 36 of 36 |
+| All ten racing circuits | From circuit 2: pay the entry fee, the circuit's scene, the claim race in the ship its mission gives against the full AI field (6 to 8 rivals), the results, the debrief; Field Support after circuit 7; in the final, the championship ending and the credits after a win (for that race only the AI field is held to 30 % throttle, so the autopilot can win). Where the autopilot missed the podium, the sweep marked the claim to open the next circuit | Pass, no page errors. Circuits 2 to 9: every check (six each, seven at circuit 7 with Field Support). The final: first place, the ending played and skipped, the credits rolled showing v1.14.0, all ten claims and the championship recorded. The autopilot's places from circuit 2: 3rd, 6th, 6th, 7th, 3rd, 2nd, 5th, 4th, 1st |
+| Ship ownership and unlocks | Unit tests: every pilot starts in the Scrapper, each bought ship has a loaner trial, passing it puts the ship on sale, a win at Circuit 8 gives the Echo Drone once, older saves keep the right to buy. In the sweep: each claim race from circuit 2 to 10 launches in the ship its mission gives (lent when the pilot has none), the results record the claim, the hangar lists every ship and its state | Pass |
+| Garage and upgrades | The Garage opened from the title and a part bought with Enter: paid for (50,000 → 48,300), fitted and written to the save; the save check below finds a part fitted in 1.8.0 still in the 1.14.0 garage | Pass |
+| AI opponents | Eight AI ships, one lap, every track, fixed seeds, run in the 1.8.0 and 1.14.0 game code: positions, speeds, hull, laps and finish times sampled every second | Identical on 10 of 10 tracks |
+| Multiplayer | A 1.14.0 host with a 1.8.0 guest, and the other way round, through the local server: lobby, room, race, both screens, results | 10 of 10 checks each way |
+| Keyboard and controller | Menus, track and racer select, racing, pausing, resuming, skipping the intro and scenes; the prompts switch to the pad when it is used; d-pad and A in menus; stick, trigger and Y in the race; Start pauses, B resumes | Pass |
+| Touch | The touch layout appears on a touch device; the stick steers; boost, brake and perk respond; the pause button pauses | Pass |
+| Graphics quality | Low, medium and high each start a race and render; the setting is on the Settings screen and persists | Pass |
+| Save compatibility | A save written by 1.8.0 loaded by 1.14.0: every field, settings applied (quality, invert Y, difficulty), the map shows the claim, the part is in the garage, a race pays out; then 1.8.0 reads the save 1.14.0 wrote | 10 of 10 |
+| Cinematic skipping | Escape or Enter on every kind of story scene (the opening, the circuit scenes, the Seats, the debriefs, Field Support, the ending); the pad's A and B on a circuit scene, a Seat, and a debrief that leads into Field Support; Space, Enter and A on the race intro. One press ends one scene (see below) | Pass. Escape: 7 of 7 (1.8.0: 3 of 7). Every scene in the sweep skipped with Escape or Enter: the opening and the Seats four times each, the ten circuit scenes, 48 debriefs, Field Support, the ending. The pad: A on the Circuit 4 scene, B on a Seat, B on the Circuit 7 debrief (Field Support still plays). The race intro with Space, Enter, Escape and A |
+| Resource management | Three races (Tracks 01, 10 and 07) and two story scenes (the opening, Circuit 10) opened and closed in turn, four rounds: twenty in all | Geometries 222 → 223 and textures 34 → 34; JS heap 85 → 97 MB, 11.5 MB of it in the first round (caches filling), about 0.5 MB a round after |
+| Unit tests and types | `npx vitest run`, `npx tsc --noEmit` | 419 of 419 tests in 38 files; no type errors |
+
+The first full pass ran 192 checks and failed six, all in the sweep's own expectations, not in the game: it expected
+the menu after one Escape on a Seat (four failures) and on the Circuit 7 debrief, where the next scene rightly
+follows (the circuit scene, Field Support), and the results straight after the ending, where the credits come
+first. With those put right, the sections they touched were run again: 92 of 92. The final was then run once more
+on its own, because in that rerun the autopilot came third and never reached the ending (it had won in the first
+pass): 10 of 10, with the AI field held to 30 % throttle instead of 45 %.
+
+### Bugs found and fixed
+
+- **One Escape press could skip two scenes.** Escape is both "back" and "pause". When a scene led straight into
+  another (a debrief into Field Support, a Seat into a circuit scene), the back ended the first scene and the pause
+  ended the second before it was seen. On the pause screen the same press resumed the race and paused it again, so
+  Escape could never resume. The same press could also pause the race straight after dropping the finish camera.
+  This was already in 1.8.0: the same checks fail there (3 of 7 pass) and pass in 1.14.0 (7 of 7). Now a press
+  whose back has done something lets go of the pause that comes with it (`main.ts`, `onNav`). Escape still pauses a
+  race in progress.
+
+### Performance: regressions, causes and fixes
+
+The measurements below showed five things that the overhaul had made slower or heavier. Each was traced and fixed.
+None of the fixes changes a pixel or a game result except the third, which is a quality-tier change on medium only.
+
+1. **Building the battle scenes.** Circuit 2's scene took 1.6 s to build in 1.13.0 against 36 ms in 1.8.0, and
+   Circuit 10 (1.7 s) and the ending (2.4 s) were as bad. A CPU profile put the time in three's `Mesh.raycast`:
+   placing each ship's painted name and finding its breach sites casts some hundreds of rays at merged hulls of
+   tens of thousands of triangles, and three tests every ray against every triangle.
+   - **Fix:** `render/fastRay.ts` gives those hulls a box tree over their triangles, built on the second ray and
+     dropped once the scene is built, and the painted-name search remembers the points it has already measured.
+     Each triangle still goes through three's own test, so the answers are the same to the last bit:
+     `test/fastRay.test.ts` casts 600 rays (outside, inside, along the axes, near and far limits) at four registry
+     hulls, intact, damaged and wrecked, moved, turned and scaled, and every field of every hit matches three's.
+     The scene fingerprints match too.
+   - **Result:** ray time on those hulls 250 → 64 ms, 290 → 28 ms, 163 → 23 ms and 197 → 18 ms. Building
+     Circuit 2 1,599 → 329 ms, Circuit 10 1,655 → 696 ms, the ending 2,442 → 1,584 ms; all 21 story scenes together
+     9.1 → 5.4 s (median of five builds each, table below).
+2. **Rendering a damaged hull close up.** The scorch-and-ember shader on damaged hulls loops over up to 32 burn
+   sites per pixel with a variable index, which a software renderer runs slowly: it was 282 of the 475 ms of
+   Circuit 2's worst frame.
+   - **Fix:** the loop is unrolled at compile time (three's `#pragma unroll_loop_start`), so every site is read at
+     a fixed index. The arithmetic is unchanged.
+   - **Result:** frames rendered with both shaders in the same page, same camera: Circuit 2 at 13.5 s 432 → 232 ms,
+     at 31.5 s 381 → 226 ms, Circuit 10 at 10.5 s 296 → 208 ms; 0 pixels differ in any of nine frames compared
+     (story scenes and races). Where little scorched hull is on screen, the time is unchanged.
+3. **The mentors' rooms.** The lamps the rooms gained in Phase 6 were real point lights on medium as well as high
+   (low already left them out). A light costs every lit pixel in the room each frame.
+   - **Fix:** lamps follow the quality setting (`lampsFor` in `render/mentorRooms.ts`): high keeps the point
+     lights; medium paints each lamp's pool of light on the floor instead (Nyla's flight deck and Grokk's bay; Vex's
+     small bench lamp is left out); low is as it was. **This is a visible change on medium:** those corners are lit
+     by the rooms' key and fill lights and the painted glow, not by a lamp of their own. High and low are as they were.
+   - **Result:** about 10 ms a frame per lamp on medium (table below).
+4. **Debris triangles on the circuits.** The Phase 6 fragments have 60 to 120 triangles where a rock had 36, and
+   each look was one instanced mesh holding every piece round the lap, so all of them were drawn every frame.
+   - **Fix:** the debris is split into twelve stretches of the lap, one instanced mesh per look per stretch, each
+     culled on its own (`DEBRIS_CHUNKS` in `render/world.ts`). The pieces, their order and their random draws are
+     the same.
+   - **Result:** rendered both ways in one page from four cameras each: triangles drawn 2.07M → 1.73M on Track 01,
+     1.90M → 1.68M on Track 04, 2.88M → 2.52M on Track 10; draw calls 2,020 → 1,646, 4,454 → 4,345 and 3,047 →
+     2,821. Eleven of the twelve frames are identical to the pixel; one Track 04 frame differs by a fraction of a
+     pixel (largest channel difference 5 of 255).
+
+5. **Texture memory on the circuits.** Each racing ship wrapped the painted art canvases it was given in textures of
+   its own, so on Track 06 the nine racing Haulers and the yards' six parked ones uploaded the same top art fifteen
+   times (1.8.0 did the same), and the Phase 5 flank art added a 1024 × 512 canvas per hull on top. Track 06
+   asked the GPU for 68 MB of textures in 1.13.0 against 32 MB in 1.8.0.
+   - **Fix:** one texture per canvas (`canvasTex` in `render/shipMesh.ts`). The canvases were already cached, so
+     ships of a kind share their top art and heat maps, and rivals in the same colours their flanks. A ship's own
+     flanks are still its own. `test/shipTextures.test.ts` checks it (it fails on 1.13.0).
+   - **Result:** texture memory per race 26.1 → 23.4 MB on Track 01, 67.6 → 46.2 MB on Track 06, 38.1 → 28.8 MB on
+     Track 08; 376 → 311 MB summed over the ten tracks (Track 10 is unchanged: its finale liveries are all different).
+     Rendered both ways in the same page and frame on four tracks: 0 pixels differ. Frame times moved within the
+     noise (+3 %, +3 %, −7 %, −10 %).
+
+Measured and left as they are:
+
+- **Race frames** are close to 1.8.0 overall under SwiftShader: over the 30 moments measured, 1.14.0 takes ×1.02 the
+  time of 1.8.0 for a frozen frame and ×1.03 for a live one (×0.93 and ×0.95 of 1.13.0). Some moments are slower:
+  Track 06 at 20 s 206 → 245 ms, Track 02 at 20 s 268 → 306 ms, Track 01 at 20 s 189 → 210 ms; others are faster
+  (Track 04 at 20 s 339 → 284 ms, Track 07 at 20 s 301 → 271 ms). Hiding each part of those three frames in turn, in
+  1.8.0 and in 1.14.0, puts the extra time in the overhaul's new content and spreads it out: on Track 01 the registry
+  wrecks that replaced the box-built ones cost about 18 ms, and the debris about what the old rocks did (39 ms for
+  153k triangles, against 46 ms for 99k); on Track 02 the big wreck groups 129 → 143 ms; on Track 06 the debris
+  27 ms. No part is above about a fifth of the frame. The part timings are noisy (±15 ms), so they show where the
+  time goes, not to the millisecond. A GPU pays far less per pixel than SwiftShader, but this was not measured on one.
+- **Starting a race** for the first time takes 0.4 to 1.1 s under SwiftShader (Track 01 is already built for the
+  title screen), no slower than 1.8.0 (the race table's last column; one sample each).
+- **The story scenes render** ×1.05 the time of 1.8.0 (geometric mean of 21 scenes; ×0.95 of 1.13.0). The slowest
+  against 1.8.0 are Circuit 2 (215 → 281 ms: a damaged capital hull now fills the screen where a 5k-triangle box hull
+  did) and the debriefs in the new rooms (Grokk's 222 → 268 ms, Vex's 179 → 213 ms).
+- **The ending** builds in about 1.6 s (0.83 s in 1.8.0): the battlefield's damaged hulls and the crowd in
+  "Who Hears It". It happens once, behind a fade.
+- **Choose Your People, the first time it opens,** takes about 4.1 s under SwiftShader (3.1 s in 1.8.0). Most of
+  that is the GPU compiling and rendering the four people's stills in the showcase's own WebGL context (2.3 s of
+  `toDataURL`), not the game's code. It happens once a session.
+- **Memory.** The JS heap is 6 to 22 MB higher in a race than in 1.8.0 (15 MB on average) and 67 MB higher in the
+  ending (169 against 103 MB). What a race asks the GPU to hold is about twice 1.8.0's (32 to 59 MB against 16 to 35 MB): the ships'
+  flank art (2.7 MB per distinct hull) and the wrecks' and fragments' geometry. Opening and closing twenty scenes and
+  races in turn leaves the geometry and texture counts where they started.
+- **Loading.** The production download grew from 1.59 to 1.75 MB. The game's own start-up, to a built title screen,
+  takes about 0.8 s against 0.55 s. A cold load to the title takes 15.5 s in all three builds: 14.5 s of it is the
+  software renderer's first 3D frame, which is the same in 1.8.0 and tells nothing about a GPU.
+
+### The measurements
+
+Every number is 1.8.0 → 1.13.0 → 1.14.0, measured in headless Chromium on SwiftShader (a software renderer: see the
+limits below) at 1280 × 720 and medium quality, on the dev builds with the game's own `window.app` hooks, except
+the loading table, which uses each version's production `site/`. The three builds ran side by side in one browser
+and took turns, so a slow spell on the machine fell on all three alike. The scripts are described in "How it was
+measured" below.
+
+**Story scenes**, medium, 1280×720. Build: median of five builds, each after a full garbage collection, the three builds in rotation. Frame: the scene's frozen frame rendered seven rounds in turn across the builds at every 3 s of the scene, median at each time, then the median over the times; frames per second is 1000 divided by that. Draw calls and triangles are the medians over the same times.
+
+| Scene | Build ms | Frame ms | Frames per second | Draw calls | Triangles |
+| --- | --- | --- | --- | --- | --- |
+| The opening | 111 → 476 → 482 | 195 → 245 → 222 | 5.1 → 4.1 → 4.5 | 232 → 187 → 187 | 121k → 102k → 102k |
+| Circuit 1 | 71 → 379 → 216 | 159 → 232 → 170 | 6.3 → 4.3 → 5.9 | 256 → 256 → 256 | 35k → 61k → 61k |
+| Circuit 2 | 36 → 1599 → 329 | 215 → 332 → 281 | 4.6 → 3.0 → 3.6 | 93 → 94 → 94 | 5k → 71k → 71k |
+| Circuit 3 | 32 → 22 → 21 | 138 → 140 → 138 | 7.2 → 7.2 → 7.3 | 90 → 90 → 90 | 3k → 3k → 3k |
+| Circuit 4 | 57 → 54 → 50 | 256 → 252 → 253 | 3.9 → 4.0 → 3.9 | 387 → 387 → 387 | 29k → 29k → 29k |
+| Circuit 5 | 172 → 245 → 260 | 195 → 170 → 181 | 5.1 → 5.9 → 5.5 | 201 → 185 → 185 | 135k → 78k → 78k |
+| Circuit 6 | 103 → 140 → 154 | 165 → 161 → 171 | 6.0 → 6.2 → 5.8 | 272 → 259 → 259 | 37k → 48k → 48k |
+| Circuit 7 | 91 → 453 → 241 | 149 → 156 → 150 | 6.7 → 6.4 → 6.7 | 196 → 175 → 175 | 23k → 45k → 45k |
+| Circuit 8 | 99 → 439 → 303 | 141 → 154 → 141 | 7.1 → 6.5 → 7.1 | 98 → 114 → 114 | 42k → 53k → 53k |
+| Circuit 9 | 45 → 121 → 123 | 148 → 158 → 165 | 6.7 → 6.3 → 6.1 | 289 → 250 → 250 | 21k → 44k → 44k |
+| Circuit 10 | 144 → 1655 → 696 | 175 → 226 → 195 | 5.7 → 4.4 → 5.1 | 256 → 261 → 261 | 154k → 256k → 256k |
+| The ending | 830 → 2442 → 1584 | 200 → 248 → 214 | 5.0 → 4.0 → 4.7 | 213 → 245 → 245 | 141k → 187k → 187k |
+| Field Support | 127 → 404 → 350 | 153 → 128 → 133 | 6.5 → 7.8 → 7.5 | 134 → 149 → 149 | 126k → 104k → 104k |
+| Seat: Belt | 49 → 225 → 200 | 178 → 204 → 188 | 5.6 → 4.9 → 5.3 | 205 → 157 → 157 | 33k → 67k → 67k |
+| Seat: Coalition | 61 → 146 → 140 | 185 → 166 → 162 | 5.4 → 6.0 → 6.2 | 95 → 103 → 103 | 82k → 60k → 60k |
+| Seat: Thrask | 88 → 203 → 205 | 193 → 181 → 181 | 5.2 → 5.5 → 5.5 | 208 → 190 → 190 | 116k → 85k → 85k |
+| Seat: Choir | 11 → 7 → 7 | 99 → 97 → 100 | 10.1 → 10.3 → 10.0 | 151 → 151 → 151 | 4k → 4k → 4k |
+| Debrief: Vex | 25 → 20 → 22 | 179 → 222 → 213 | 5.6 → 4.5 → 4.7 | 167 → 218 → 218 | 88k → 98k → 98k |
+| Debrief: Nyla | 16 → 24 → 26 | 210 → 241 → 229 | 4.8 → 4.1 → 4.4 | 117 → 153 → 154 | 47k → 57k → 57k |
+| Debrief: Grokk | 14 → 23 → 22 | 222 → 296 → 268 | 4.5 → 3.4 → 3.7 | 238 → 257 → 259 | 80k → 96k → 96k |
+| Debrief: K-7 | 20 → 20 → 18 | 126 → 130 → 136 | 8.0 → 7.7 → 7.4 | 133 → 198 → 198 | 33k → 30k → 30k |
+
+All 21 scenes, 1.8.0 → 1.13.0 → 1.14.0: build time summed 2202 → 9097 → 5449 ms; frame time 1.14.0 against 1.8.0 ×1.05 (geometric mean), against 1.13.0 ×0.95.
+
+**Races**, medium, 1280×720: the same race in each build (fixed seeds, the player flown by a fixed-seed AI pilot, the same virtual clock, checked to be in the same place at each moment). At 5, 20 and 40 s the frozen frame is rendered seven rounds in turn (median), then ten live frames (simulation, HUD and render) in turn. Starting the race is the first start of that track in the page, one sample.
+
+| Track | Same race | Frozen frame ms at 5 / 20 / 40 s | Live frame ms, mean (frames per second) | Draw calls | Triangles | Starting the race ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Track 01 | yes | 171 / 189 / 160 → 183 / 235 / 220 → 176 / 210 / 187 | 173 (5.8) → 204 (4.9) → 191 (5.2) | 312 → 350 → 365 | 128k → 328k → 224k | 45 → 31 → 41 |
+| Track 02 | yes | 186 / 268 / 188 → 237 / 351 / 166 → 214 / 306 / 156 | 249 (4.0) → 292 (3.4) → 277 (3.6) | 275 → 290 → 303 | 131k → 362k → 203k | 1472 → 1263 → 956 |
+| Track 03 | yes | 214 / 160 / 215 → 226 / 196 / 274 → 207 / 179 / 228 | 200 (5.0) → 241 (4.2) → 215 (4.6) | 421 → 414 → 430 | 136k → 276k → 198k | 864 → 824 → 775 |
+| Track 04 | yes | 216 / 339 / 177 → 232 / 386 / 202 → 215 / 284 / 210 | 250 (4.0) → 270 (3.7) → 244 (4.1) | 705 → 746 → 761 | 147k → 257k → 149k | 936 → 889 → 702 |
+| Track 05 | yes | 215 / 256 / 282 → 223 / 263 / 268 → 208 / 245 / 262 | 256 (3.9) → 260 (3.9) → 253 (4.0) | 806 → 771 → 814 | 299k → 324k → 286k | 1204 → 754 → 718 |
+| Track 06 | yes | 232 / 206 / 253 → 280 / 254 / 287 → 246 / 245 / 280 | 243 (4.1) → 270 (3.7) → 264 (3.8) | 676 → 670 → 708 | 186k → 344k → 252k | 1022 → 1160 → 909 |
+| Track 07 | yes | 239 / 301 / 399 → 254 / 292 / 386 → 230 / 271 / 391 | 320 (3.1) → 319 (3.1) → 304 (3.3) | 726 → 750 → 770 | 171k → 344k → 247k | 1193 → 1119 → 868 |
+| Track 08 | yes | 153 / 514 / 176 → 170 / 535 / 202 → 173 / 499 / 193 | 283 (3.5) → 302 (3.3) → 294 (3.4) | 456 → 508 → 528 | 146k → 295k → 171k | 1231 → 429 → 398 |
+| Track 09 | yes | 251 / 195 / 194 → 257 / 196 / 190 → 250 / 192 / 187 | 223 (4.5) → 217 (4.6) → 219 (4.6) | 624 → 564 → 570 | 171k → 153k → 141k | 1108 → 653 → 681 |
+| Track 10 | yes | 254 / 200 / 259 → 288 / 208 / 278 → 264 / 199 / 269 | 237 (4.2) → 257 (3.9) → 248 (4.0) | 685 → 710 → 730 | 324k → 422k → 356k | 991 → 1408 → 1146 |
+
+Over all 30 moments, 1.14.0 against 1.8.0: frozen frames ×1.02, live frames ×1.03 (geometric mean); against 1.13.0: ×0.93 and ×0.95. Below 1 is faster.
+
+**Memory**, medium: the JS heap after a full garbage collection with the scene open, and what the scene asks the GPU to hold (vertex, index and instance buffers and textures, each counted once; render targets and shader programs not counted). One build at a time.
+
+| Scene | JS heap MB | GPU buffers and textures MB | of which textures MB | Geometries uploaded after one frame | Textures uploaded after one frame | Shader programs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Title screen | 22.2 → 33.4 → 33.7 | 7.6 → 11.8 → 11.8 | 6.7 → 2.1 → 2.1 | 25 → 38 → 38 | 23 → 21 → 21 | 27 → 29 → 29 |
+| The opening | 31.5 → 60.4 → 62.1 | 7.9 → 29.4 → 29.4 | 4 → 8.7 → 8.7 | 166 → 148 → 148 | 32 → 29 → 29 | 43 → 47 → 47 |
+| Circuit 2 | 28.6 → 52.4 → 54.5 | 17.3 → 39.2 → 39.1 | 16.3 → 26.3 → 26.3 | 140 → 124 → 124 | 34 → 31 → 31 | 43 → 43 → 43 |
+| Circuit 10 | 33.4 → 71.4 → 75.2 | 17.2 → 48.4 → 48.4 | 12.7 → 18.8 → 18.8 | 167 → 200 → 200 | 49 → 29 → 29 | 45 → 46 → 46 |
+| The ending | 102.5 → 165.4 → 169.2 | 15.8 → 44 → 44 | 11.4 → 14.8 → 14.8 | 180 → 209 → 209 | 42 → 35 → 35 | 49 → 54 → 54 |
+| Debrief: Grokk | 32.4 → 47.8 → 48.1 | 13.3 → 18.3 → 18.3 | 12 → 15.3 → 15.3 | 147 → 183 → 185 | 38 → 44 → 44 | 41 → 47 → 48 |
+| Track 01 | 31.5 → 46.3 → 46.5 | 16.4 → 39.3 → 36.6 | 14.8 → 26.1 → 23.4 | 54 → 59 → 59 | 29 → 30 → 30 | 31 → 33 → 33 |
+| Track 02 | 33.8 → 53.5 → 55.6 | 16.9 → 47.5 → 43.5 | 14.8 → 28.8 → 24.8 | 94 → 87 → 87 | 35 → 34 → 34 | 34 → 32 → 32 |
+| Track 03 | 35.3 → 50.5 → 51.6 | 17 → 48.4 → 43.1 | 14.8 → 34.2 → 28.8 | 168 → 129 → 129 | 35 → 35 → 35 | 41 → 43 → 43 |
+| Track 04 | 36.3 → 51.8 → 54 | 20.1 → 48.4 → 44.4 | 18 → 34.7 → 30.7 | 135 → 163 → 163 | 40 → 42 → 42 | 35 → 39 → 39 |
+| Track 05 | 42.8 → 53.8 → 54 | 25.1 → 52.9 → 47.5 | 17.5 → 37.6 → 32.3 | 110 → 91 → 91 | 27 → 31 → 31 | 27 → 30 → 30 |
+| Track 06 | 39 → 53.2 → 55.1 | 34.5 → 79 → 57.6 | 32.1 → 67.6 → 46.2 | 197 → 196 → 196 | 30 → 37 → 34 | 31 → 35 → 35 |
+| Track 07 | 41 → 49.8 → 51 | 17.2 → 42.6 → 34.6 | 14.1 → 35.4 → 27.4 | 78 → 73 → 73 | 27 → 30 → 30 | 34 → 35 → 35 |
+| Track 08 | 39.3 → 45.6 → 45.8 | 15.6 → 40.8 → 31.5 | 14.1 → 38.1 → 28.8 | 61 → 64 → 64 | 25 → 28 → 28 | 31 → 31 → 31 |
+| Track 09 | 46.5 → 56.8 → 57 | 21.7 → 50.2 → 44.8 | 16 → 36.8 → 31.4 | 136 → 84 → 84 | 30 → 32 → 32 | 37 → 37 → 37 |
+| Track 10 | 48.4 → 66.6 → 69.8 | 23.9 → 58.9 → 58.9 | 16.7 → 36.8 → 36.7 | 147 → 150 → 150 | 31 → 32 → 32 | 35 → 38 → 38 |
+
+**Loading the production build** (each version's `site/` folder served locally, cold cache, five loads each in rotation, median): from navigation to the title screen's first button.
+
+| | 1.8.0 | 1.13.0 | 1.14.0 |
+| --- | --- | --- | --- |
+| Time to title ms | 15493 (15065–15745) | 15614 (15330–15956) | 15461 (15168–15647) |
+| Downloaded MB | 1.59 | 1.74 | 1.75 |
+| Files | 3 | 3 | 3 |
+| JS heap at title MB | 10.2 | 20.5 | 20.7 |
+| The game's own start-up: title screen built, ms (two loads) | 555 and 550 | 884 and 742 | 794 and 817 |
+| Then the first 3D frame back from the software renderer, ms (two loads) | 14893 and 14723 | 14869 and 15165 | 15130 and 15044 |
+
+### How it was measured
+
+The Playwright scripts that took these numbers ran outside the repository, against the three dev servers side by
+side; this is what each did, so the measurements can be repeated.
+
+- **Requests to draw are taken out of the game's hands.** Each page's `requestAnimationFrame` is replaced by a
+  queue that the script runs one frame at a time with a fixed 1/60 s step, from the same clock origin in every page.
+  No page draws while another is timed, and every page reaches the same simulation step at the same moment.
+- **The same race in every build.** The rivals' AI seeds are fixed, the player is flown by an AI pilot with a fixed
+  seed, and the player's progress round the lap is compared at each moment: "Same race: yes" in the table means
+  it matched in all three builds to the hundredth of a unit (the cameras agreed to within 0.2 units).
+- **Frozen frames** render the scene as it stands seven times per build, A B C A B C…, and take the median, read
+  back with `readPixels` so the time includes the renderer finishing. **Live frames** run the game's own frame
+  (simulation, HUD, render). **Builds** are timed five times each in rotation, each after a full garbage collection.
+- **The seeded-race check** runs the 1.8.0 and 1.14.0 game code (`src/game`, `src/data`) in Node: eight AI pilots,
+  every track, fixed seeds, positions, speeds, hull, laps and finish times sampled every second.
+- **Pixel checks** render the same frame both ways in the same page (before and after a change), so nothing but the
+  change differs.
+- **Memory** is the JS heap after a forced garbage collection (`--enable-precise-memory-info`), and the bytes of the
+  vertex, index, instance and texture data the scene's objects use, each counted once.
+- **Loading** serves each version's `site/` with a static server and loads it with a cold cache, five times each in
+  rotation.
+
+### Before and after
+
+Contact sheets of 1.8.0 (left) against 1.14.0 (right), the same camera at the same moment, at medium and 1280 × 720,
+were made from the two captures and handed over with this phase (they are not committed):
+
+- **Tracks 01 to 05 and 06 to 10:** each circuit from the racing line, 60 % of the way round.
+- **Cinematics:** the opening at 7.5 s and 22.5 s, Circuit 2 at 13.5 s, Circuit 10 at 10.5 s, the ending at 37.5 s.
+  The opening was re-cut shot by shot in Phase 6, so at 7.5 s 1.8.0 is still on its title card where 1.14.0 is
+  on the Belt's view of the fleets.
+- **Scenes:** Field Support at 9 s, the Thrask Seat at 10.5 s, and the debriefs of Vex, Nyla and Grokk at 7.5 s.
+- **Menus:** the title, Choose Your People, Choose Your Racer and the garage.
+
+The sheets were taken after every Phase 7 change that can alter a pixel (the debris stretches and the lamps on
+medium); the texture sharing that came after them leaves every pixel as it was (see above).
+
+### What changed, file by file
+
+From 1.8.0 to 1.14.0, in `src`, `test` and `docs`: 77 files, 8,409 lines added and 1,164 removed. In `src` 18 files
+are new, 45 changed and one removed; 11 test files are new; `docs/VISUAL_OVERHAUL.md` is new and `docs/CAMPAIGN.md`
+changed. Phase 7 alone changed 10 files in `src` and `test` (379 lines added, 38 removed).
+
+| Area | Files | What changed |
+| --- | --- | --- |
+| Capital ships (new) | `render/capitalRegistry.ts`, `hullKit.ts`, `capitalCoalition.ts`, `capitalThrask.ts`, `capitalChoir.ts`, `capitalBelt.ts`, `capitalDamage.ts`, `capitalScene.ts` | The registry, the hull kit, four families, three damage states, scene placement |
+| Capital ships (removed) | `render/capitalShips.ts` | The old box-built warships |
+| Story props (new) | `render/escapePod.ts`, `torpedo.ts`, `nebulaBanks.ts`, `fragments.ts` | Nyla's pod, the Thrask torpedo, the nebula in depth, debris cut from the ships that fought |
+| Story scenes | `render/cutscene.ts`, `battle.ts`, `titans.ts`, every `*Cutscene.ts`, `seat*.ts`, `fieldSupport.ts`, `veilHeart.ts`, `sky.ts`, `sceneKit.ts` | Built from the registry; the opening shot by shot; Circuit 10's finale |
+| Racing ships (new) | `render/shipDetail.ts`, `shipParts.ts`, `shipSideArt.ts`, `shipRig.ts` | Machinery in three levels of detail, flank art, moving parts |
+| Racing ships | `render/shipMesh.ts`, `exhaust.ts`, `surfaceDetail.ts` | Rebuilt hulls on the same hitboxes; thruster puffs, trim that flares on boost, smoke from the hull's own damage points; the plating shader guarded against zero normals |
+| Characters | `render/characters.ts`, `mentorScene.ts`, `mentorRooms.ts` (new), the four portraits | One rig and animation path; the mentors' rooms |
+| Circuits | `render/world.ts`, `clearance.ts`, `corvane.ts`, `cinder.ts`, `halcyon.ts`, `data/track02.ts`, `data/track03.ts`, `data/trackTypes.ts`, `game/track.ts` | Registry wrecks clear of the racing tube; debris fragments in culled stretches. The data changes are visual fields only (a wreck's hull and salvage marks, a read-only centreline for the clearance checks) |
+| Menus and race view | `render/showcase.ts`, `render/view.ts`, `ui/raceIntro.ts`, `ui/cutsceneUi.ts`, `ui/styles.css` | Previews, the finish camera, caption timing |
+| Game | `main.ts`, `game/campaign.ts`, `data/racers.ts`, `core/audio.ts` | Scene wiring, the Escape fix, a livery's people (visual), the audio crackle fix |
+| Phase 7 | `render/fastRay.ts` (new), `capitalScene.ts`, `capitalDamage.ts`, `world.ts`, `mentorRooms.ts`, `mentorScene.ts`, `shipMesh.ts`, `main.ts` | Exact ray trees for big hulls, the unrolled scorch loop, debris in stretches, the lamps by quality, shared ship textures, the Escape fix |
+| Tests (new) | `capitalShips`, `capitalDamage`, `capitalContinuity`, `hullNormals`, `podTorpedo`, `characters`, `racingShips`, `phase6`, `audio`, `fastRay`, `shipTextures` (`test/*.test.ts`) | See each phase |
+| Docs | `docs/VISUAL_OVERHAUL.md` (new), `docs/CAMPAIGN.md`, `README.md` | |
+
+### How it fits together
+
+Everything is still built in code at load time; there are no model files.
+
+- **Capital ships.** One registry (`capitalRegistry.ts`) names every hull, its people, class, length, the states
+  it can be built in and whether it fought at Lyra's Veil. Each family has a builder (`capitalCoalition.ts`,
+  `capitalThrask.ts`, `capitalChoir.ts`, `capitalBelt.ts`) written with the hull kit (`hullKit.ts`: lofted and
+  chamfered sections, plates, bells, lettering, merged into one mesh per material). `capitalDamage.ts` turns any
+  hull into its battle-damaged or twelve-years-later state, finding breach sites by casting rays at the built
+  surface and painting scorch from them in the hull shader. `capitalScene.ts` places hulls in a scene: lines of
+  battle, painted names on the flanks, levels of detail. The opening, every story scene and every track wreck ask
+  the registry for their ships, so the wrecks on the circuits are the ships that fought.
+- **Racing ships.** `shipMesh.ts` builds each hull on its unchanged hitbox; `shipDetail.ts` and `shipParts.ts` add
+  machinery in three levels of detail; `shipSideArt.ts` paints the flanks; `shipRig.ts` moves the control surfaces,
+  bells, shake and damage from the ship's own state, inside the ship's group, so the flight path is untouched.
+- **Characters.** One rig and one animation path for everyone (`characters.ts`: `animateCharacter`, manners, rest
+  poses); `mentorScene.ts` and `mentorRooms.ts` put each mentor in their own room for the debriefs.
+- **Places.** `world.ts` builds each circuit's dressing, with the debris from `fragments.ts` (pieces of the ships
+  that fought) instanced in culled stretches of the lap; `titans.ts`, `veilHeart.ts` and the circuit files place
+  registry wrecks clear of the racing tube (`clearance.ts`); `nebulaBanks.ts` and `sky.ts` give the battle its depth.
+- **What stays apart from all this:** the simulation (`game/`), collision, the AI, saves, multiplayer, narration and
+  subtitles. Rendering reads the simulation and never writes to it; the seeded-race comparison above is the check.
+
+Where cost is controlled:
+
+| Mechanism | Where | What it does |
+| --- | --- | --- |
+| Quality presets | `view.ts` | Pixel ratio, antialiasing, bloom, particle counts, surface detail; the mentors' lamps (`lampsFor`) |
+| Merging | `hullKit.ts`, `PropKit` in `sceneKit.ts` | A hull or a prop set is one mesh per material, so a 2 km warship is a handful of draw calls |
+| Instancing and culling | `world.ts` | Debris and plates are instanced per look and per stretch of the lap; stretches out of view are not drawn |
+| Levels of detail | `capitalRegistry.ts`, `shipDetail.ts` | A far version of each capital hull above low quality; three levels of machinery on the racing ships |
+| Shared textures | `shipMesh.ts`, `shipSideArt.ts` | The ships' painted art is drawn once per look and uploaded once, whatever the number of ships wearing it |
+| Ray trees | `fastRay.ts` | Exact ray tests against big hulls while a scene is built, then dropped |
+| Unrolled shader loop | `capitalDamage.ts` | The scorch loop reads each burn site at a fixed index |
+| Build once | the scene files | Scenes and circuits are built when they start and disposed when they end; geometry and texture counts return to where they were |
+
+### Remaining limitations and unfinished asset requirements
+
+Measured, not fixed:
+
+- **All numbers here are from SwiftShader,** a software renderer on the CPU, in headless Chromium. They compare one
+  build with another on one machine. They are not frame rates on a GPU, a Steam Deck or a player's PC; that
+  measurement still has to be made on real hardware.
+- **Some race moments are slower than in 1.8.0 under SwiftShader** (up to +19 %, Track 06 at 20 s), though the
+  races overall are within 3 %. The extra time is the new wrecks, debris and ships, spread over the frame (see
+  above). The quality presets are the lever: on the Track 01 grid low draws 196k triangles where medium
+  draws 306k (high 407k).
+- **Memory is higher:** a race holds about twice 1.8.0's GPU buffers and textures, mostly flank art and wreck
+  geometry; the JS heap is about 15 MB higher in a race and 67 MB higher in the ending.
+- **Choose Your People's first opening** costs about 4 s under SwiftShader, once a session.
+- **The ending builds in about 1.6 s,** once, behind a fade.
+- **On medium and low the mentors' rooms use painted pools of light** for their lamps instead of point lights.
+
+Still open from earlier phases:
+
+- **Characters are jointed rigs of primitives,** stylised rather than sculpted: carved heads with painted faces, 3D
+  brows, lids and eyes. Vex's sleeves are still on the puffy side. Pip, Nyla and Mason in *Who Hears It* and the
+  Thrask bridge crew animate only their faces.
+- **Racing ships:** the top of each hull is still the concept painting; damage shows in fixed places, not where
+  the hull was struck; cut-scenes do not run the rig; the garage and hangar show the stock hulls, not your people's
+  colours; weathering is procedural.
+- **Places:** no depth-of-field pass; debris is not damaged where it is struck; the mentors' rooms are dressing;
+  the finish camera can pass through debris; the menus' cards are stills apart from the one with focus.
+- **Layout:** Track 10's dead fleets are laid out round the racing line, not ship for ship where the Circuit 10
+  scene puts them; Halcyon's launch warship is still the yard's own model (its belly is Track 09's collision);
+  hull lengths vary from scene to scene for framing; the Choir drone carrier is built and tested but placed in no
+  scene, because no scene calls for a Choir capital ship.
+
+Unfinished asset requirements, for anyone taking this further with an art pipeline:
+
+- **Sculpted, skinned character models** with facial rigs (and motion or performance capture) for Vex, Nyla,
+  Grokk, K-7, Tuvak and the crews. The concept art in `docs/concept` is reference only; no part of it is an
+  implemented model.
+- **Hand-painted hull textures** for the racing ships' upper surfaces, to replace the concept painting.
+- **A performance pass on target hardware:** a minimum-spec PC and a Steam Deck, at each quality preset, with the
+  same scenes as these tables.

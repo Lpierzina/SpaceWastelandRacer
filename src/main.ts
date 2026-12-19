@@ -105,6 +105,9 @@ class App implements AppApi {
   private intro: RaceIntro | null = null; private introT = 0;
   /** the campaign opener while it plays, and what to do once it (and the explainer) is over */
   private cutscene: CutscenePlayer | null = null; private afterCutscene: (() => void) | null = null;
+  /** set for the rest of a key press whose back has acted: Esc is back and pause in one press (core/input.ts), and one
+   * press should do one thing, not end a scene and then the scene after it, or skip the intro and then pause */
+  private backActed = false;
   private ear: EngineEar | null = null;
   private csUi = new CutsceneUi(() => this.endCutscene());
   private pilots: AiPilot[] = [];
@@ -617,13 +620,16 @@ class App implements AppApi {
 
   private onNav(a: NavAction) {
     if (a === 'debug') { this.toggleDebug(); return; }
-    if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') this.endCutscene(); return; }
-    if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.menu.nav(a); return; }
-    if (this.mode === 'race' && this.intro) { if (a === 'confirm' || a === 'back' || a === 'pause') this.skipIntro(); return; }
+    if (a === 'pause' && this.backActed) return;
+    if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') { this.acted(a); this.endCutscene(); } return; }
+    if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.acted(a); this.menu.nav(a); return; }
+    if (this.mode === 'race' && this.intro) { if (a === 'confirm' || a === 'back' || a === 'pause') { this.acted(a); this.skipIntro(); } return; }
     // over the line: confirm or back drops the finish camera straight back to the chase view
-    if (this.mode === 'race' && (a === 'confirm' || a === 'back') && this.race?.ships.find(s => s.isPlayer)?.finished) { this.view.skipFinishCam(); return; }
+    if (this.mode === 'race' && (a === 'confirm' || a === 'back') && this.race?.ships.find(s => s.isPlayer)?.finished) { this.acted(a); this.view.skipFinishCam(); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
   }
+  /** a back that did something: the pause the same key sends straight after it is let go (see backActed) */
+  private acted(a: NavAction) { if (a !== 'back' || this.backActed) return; this.backActed = true; queueMicrotask(() => { this.backActed = false; }); }
 
   private announceAchievement(id: string) {
     const a = ACHIEVEMENTS[id]; if (!a) return;

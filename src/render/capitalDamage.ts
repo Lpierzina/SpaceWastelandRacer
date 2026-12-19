@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HullKit, bevelBoxGeometry, type HullMats, type Mat } from './hullKit';
 import type { Quality } from '../core/save';
+import { fastRays } from './fastRay';
 
 /**
  * Battle damage and twelve years of drift, for any hull the registry builds.
@@ -92,17 +93,27 @@ float scNoise(vec3 x) {
 const SC_FRAG = `
   float scR = 0.0, scC = 0.0, scE = 0.0; vec3 scN = normalize(vScNrm);
   float scJ = (scNoise(vScPos / uNoise) - 0.5) * 0.5 + (scNoise(vScPos / (uNoise * 0.37) + 3.0) - 0.5) * 0.22; // ragged edges
-  for (int i = 0; i < ${MAX_SCORCH}; i++) {
-    vec4 s = uScorch[i]; if (s.w <= 0.0) continue;
-    vec4 sn = uScorchN[i];
-    float face = smoothstep(0.05, 0.45, dot(scN, sn.xyz)); if (face <= 0.0) continue;
-    float d = length(vScPos - s.xyz) / s.w + scJ;
-    scR = max(scR, face * (1.0 - smoothstep(0.3, 1.0, d)));
-    if (sn.w > 0.0) {
-      scC = max(scC, face * (1.0 - smoothstep(sn.w - 0.04, sn.w + 0.03, d)));
-      scE = max(scE, face * smoothstep(sn.w - 0.02, sn.w + 0.03, d) * (1.0 - smoothstep(sn.w + 0.03, sn.w + 0.14, d)));
+  // unrolled (three's pragma): fixed indices into the arrays and no loop to run, which a software renderer does about
+  // twice as fast; each mark is worked out exactly as in the loop it replaced
+  #pragma unroll_loop_start
+  for ( int i = 0; i < ${MAX_SCORCH}; i ++ ) {
+    {
+      vec4 s = uScorch[ UNROLLED_LOOP_INDEX ];
+      if (!(s.w <= 0.0)) {
+        vec4 sn = uScorchN[ UNROLLED_LOOP_INDEX ];
+        float face = smoothstep(0.05, 0.45, dot(scN, sn.xyz));
+        if (!(face <= 0.0)) {
+          float d = length(vScPos - s.xyz) / s.w + scJ;
+          scR = max(scR, face * (1.0 - smoothstep(0.3, 1.0, d)));
+          if (sn.w > 0.0) {
+            scC = max(scC, face * (1.0 - smoothstep(sn.w - 0.04, sn.w + 0.03, d)));
+            scE = max(scE, face * smoothstep(sn.w - 0.02, sn.w + 0.03, d) * (1.0 - smoothstep(sn.w + 0.03, sn.w + 0.14, d)));
+          }
+        }
+      }
     }
   }
+  #pragma unroll_loop_end
   float scG = uGrime * smoothstep(0.3, 0.75, scNoise(vScPos / (uNoise * 6.0) + 7.0));
   diffuseColor.rgb *= (1.0 - 0.55 * scR) * (1.0 - scG);`;
 // after lighting: soot dulls the reflections too, the core is a black hole, and a burning rim glows on top
@@ -147,6 +158,7 @@ export function findSites(hull: THREE.Object3D, count: number, rMin: number, rMa
   const solids: THREE.Mesh[] = [];
   hull.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !/-(glow|burn)$/.test(m.name) && !m.userData.noDetail) solids.push(m); });
   if (!solids.length) return [];
+  fastRays(hull); // (and pointOnHull after it, on the same hull)
   const bb = new THREE.Box3(); for (const m of solids) bb.expandByObject(m);
   const lo = Math.max(bb.min.x, x0), hi = Math.min(bb.max.x, x1), span = hi - lo;
   if (span <= 0) return [];

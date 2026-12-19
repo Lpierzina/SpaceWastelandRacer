@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCapital, type BuiltCapital, type CapitalBuildOpts } from './capitalRegistry';
 import { rng } from '../core/rng';
+import { fastRays } from './fastRay';
 
 /**
  * Helpers for placing registry hulls in story scenes and on tracks.
@@ -74,6 +75,7 @@ function solids(obj: THREE.Object3D) {
     const m = o as THREE.Mesh;
     if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !m.name.includes('-far') && (m.material as THREE.Material).type === 'MeshStandardMaterial') meshes.push(m);
   });
+  fastRays(obj);
   return meshes;
 }
 function cast(meshes: THREE.Object3D[], from: THREE.Vector3, dir: THREE.Vector3) {
@@ -109,13 +111,15 @@ export function flankOver(obj: THREE.Object3D, x0: number, x1: number, y0: numbe
  * Same frame rule as `flankOver`: the hull must not be moved or turned yet.
  */
 export function nameOnFlank(obj: THREE.Object3D, name: THREE.Object3D, x: number, y: number, w: number, h: number, side: 1 | -1, gap = 3) {
-  const meshes = solids(obj), N = 8;
+  const meshes = solids(obj), N = 8, seen = new Map<number, number>();
   const outer = (px: number) => { // the outermost plating at px over the name's height, or NaN off the end of the hull
+    const known = seen.get(px); if (known !== undefined) return known; // the slides overlap: each column is cast once
     let z = NaN;
     for (const dy of [-h / 3, 0, h / 3]) {
       const hit = cast(meshes, new THREE.Vector3(px, y + dy, side * 1e5), new THREE.Vector3(0, 0, -side));
       if (hit && !(side * hit.z <= side * z)) z = hit.z;
     }
+    seen.set(px, z);
     return z;
   };
   let best: { cx: number; a: number; b: number; proud: number; cost: number } | null = null;

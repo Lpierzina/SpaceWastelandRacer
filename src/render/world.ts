@@ -23,6 +23,8 @@ import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry,
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
+/** the loose debris round the track is split into this many stretches of the lap, each culled on its own */
+export const DEBRIS_CHUNKS = 12;
 
 /** Rotation whose local X/Y/Z follow the track's right/up/backward vectors at s. */
 function frameQuat(track: Track, s: number, out: THREE.Quaternion) {
@@ -394,11 +396,14 @@ export class World {
     const looks: THREE.BufferGeometry[] = [this.hal ? colored(new THREE.BoxGeometry(1.4, 0.8, 1)) : rockGeometry()];
     if (nFrag) looks.push(fragmentGeometry('section', STRIPES.plain, 2, 'field'), fragmentGeometry('slab', STRIPES.plain, 3, 'field'), fragmentGeometry('frame', STRIPES.plain, 4, 'field'));
     const counts = looks.map((_, k) => k === 0 ? n - nFrag : Math.floor(nFrag / 3) + (k <= nFrag % 3 ? 1 : 0));
-    const chunkMeshes = looks.map((g, k) => new THREE.InstancedMesh(g, mat, counts[k]));
     const plateGeo = share > 0 ? fitBox(fragmentGeometry('plate', STRIPES.plain, 6, 'field'), 1, 0.2, 0.7) : colored(new THREE.BoxGeometry(1, 0.2, 0.7));
-    const plates = new THREE.InstancedMesh(plateGeo, mat, Math.floor(n / 3));
+    const nPlates = Math.floor(n / 3);
+    // Every piece is placed first (the same draws from the stream, in the same order, as one mesh a look took), then
+    // filed by where it lies along the lap: a mesh per look per stretch of track, each with its own bounds, so the
+    // renderer skips the stretches behind and beside the camera instead of drawing the whole lap's debris every frame.
+    const pieces: { look: number; s: number; m: THREE.Matrix4; c: THREE.Color }[] = [];
     const col = new THREE.Color();
-    const place = (mesh: THREE.InstancedMesh, i: number, plate: boolean) => {
+    const place = (look: number, plate: boolean) => {
       const s = rand() * tr.length; const dense = tr.sectionAt(s)?.kind === 'shards';
       const a = rand() * Math.PI * 2, d = R + 12 + Math.pow(rand(), dense ? 3 : 1.6) * (dense ? 300 : 700);
       tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d, _p);
@@ -407,8 +412,7 @@ export class World {
       size = Math.min(size, fitOutside(tr, _p, size * (plate ? 0.85 : 1.3)) / (plate ? 0.85 : 1.3));
       _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       _s.set(size * (0.7 + rand() * 0.6), size * (0.6 + rand() * 0.5), size * (0.7 + rand() * 0.6));
-      mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
-      mesh.setColorAt(i, col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.3));
+      pieces.push({ look, s, m: _m.compose(_p, _q, _s).clone(), c: col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.3).clone() });
     };
     // interleave the looks along the stream, so hull and rock mix everywhere rather than in runs
     const used = counts.map(() => 0);
@@ -416,10 +420,18 @@ export class World {
       let k = 0;
       if (nFrag && (i * nFrag) % n < nFrag) k = 1 + (i % 3);
       if (used[k] >= counts[k]) k = counts.findIndex((c, j) => used[j] < c);
-      place(chunkMeshes[k], used[k]++, false);
+      used[k]++; place(k, false);
     }
-    for (let i = 0; i < plates.count; i++) place(plates, i, true);
-    this.group.add(...chunkMeshes.filter(m => m.count), plates);
+    for (let i = 0; i < nPlates; i++) place(looks.length, true);
+    const geos = [...looks, plateGeo], L = tr.length;
+    for (let ch = 0; ch < DEBRIS_CHUNKS; ch++) for (let k = 0; k < geos.length; k++) {
+      const list = pieces.filter(p => p.look === k && Math.min(DEBRIS_CHUNKS - 1, Math.floor(p.s / L * DEBRIS_CHUNKS)) === ch);
+      if (!list.length) continue;
+      const mesh = new THREE.InstancedMesh(geos[k], mat, list.length);
+      list.forEach((p, i) => { mesh.setMatrixAt(i, p.m); mesh.setColorAt(i, p.c); });
+      mesh.computeBoundingSphere(); mesh.name = 'debris';
+      this.group.add(mesh);
+    }
   }
 
   private hullMaterial(seed: number, repeat: [number, number]) {
