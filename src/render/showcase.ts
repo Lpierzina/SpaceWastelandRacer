@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { animateCharacter, character, VEX, NYLA, GROKK, K7, type Look } from './characters';
-import { buildShip, type Finale, type ShipModel } from './shipMesh';
+import { buildShip, type Finale, type ShipLook, type ShipModel } from './shipMesh';
+import { idleRig } from './shipRig';
 import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
 
 export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7';
 /** what to put on the stage: a pilot with their ship behind them, or (no pilot) a ship alone, to turn and look over */
-export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale }
+export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale; look?: ShipLook }
+const lookKey = (s: StageSpec) => (s.look ? `${s.look.faction ?? '-'}#${s.look.seed ?? 0}` : '');
 
 const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7 };
 const isPilot = (s: string): s is PilotId => s in LOOKS;
@@ -67,10 +69,10 @@ export class Showcase {
   }
 
   private stage(spec: StageSpec): Built {
-    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}`;
+    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${lookKey(spec)}`;
     let b = this.built.get(k); if (b) return b;
     const holder = new THREE.Group(), spin = new THREE.Group(); holder.add(spin);
-    const ship = buildShip(spec.ship, this.glow, null, spec.livery, spec.finale);
+    const ship = buildShip(spec.ship, this.glow, null, spec.livery, spec.finale, spec.look);
     // every ship the same size on the stage, centred on the turntable (the Hauler is far bulkier than the Phantom)
     const box = new THREE.Box3().setFromObject(ship.group), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
     ship.group.position.set(-c.x, -c.y, -c.z); const fit = 1 / Math.max(sz.x, sz.z, 1e-3);
@@ -106,14 +108,15 @@ export class Showcase {
       b.spin.position.y = Math.sin(t * 1.2) * 0.05;
     }
     this.cam.updateProjectionMatrix();
-    // engines idling, flickering
+    // engines idling, flickering; the control surfaces working lazily, the hull humming (render/shipRig.ts)
+    idleRig(b.ship, t, 1 / 60);
     b.ship.flames.forEach((f, i) => { const s = b.ship.baseFlame[i]; f.scale.set(s, s, s * (3.2 + Math.sin(t * 23 + i * 2) * 0.25)); });
     b.ship.glows.forEach((g, i) => g.scale.setScalar(b.ship.baseFlame[i] * 3.6));
   }
 
   /** a still of a stage, as an image URL (rendered once, then cached) */
   still(spec: StageSpec, w = 360, h = 270): string {
-    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${spec.color}|${w}x${h}`;
+    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${lookKey(spec)}|${spec.color}|${w}x${h}`;
     const hit = this.stills.get(k); if (hit) return hit;
     const b = this.stage(spec);
     this.r.setSize(w, h, false);

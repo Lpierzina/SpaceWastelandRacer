@@ -1,6 +1,6 @@
 {
   "name": "spacewasters",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "private": true,
   "description": "SpaceWasters: Wreck Racing. A galactic racer through the debris of old space battles.",
   "type": "module",

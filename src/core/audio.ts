@@ -38,9 +38,13 @@ export class AudioSys {
 
   /** Must be called from a user gesture (browser autoplay rules). */
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !this.hidden) this.ctx.resume(); return; }
     const C = window.AudioContext ?? (window as any).webkitAudioContext; if (!C) return;
-    const ctx = this.ctx = new C();
+    // a little more output buffer than the minimum: a busy frame (a scene building, shaders compiling) must not
+    // starve the sound card, which is heard as crackle. 40 ms is still well under a frame or two of the picture.
+    let ctx: AudioContext;
+    try { ctx = new C({ latencyHint: AudioSys.LATENCY }); } catch { ctx = new C(); }
+    this.ctx = ctx;
     // master: a glue compressor, then a fast limiter so stacked explosions never clip
     const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -18; glue.knee.value = 12; glue.ratio.value = 3; glue.attack.value = 0.01; glue.release.value = 0.25;
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
@@ -57,15 +61,35 @@ export class AudioSys {
     this.delayIn = ctx.createGain(); const dl = ctx.createDelay(1.5), fb = ctx.createGain(), dlf = ctx.createBiquadFilter();
     dl.delayTime.value = 0.34; fb.gain.value = 0.32; dlf.type = 'lowpass'; dlf.frequency.value = 2600;
     this.delayIn.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(this.music);
-    this.setVolumes(this.vol.master, this.vol.music, this.vol.sfx);
+    this.master.gain.value = this.vol.master; this.music.gain.value = this.vol.music * 0.5 * this.duckLvl; this.sfx.gain.value = this.vol.sfx;
     this.buildEngine(); this.buildBeds();
     this.seqTime = ctx.currentTime + 0.1;
+    // the music is scheduled from a timer as well as from the frame loop: when the picture is slow (the GPU the
+    // bottleneck, frames late) the notes still go out on time
+    if (typeof setInterval === 'function') setInterval(() => this.updateMusic(), 40);
+    // a hidden tab stops the frame loop: fade out and suspend, and come back where the music would be
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.onVisibility(document.hidden));
+  }
+
+  static readonly LATENCY = 0.04;
+  /** how far ahead the music is scheduled: a stall of the main thread shorter than this is not heard at all */
+  static readonly LOOKAHEAD = 0.3;
+  private hidden = false;
+  private onVisibility(hidden: boolean) {
+    const ctx = this.ctx; if (!ctx || hidden === this.hidden) return;
+    this.hidden = hidden; const t = ctx.currentTime, g = this.master.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+    if (hidden) { g.setTargetAtTime(0, t, 0.02); setTimeout(() => { if (this.hidden) ctx.suspend(); }, 120); }
+    else { ctx.resume(); g.setTargetAtTime(this.vol.master, t, 0.05); }
   }
 
   setVolumes(master: number, music: number, sfx: number) {
     this.vol = { master, music, sfx };
     if (!this.ctx) return;
-    this.master.gain.value = master; this.music.gain.value = music * 0.5 * this.duckLvl; this.sfx.gain.value = sfx;
+    // glide, never step: a slider dragged in Settings would otherwise zipper
+    const t = this.now;
+    if (!this.hidden) this.master.gain.setTargetAtTime(master, t, 0.03);
+    this.music.gain.setTargetAtTime(music * 0.5 * this.duckLvl, t, 0.03); this.sfx.gain.setTargetAtTime(sfx, t, 0.03);
   }
 
   // ---------------------------------------------------------------- building blocks
@@ -141,7 +165,8 @@ export class AudioSys {
   private shaper(amount: number) {
     const sh = this.ctx!.createWaveShaper(), c = new Float32Array(512);
     for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; c[i] = Math.tanh(x * amount); }
-    sh.curve = c; return sh;
+    sh.curve = c; sh.oversample = '2x'; // (saturation makes harmonics past the top of the band: without this they fold back as fizz)
+    return sh;
   }
   private get now() { return this.ctx!.currentTime; }
 
@@ -503,17 +528,28 @@ export class AudioSys {
 
   // ---------------------------------------------------------------- music
   setMusic(on: boolean) { this.musicOn = on; }
+  /** sixteenths skipped because the page stalled past the lookahead (for tests and the debug overlay) */
+  dropped = 0;
   private roots = [57, 53, 48, 55]; // A F C G
   /** Each track has its own 4-bar chord loop (MIDI root notes). */
   private bpm = 112;
   setProgression(roots: number[], bpm = 112) { if (roots.length === 4) this.roots = roots; this.bpm = bpm; }
 
-  /** Lookahead sequencer: call every frame. An 8-bar synthwave loop: drums, a bass, an echoing arpeggio and a pad. */
+  /**
+   * Lookahead sequencer: call every frame (a timer calls it too). An 8-bar synthwave loop: drums, a bass, an echoing
+   * arpeggio and a pad. Notes go out up to LOOKAHEAD ahead. If the page stalled for longer than that (a scene being
+   * built, a hidden tab), the notes it missed are dropped and the loop carries on in time: played late they would all
+   * start at once, each part-way through its envelope, and that pile of clicks is heard as crackle.
+   */
   updateMusic() {
     const ctx = this.ctx; if (!ctx || !this.musicOn) { if (ctx) this.seqTime = ctx.currentTime + 0.05; return; }
     const spb = 60 / this.bpm / 4; // sixteenth notes
     const roots = this.roots;
-    while (this.seqTime < ctx.currentTime + 0.15) {
+    if (this.seqTime < ctx.currentTime + 0.005) {
+      const missed = Math.ceil((ctx.currentTime + 0.005 - this.seqTime) / spb);
+      this.seqTime += missed * spb; this.step += missed; this.dropped += missed;
+    }
+    while (this.seqTime < ctx.currentTime + AudioSys.LOOKAHEAD) {
       const t = this.seqTime, s = this.step % 128, bar = Math.floor(s / 16) % 4, beat = s % 16;
       const root = roots[bar], third = bar === 1 || bar === 2 ? 4 : 3;
       if (beat % 4 === 0) this.drum(t, 'kick');

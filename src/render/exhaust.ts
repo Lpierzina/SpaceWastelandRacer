@@ -120,10 +120,13 @@ interface Per {
   /** a sputter in progress (the flame drops out), a hit's hot flash, damage (0..1, eased) */ cough: number; flash: number; dmg: number;
   rings: Ring[]; paint: { color: THREE.Color; emissive: THREE.Color; ei: number }[]; lit: THREE.Color; core: THREE.MeshBasicMaterial[]; coreBase: THREE.Color[];
   diamonds: THREE.SpriteMaterial | null; hurt: THREE.Vector3[];
+  /** the stick a moment ago (for the manoeuvring thrusters' puffs) */ yawWas: number; pitchWas: number; rcsCool: number;
 }
 
 const _w = new THREE.Vector3(), _v = new THREE.Vector3(), _r = new THREE.Vector3(), _a = new THREE.Vector3(), _back = new THREE.Vector3(), _up = new THREE.Vector3(), _c = new THREE.Color();
 const SMOKE = new THREE.Color(0x9a8c80), OILY = new THREE.Color(0x4a423c), BLACK = new THREE.Color(0x0e0a08), FIRE = new THREE.Color(0xff7a20);
+/** the manoeuvring thrusters' puffs, per hull */
+const RCS: Record<ShipKind, number> = { scrap: 0xfff0d8, phantom: 0xffe0f4, hauler: 0xfff4e0, drone: 0x7ff0ff };
 const SPARK = new THREE.Color(0xffd070), WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xbfe4ff), FLASH = new THREE.Color(0xff6020), SCORCH = new THREE.Color(0x1c1612);
 
 export class ShipFx {
@@ -159,8 +162,9 @@ export class ShipFx {
         paint: m.paint.map(p => ({ color: p.color.clone(), emissive: p.emissive.clone(), ei: p.emissiveIntensity })),
         lit: m.lit.color.clone(), core, coreBase: core.map(c => c.color.clone()),
         diamonds: dia ? dia.material : null,
-        // where it smokes and burns from when damaged: partway out along each wing, on top
-        hurt: [tl.clone().multiplyScalar(0.45).setY(0.6), tr.clone().multiplyScalar(0.3).setY(0.5)],
+        // where it smokes and burns from when damaged: the hull's own hurt points (render/shipDetail.ts), else out along each wing
+        hurt: m.hurt.length >= 2 ? m.hurt : [tl.clone().multiplyScalar(0.45).setY(0.6), tr.clone().multiplyScalar(0.3).setY(0.5)],
+        yawWas: 0, pitchWas: 0, rcsCool: 0,
       };
     });
   }
@@ -200,7 +204,7 @@ export class ShipFx {
       mat.color.copy(b.color).lerp(SCORCH, scorch);
       mat.emissive.copy(b.emissive).lerp(FLASH, p.flash); mat.emissiveIntensity = b.ei * (1 - scorch * 0.7) + p.flash * 1.1;
     });
-    m.lit.color.copy(p.lit).multiplyScalar(boost && m.kind === 'drone' ? 1.9 : 1);
+    m.lit.color.copy(p.lit).multiplyScalar(boost ? (m.kind === 'drone' ? 1.9 : 1.6) : 1); // the lit trim flares on boost
     // the flames: each hull its own shape; a damaged engine (and every Scrap Comet now and then) coughs
     p.cough = Math.max(0, p.cough - dt);
     const coughs = (m.kind === 'scrap' ? 0.5 : 0) + Math.max(0, p.dmg - 0.7) * 6;
@@ -279,6 +283,22 @@ export class ShipFx {
         }
         if (boost) for (let k = many('spark', 30); k > 0; k--) this.glow.emit(from(m.nozzles[1] ?? m.nozzles[0]), carry(0.9, 6, 14), m.engineColor, 0.5, 0.35, 0, 1, 0.4);
         break;
+      }
+    }
+    // the manoeuvring thrusters: a puff from the nose's side ports when the turn is thrown, from the tail's top ports
+    // when the nose is pulled up or the ship rolls hard (each kind its own colour; the Drone's cyan)
+    if (dt > 0 && m.rcs.length) {
+      const dy = (sh.yawRate - p.yawWas) / dt, dp = (sh.pitchRate - p.pitchWas) / dt;
+      p.yawWas = sh.yawRate; p.pitchWas = sh.pitchRate; p.rcsCool = Math.max(0, p.rcsCool - dt);
+      const thr = 4 * (sh.st.turn || 1);
+      if (p.rcsCool <= 0 && (Math.abs(dy) > thr || Math.abs(dp) > thr * 0.85)) {
+        p.rcsCool = 0.12; _c.set(RCS[m.kind]);
+        for (const r of m.rcs) {
+          const fire = r.axis === 'yaw' ? r.d.x * dy < 0 && Math.abs(dy) > thr : r.d.y > 0.3 && (dp > thr * 0.85 || -Math.sign(r.p.x) * dy > thr * 1.4);
+          if (!fire) continue;
+          _a.copy(r.d).applyQuaternion(g.quaternion);
+          for (let k = 0; k < 3; k++) this.glow.emit(from(r.p), carry(0.97, 1.5, 0).addScaledVector(_a, 9 + k * 3), _c, 0.45 - k * 0.08, 0.2, 1.6, 0.8);
+        }
       }
     }
     // damage: sparks from about 70% hull, smoke from 50%, fire from 25%
