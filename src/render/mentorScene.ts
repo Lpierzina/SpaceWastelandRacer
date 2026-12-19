@@ -8,6 +8,7 @@ import type { Caption } from '../data/cutsceneScript';
 import type { CutscenePlayer } from './cutscene';
 import { GROKK, K7, NYLA, VEX, animateCharacter, character, crewLook, look, rigOf } from './characters';
 import { Cues, SCREEN_LEVEL, Screen, V, additive, block, lerpV, room, smooth, sprite, starfield, std, win } from './sceneKit';
+import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade } from './mentorRooms';
 
 /**
  * The debrief: after you claim circuits 1 to 9, your mentor talks you through what you brought back, in their own place
@@ -143,7 +144,7 @@ function unionHall({ scene, glow, env, rand, low, n, titles, ms }: Ctx): Place {
   const g = new THREE.Group(); scene.add(g);
   g.add(room(18, 6.5, 18, std(0x4a3426, 0.9, 0.2)));
   scene.add(new THREE.HemisphereLight(0xffc89a, 0x2a1a10, 0.85));
-  for (const [x, z] of [[-5, 3], [4, 3], [5, -4], [-1, -5]]) { const l = new THREE.PointLight(0xffa050, 6, 12, 1.4); l.position.set(x, 6, z); g.add(l); g.add(sprite(glow, 0xffb060, 0.7, 0.7).translateX(x).translateY(6.1).translateZ(z)); }
+  for (const [x, z] of [[-5, 3], [4, 3], [5, -4], [-1, -5]]) { const l = new THREE.PointLight(0xffa050, 6, 12, 1.4); l.position.set(x, 5.9, z); g.add(l); g.add(sprite(glow, 0xffb060, 0.6, 0.7).translateX(x).translateY(5.98).translateZ(z)); lampShade(g, x, z); }
   const banner = new Screen(7, 0.62, '#2a1008', 512); banner.lines([{ text: 'RING 9 LOCAL · ASHFALL HAULERS & SCRAPPERS', size: 30, color: '#ffb050', align: 'center' }]);
   banner.mesh.position.set(-1.6, 5.7, -8.92); g.add(banner.mesh);
   // the big screen, dark after hours but for the union's standing notice
@@ -178,6 +179,7 @@ function unionHall({ scene, glow, env, rand, low, n, titles, ms }: Ctx): Place {
   const pip = character({ ...crewLook('belt', rng(77), 0x3a8a8a), style: 'messy', hair: 0x8a3a1e, stubble: false, age: 0, marks: 0.6, feminine: true }, { seated: true, scale: 0.82 });
   pip.position.set(-0.6, 0.17, -2.4); pip.rotation.y = -2.5; g.add(pip);
   const pr = rigOf(pip);
+  const shop = beltWorkshop(g, comet, low);
   return {
     mentor: vex, busy: V(-1.6, 2.2, -8.9), others: [pip], ambience: 'interior',
     shots: [
@@ -187,6 +189,7 @@ function unionHall({ scene, glow, env, rand, low, n, titles, ms }: Ctx): Place {
       { a: V(0.05, 1.7, -1.1), b: V(0.15, 1.7, -1.4), look: 0.1 },
     ],
     update(t) {
+      shop.update(t);
       pr.knL.rotation.x = -1.5 + Math.sin(t * 2.2) * 0.25; pr.knR.rotation.x = -1.5 + Math.sin(t * 2.2 + 2.4) * 0.25;
       look(pip, -0.35 + Math.sin(t * 0.4) * 0.1, 0.25);
     },
@@ -250,6 +253,7 @@ function hangar3({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Plac
   const lockL = new THREE.PointLight(0xffe8f0, 2.5, 3, 1.4); lockL.position.set(lx + 0.4, 1.9, lz + 1.4); g.add(lockL);
   const newest = pages[n - 1]; newest.visible = false;
   const nyla = character(NYLA); nyla.position.set(-1.6, 0, -3.0); g.add(nyla);
+  const deck = flightDeck(g, glow, low);
   return {
     mentor: nyla, busy: V(2.2, 1.4, -5.2), others: crew, ambience: 'interior',
     shots: [
@@ -259,6 +263,7 @@ function hangar3({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Plac
       { a: V(-2.6, 1.76, -2.3), b: V(-2.75, 1.76, -2.45), look: 0.1 },
     ],
     update(t) {
+      deck.update(t);
       crew.forEach((c, i) => { c.rotation.y = 0.6 + i * 0.5 + Math.sin(t * 0.3 + i) * 0.3; });
       ring.material.color.copy(PINK).multiplyScalar(0.8 + 0.2 * Math.sin(t * 2));
     },
@@ -317,6 +322,7 @@ function yards({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Place 
   const arcS = sprite(glow, 0xd8ecff, 0.5, 0); arcS.position.copy(arc.position); g.add(arcS);
   const grokk = character(GROKK); grokk.position.set(-0.8, 0, -2.8); g.add(grokk);
   const wr = rigOf(welder);
+  const bay = engineeringBay(g, hauler, glow, low);
   let flash = 0, rolled = false;
   return {
     mentor: grokk, busy: V(3.6, 1.8, -5.4), others: cousins, ambience: 'interior',
@@ -327,6 +333,7 @@ function yards({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Place 
       { a: V(-2.1, 2.15, -1.9), b: V(-2.2, 2.12, -2.1), look: 0.12 },
     ],
     update(t, dt) {
+      bay.update(t);
       wr.shR.rotation.x = 1.3; wr.elR.rotation.x = 0.5; wr.shL.rotation.x = 1.0; look(welder, 0, -0.3);
       const on = Math.sin(t * 1.1) > -0.2 && Math.sin(t * 37) * Math.sin(t * 13.3) > -0.3;
       arc.intensity = on ? 3 + Math.sin(t * 61) * 1.5 : 0; arcS.material.opacity = on ? 0.9 : 0;
@@ -371,6 +378,7 @@ function band({ scene, glow, sky, env, rand, n, titles, ms }: Ctx): Place {
   log.lines([{ text: `LOG RECEIVED · C${String(n).padStart(2, '0')}`, size: 34, color: '#3ff0ff' }, { text: last.split(' · ')[0] ?? '', size: 40, color: '#ffffff' }, { text: last.split(' · ')[1] ?? '', size: 32, color: '#9adfff' }], '#3ff0ff');
   log.mesh.position.set(-1.9, 2.1, -1.2); log.mesh.rotation.y = 0.5; g.add(log.mesh);
   const k7 = character(K7); g.add(k7);
+  const hall = controlAssembly(g, drone, glow);
   const newest = nodes[n - 1], nAt = at(n - 1);
   let litAt = -1;
   return {
@@ -382,6 +390,7 @@ function band({ scene, glow, sky, env, rand, n, titles, ms }: Ctx): Place {
       { a: V(0.3, 1.7, 1.3), b: V(0.22, 1.7, 0.95), look: 0.1 },
     ],
     update(t) {
+      hall.update(t);
       drone.position.y = 0.2 + Math.sin(t * 1.3) * 0.06; drone.rotation.z = Math.sin(t * 0.9) * 0.03;
       (log.mesh.material as THREE.MeshBasicMaterial).color.setScalar(SCREEN_LEVEL * (0.9 + 0.1 * Math.sin(t * 5)));
       log.mesh.position.y = 2.1 + Math.sin(t * 0.8) * 0.04;

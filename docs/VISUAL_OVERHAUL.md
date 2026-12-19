@@ -638,3 +638,196 @@ median over the frames (peak in brackets), the render's median, and building the
 - **The weathering is procedural noise,** not hand-painted; the faction marks are small at racing distance.
 - **Far off, the control surfaces stop moving** (a still copy stands in), which is invisible at that size.
 - The mentors' rooms, the circuits and the menus' scenery: Phase 6.
+
+## Phase 6: delivered
+
+Places and cinematics: the opening battle rebuilt shot by shot, the four mentors' rooms furnished, the circuits'
+wreckage made from the ships that fought, the Veil Heart, and the menus' stage. None of it is read by the race: the
+racing lines, checkpoints, gates, hazards, hitboxes, the AI, the difficulty settings, saves and the multiplayer sync
+are as they were. The captions, narration and dialogue are unchanged, and every scene can still be skipped.
+
+### The Battle of Lyra's Veil, shot by shot (`render/cutscene.ts`)
+
+The same 36.5 seconds and the same captions, now nine shots:
+
+1. **0 to 5 s:** the nebula in depth, both fleets small across the gap.
+2. **5 to 7.3 s:** tracking the Coalition line: the Dauntless with her blue-white engines, her interceptor wing in
+   its flights.
+3. **7.3 to 9.6 s:** from among the wing: the Thrask line across the gap, amber and broad. The wing turns as one,
+   then fires. The volley at 8.8 s is where it always was.
+4. **9.6 to 12.6 s:** scale. A flight skims the Dauntless's deck past her hangars and island. A blast at the
+   island's base lifts her flag bridge off whole, and it tumbles away trailing smoke.
+5. **12.6 to 14 s:** wide between the lines as it all erupts.
+6. **14 to 19.7 s:** STARBREAK-2. Nyla Vos is hit and ejects; K-7 cannot. This shot is as it was.
+7. **19.7 to 25.2 s:** the Thrask torpedo, then the Dauntless breaks in two.
+8. **25.2 to 28.6 s:** close on the bow half's broken end: fires, thrown plating, guttering engines.
+9. **28.6 to 36.5 s:** a dip to black, and the same wreck today. It is cold and claimed: Belt claim beacons blink on
+   it, and salvage racers (Scrap Comets in their crews' colours, and a Hauler) dive for it. The two halves are the
+   same seed Circuit 10 and the Belt's scenes use. This set is built under the dip, where the pause can't be seen.
+
+What makes the shots:
+
+- **Depth** (`render/nebulaBanks.ts`): big soft banks of gas (additive, in the nebula's magentas and violets) and dark
+  dust lanes hang round the battle, a few in the opening shot's foreground. A camera move now parallaxes against
+  them; before, the sky texture behind never moved. A bank fades as the camera nears it, so a shot can fly through
+  one without hitting a wall of fog.
+- **The interceptor wing** flies in thirteen flights of three. Wingmen hold station on their leader, so a flight
+  turns, banks and dives as one. The Thrask fighters fly singly.
+- **The flag bridge** is its own piece (`buildFlagBridgePiece` in the registry). It sits whole and lit on the island
+  until it is blown off, and the island's torn base is underneath it. It is the bridge the story already puts at the
+  Heart, "torn off in the first minute of the war". The shot shows it going, not who did it. At 02:10 (*Field
+  Support*) the Dauntless is built without it, and Circuit 10 and the ending use the same piece.
+- **Damage that waits:** a hull can be built damaged and look whole until it is hit (`showDamage` on a built
+  capital). The Dauntless's scorching shows from the moment the bridge goes. A ship at each end of both lines is hit
+  early the same way.
+- **Thrown plating** (`render/fragments.ts`): sections of armoured hull with torn ends, folded armour slabs, broken
+  rib frames and bent plates, painted with the fleets' bands. They fly off the Dauntless when the bridge goes and when
+  she breaks.
+- **The blast:** a white flash gone in under half a second, a soft fireball glowing through the break, a soft shock
+  front and the equatorial ring. The fireball and the front used to be a lit sphere and a flat band, which read as
+  discs pasted on the shot. The biggest blasts flash the screen.
+- **Grading:** a lower bloom than the races', so glows stay tight. A thin violet haze sits the far line back in the
+  nebula. The hulls have a duller finish, because the low key light flared glossy decks white. Bursts are capped in
+  size on screen, so one beside the camera is a sharp pop, not a blur over half the frame.
+
+Kept as the brief asks: no Ashfall ships in the battle, no Choir carriers, nothing of Node 0, and the torpedo, the
+escape pod and Nyla's and K-7's shots are as Phases 2 and 4 left them.
+
+### The mentors' rooms (`render/mentorRooms.ts`)
+
+Each room is furnished round the same mentor, ship, shots, boards, salvage tags and dialogue. The props are built
+with a small kit (`PropKit` in `render/sceneKit.ts`) that merges everything into one mesh per material, so a room
+full of props costs a handful of draw calls.
+
+- **Vex Corrado, the Belt workshop:** wall ribs and roof beams, a workbench with a tool wall, strip lamp, vice,
+  toolbox and a turbine disc. Welding bottles, an orange parts rack with crates and canisters, a spare engine on a
+  cradle, torn hull pieces, an I-beam hoist with its trolley, chain and hook over the Comet, yellow bay markings, and
+  shaded lamps.
+- **Nyla Vos, the Coalition flight deck:** columns with magenta strips, wall panels, deck seams and launch rails.
+  A tactical radar and a DECK 3 flight-status board with consoles, an observation booth, and the ready line: lockers,
+  a helmet shelf, the READY LINE · STARBREAK sign and a bench. A tool cart, a fuel bowser with its hose, and a pink
+  strobe.
+- **Grokk Marr, the Thrask engineering bay:** a portal gantry over the Hauler (hazard bands, rails, a trolley,
+  chain and spreader, and an armour plate with a red band hanging from it), amber beacons, an A-frame armour rack,
+  torn Thrask plating, a hydraulic press, a drive unit, a giant wrench, a tool chest, buttresses, and two sodium
+  floodlights.
+- **K-7, the Choir control assembly:** a hex column under the disc with cyan rings, six glassy pylons with lit edges,
+  a hex halo with spokes, conduits with pulses running along them, an interface console, maintenance arms over the
+  Drone with flickering tips, and four data panels.
+
+The rooms' new lights (a bench lamp, a blue deck light, the two floodlights) are left out on the Low setting.
+
+### Wreckage on the circuits (`render/world.ts`, `render/titans.ts`)
+
+First an audit, circuit by circuit, of what lies along each racing line: nothing on the line, at a gate or in a
+hazard changed, and no new piece is in the way. What changed is what the existing debris and the background wrecks
+are made of.
+
+- **Debris fields:** a share of every field is now hull fragments instead of rocks: Track 01 70%, 02 75%, 03 30%,
+  04 25%, 05 45%, 06 30%, 07 55%, 08 65%, 10 75%, and Halcyon Yards (09) none, as a working yard. The instances, positions, sizes, spins and
+  hitboxes are the same. Each fragment fills the unit sphere the rock did, and the order of the random draws is kept,
+  so every field is laid out exactly as before.
+- **The seven background wrecks** on Tracks 01, 03, 04 and 06 are registry hulls: Coalition and Thrask cruisers,
+  frigates, battleships and dreadnoughts, mostly Thrask at Thrask Minor, some broken in two. On the Ashfall Belt a
+  salvage carrier or a hauler lies alongside on cables, with cutting torches flashing on the hull. They are placed
+  from the same random draws as the plain hulls they replace, then pushed clear of the racing tube like every
+  registry wreck.
+- **Track 07's titan** sheds hull fragments instead of rocks.
+
+### Circuit 10: the Veil Heart (`render/veilHeart.ts`, `render/sky.ts`, `render/veilCutscene.ts`)
+
+- Every third dead ship in the ring is broken in two (the same single random draw, so nothing else moves), and the
+  broken ones hang shed plating at the break.
+- Every third piece of the Heart's disc is a hull fragment.
+- The Heart's glow is smaller and softer, so the dead fleets read against it rather than vanish in it. The violet
+  streaks in the sky are masked into patches.
+- The debris disc in the Circuit 10 scene and the ending is pieces of both fleets' hulls, not boxes.
+- No new story: the Heart, the bridge and Node 0 are as Circuit 10 and the ending already show them.
+
+### The menus and the race camera (`render/showcase.ts`, `render/view.ts`)
+
+- **Choose Your People and Choose Your Racer:** a soft wash of each people's colour behind the pilot.
+- **The Garage and the Hangar:** the ship turns on a turntable, with its rim and ticks lit in the ship's colour and
+  turning with it, and a cool fill light from below the camera. Drag across to turn the ship, drag up or down to tip
+  it (never under the turntable), use the wheel or a pinch to zoom, and double-click to put it back.
+- **The finish camera:** once you cross the line, the camera eases off the chase view and swings slowly round your
+  ship, from its quarter to its bow, while the rest of the field comes home and on behind the results. It only
+  changes what is drawn: your ship is already on the autopilot. Enter, Space, pad A or Esc drops straight back to the
+  chase view. The first 1.2 s ignore those, because pad A is also boost and may still be held across the line.
+  **Race intros** in Settings turns it off with the intro.
+
+### Tests
+
+- `test/phase6.test.ts`:
+  - Each fragment, at both details, fills about the unit sphere of the rock it replaces, is painted and has unit
+    normals.
+  - The field cut is lighter than the full one, at 130 triangles at most.
+  - A seed always builds the same piece.
+  - Every circuit has a hull share, and Halcyon none.
+  - The prop kit merges into one mesh per material with every triangle kept and placed.
+  - A plain box among painted parts takes white.
+- The existing continuity tests still hold the registry wrecks out of the racing tube.
+
+### Phase 6 numbers
+
+Medium quality, 1280×720, headless Chromium with SwiftShader. The commit before Phase 6 (9e1dac2) was served beside
+this branch and captured with the same scripts.
+
+**The circuits** (the chase view 1.5 s after the start, and building the race): before to after.
+
+| Circuit | Draw calls | Triangles | Starting the race |
+| --- | --- | --- | --- |
+| 01 The Veil Graveyard | 318 to 341 | 145k to 314k | 748 to 715 ms |
+| 02 Titan's Fall | 456 to 455 | 258k to 428k | 836 to 980 ms |
+| 03 Jadeheart Siege | 519 to 526 | 192k to 281k | 549 to 638 ms |
+| 04 Ashfall Belt | 531 to 573 | 181k to 307k | 297 to 654 ms |
+| 05 Corvane Station | 625 to 632 | 186k to 299k | 432 to 427 ms |
+| 06 Thrask Minor | 552 to 571 | 213k to 320k | 371 to 655 ms |
+| 07 Cinder Crown Forge | 849 to 866 | 245k to 377k | 524 to 609 ms |
+| 08 The Silent Choir | 618 to 628 | 175k to 317k | 266 to 279 ms |
+| 09 Halcyon Yards | 892 to 892 | 202k to 210k | 479 to 417 ms |
+| 10 The Veil Heart | 711 to 728 | 262k to 434k | 1114 to 1102 ms |
+
+**The opening**, frozen every 1.5 s: draw calls 216 to 185 (median), peak 266 to 274. Triangles 118k to 100k
+(median), peak 148k to 152k. The render median is 171 to 192 ms. Building the scene took 669 ms before and 622 to
+738 ms after, over four runs.
+
+**The mentors' rooms**, frozen every 2.5 s: medians before to after.
+
+| Room | Draw calls | Triangles | Render | Building the scene |
+| --- | --- | --- | --- | --- |
+| Belt workshop | 204 to 218 | 93k to 98k | 196 to 228 ms | 564 to 588 ms |
+| Coalition flight deck | 143 to 153 | 53k to 57k | 218 to 246 ms | 392 to 420 ms |
+| Thrask engineering bay | 245 to 258 | 93k to 96k | 249 to 312 ms | 423 to 457-569 ms |
+| Choir control assembly | 182 to 197 | 29k to 30k | 124 to 133 ms | 272 to 302 ms |
+
+**The other story scenes** that use the changed hulls, frozen every 3 s: medians before to after.
+
+| Scene | Draw calls | Triangles | Render | Building the scene |
+| --- | --- | --- | --- | --- |
+| Circuit 1 | 228 to 228 | 62k to 60k | 166 to 159 ms | 1,130 to 1,033 ms |
+| Circuit 10 | 248 to 249 | 216k to 249k | 215 to 228 ms | 1,275 to 1,542-2,081 ms |
+| The ending | 199 to 200 | 144k to 179k | 225 to 222 ms | 2,150 to 2,511 ms |
+
+- **Dearer:**
+  - Every circuit draws more triangles: the fragments have 60 to 120 triangles where a rock had 36, and there are
+    thousands of them. Draw calls barely move, because the fragments are instanced like the rocks.
+  - The Ashfall Belt and Thrask Minor take about 0.3 s longer to start a race (building their registry wrecks). The
+    other circuits move by -60 to +150 ms, which is within the run's noise.
+  - The rooms' new point lights cost about 30 ms a frame each under SwiftShader. The Thrask bay has two. A GPU
+    pays far less per light, but this was not measured.
+  - Circuit 10 and the ending draw 35k more triangles (the disc's hull pieces) and build slower.
+- **About the same:** the opening, which draws fewer triangles than before, and Circuit 1. Render differences under
+  20 ms are within SwiftShader's run-to-run noise.
+- None of this was measured on a real GPU.
+
+### Not in Phase 6
+
+- **No depth-of-field pass.** The depth in the opening comes from the nebula banks, haze and grading, not from blur.
+- **Debris is not damaged where it is struck,** and fragments do not break further. The fragments are a handful of
+  shapes, scaled, turned and tinted.
+- **The mentors' rooms are dressing:** nothing in them moves but lamps, beacons, strobes, pulses and flickers.
+- **The finish camera can pass through debris,** as the chase camera can.
+- **The garage and hangar still show the stock hulls,** not your people's colours and mark (as Phase 5 noted).
+- **The menus' cards are still stills** apart from the one with focus.
+- Testing and optimisation across every scene and preset: Phase 7.

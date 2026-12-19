@@ -49,6 +49,62 @@ function flakMount(k: HullKit, s: number, x: number, y: number, z: number, dir: 
   return V(x, y + dir * s * 0.6, z);
 }
 
+/**
+ * The Dauntless's flag bridge: everything of the island above its base block (x0, y0, z0 is the top of the base), so it
+ * can be built on the ship or on its own (torn off and drifting). Window strips and the mast light go into `at`.
+ */
+function islandTop(k: HullKit, at: CapitalAttach, iX: number, y0: number, iZ: number, L: number, B: number, H: number, V: (x: number, y: number, z: number) => THREE.Vector3) {
+  const X = (f: number) => f * L, iY = y0 - H * 0.5;
+  k.plate('panel', X(0.08), H * 0.42, B * 0.22, iX - X(0.005), iY + H * 0.7, iZ, B * 0.03);
+  k.plate('hull', X(0.086), H * 0.2, B * 0.3, iX + X(0.004), iY + H * 1.0, iZ, B * 0.025);
+  k.plate('panel', X(0.05), H * 0.16, B * 0.16, iX - X(0.01), iY + H * 1.18, iZ, B * 0.02);
+  k.box('paint', X(0.087), H * 0.025, B * 0.302, iX + X(0.004), iY + H * 0.88, iZ);
+  // the bridge's forward face: a raked window band and armoured shutters over it
+  k.plate('dark', B * 0.02, H * 0.09, B * 0.28, iX + X(0.047), iY + H * 1.0, iZ, B * 0.006, 0, 0, -0.35);
+  for (const dz of [-1, 0, 1]) k.box('trim', B * 0.024, H * 0.012, B * 0.07, iX + X(0.048), iY + H * 1.055, iZ + dz * B * 0.09, 0, 0, -0.35);
+  at.windows.push({ x: iX + X(0.004), y: iY + H * 1.0, z: iZ + B * 0.151, len: X(0.08), h: H * 0.07, bright: true });
+  at.windows.push({ x: iX + X(0.004), y: iY + H * 1.0, z: -(iZ - B * 0.151), len: X(0.08), h: H * 0.07, bright: true, side: -1 });
+  for (const dz of [-1, 1]) k.add('dark', new THREE.CylinderGeometry(B * 0.008, B * 0.014, H * 0.9, 6), iX - X(0.012), iY + H * 1.7, iZ + dz * B * 0.04);
+  k.box('dark', B * 0.012, B * 0.012, B * 0.2, iX - X(0.012), iY + H * 1.9, iZ);
+  k.add('dark', new THREE.CylinderGeometry(B * 0.09, B * 0.04, B * 0.02, 14), iX + X(0.03), iY + H * 1.36, iZ, 0.5, 0, 0.4);
+  at.lights.push({ p: V(iX - X(0.012), iY + H * 2.16, iZ), color: 0xff4038, size: B * 0.16 });
+}
+
+/**
+ * the island's base where the bridge tore away: bent plates standing up round the rim, frame stubs, a dark open well.
+ * All of it stays inside the bridge's lower block, so a flag bridge mounted on top (the opening, before the tear) hides it.
+ */
+function tornIslandTop(k: HullKit, iX: number, y0: number, iZ: number, w: number, d: number, H: number) {
+  k.box('dark', w * 0.78, H * 0.02, d * 0.8, iX, y0 + H * 0.005, iZ);
+  const lean = [0.5, -0.3, 0.7, -0.6, 0.25, -0.45];
+  for (let i = 0; i < 6; i++) {
+    const side = i % 2 ? 1 : -1, x = iX - w * 0.3 + (i >> 1) * w * 0.3;
+    k.plate('hull', w * 0.16, H * (0.1 + (i % 3) * 0.04), d * 0.05, x, y0 + H * 0.06, iZ + side * d * 0.3, d * 0.01, side * lean[i] * 0.6, 0, lean[5 - i] * 0.4);
+  }
+  for (let i = 0; i < 5; i++) k.box('dark', w * 0.025, H * (0.12 + (i % 2) * 0.1), d * 0.78, iX - w * 0.36 + i * w * 0.18, y0 + H * 0.06, iZ, 0, 0, (i - 2) * 0.12);
+  k.box('burn', w * 0.7, H * 0.004, d * 0.6, iX, y0 + H * 0.02, iZ);
+}
+
+/**
+ * The Dauntless's flag bridge on its own, torn off at the island's base: the same recipe as on the ship, with a ragged
+ * underside (bent plates hanging off, frame stubs, a cable bundle). Local frame: the tear at y = 0, the bridge above it,
+ * facing +X like the ship. `L` is the ship's length (2200 by default), so it matches the hull it came off.
+ */
+export function buildFlagBridge(k: HullKit, L = 2200): CapitalAttach {
+  const B = L * 0.105, H = L * 0.07, X = (f: number) => f * L;
+  const at: CapitalAttach = { engines: [], guns: [], flak: [], fires: [], lights: [], windows: [], letters: [], cameras: {} as CapitalAttach['cameras'] };
+  islandTop(k, at, 0, 0, 0, L, B, H, V);
+  // what it tore away with: the top of the base block, ragged, and the frames and cables that held it
+  k.plate('hull', X(0.1), H * 0.08, B * 0.26, 0, -H * 0.03, 0, B * 0.02);
+  const hang = [0.6, -0.4, 0.9, -0.7, 0.35];
+  for (let i = 0; i < 5; i++) k.plate(i % 2 ? 'panel' : 'hull', X(0.022), H * 0.16, B * 0.04, -X(0.04) + i * X(0.02), -H * 0.12, (i % 2 ? 1 : -1) * B * 0.12, B * 0.008, hang[i], 0, hang[4 - i] * 0.5);
+  for (let i = 0; i < 4; i++) k.box('dark', X(0.004), H * 0.2, B * 0.22, -X(0.035) + i * X(0.023), -H * 0.1, 0, 0, 0, (i - 1.5) * 0.25);
+  for (let i = 0; i < 5; i++) k.add('dark', new THREE.CylinderGeometry(B * 0.006, B * 0.006, H * (0.25 + i * 0.05), 5), X(0.02) + i * X(0.004), -H * 0.18, (i - 2) * B * 0.03, 0.3 * (i - 2), 0, 0.5);
+  at.fires.push(V(0, -H * 0.06, 0));
+  at.cameras.hero = { pos: V(X(0.12), H * 0.6, B * 0.9), look: V(0, H * 0.4, 0) };
+  return at;
+}
+
 export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
   const { L, kind, detail } = spec, carrier = kind === 'carrier', decks = carrier || kind === 'cruiser', rand = k.rand;
   // a frigate is short and stocky beside the long line ships; a battleship deeper and heavier than a cruiser
@@ -116,19 +172,13 @@ export function buildCoalition(k: HullKit, spec: CoalitionSpec): CapitalAttach {
     }
     for (let i = 0; i < 9; i++) k.box('paint', X(0.022), 0.6, B * 0.016, X(u0 + 0.05 + i * (u1 - u0 - 0.08) / 9), uTop + 0.3, 0);
     at.windows.push({ x: X((u0 + u1) / 2), y: (uY + deckTop) / 2 - uH * 0.1, z: B * 0.5 + 0.8, len: X(u1 - u0 - 0.06), h: (uY - deckTop) * 0.35 });
-    // the island: offset to port, stepped, a bridge band, twin mast and a dish
+    // the island: offset to port, stepped, a bridge band, twin mast and a dish. Once the battle starts the flag bridge
+    // (everything above the island's base block) is gone: torn off in the war's first minute, it drifted into the
+    // Heart (see flagBridge). What stays is the base with its top torn open.
     const iX = X(-0.2), iZ = -uW * 0.36, iY = uTop;
     k.plate('hull', X(0.1), H * 0.5, B * 0.26, iX, iY + H * 0.25, iZ, B * 0.03);
-    k.plate('panel', X(0.08), H * 0.42, B * 0.22, iX - X(0.005), iY + H * 0.7, iZ, B * 0.03);
-    k.plate('hull', X(0.086), H * 0.2, B * 0.3, iX + X(0.004), iY + H * 1.0, iZ, B * 0.025);
-    k.plate('panel', X(0.05), H * 0.16, B * 0.16, iX - X(0.01), iY + H * 1.18, iZ, B * 0.02);
-    k.box('paint', X(0.087), H * 0.025, B * 0.302, iX + X(0.004), iY + H * 0.88, iZ);
-    at.windows.push({ x: iX + X(0.004), y: iY + H * 1.0, z: iZ + B * 0.151, len: X(0.08), h: H * 0.07, bright: true });
-    at.windows.push({ x: iX + X(0.004), y: iY + H * 1.0, z: -(iZ - B * 0.151), len: X(0.08), h: H * 0.07, bright: true, side: -1 });
-    for (const dz of [-1, 1]) k.add('dark', new THREE.CylinderGeometry(B * 0.008, B * 0.014, H * 0.9, 6), iX - X(0.012), iY + H * 1.7, iZ + dz * B * 0.04);
-    k.box('dark', B * 0.012, B * 0.012, B * 0.2, iX - X(0.012), iY + H * 1.9, iZ);
-    k.add('dark', new THREE.CylinderGeometry(B * 0.09, B * 0.04, B * 0.02, 14), iX + X(0.03), iY + H * 1.36, iZ, 0.5, 0, 0.4);
-    at.lights.push({ p: V(iX - X(0.012), iY + H * 2.16, iZ), color: 0xff4038, size: B * 0.16 });
+    if (k.flags.has('bridge-lost')) tornIslandTop(k, iX, iY + H * 0.5, iZ, X(0.1), B * 0.26, H);
+    else islandTop(k, at, iX, iY + H * 0.5, iZ, L, B, H, V);
     at.cameras.bridge = { pos: V(iX + X(0.12), iY + H * 1.4, iZ - B * 1.6), look: V(iX, iY + H * 1.0, iZ) };
   } else if (kind === 'cruiser') {
     // cruiser: a low, stepped superstructure on the spine instead of a second deck

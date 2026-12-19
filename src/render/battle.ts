@@ -26,7 +26,7 @@ export const FACTIONS: Faction[] = [
 // ------------------------------------------------------------------ particles (missile smoke, exhaust)
 const pVert = /* glsl */`
 attribute float aBirth; attribute float aSize; attribute float aLife; attribute vec3 aColor;
-uniform float uTime; uniform float uViewH; uniform float uGrow;
+uniform float uTime; uniform float uViewH; uniform float uGrow; uniform float uMax;
 varying float vA; varying vec3 vC;
 void main() {
   float age = uTime - aBirth, k = age / aLife;
@@ -34,7 +34,7 @@ void main() {
   vC = aColor;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = vA > 0.0 ? aSize * (1.0 + k * uGrow) * projectionMatrix[1][1] * uViewH * 0.5 / max(1.0, -mv.z) : 0.0;
+  gl_PointSize = vA > 0.0 ? min(uMax * uViewH, aSize * (1.0 + k * uGrow) * projectionMatrix[1][1] * uViewH * 0.5 / max(1.0, -mv.z)) : 0.0;
 }`;
 const pFrag = /* glsl */`
 uniform sampler2D uMap; varying float vA; varying vec3 vC;
@@ -54,9 +54,11 @@ export class Particles {
     g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3));
     this.mat = new THREE.ShaderMaterial({ vertexShader: pVert, fragmentShader: pFrag, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uTime: { value: 0 }, uViewH: { value: 800 }, uGrow: { value: grow }, uMap: { value: glow } } });
+      uniforms: { uTime: { value: 0 }, uViewH: { value: 800 }, uGrow: { value: grow }, uMax: { value: 10 }, uMap: { value: glow } } });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false;
   }
+  /** cap a particle's size on screen at this fraction of the view's height (a puff right by the camera stays a puff) */
+  maxScreen(frac: number) { this.mat.uniforms.uMax.value = frac; return this; }
   emit(p: THREE.Vector3, size: number, color: THREE.Color, time: number, life: number) {
     const i = this.head; this.head = (this.head + 1) % this.max;
     this.pos.set([p.x, p.y, p.z], i * 3); this.col.set([color.r, color.g, color.b], i * 3);

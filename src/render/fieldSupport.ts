@@ -60,7 +60,8 @@ export class FieldSupportScene implements CutscenePlayer {
         if (coal && i === 0) continue; // the Cinder Crown takes that place
         const flag = i === 2; if (flag) len = 2400;
         const id = coal ? (flag ? 'coalition.dauntless' : 'coalition.cruiser') : flag ? 'thrask.unbroken-oath' : 'thrask.dreadnought';
-        const ship = buildCapital(id, { glow, rand, quality, length: len, materials: fam[coal ? 0 : 1] });
+        // (02:10 in: the Dauntless's flag bridge was torn away in the first minute)
+        const ship = buildCapital(id, { glow, rand, quality, length: len, materials: fam[coal ? 0 : 1], ...(coal && flag ? { bridge: false } : {}) });
         ship.group.position.set(x, y, z + (rand() - 0.5) * 600); ship.group.rotation.y = coal ? Math.PI / 2 : -Math.PI / 2; scene.add(ship.group);
         this.addTicks(ship.group.position, len);
       }

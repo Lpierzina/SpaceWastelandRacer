@@ -129,6 +129,8 @@ export class HullKit {
   dropRand: (() => number) | null = null;
   /** only plates thinner than this can drop (armour, patches); blocks that hold other parts up stay */
   dropThin = Infinity;
+  /** what the recipe should leave off or change (e.g. 'bridge-lost': the Dauntless's flag bridge torn away) */
+  readonly flags = new Set<string>();
   constructor(readonly rand: () => number, readonly x0 = -Infinity, readonly x1 = Infinity) {}
   inRange(x: number) { return x >= this.x0 && x < this.x1; }
   add(mat: Mat, g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {

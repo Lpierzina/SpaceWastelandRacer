@@ -360,7 +360,8 @@ void main() {
     float haze = smoothstep(0.45, 0.8, fbm(d * 3.4 + 40.0)) * band;
     col += vec3(0.45, 0.18, 0.75) * haze * 0.35;
     float streak = exp(-pow(fract(dot(d, normalize(vec3(0.7, 0.2, -0.5))) * 9.0 + fbm(d * 2.0) * 1.5) - 0.5, 2.0) * 900.0);
-    col += vec3(0.9, 0.55, 1.0) * streak * band * 0.12;
+    // in patches, not combed across the whole sky
+    col += vec3(0.9, 0.55, 1.0) * streak * band * 0.09 * smoothstep(0.5, 0.72, fbm(d * 1.7 + 23.0));
   }
   #endif
   // stars

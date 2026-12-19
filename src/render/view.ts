@@ -44,7 +44,8 @@ interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number
 /** Where a ship is on screen: CSS pixels, whether it is in front of the camera, camera-space direction and distance. */
 export interface ScreenPos { x: number; y: number; front: boolean; cx: number; cy: number; dist: number }
 
-export interface ViewOptions { quality: Quality; resolutionScale: number; cameraShake: boolean }
+/** finishCam: after you cross the line, the camera swings round your ship (Settings, Race intros) */
+export interface ViewOptions { quality: Quality; resolutionScale: number; cameraShake: boolean; finishCam?: boolean }
 
 /** Owns the WebGL renderer, the scene graph and the chase camera. */
 export class GameView {
@@ -202,14 +203,17 @@ export class GameView {
     const n = this.plated.get(scene) ?? 0; this.plated.set(scene, n + 1);
     if (n % 60 === 0) detail(scene);
   }
-  /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping. */
-  renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping; `bloom`: the scene's own strength. */
+  renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloom?: number) {
     this.plate(scene);
     if (Math.abs(camera.aspect - this.camera.aspect) > 1e-3) { camera.aspect = this.camera.aspect; camera.updateProjectionMatrix(); }
     this.renderer.info.reset();
     if (this.composer && this.renderPass) {
       this.renderPass.scene = scene; this.renderPass.camera = camera;
+      const strength = this.bloom?.strength ?? 0;
+      if (this.bloom && bloom !== undefined) this.bloom.strength = bloom;
       this.composer.render();
+      if (this.bloom) this.bloom.strength = strength;
       this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
     } else this.renderer.render(scene, camera);
   }
@@ -259,7 +263,7 @@ export class GameView {
     });
     this.fx.setShips(ships);
     this.shipFx.setShips(this.ships);
-    this.camInit = false;
+    this.camInit = false; this.outroT = -1; this.outroW = 0; this.outroOff = false;
   }
 
   /** remember positions before a sim step, for interpolation */
@@ -369,13 +373,13 @@ export class GameView {
     _r.crossVectors(_f, _c).normalize();
     this.camera.up.copy(_c).multiplyScalar(Math.cos(this.camRoll)).addScaledVector(_r, Math.sin(this.camRoll));
     this.camera.lookAt(_b);
-    if (this.opts.cameraShake && this.shake > 0.01 && intro === undefined) {
+    if (this.opts.cameraShake && this.shake > 0.01 && intro === undefined && this.outroW < 0.05) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 1.6; this.camera.position.y += (Math.random() - 0.5) * this.shake * 1.6;
     }
     this.shake *= Math.exp(-5 * dt);
     const fov = 70 + Math.min(8, Math.max(0, (player.v - 200) / 16)) + boostK * 4; // less fish-eye at speed: easier to judge what is coming
     this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
-    if (intro !== undefined) this.introCam(race, player, intro, _b);
+    if (intro !== undefined) this.introCam(race, player, intro, _b); else this.finishCam(player, dt, _b);
     // Pink Veil fog, Ash Storm murk (thicker); in the storm the ash streams past on the wind
     const fogKind = tr.sectionAt(player.progress)?.kind, inVeil = fogKind === 'veil' || fogKind === 'storm' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
@@ -438,6 +442,34 @@ export class GameView {
     cam.lookAt(at.lerp(chaseAt, w));
     this.setFov(fov + (this.baseFov - fov) * w);
   }
+  /**
+   * After you cross the line (while the rest of the field comes home, and on behind the results): the camera eases
+   * off the chase view and swings slowly round your ship from its quarter to its bow, rising as it goes. Rendering
+   * only (your ship is on the autopilot by then); skippable (skipFinishCam) and off with the race intros.
+   */
+  private finishCam(player: Ship, dt: number, chaseAt: THREE.Vector3) {
+    if (!player.finished || this.opts.finishCam === false) { this.outroT = -1; this.outroW = 0; return; }
+    const me = this.ships.find(v => v.ship === player)?.model.group; if (!me) return;
+    const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
+    if (this.outroT < 0) this.outroT = 0;
+    this.outroT += dt;
+    const s = this.outroT, sc = Math.min(s, 11);
+    this.outroW = this.outroOff ? Math.max(0, this.outroW - dt * 2.5) : ease((s - 0.6) / 1.6);
+    const w = this.outroW; if (w <= 0) return;
+    // from off the quarter round to the bow (the exhaust trailing away from the lens), drawing back and up a little
+    const cam = this.camera, a = 2.3 - sc * 0.13, r = 21 + sc * 0.6;
+    _ia.set(Math.sin(a) * r, 3.5 + sc * 0.35, -Math.cos(a) * r).applyQuaternion(me.quaternion).add(me.position);
+    _ic.set(0, 1, 0).applyQuaternion(me.quaternion);
+    _ib.copy(me.position).addScaledVector(_ic, 0.9);
+    cam.position.lerp(_ia, w);
+    cam.up.lerp(_ic, w).normalize();
+    cam.lookAt(_ie.copy(chaseAt).lerp(_ib, w));
+    this.setFov(this.baseFov + (48 - this.baseFov) * w);
+  }
+  private outroT = -1; private outroW = 0; private outroOff = false;
+  /** back to the chase view from the finish camera; false when it was not running. The first moment over the line
+   *  is ignored: a boost button held through the line (pad A is boost and confirm) should not throw the shot away. */
+  skipFinishCam(): boolean { if (this.outroT < 1.2 || this.outroOff) return false; this.outroOff = true; return true; }
   private thrustOf = (s: Ship) => this.ships.find(v => v.ship === s)?.thrust ?? 0;
 
   /**

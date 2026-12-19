@@ -4,10 +4,13 @@ import type { Race, Ship } from '../game/race';
 import { glowSprite, type SetPiece } from './ashfall';
 import { frameQuat } from './titans';
 import { windowTexture } from './textures';
-import { buildCapital, familyMaterials, type CapitalMaterials } from './capitalRegistry';
+import { buildCapital, buildFlagBridgePiece, familyMaterials, type CapitalMaterials } from './capitalRegistry';
 import { FACTIONS } from './battle';
 import { choirMaterials, gunBattery, interceptorGeometry, type ChoirMaterials } from './choir';
 import { fitOutside } from './clearance';
+import { brokenHalf } from './capitalScene';
+import { fragmentGeometry, STRIPES } from './fragments';
+import { rng } from '../core/rng';
 
 /**
  * The Veil Heart: the centre of the battlefield at Lyra's Veil, where the first shot was fired. A violet core pulses at
@@ -78,13 +81,17 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
   const shells = [0, 1, 2].map(i => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(150 + i * 70, 2), additive(VIOLET, 0.16 - i * 0.04, false)); heart.add(m); return m; });
   const halo = glowSprite(glow, VIOLET, 1900, 0.9); (halo.material as THREE.SpriteMaterial).fog = false; heart.add(halo);
   const hot = glowSprite(glow, HEART_HOT, 700, 0.9); (hot.material as THREE.SpriteMaterial).fog = false; heart.add(hot);
-  // the Dauntless's flag bridge, torn off in the first minute: a dark wedge turning slowly in the light
+  // the Dauntless's flag bridge, torn off in the first minute: the same bridge the opening shows go, weathered, turning
+  // slowly in the light with the core glowing up through its torn floor; plated in the Heart's colour so it reads in the fog
   const bridge = new THREE.Group(); heart.add(bridge);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(260, 46, 120), mats.bridge); bridge.add(deck);
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(110, 70, 80), mats.bridge); tower.position.set(-30, 56, 0); bridge.add(tower);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(112, 14, 82), new THREE.MeshBasicMaterial({ color: 0xffd8ff, fog: false })); glass.position.set(-30, 70, 0); bridge.add(glass);
-  for (let i = 0; i < 5; i++) { const rib = new THREE.Mesh(new THREE.BoxGeometry(10, 90, 130), mats.bridge); rib.position.set(80 + i * 22, -10 - i * 6, 0); rib.rotation.z = 0.3 + i * 0.12; bridge.add(rib); }
-  bridge.rotation.set(0.4, 0.2, -0.25); bridge.position.set(0, 40, 0);
+  const piece = buildFlagBridgePiece({ glow, quality: low ? 'low' : 'medium', state: 'wrecked', windows: 0xffd8ff });
+  piece.group.traverse(o => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial | undefined; if (!m) return;
+    m.fog = false;
+    if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const s = m as THREE.MeshStandardMaterial; s.emissive.setHex(mats.bridge.emissive.getHex()); s.emissiveIntensity = 0.45; }
+  });
+  piece.group.scale.setScalar(1.25); bridge.add(piece.group);
+  bridge.rotation.set(0.4, 0.2, -0.25); bridge.position.set(0, 95, 0);
   // the rings of the beat: one drawing in while it charges, one going out when it pulses, and the great one
   const ringGeo = new THREE.TorusGeometry(1, 0.012, 6, 128);
   const inRing = new THREE.Mesh(ringGeo, additive(WARN, 0, false)); inRing.rotation.x = Math.PI / 2; heart.add(inRing);
@@ -94,7 +101,7 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
   const greatDisc = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 128, 1), additive(VIOLET, 0, false)); greatDisc.rotation.x = -Math.PI / 2; heart.add(greatDisc);
   // --- the two fleets, dead in a ring round the battlefield: the Coalition line on one side, the Thrask line on the other
   type Wreck = { group: THREE.Group; lights: THREE.Sprite[]; aura: THREE.Sprite; order: number };
-  const wrecks: Wreck[] = [], ringR = reach + 900;
+  const wrecks: Wreck[] = [], ringR = reach + 900, torn: { grp: THREE.Group; len: number; fleet: number }[] = [];
   const nEach = low ? 4 : 7;
   for (let fleet = 0; fleet < 2; fleet++) for (let i = 0; i < nEach; i++) {
     // the Coalition held the bearings the Coalition Line runs past; the Thrask the far side
@@ -102,25 +109,49 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
     const d = ringR + rand() * 1400, len = 900 + rand() * 900;
     // the registry's hulls, twelve years dead (far off the line: the low-detail build, no drifting fragments)
     const id = fleet ? (i % 3 === 1 ? 'thrask.cruiser' : 'thrask.dreadnought') : (i % 3 === 1 ? 'coalition.battleship' : 'coalition.cruiser');
-    const ship = buildCapital(id, { glow, rand, quality: 'low', length: len, state: 'wrecked', fragments: false, materials: fleet ? mats.thr : mats.coal });
-    const grp = ship.group; for (const l of ship.lights) l.sp.visible = false; // dark until the battlefield wakes
+    // every third hull broke in two and only one half is here (the same one draw from the stream either way)
+    const half = i % 3 === 2 ? (fleet ? 'engines' : 'bow') : null;
+    const o = { glow, rand, quality: 'low' as const, length: len, state: 'wrecked' as const, fragments: false, materials: fleet ? mats.thr : mats.coal };
+    const ship = half ? brokenHalf(id, half, o) : buildCapital(id, o);
+    const grp = ship.group, x0 = half ? len * 0.02 : -len * 0.45, xs = half ? len * 0.46 : len * 0.9;
+    if (half) torn.push({ grp, len, fleet }); for (const l of ship.lights) l.sp.visible = false; // dark until the battlefield wakes
     grp.position.set(H.x + Math.cos(a) * d, H.y + (rand() - 0.45) * 1300, H.z + Math.sin(a) * d);
     grp.lookAt(H); grp.rotateY(Math.PI / 2 + (rand() - 0.5) * 0.9); grp.rotateX((rand() - 0.5) * 0.7); grp.rotateZ((rand() - 0.5) * 0.5);
     g.add(grp);
     const lights: THREE.Sprite[] = [];
     for (let k = 0; k < (low ? 4 : 7); k++) {
       const sp = glowSprite(glow, k % 3 ? VIOLET : HEART_HOT, len * (0.06 + rand() * 0.05), 0); (sp.material as THREE.SpriteMaterial).fog = false;
-      sp.position.set((k / 6 - 0.5) * len * 0.9, (rand() - 0.3) * len * 0.08, (rand() - 0.5) * len * 0.12); grp.add(sp); lights.push(sp);
+      sp.position.set(x0 + (k / 6) * xs, (rand() - 0.3) * len * 0.08, (rand() - 0.5) * len * 0.12); grp.add(sp); lights.push(sp);
     }
-    const aura = glowSprite(glow, VIOLET, len * 1.5, 0); (aura.material as THREE.SpriteMaterial).fog = false; grp.add(aura);
+    const aura = glowSprite(glow, VIOLET, len * 1.1, 0); (aura.material as THREE.SpriteMaterial).fog = false; aura.position.x = x0 + xs / 2; grp.add(aura);
     wrecks.push({ group: grp, lights, aura, order: 0 });
   }
   // they wake in turn, both fleets alternating, the nearest to the start line first
   const start = track.toWorld(0, 0, 0, new THREE.Vector3());
   [...wrecks].sort((x, y) => x.group.position.distanceTo(start) - y.group.position.distanceTo(start)).forEach((w, i) => { w.order = i; });
+  // the plating each broken hull shed at its break, hanging off the torn end
+  if (torn.length) {
+    const fr = rng(1207), per = low ? 4 : 8, plateMat = new THREE.MeshStandardMaterial({ color: 0x6a6474, roughness: 0.8, metalness: 0.5, flatShading: true, vertexColors: true });
+    const looks = (['section', 'slab', 'plate'] as const).map((k, j) => new THREE.InstancedMesh(fragmentGeometry(k, j % 2 ? STRIPES.thrask : STRIPES.coalition, 40 + j, 'field'), plateMat, torn.length * per));
+    const n = [0, 0, 0];
+    for (const t of torn) {
+      t.grp.updateMatrixWorld(true);
+      for (let k = 0; k < per; k++) {
+        const j = (k + t.fleet) % 3, size = t.len * (0.02 + fr() * 0.03);
+        _p.set(-t.len * (0.02 + fr() * 0.12), (fr() - 0.5) * t.len * 0.16, (fr() - 0.5) * t.len * 0.2).applyMatrix4(t.grp.matrixWorld);
+        _q.setFromEuler(new THREE.Euler(fr() * 6, fr() * 6, fr() * 6));
+        looks[j].setMatrixAt(n[j]++, _m.compose(_p, _q, _s.set(size, size * 0.8, size)));
+      }
+    }
+    looks.forEach((m, j) => { m.count = n[j]; g.add(m); });
+  }
   // --- the disc of wreckage: millions of pieces, as far as you can see
   const nChunks = low ? 900 : 2400, chunkMat = new THREE.MeshStandardMaterial({ color: 0x8a8494, roughness: 0.8, metalness: 0.4, flatShading: true });
   const chunks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.25, 0.7), chunkMat, nChunks); g.add(chunks);
+  // every third piece is a length of hull or a bent stack of plates, so the disc reads as ships, not gravel
+  const hullMat = chunkMat.clone(); hullMat.vertexColors = true;
+  const hulls = (['section', 'slab', 'plate'] as const).map((k, j) => { const m = new THREE.InstancedMesh(fragmentGeometry(k, STRIPES.plain, 50 + j, 'field'), hullMat, Math.ceil(nChunks / 9)); g.add(m); return m; });
+  const nHull = [0, 0, 0]; let nBox = 0;
   const col = new THREE.Color(), tones = [0x6a6474, 0x5a5466, 0x7a7080, 0x4a4656, 0x8a7a84];
   for (let i = 0; i < nChunks; i++) {
     const a = rand() * Math.PI * 2, d = 500 + Math.pow(rand(), 0.7) * (ringR + 1500), size = 4 + Math.pow(rand(), 3) * 60 * (0.4 + d / ringR);
@@ -132,9 +163,11 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
     for (let k = 0; k < 4 && fitOutside(track, _p, size * 0.65) < size * 0.65; k++) _p.y += (_p.y >= H.y ? 1 : -1) * 200;
     const fit = Math.min(size, fitOutside(track, _p, size * 0.65) / 0.65);
     _q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
-    chunks.setMatrixAt(i, _m.compose(_p, _q, _s.set(fit, fit, fit)));
-    chunks.setColorAt(i, col.setHex(tones[Math.floor(rand() * tones.length)]));
+    col.setHex(tones[Math.floor(rand() * tones.length)]);
+    if (i % 3 === 0) { const j = (i / 3) % 3, h = hulls[j], f = fit * 0.6; h.setMatrixAt(nHull[j], _m.compose(_p, _q, _s.set(f, f, f))); h.setColorAt(nHull[j]++, col.multiplyScalar(1.25)); }
+    else { chunks.setMatrixAt(nBox, _m.compose(_p, _q, _s.set(fit, fit, fit))); chunks.setColorAt(nBox++, col); }
   }
+  chunks.count = nBox; hulls.forEach((h, j) => { h.count = nHull[j]; });
   const nDust = low ? 5000 : 16000, dust = new Float32Array(nDust * 3);
   for (let i = 0; i < nDust; i++) {
     const a = rand() * Math.PI * 2, d = 300 + Math.pow(rand(), 0.6) * (ringR + 2500);
@@ -181,8 +214,8 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
       const k = 0.55 + rise * 0.45 + hs.charge * 0.35 * beat + state.burst * 0.6 + state.flood * 0.4;
       core.scale.setScalar(0.92 + hs.charge * 0.12 * beat + state.burst * 0.2);
       shells.forEach((m, i) => { m.scale.setScalar(1 + 0.08 * Math.sin(t * 0.7 + i) + state.burst * (0.3 + i * 0.2)); (m.material as THREE.MeshBasicMaterial).opacity = (0.12 - i * 0.03) * (0.7 + k); m.rotation.y = t * (0.05 + i * 0.03); });
-      halo.material.opacity = Math.min(1, 0.45 + k * 0.5); halo.scale.setScalar(1600 + k * 900 + state.great * 2600);
-      hot.material.opacity = Math.min(1, 0.5 + k * 0.4); hot.scale.setScalar(520 + k * 300);
+      halo.material.opacity = Math.min(0.8, 0.3 + k * 0.42); halo.scale.setScalar(1250 + k * 700 + state.great * 2600);
+      hot.material.opacity = Math.min(0.85, 0.4 + k * 0.35); hot.scale.setScalar(430 + k * 230);
       bridge.rotation.y = 0.2 + t * 0.03;
       // the beat, telegraphed: a ring draws in for three seconds, then a ring of force goes out past the orbit
       const warn = !hs.on && hs.charge > 0;
