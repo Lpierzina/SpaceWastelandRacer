@@ -337,6 +337,8 @@ Main's runs logged the ending's merge error.
 
 ### Not in Phase 3
 
+Phase 4 closed the first, second and sixth items and placed the Belt hauler; see "Phase 3 leftovers, done here" below.
+
 - **Track 07's burning titan** (`cinder.ts`) is still its own model. The course is built round it: its ribs are
   collision, and the ribcage fork, the Crown Rings and the Molten Heart sit inside it. Moving it to the registry hull
   means refitting that course. Until then it does not match the Circuit 7 scene's Cinder Crown, which is the registry
@@ -353,3 +355,158 @@ Main's runs logged the ending's merge error.
   on degenerate triangles from the hull kit. They are harmless now that the shader guards them; they can be cleaned up
   in Phase 7.
 - Characters, racing ships, the mentors' rooms, the circuits and the menus: Phases 4 to 6.
+
+## Phase 4: delivered
+
+The characters are still jointed rigs built from primitives in `render/characters.ts`, as the first section of this
+document says they must be. Phase 4 refines them: proportions, costume detail, materials, faces, hands, and one
+animation path for everyone. None of the concept art is an implemented model; the comparisons below are renders of
+the game's own code.
+
+### Vex Corrado, the benchmark
+
+- **Proportions.** Vex now stands as tall as Nyla, with longer legs, a longer face below the eyes and a smaller head
+  in proportion (every human head is a little smaller than before). He stands with his right thumb hooked in his
+  belt: `Look.lead`.
+- **Costume.**
+  - The orange jacket has a leather grain (a bump map; fewer, softer creases than the first try, which made the
+    sleeves look segmented) and panel seams instead of a painted strap.
+  - A real harness: a 3D strap over the shoulder, front and back, crossing the chest to the opposite hip, with a
+    ring where it crosses.
+  - A slung belt worn low on the hips, a holster bag on the right thigh with its strap, dark leather knee pads with
+    straps, laced boots with a thick sole.
+  - Shoulders: a deltoid run down into the arm and a yoke sloping into the neck, instead of a ball at the joint.
+- **The mechanical forearm.** Armour bands with thin gold edges over a teal shell, two lit channels, a gold elbow
+  hinge, and an articulated hand: a palm, four fingers of three joints each and a thumb of two, every joint its own
+  pivot. The fingers move at rest, and every 7.5 s the hand flexes.
+- **Face.** 3D brows on pivots (they lift, and his right one stays raised: the smirk), eyes that turn on their own,
+  a lash line, skin mottling in the face texture, and ears that no longer have a rim that read as a horn.
+
+### One rig, one animation path
+
+- **`animateCharacter(g, t, motion)`** drives everyone the same way: breathing, weight shifting from foot to foot,
+  the head turning toward a point or a direction at its own speed with the eyes leading, nods and tilts with the
+  words, the hands gesturing with them, blinking, the mouth and jaw, the brows, a Thraskan's ears.
+- **Manners** (`Look.manner`): Vex `easy` (loose, shrugs, the thumb comes out of the belt to make a point), Nyla
+  `poised` (controlled, small movements), Grokk `heavy` (both arms, the head pushed forward), K-7 `precise` (still,
+  then exact stepped tilts of the head, fingers that count as it talks, its cyan seams pulsing with each syllable),
+  Tuvak `formal` (restrained). Thraskan crews default to heavy, K-7 to precise, everyone else to easy.
+- **Rest pose.** A scene poses a character (seated, hands on the controls), calls `restPose`, and the animation moves
+  from that pose instead of fighting it. It plays the same for the same times and does not drift.
+- **Where it runs:** the mentor debriefs (the mentor looks at what they are working on, then at the camera), the
+  menus' previews, the Coalition, Thrask and Belt seats. Pip, Nyla and Mason in *Who Hears It* and the Thrask bridge
+  crew still use the face-only path (`animateFace`) on bodies their scenes pose.
+- **Shared parts** for every costume: torso-hugging placement (`onTorso`), straps that follow the chest and back
+  (`strapOver`), knee pads, finger segments, hex drums.
+
+### The rest of the cast
+
+- **Nyla:** a flight harness (two straps front and back), knee guards in her trim colour, and her helmet as a choice
+  each scene makes: carried in her hand (as before), worn with the visor down and her face hidden, or left behind.
+- **Grokk:** the shared shoulders, knee plates and boots; 3D brows; ears that flick.
+- **K-7:** reads as a machine, not a person in a black suit: a hexagonal pelvis and groin plate, chest plates, five
+  vertebra drums down its back with a lit strip, hex drums at the shoulders and joints, articulated hands with fine
+  fingers on both arms, its seams on their own material so they pulse as it speaks.
+- **Admiral Tuvak:** a dress uniform: stiff epaulettes edged and fringed in gold instead of pauldrons, worn plates,
+  tusks that grow with age, a gold cord along the top of his half-cape (it was a gold ring round his shoulders), no
+  knee pads.
+- **Supporting cast:** Coalition crews carry rank pips on the collar, and some a headset with a boom mic or a
+  tablet. Belt crews wear hard hats or cloth caps in varied colours, some with tools at the hip. EVA suits have a
+  rebuilt helmet (a gold visor, a ridge and band in the crew's colour, lamps, ear housings, a chin guard, an
+  antenna), a harness, a chest strap and a quick-release plate.
+- **Portraits** for the four racers are rendered again from the new models (`src/assets/portraits`).
+
+### Phase 3 leftovers, done here
+
+- **Track 07's burning titan** is now the Cinder Crown herself: the registry's Coalition titan, wrecked, from the same
+  named seed as the Circuit 7 scene, 9.6 km long along the inside of the circuit. The crown of spikes stands on her
+  deck round the command tower, and the fires sit on her decks and flanks. The course was not touched: her nearest
+  vertex is 1,073 units outside the racing tube, measured vertex by vertex. (The tube check that samples bounding
+  boxes reports her as reaching in; a merged hull's boxes are nearly the size of the hull, so that check is too
+  coarse for her.)
+- **Halcyon Yards:** the warships on the yard's lines are registry hulls, Coalition and Thrask in turn ("Batch 7,
+  sold to both fleets"): fitting out, nobody aboard, their windows lit by the yard. On Track 09 they are far off and
+  fog-free; in the Circuit 9 scene the line is a Coalition cruiser, a Thrask dreadnought still in primer and a
+  Coalition titan. The warship that launches over the final straight is still Halcyon's own model: on Track 09 its
+  belly is collision, and the scene's launch is the same ship.
+- **The Belt mining hauler** ("RING 9 ORE") holds station off Mining Ring 9 in the Belt's seat scene.
+- **Zero-length normals:** the hull kit drops degenerate triangles when it merges a hull, so every vertex of every
+  registry hull, in every state, has a normal (`test/hullNormals.test.ts`).
+
+### Tests
+
+- `test/characters.test.ts`: every character builds with the full rig in its manner; Vex and K-7 have articulated
+  hands (four fingers of three joints and a thumb of two); faces have eyes and brows; the animation moves from the
+  rest pose and gives the same pose for the same moment; two copies animated alike stay in step; a scene's own pose
+  is kept; the head turns to a point; the face alone leaves the body alone; Nyla's helmet carried, worn or left.
+- `test/hullNormals.test.ts`: no vertex without a normal on any registry hull in any state.
+
+### Phase 4 numbers
+
+Medium quality, 1280×720, headless Chromium with SwiftShader. Main (1.10.0, d1526a1) and this branch were served
+side by side from the same machine and captured one after the other with the same scripts. Cut-scenes are frozen
+every 3 s from 1.5 s, debriefs every 2.5 s from 1.0 s, on a virtual clock. Each cell is main, then Phase 4: the median
+over the frames, with the peak in brackets.
+
+**One character on a plain stage:**
+
+| Character | Draw calls | Triangles |
+| --- | --- | --- |
+| Vex | 80 to 114 | 46.7k to 48.5k |
+| Nyla | 57 to 69 | 42.3k to 44.9k |
+| Grokk | 90 to 92 | 37.8k to 38.2k |
+| K-7 | 92 to 137 | 33.8k to 27.6k |
+| Tuvak | 94 to 82 | 40.0k to 36.2k |
+| An EVA suit | 64 to 72 | 17.8k to 18.7k |
+
+Vex and K-7 cost the most draw calls: every finger joint of a machine hand is its own pivot, and so its own mesh.
+
+**Scenes:**
+
+| Scene | Draw calls | Triangles | Render, median | Building the scene |
+| --- | --- | --- | --- | --- |
+| Belt debrief | 164 (200) to 196 (245) | 87k (92k) to 86k (96k) | 135 to 142 ms | 353 to 388 ms |
+| Coalition debrief | 116 (234) to 128 (268) | 47k (132k) to 50k (139k) | 156 to 159 ms | 249 to 265 ms |
+| Thrask debrief | 238 (372) to 242 (378) | 80k (120k) to 81k (121k) | 164 to 166 ms | 245 to 267 ms |
+| Choir debrief | 132 (212) to 178 (257) | 33k (37k) to 27k (30k) | 94 to 92 ms | 191 to 184 ms |
+| Coalition seat | 99 (160) to 104 (172) | 59k (77k) to 60k (79k) | 116 to 112 ms | 105 to 141 ms |
+| Thrask seat | 196 (569) to 193 (565) | 82k (235k) to 81k (232k) | 124 to 128 ms | 119 to 133 ms |
+| Belt seat | 156 (386) to 164 (394) | 61k (89k) to 65k (90k) | 126 to 132 ms | 197 to 293 ms |
+| Field Support | 152 (201) to 152 (201) | 105k (130k) to 104k (130k) | 95 to 89 ms | 177 to 206 ms |
+| The ending | 193 (762) to 193 (962) | 140k (897k) to 140k (987k) | 161 to 155 ms | 1,453 to 1,532 ms |
+| Circuit 9 | 293 (698) to 290 (659) | 26k (48k) to 41k (90k) | 111 to 109 ms | 460 to 487 ms |
+
+**Tracks**, one frame 1 s into the race:
+
+| Track | Draw calls | Triangles | Starting the race |
+| --- | --- | --- | --- |
+| Track 07 | 830 to 845 | 198k to 225k | 406 to 622 ms |
+| Track 09 | 944 to 885 | 218k to 172k | 385 to 459 ms |
+
+- **Dearer:**
+  - The ending's peak is the Ring 9 union hall at 37.5 s: its crowd now wears hats and carries tools, 90k more
+    triangles in a frame that was already the heaviest in the game.
+  - Circuit 9 draws more triangles and fewer calls: the line's registry hulls are merged meshes with greebles.
+  - Track 07 starts about 0.2 s slower. Building the titan at medium detail takes about 90 ms, and standing her spikes
+    and fires on her decks takes rays against the hull. She adds 27k triangles.
+  - The Belt seat builds about 0.1 s slower with the Ring 9 hauler.
+- **Cheaper:** Track 09 draws 59 fewer calls and 46k fewer triangles: the yard's own warships carried a greeble
+  layer each. K-7, Tuvak and the Choir debrief (K-7) draw fewer triangles.
+- SwiftShader's render times vary by 10 to 20 ms from run to run; none of these differences is bigger than that.
+- None of this was measured on a real GPU.
+
+### Not in Phase 4
+
+- **The faces are still simple.** The heads are carved spheres with painted faces; 3D brows, lids, lashes and eyes
+  that turn are as far as this phase took them. They are stylised, not sculpted.
+- **Vex's jacket sleeves are still on the puffy side.** The lathe sleeve shape is shared by every jacket.
+- **Not everyone animates the new way.** Pip, Nyla and Mason in *Who Hears It* and the Thrask bridge crew are posed
+  by their scenes and animate only their faces. The Circuit 8 and Choir scenes have no characters.
+- **No new helmet scenes.** Nyla's helmet can be worn, but no scene asks for it yet; the brief's helmet states are
+  ready for Phase 6's cinematics.
+- **The Choir drone carrier is still not placed.** The Choir flew no capital ships at the Veil, and no present-day
+  scene so far calls for one.
+- **Track 10's dead fleets** are still laid out round the racing line, not ship for ship where the Circuit 10 scene's
+  `battleLines` puts them: moving them means refitting that course's clearances.
+- **Halcyon's launch warship** is still Halcyon's own model (its belly is Track 09's collision).
+- Racing ships, the mentors' rooms, the circuits and the menus: Phases 5 and 6.

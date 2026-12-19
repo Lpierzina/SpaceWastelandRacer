@@ -181,7 +181,7 @@ export class HullKit {
         for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') q.deleteAttribute(a);
         return q;
       });
-      const merged = mergeGeometries(prepared);
+      const merged = solidTriangles(mergeGeometries(prepared));
       for (const p of list) p.dispose();
       if (!merged) continue;
       const mesh = new THREE.Mesh(merged, mats[k]); mesh.name = `${name}-${k}`;
@@ -190,6 +190,31 @@ export class HullKit {
     }
     return g;
   }
+}
+
+/**
+ * Drop the triangles that have no normal (zero area: a loft station of zero radius, a cap on a point). They draw
+ * nothing, and a zero-length normal is a NaN waiting in any shader that normalises it.
+ */
+function solidTriangles(g: THREE.BufferGeometry | null): THREE.BufferGeometry | null {
+  if (!g || g.index) return g;
+  const n = g.attributes.normal, count = g.attributes.position.count;
+  if (!n) return g;
+  const keep: number[] = [];
+  for (let t = 0; t < count; t += 3) {
+    let ok = true;
+    for (let v = t; v < t + 3 && ok; v++) ok = Math.hypot(n.getX(v), n.getY(v), n.getZ(v)) > 1e-6;
+    if (ok) keep.push(t);
+  }
+  if (keep.length * 3 === count) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const w = a.itemSize, src = a.array, dst = new Float32Array(keep.length * 3 * w);
+    keep.forEach((t, i) => dst.set(src.subarray(t * w, (t + 3) * w), i * 3 * w));
+    out.setAttribute(name, new THREE.Float32BufferAttribute(dst, w));
+  }
+  g.dispose();
+  return out;
 }
 
 /** a strip of lit windows (additive), for a flank: centre, length along X, height, facing +Z (side = 1) or -Z (side = -1) */

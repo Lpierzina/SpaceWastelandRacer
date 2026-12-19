@@ -6,7 +6,7 @@ import { FACTIONS, type FactionId } from '../data/factions';
 import type { ShipKind } from '../data/racers';
 import type { Caption } from '../data/cutsceneScript';
 import type { CutscenePlayer } from './cutscene';
-import { GROKK, K7, NYLA, VEX, animateFace, character, crewLook, look, rigOf, type Rig } from './characters';
+import { GROKK, K7, NYLA, VEX, animateCharacter, character, crewLook, look, rigOf } from './characters';
 import { Cues, SCREEN_LEVEL, Screen, V, additive, block, lerpV, room, smooth, sprite, starfield, std, win } from './sceneKit';
 
 /**
@@ -24,7 +24,7 @@ import { Cues, SCREEN_LEVEL, Screen, V, additive, block, lerpV, room, smooth, sp
  * In every place the newest log arrives (pinned, taped, hung, lit) in the third shot.
  */
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const lerpA = (a: number, b: number, k: number) => a + (b - a) * k;
 
 interface Shot { a: THREE.Vector3; b: THREE.Vector3; /** a point, or how far below the mentor's eyes to aim */ look: THREE.Vector3 | number }
@@ -61,9 +61,7 @@ export class MentorScene implements CutscenePlayer {
   /** shot starts: the place, the mentor (lines 1 and 2), the logs (line 3), close (line 4) */
   private cuts: number[];
   private lines: Caption[];
-  private rig: Rig;
   private yaw: [number, number];
-  private base: { shR: THREE.Euler; elR: THREE.Euler; shL: THREE.Euler; elL: THREE.Euler; spine: THREE.Euler };
 
   constructor(private glow: THREE.Texture, sky: THREE.Texture | null, private env: THREE.Texture, quality: 'low' | 'medium' | 'high',
     faction: FactionId, circuit: number, caps: Caption[], length: number) {
@@ -81,9 +79,6 @@ export class MentorScene implements CutscenePlayer {
     const y0 = face(this.p.busy); let y1 = face(this.p.shots[1].b);
     while (y1 - y0 > Math.PI) y1 -= Math.PI * 2; while (y0 - y1 > Math.PI) y1 += Math.PI * 2;
     this.yaw = [y0, y1];
-    this.rig = rigOf(this.p.mentor);
-    const r = this.rig;
-    this.base = { shR: r.shR.rotation.clone(), elR: r.elR.rotation.clone(), shL: r.shL.rotation.clone(), elL: r.elL.rotation.clone(), spine: r.spine.rotation.clone() };
     this.update(0, 800);
   }
   get done() { return this.time >= this.length; }
@@ -92,31 +87,22 @@ export class MentorScene implements CutscenePlayer {
   private talk(t: number) { let k = 0; for (const l of this.lines) k = Math.max(k, win(t, l.t0 + 0.1, l.t1 - 0.2, 0.25, 0.3)); return k; }
 
   update(dt: number, _viewH: number) {
-    const t = (this.time += dt), p = this.p, cam = this.camera, r = this.rig, b = this.base;
+    const t = (this.time += dt), p = this.p, cam = this.camera;
     this.cues.run(t, 'reveal', this.cuts[2] + 1.0, () => p.reveal());
     p.update(t, dt);
-    // the mentor: busy, then turned to you; breathing, a hand that moves with the words
+    // the mentor: busy, then turned to you
     const talk = this.talk(t), turn = smooth((t - this.cuts[1] + 1.4) / 1.3);
     p.mentor.rotation.y = lerpA(this.yaw[0], this.yaw[1], turn);
-    r.spine.rotation.x = b.spine.x + Math.sin(t * 1.4) * 0.012 + talk * 0.02;
-    r.spine.rotation.z = b.spine.z + Math.sin(t * 0.7) * 0.012;
-    const g = talk * Math.max(0, Math.sin(t * 1.25 + 0.6)) ** 2, h = talk * Math.max(0, Math.sin(t * 0.9 + 2.4)) ** 2;
-    r.shR.rotation.x = b.shR.x + 0.32 * g; r.elR.rotation.x = b.elR.x + 0.95 * g; r.shR.rotation.z = b.shR.z + 0.12 * g;
-    if (!r.hero && !r.helmet) { r.shL.rotation.x = b.shL.x + 0.2 * h; r.elL.rotation.x = b.elL.x + 0.7 * h; }
-    animateFace(p.mentor, t, talk);
-    for (const o of p.others) animateFace(o, t + 7);
+    for (const o of p.others) animateCharacter(o, t + 7, { body: 0 }); // (their scenes pose them: the face alone)
     // the shot
     const i = t < this.cuts[1] ? 0 : t < this.cuts[2] ? 1 : t < this.cuts[3] ? 2 : 3;
     const s = p.shots[i], end = i < 3 ? this.cuts[i + 1] : this.length;
     lerpV(s.a, s.b, smooth((t - this.cuts[i]) / Math.max(0.5, end - this.cuts[i])), cam.position);
-    r.head.getWorldPosition(_v);
+    rigOf(p.mentor).head.getWorldPosition(_v);
     if (typeof s.look === 'number') _w.set(_v.x, _v.y + 0.06 - s.look, _v.z); else _w.copy(s.look);
     cam.near = 0.05; cam.updateProjectionMatrix(); cam.up.set(0, 1, 0); cam.lookAt(_w);
-    // where the mentor looks: at what they're doing, then at you
-    p.mentor.getWorldQuaternion(_q).invert();
-    const to = _w.copy(t < this.cuts[1] - 1.4 || i === 2 ? p.busy : cam.position).sub(_v).applyQuaternion(_q);
-    const yaw = Math.atan2(-to.x, -to.z), pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
-    look(p.mentor, Math.max(-0.9, Math.min(0.9, yaw)), Math.max(-0.4, Math.min(0.4, pitch)));
+    // the mentor breathes, talks with their hands in their own manner, and looks at what they're doing, then at you
+    animateCharacter(p.mentor, t, { talk, gaze: t < this.cuts[1] - 1.4 || i === 2 ? p.busy : cam.position });
   }
   dispose() { disposeTree(this.scene, [this.glow, this.env]); }
 }

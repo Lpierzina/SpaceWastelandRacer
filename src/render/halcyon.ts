@@ -6,6 +6,8 @@ import { hazardTexture, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { sector } from './cinder';
 import { YARD_DIR } from './sky';
+import { buildCapital, familyMaterials, type CapitalMaterials } from './capitalRegistry';
+import type { Quality } from '../core/save';
 
 /*
  * Set pieces for Halcyon Yards (Track 09): the orbital shipyard that built the war's warships and is still building
@@ -76,7 +78,8 @@ const place = (f: Frame, x: number, y: number, out: THREE.Vector3) => out.copy(f
 
 /**
  * A warship, bow along +X: a long armoured hull with a raked prow, a superstructure, turrets along the spine, Halcyon's
- * violet stripe and an engine block at the stern. `len` long. Used for the far yards and the cut-scene.
+ * violet stripe and an engine block at the stern. `len` long. The Circuit 9 scene's launch: the same ship as Track 09's
+ * launch corridor, whose belly is collision (the ships on the yard's lines are the registry's, `lineHull`).
  */
 export function warship(len: number, hull: THREE.Material, mats: HalcyonMaterials, glow: THREE.Texture, rand: () => number, fog = true): THREE.Group {
   const g = new THREE.Group(), h = len * 0.1, w = len * 0.14;
@@ -95,6 +98,28 @@ export function warship(len: number, hull: THREE.Material, mats: HalcyonMaterial
 }
 
 /**
+ * The hulls on Halcyon's lines: the registry's warships, Coalition and Thrask turn about ("Batch 7, sold to both
+ * fleets"), fitting out with nobody aboard yet (no running lights or engines; the yard lights her windows). Centred in
+ * a wrapper and scaled to fit a dock frame `w` wide and `h` tall, bow along +X; `len` is her length once fitted. One
+ * draw from `rand`, the same as the yard's own builder took.
+ */
+export const LINE_HULLS = ['coalition.cruiser', 'thrask.dreadnought', 'coalition.battleship', 'thrask.cruiser'] as const;
+export function lineHull(id: string, len: number, w: number, h: number, glow: THREE.Texture, rand: () => number, materials: CapitalMaterials, quality: Quality): { ship: THREE.Group; len: number } {
+  const built = buildCapital(id, { glow, rand, quality, length: len, powered: false, windows: true, fragments: false, lod: false, materials });
+  const box3 = new THREE.Box3().setFromObject(built.group), size = box3.getSize(new THREE.Vector3()), mid = box3.getCenter(new THREE.Vector3());
+  const k = Math.min(1, w / size.z, h / size.y);
+  const ship = new THREE.Group(); ship.name = 'line-hull'; ship.scale.setScalar(k); ship.add(built.group);
+  built.group.position.set(-mid.x, -mid.y, -mid.z);
+  return { ship, len: size.x * k };
+}
+/** a family's materials for hulls far off and fog-free, read against the planet from everywhere on the lap */
+export function farFamily(faction: 'coalition' | 'thrask'): CapitalMaterials {
+  const M = familyMaterials(faction);
+  for (const m of Object.values(M.mats)) (m as THREE.MeshStandardMaterial).fog = false;
+  return M;
+}
+
+/**
  * The yards round the circuit: dry-dock frames hanging over the planet with warships riding their assembly lines,
  * the yard's ring gate toward the sun, and tugs shuttling between them. Far off and fog-free, so they read from
  * everywhere on the lap; the warships creep along their docks the whole race.
@@ -103,7 +128,7 @@ export function halcyonYards(track: Track, mats: HalcyonMaterials, glow: THREE.T
   const g = new THREE.Group(), c = centre(track);
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const n = low ? 5 : 8, docks: { ship: THREE.Group; L: number; speed: number; off: number; len: number }[] = [];
-  const lights: number[] = [], anchors: THREE.Vector3[] = [];
+  const lights: number[] = [], anchors: THREE.Vector3[] = [], fam = [farFamily('coalition'), farFamily('thrask')];
   const frames = new THREE.InstancedMesh(unit, mats.far, n * 80); let k = 0;
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + rand() * 0.4, d = 3800 + rand() * 2400;
@@ -121,9 +146,9 @@ export function halcyonYards(track: Track, mats: HalcyonMaterials, glow: THREE.T
       for (const z of [-W / 2, W / 2]) { _p.set(x, H / 2, z).applyMatrix4(dock.matrixWorld); lights.push(_p.x, _p.y, _p.z); }
     }
     anchors.push(dock.position.clone());
-    const len = 900 + rand() * 900, ship = warship(len, mats.farHull, mats, glow, rand, false);
-    const sc = Math.min(1, (W * 0.8) / (len * 0.14)); ship.scale.setScalar(sc); dock.add(ship);
-    docks.push({ ship, L, speed: 14 + rand() * 22, off: rand() * L, len: len * sc });
+    const id = LINE_HULLS[i % LINE_HULLS.length], { ship, len } = lineHull(id, 900 + rand() * 900, W * 0.9, H * 0.9, glow, rand, fam[id.startsWith('thrask') ? 1 : 0], 'low');
+    dock.add(ship);
+    docks.push({ ship, L, speed: 14 + rand() * 22, off: rand() * L, len });
   }
   frames.count = k; g.add(frames);
   g.add(points(lights, WORK, 60, glow, 0.9, false));

@@ -4,6 +4,8 @@ import { frameQuat } from './titans';
 import { hazardTexture, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { STAR_DIR } from './sky';
+import { buildCapital, familyMaterials } from './capitalRegistry';
+import { hullTop, namedRand } from './capitalScene';
 
 /*
  * Set pieces for Cinder Crown Forge (Track 07): the titan Cinder Crown, towed into the corona of Lyra B and still
@@ -15,6 +17,8 @@ import { STAR_DIR } from './sky';
 
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
 const Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
+/** the Cinder Crown's length on Track 07 (the Circuit 7 scene frames her at 2600; here she lies along the whole circuit) */
+const TITAN_LEN = 9600;
 export const EMBER = 0xff6a2a, WHITE_HOT = 0xffe8b0, FORGE = 0xffa040, COOL = 0x7ad8ff;
 
 export interface CinderMaterials {
@@ -117,29 +121,37 @@ export function cinderForge(track: Track, mats: CinderMaterials, glow: THREE.Tex
   }
   g.add(points(cab, FORGE, 22, glow, 0.5, false));
 
-  // the titan's hull: a colossal burnt wedge along the inside of the circuit, below the track, its decks still burning
-  const hull = new THREE.Group(); hull.position.copy(c); hull.position.y -= 1500; g.add(hull);
-  const len = 7200, wid = 1700, hgt = 900;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(len, hgt, wid), mats.char); hull.add(body);
-  const prow = new THREE.Mesh(new THREE.ConeGeometry(wid * 0.62, 2400, 4), mats.char); prow.rotation.z = -Math.PI / 2; prow.rotation.x = Math.PI / 4; prow.position.x = len / 2 + 1150; hull.add(prow);
-  hull.rotation.y = 0.7;
-  // superstructure blocks and the crown: a ring of spikes round the command tower
-  for (let i = 0; i < 14; i++) hull.add(box(300 + rand() * 600, 200 + rand() * 500, 300 + rand() * 500, mats.char, (rand() - 0.5) * len * 0.8, hgt / 2 + 150, (rand() - 0.5) * wid * 0.6));
-  const tower = box(700, 1100, 700, mats.char, -len * 0.2, hgt / 2 + 550, 0); hull.add(tower);
+  // the titan's hull: the Cinder Crown herself, the registry's Coalition titan (the Circuit 7 scene's hull, from the
+  // same named seed), colossal along the inside of the circuit below the track, her decks still burning
+  const titan = buildCapital('coalition.battleship', { glow, rand: namedRand('Cinder Crown'), quality: low ? 'low' : 'medium', length: TITAN_LEN, state: 'wrecked', fragments: false, materials: familyMaterials('coalition', 'wrecked') });
+  const tg = titan.group, bb = new THREE.Box3().setFromObject(tg), mid = bb.getCenter(new THREE.Vector3());
+  const top = (x: number, z: number) => hullTop(tg, x, z, bb.max.y);
+  // the command tower: the highest point along the spine, aft of midships
+  let tx = 0, ty = -Infinity;
+  for (let x = bb.min.x * 0.9; x < 0; x += TITAN_LEN / 40) { const y = top(x, 0); if (y > ty) { ty = y; tx = x; } }
+  // the crown: a ring of spikes round the tower, standing on the deck and leaning out
+  const spikes: THREE.Mesh[] = [];
   for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(70, 900 + (i % 2) * 500, 5), mats.char);
-    sp.position.set(-len * 0.2 + Math.cos(a) * 420, hgt / 2 + 1200 + (i % 2) * 250, Math.sin(a) * 420); sp.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); hull.add(sp);
+    const a = i / 9 * Math.PI * 2, x = tx + Math.cos(a) * TITAN_LEN * 0.045, z = Math.sin(a) * TITAN_LEN * 0.045, h = 900 + (i % 2) * 500;
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(70, h, 5), mats.char);
+    sp.position.set(x, top(x, z) + h * 0.45, z); sp.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); spikes.push(sp);
   }
-  // fires: the burning hull seen through the haze, and the white-hot gashes where the star cuts in
+  // fires: the burning hull seen through the haze, and the white-hot gashes where the star cuts in; on the decks and the flanks
   const fires: THREE.Sprite[] = [];
   for (let i = 0; i < (low ? 14 : 28); i++) {
-    const f = glowSprite(glow, rand() < 0.4 ? WHITE_HOT : EMBER, 300 + rand() * 500, 0.7); hull.add(f);
-    f.position.set((rand() - 0.5) * len * 0.95, (rand() - 0.2) * hgt, (rand() < 0.5 ? -1 : 1) * wid * 0.5); fires.push(f);
+    const f = glowSprite(glow, rand() < 0.4 ? WHITE_HOT : EMBER, 300 + rand() * 500, 0.7), x = bb.min.x + (0.025 + rand() * 0.95) * (bb.max.x - bb.min.x), u = rand();
+    if (u < 0.6) { const z = (u / 0.6 - 0.5) * (bb.max.z - bb.min.z) * 0.6; f.position.set(x, top(x, z), z); }
+    else f.position.set(x, bb.min.y + (0.15 + rand() * 0.5) * (bb.max.y - bb.min.y), (u < 0.8 ? bb.min.z : bb.max.z) * 0.92);
+    fires.push(f);
   }
+  // centred on her middle, sunk the way the old wedge lay: the crown's tips stay well below the track
+  const hull = new THREE.Group(); hull.position.copy(c); hull.position.y -= 1500; hull.rotation.y = 0.7; g.add(hull);
+  const lay = new THREE.Group(); lay.position.set(-mid.x, -mid.y, -mid.z); hull.add(lay);
+  lay.add(tg, ...spikes, ...fires);
   const phases = fires.map(() => rand() * 6);
   return {
     group: g,
-    update: time => { for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.5 + 0.3 * Math.sin(time * 1.3 + phases[i]); },
+    update: time => { titan.update(time); for (let i = 0; i < fires.length; i++) fires[i].material.opacity = 0.5 + 0.3 * Math.sin(time * 1.3 + phases[i]); },
   };
 }
 
