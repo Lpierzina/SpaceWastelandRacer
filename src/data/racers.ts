@@ -30,6 +30,8 @@ export interface RacerDef {
   aiAggro: number;
   /** paint the hull in `color` (rivals and your campaign ship), so it stands apart from the legend who made it famous */
   livery?: boolean;
+  /** the people whose mark a liveried hull wears on its flanks (visual only: render/shipSideArt.ts) */
+  faction?: string;
   /** a Choir sister (The Silent Choir): she will not jam the guns of her own wing with an EMP, and they hear her first */
   kin?: boolean;
 }

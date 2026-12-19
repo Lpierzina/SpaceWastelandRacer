@@ -510,3 +510,131 @@ Vex and K-7 cost the most draw calls: every finger joint of a machine hand is it
   `battleLines` puts them: moving them means refitting that course's clearances.
 - **Halcyon's launch warship** is still Halcyon's own model (its belly is Track 09's collision).
 - Racing ships, the mentors' rooms, the circuits and the menus: Phases 5 and 6.
+
+## Phase 5: delivered
+
+The racing ships are still built in code, from the same art-traced hulls as before (`render/shipMesh.ts`), on the
+same hitboxes, stats, handling, perks, abilities and progression: nothing here is read by the race. Phase 5 adds the
+machinery the brief asks for, new art for the flanks, and moving parts. The painting on top of each hull is still the
+concept art; the renders below are the game's own code, not concept art.
+
+### What each hull gained
+
+- **Scrap Comet:** a big gimballed main bell with its actuators and cooling fins showing and a heat-blued band, an
+  offset auxiliary bell on the copper pod, copper pipes over the spine with clamps, a radiator, mismatched patches
+  standing proud of the hull (welded or riveted, matching the painted ones), the Coalition wing's sawn-off cannon,
+  duct tape on the stub wing, a framed canopy with its crack sealed in amber resin, an antenna, ailerons and a rudder.
+- **Pink Phantom:** twin bells with afterburner petals and lit rings, white leading edges, charcoal intakes, a pitot
+  probe on the needle, a dorsal fairing behind a framed canopy, flush fasteners, elevons, rudders on the canted fins
+  and all-moving canards.
+- **Iron Hauler:** four bells in square armoured collars, a chrome ram blade with teeth, ribs and gussets on the plow,
+  hydraulic rams, layered armour plates on the pods, angle iron, louvred vents, lamps, two replacement plates in other
+  steel, a winch, and an armoured cab with a vision slit. No control surfaces: it is not a fighter.
+- **Echo Drone:** a smooth propulsion fairing with a lit slot and vectoring vanes, circuit traces in every face, a
+  sensor boss with a scanning ring that turns, knife blades at the wing tips, and a darker lacquer (obsidian, not
+  silver).
+- **Flank, nose and tail art** (`render/shipSideArt.ts`), painted per hull: seams, rivet rows, stencils, hazard
+  bands, soot, scratches, heat tint on the nacelles, weathering. Every liveried ship (the campaign rivals, your
+  campaign ship, players online) wears it in its own colour with its people's mark (the Belt's notched ring, the
+  Coalition roundel, the Thrask glyph, the Choir's arcs, Halcyon's half-sun) and a hull number of its own. Your
+  campaign ship wears your people's mark.
+
+### Moving parts (`render/shipRig.ts`)
+
+- Control surfaces turn on their hinges toward the stick, eased: ailerons and elevons with the bank and the climb,
+  rudders and vanes with the turn, canards with the climb. Banking to port raises the port wing's trailing edge.
+- The bells glow with the throttle and flare on boost; the throats burn brighter.
+- The hull shakes with its engines inside the ship's group, so the flight path is untouched: the Scrap Comet
+  rattles, the Hauler thrums slow and heavy, the Phantom barely hums, the Drone floats still.
+- Damage shows on the hull: a panel sprung loose at about a third of the hull lost, a burning breach past 60% (the
+  Hauler also loses an armour plate). Repairs hide them again. Smoke, fire and sparks now come from those spots.
+- Manoeuvring-thruster puffs from the nose and wing tips when the stick is thrown (cyan on the Drone).
+- Every hull's lit trim flares on boost (only the Drone's did before). The tail light blinks.
+- The menus' showcase plays a lazy idle on the same rig.
+
+### Detail by distance
+
+Three levels per ship, scaled for the ship's size and the camera's zoom, the reach set by the graphics quality:
+rivets, welds, fins, clamps and the canopy frames only close up; pipes, blades, collars and plates out to four times
+that; beyond it only what makes the shape (bells, painted plates, the cab, lit trim), with one merged copy of the
+control surfaces standing in for the moving ones.
+
+| Hull | Far off | Middle | Close up | Before Phase 5 |
+| --- | --- | --- | --- | --- |
+| Scrap Comet | 3.5k | 6.1k | 10.3k | 3.8k |
+| Pink Phantom | 2.9k | 3.2k | 4.8k | 2.9k |
+| Iron Hauler | 7.0k | 11.3k | 16.2k | 5.7k |
+| Echo Drone | 0.9k | 1.8k | 2.7k | 1.6k |
+
+(Triangles of the hull and its machinery; flames, sprites and the belly greebles not counted. "Before" is the whole
+ship as drawn alone, the same in every level.)
+
+### Tests
+
+- `test/racingShips.test.ts`: each hull keeps its silhouette within 10% of its planform; every vertex has a usable
+  normal; machinery within a triangle budget; a throat per engine; hurt points, thruster ports and damage states;
+  control surfaces where a hull has them. The rig eases surfaces toward the stick and never past their limits; a bank
+  moves the wings' edges opposite ways and pulling up raises both; damage shows and goes again when mended; the bells
+  glow with the throttle; the Drone floats still and the Hauler thrums. A legend keeps their own marks; every rival
+  wears its people's and a hull number of its own, the same every race; your campaign ship wears your people's.
+
+### Phase 5 numbers
+
+Medium quality, 1280×720, headless Chromium with SwiftShader. The commit before Phase 5 (1fbaf64) and this branch were
+served side by side and captured one after the other with the same scripts.
+
+**One ship alone, close up** (everything drawn): draw calls and triangles, before to after.
+
+| Hull | Draw calls | Triangles |
+| --- | --- | --- |
+| Scrap Comet | 40 to 52 | 3.8k to 12.1k |
+| Pink Phantom | 44 to 58 | 2.9k to 6.6k |
+| Iron Hauler | 47 to 49 | 5.7k to 17.6k |
+| Echo Drone | 29 to 44 | 1.6k to 4.4k |
+
+**A race** (Track 01, six ships, the whole frame 2.5 s in, flying each hull): before to after.
+
+| Flying | Cruising | Boosting |
+| --- | --- | --- |
+| Scrap Comet | 314 calls, 130k tris to 316, 145k | 302, 125k to 297, 136k |
+| Pink Phantom | 307, 126k to 332, 145k | 305, 125k to 308, 134k |
+| Iron Hauler | 314, 130k to 311, 148k | 301, 124k to 293, 137k |
+| Echo Drone | 309, 128k to 322, 144k | 266, 122k to 297, 135k |
+
+**Building a ship:** the first of each hull kind in a session takes longer (Scrap Comet about 90 to 225 ms, Phantom
+40 to 85, Hauler 90 to 185, Drone 55 to 85): the machinery is fitted to the hull with rays and the flank weathering
+is noise. After that it is cached and every ship builds in 1 to 10 ms, a rival in a new livery included.
+
+**Cut-scenes with racing ships**, frozen every 6 s from 1.5 s on a virtual clock: draw calls and triangles as the
+median over the frames (peak in brackets), the render's median, and building the scene, before to after.
+
+| Scene | Draw calls | Triangles | Render | Building the scene |
+| --- | --- | --- | --- | --- |
+| The opening | 212 (259) to 212 (259) | 116k (148k) to 116k (148k) | 167 to 160 ms | 502 to 554 ms |
+| Circuit 5 | 180 (749) to 185 (786) | 78k (105k) to 78k (118k) | 145 to 149 ms | 506 to 681 ms |
+| Circuit 6 | 270 (400) to 259 (358) | 36k (47k) to 48k (75k) | 140 to 138 ms | 466 to 467 ms |
+| Circuit 7 | 173 (261) to 165 (300) | 32k (53k) to 44k (57k) | 123 to 128 ms | 386 to 590 ms |
+| Circuit 8 | 110 (154) to 110 (172) | 46k (59k) to 46k (64k) | 134 to 132 ms | 445 to 681 ms |
+| Circuit 10 | 254 (318) to 254 (339) | 220k (250k) to 220k (250k) | 216 to 214 ms | 1,012 to 1,102 ms |
+| The ending | 204 (962) to 218 (962) | 140k (987k) to 146k (987k) | 222 to 217 ms | 2,200 to 2,078 ms |
+| Thrask seat | 148 (565) to 149 (565) | 65k (232k) to 65k (232k) | 160 to 155 ms | 181 to 201 ms |
+| Belt seat | 165 (394) to 157 (372) | 68k (90k) to 67k (100k) | 181 to 177 ms | 359 to 338 ms |
+
+- **Dearer:** a race draws 8 to 15% more triangles: about half of it your own ship close to the camera (the
+  per-ship numbers above), the rest the rivals near you. Draw calls change by -8 to +31: far-off ships draw fewer
+  parts than before for the extra they carry, so the field ahead costs about what it did. The Phantom costs the most calls close up (six control surfaces, each its own mesh).
+  Scenes that build a hull kind for the first time build 0.1 to 0.25 s slower (Circuits 5, 7 and 8).
+- **About the same:** cut-scene render times; the differences are within SwiftShader's 10 to 20 ms run-to-run noise.
+- None of this was measured on a real GPU.
+
+### Not in Phase 5
+
+- **The top of each hull is still the concept painting.** The new art is on the flanks, nose and tail, and the
+  machinery stands on top of the painting; a rival's Phantom keeps a pink top tinted toward its colour.
+- **Damage is in fixed places,** two or three states per hull, not where the hull was struck; the hit's flash and
+  sparks are where they always were.
+- **The cut-scenes do not run the rig:** their racing ships keep their surfaces at rest and their tail lights steady.
+- **The garage and hangar show the stock hulls,** not your people's colours and mark (the race and its intro card do).
+- **The weathering is procedural noise,** not hand-painted; the faction marks are small at racing distance.
+- **Far off, the control surfaces stop moving** (a still copy stands in), which is invisible at that size.
+- The mentors' rooms, the circuits and the menus' scenery: Phase 6.

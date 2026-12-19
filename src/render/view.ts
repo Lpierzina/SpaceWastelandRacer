@@ -11,7 +11,7 @@ import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
 import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
 import { glowTexture } from './textures';
-import { buildShip, disposeShip, type ShipModel } from './shipMesh';
+import { buildShip, disposeShip, setShipDetail, lookOf, type ShipModel } from './shipMesh';
 import { World } from './world';
 import { Sparks, SpeedLines } from './effects';
 import { Comets, GoldDust } from './comets';
@@ -19,6 +19,7 @@ import { Battle } from './battle';
 import { THEMES, type ThemePalette } from './themes';
 import { AbilityFx } from './abilityFx';
 import { ShipFx, STYLE } from './exhaust';
+import { rigShip } from './shipRig';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _b2 = new THREE.Vector3(), _la = new THREE.Vector3();
@@ -94,7 +95,7 @@ export class GameView {
   onSlam: ((volume: number) => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: ViewOptions) {
-    this.opts = opts;
+    this.opts = opts; setShipDetail(opts.quality);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.info.autoReset = false;
@@ -250,7 +251,9 @@ export class GameView {
     this.ships = ships.map(ship => {
       // the Veil Heart: the championship final, everyone in the finale livery
       const finale = this.track?.def.theme === 'veilHeart' ? { color: ship.racer.color, number: raceNumber(ship.racer.id) } : undefined;
-      const model = buildShip(ship.racer.ship as ShipKind, this.glow, this.env, ship.racer.livery ? ship.racer.color : undefined, finale);
+      // a liveried hull (a rival, your campaign ship, a player online) wears its people's mark and its own hull number
+      const r = ship.racer, look = lookOf(r);
+      const model = buildShip(r.ship as ShipKind, this.glow, this.env, r.livery ? r.color : undefined, finale, look);
       this.scene.add(model.group);
       return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0, thrust: 0 };
     });
@@ -330,6 +333,10 @@ export class GameView {
     g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6
       && !(sh.grace > 0 && Math.floor(sh.grace * 14) % 2 === 0); // blink while hit-immune
     v.thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting || sh.abilityT > 0 ? 1.9 : 1);
+    // the moving parts: control surfaces after the stick, engine heat, the hull's shake, its damage (render/shipRig.ts)
+    const turn = sh.st.turn || 1, boost = (sh.boosting || (sh.abilityT > 0 && sh.racer.ability !== 'phaseDash')) && sh.respawn <= 0;
+    rigShip(v.model, { roll: v.roll / st.rollMax, pitch: sh.pitchRate / (turn * 0.85), yaw: sh.yawRate / turn, thrust: sh.respawn > 0 ? 0 : Math.min(1, 0.3 + sh.v / 300),
+      boost: boost ? 1 : 0, damage: 1 - sh.hullFrac, dt, t: this.clock });
     g.updateMatrixWorld();
     return { prog, x, y, yaw, pitch };
   }

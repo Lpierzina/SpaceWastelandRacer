@@ -372,7 +372,7 @@ export function campaignRacer(save: SaveData, kind: ShipKind): RacerDef {
   const stats = { ...owner.stats };
   if (bond) for (const k of Object.keys(stats) as (keyof Stats)[]) stats[k] += 1;
   return { ...owner, id: 'you', name: 'You', nick: f.title.toUpperCase(), role: f.people, color: f.color, stats,
-    perk: f.perk, perkName: perkOf.perkName, perkText: perkOf.perkText, aiSkill: 0.9, aiAggro: 0.6, livery: true };
+    perk: f.perk, perkName: perkOf.perkName, perkText: perkOf.perkText, aiSkill: 0.9, aiAggro: 0.6, livery: true, faction: f.id };
 }
 
 /** The circuit racing on `trackId`, if any (its field, its colours). */
