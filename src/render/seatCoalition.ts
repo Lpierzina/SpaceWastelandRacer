@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Blasts, Bolts, FACTIONS, Particles } from './battle';
-import { capitalMaterials, coalitionCapital, thraskCapital } from './capitalShips';
+import { buildCapital, familyMaterials } from './capitalRegistry';
 import { interceptorGeometry, EYE_AT } from './choir';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
@@ -66,10 +66,11 @@ export class CoalitionSeat implements CutscenePlayer {
       this.mates.push({ home, eye, delay: rand() * 1.6, next: 0, dead: false });
     });
     // the flagship behind (Node 0 on her spine), the Thrask fleet ahead, waiting to talk
-    const flag = coalitionCapital(2400, FACTIONS[0], capitalMaterials(FACTIONS[0], 61), glow, rand, low);
+    // (registry hulls: the CSV Dauntless; the Unbroken Oath between two dreadnoughts)
+    const flag = buildCapital('coalition.dauntless', { glow, rand, quality, length: 2400 }), tfam = familyMaterials('thrask');
     flag.group.position.copy(FLAG); flag.group.rotation.y = Math.PI / 2; scene.add(flag.group);
     THRASK.forEach((p, i) => {
-      const t = thraskCapital(2000 + i * 400, FACTIONS[1], capitalMaterials(FACTIONS[1], 70 + i), glow, rand, low);
+      const t = buildCapital(i === 1 ? 'thrask.unbroken-oath' : 'thrask.dreadnought', { glow, rand, quality, length: 2000 + i * 400, materials: tfam });
       t.group.position.copy(p); t.group.rotation.y = Math.PI / 2 + (i - 1) * 0.25; scene.add(t.group);
     });
     this.noteRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 96), additive(0xeaf6ff, 0)); this.noteRing.rotation.x = Math.PI / 2; scene.add(this.noteRing);
@@ -136,8 +137,8 @@ export class CoalitionSeat implements CutscenePlayer {
       if (!m.dead && t > T.volley && t > m.next && t < T.empty + 6) {
         m.next = t + 0.35 + rand() * 0.5;
         _v.copy(m.home).add(_s.set(0, -1.8, -16));
-        _w.copy(THRASK[i % 3]).add(_s.set((rand() - 0.5) * 1200, (rand() - 0.5) * 300, 0));
-        this.bolts.fire(_v, _w, 2600, 40, 1.4, 1, () => { if (rand() < 0.3) this.blasts.boom(_w.clone(), 60 + rand() * 80); });
+        const to = THRASK[i % 3].clone().add(_s.set((rand() - 0.5) * 1200, (rand() - 0.5) * 300, 0)); // its own: the impact lands later
+        this.bolts.fire(_v, to, 2600, 40, 1.4, 1, () => { if (rand() < 0.3) this.blasts.boom(to, 60 + rand() * 80); });
         this.blasts.flash(_v, 0xff6070, 6, 0.08);
       }
     }

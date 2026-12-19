@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Blasts, Bolts, FACTIONS, Particles } from './battle';
-import { capitalMaterials, coalitionCapital, thraskCapital, type CapitalShip } from './capitalShips';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { interceptorGeometry } from './choir';
 import { buildShip, type ShipModel } from './shipMesh';
 import { rng } from '../core/rng';
@@ -42,9 +42,9 @@ export class ThraskSeat implements CutscenePlayer {
   private bridge = new THREE.Group(); private tuvak: THREE.Group; private crew: THREE.Group[] = [];
   private screens: Screen[] = []; private main: Screen; private speakers: THREE.Sprite[] = [];
   private warm: THREE.PointLight; private alarm: THREE.PointLight; private flashL: THREE.PointLight;
-  private coal: CapitalShip[] = []; private wing: THREE.InstancedMesh; private wingPos: THREE.Vector3[] = [];
+  private coal: BuiltCapital[] = []; private wing: THREE.InstancedMesh; private wingPos: THREE.Vector3[] = [];
   private in: Bolts; private out: Bolts; private blasts: Blasts; private fire: Particles;
-  private oath: CapitalShip; private torp: THREE.Sprite; private torpTrail: Particles;
+  private oath: BuiltCapital; private torp: THREE.Sprite; private torpTrail: Particles;
   private hold = new THREE.Group(); private grokk: THREE.Group; private holdLight: THREE.PointLight; private manifest: Screen;
   private tender: ShipModel; private boats: { m: THREE.Mesh; off: THREE.Vector3 }[] = []; private lines: THREE.LineSegments; private linePos: Float32Array;
   private wrecks = new THREE.Group();
@@ -80,8 +80,10 @@ export class ThraskSeat implements CutscenePlayer {
     scene.add(b);
 
     // out of the window: the Coalition line and its fighter wing, guns on the Oath
+    // (registry hulls: the Dauntless between two line cruisers)
+    const cfam = familyMaterials('coalition');
     COAL.forEach((p, i) => {
-      const c = coalitionCapital(1800 + i * 300, FACTIONS[0], capitalMaterials(FACTIONS[0], 40 + i), glow, rand, low);
+      const c = buildCapital(i === 1 ? 'coalition.dauntless' : 'coalition.cruiser', { glow, rand, quality, length: 1800 + i * 300, materials: cfam });
       c.group.position.copy(p); c.group.rotation.y = -Math.PI / 2 + (i - 1) * 0.2; scene.add(c.group); this.coal.push(c);
     });
     const hull = new THREE.MeshStandardMaterial({ color: 0x9aa4b8, roughness: 0.45, metalness: 0.8, flatShading: true, envMap: env, envMapIntensity: 0.8 });
@@ -96,7 +98,7 @@ export class ThraskSeat implements CutscenePlayer {
     this.fire = new Particles(low ? 600 : 1200, glow, true, 0.8); scene.add(this.fire.points);
 
     // the Oath from outside, for the torpedo
-    this.oath = thraskCapital(2400, FACTIONS[1], capitalMaterials(FACTIONS[1], 77), glow, rand, low);
+    this.oath = buildCapital('thrask.unbroken-oath', { glow, rand, quality, length: 2400 });
     this.oath.group.position.copy(OATH); this.oath.group.rotation.y = Math.PI / 2; scene.add(this.oath.group);
     this.torp = sprite(glow, 0xfff0d0, 60, 0); scene.add(this.torp);
     this.torpTrail = new Particles(low ? 300 : 600, glow, true, 1.2); scene.add(this.torpTrail.points);

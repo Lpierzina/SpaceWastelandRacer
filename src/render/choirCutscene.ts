@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Blasts, Bolts, FACTIONS, Particles } from './battle';
 import { glowSprite } from './ashfall';
-import { capitalMaterials, coalitionCapital, thraskCapital, type CapitalShip } from './capitalShips';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
+import { brokenHalf, hullTop } from './capitalScene';
 import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
 import { interceptorGeometry, EYE_AT } from './choir';
@@ -63,7 +64,10 @@ export class ChoirCutscene implements CutscenePlayer {
   private sparks: Particles; private bolts: Bolts; private replyBolts: Bolts; private shot: Bolts; private blasts: Blasts;
   private hull: THREE.MeshStandardMaterial; private wing: THREE.InstancedMesh; private units: Unit[] = [];
   private sight: THREE.LineSegments; private sightPos: Float32Array; private sightCol: Float32Array;
-  private flagThen: CapitalShip; private flagNow: CapitalShip; private thrask: CapitalShip[] = [];
+  private flagThen: BuiltCapital; private flagNow = new THREE.Group(); private thrask: BuiltCapital[] = [];
+  private wreck: BuiltCapital[] = [];
+  /** Node 0, on the flagship's back */
+  private nodeP = NODE.clone();
   private node: THREE.Sprite; private nodeRing: THREE.Mesh;
   private labels: Record<string, THREE.Mesh> = {};
   private racers: ShipModel[] = []; private lockLine: THREE.Line; private downed = false;
@@ -99,18 +103,31 @@ export class ChoirCutscene implements CutscenePlayer {
     this.sight.frustumCulled = false; scene.add(this.sight);
 
     // the flagship: lit and whole (then), dark and broken-backed (now). Node 0 rides its spine.
-    this.flagThen = coalitionCapital(2400, FACTIONS[0], capitalMaterials(FACTIONS[0], 81), glow, rand, low);
+    // (both the CSV Dauntless from the capital-ship registry: the same seed builds the same ship, then and now)
+    // (this scene looks straight down on her deck under a high key light: her plate is toned down so the deck keeps its
+    // detail and Node 0's red reads against it)
+    const ff = familyMaterials('coalition');
+    for (const m of [ff.mats.hull, ff.mats.panel, ff.mats.trim, ff.mats.dark]) (m as THREE.MeshStandardMaterial).color.multiplyScalar(0.6);
+    this.flagThen = buildCapital('coalition.dauntless', { glow, rand: rng(81), quality, length: 2400, materials: ff });
     this.flagThen.group.position.copy(FLAG); this.flagThen.group.rotation.y = Math.PI / 2; scene.add(this.flagThen.group);
-    this.flagNow = coalitionCapital(2400, FACTIONS[0], capitalMaterials({ ...FACTIONS[0], hull: 0x3a4250, base: '#0c1018' }, 82), glow, rand, low);
-    this.flagNow.group.position.copy(FLAG); this.flagNow.group.rotation.set(0.08, Math.PI / 2 + 0.06, 0.22); scene.add(this.flagNow.group);
-    for (const l of this.flagNow.lights) l.sp.visible = false;
-    this.node = glowSprite(glow, SAFE, 160, 0.4); this.node.position.copy(NODE); scene.add(this.node);
+    this.nodeP.y = hullTop(this.flagThen.group, NODE.x, NODE.z, NODE.y - 300) + 160; // over her bridge, clear of the deck
+    // now: her back broken, the two halves drifting apart, cold, the Belt's salvage cuts in her flanks
+    const wf = familyMaterials('coalition', 'wrecked');
+    for (const end of ['engines', 'bow'] as const) {
+      const h = brokenHalf('coalition.dauntless', end, { glow, rand: rng(81), quality, length: 2400, state: 'wrecked', materials: wf });
+      h.group.rotation.y = end === 'bow' ? 0 : Math.PI; // both run out from the break, the stern back along -X
+      if (end === 'bow') { h.group.position.set(60, -40, 30); h.group.rotation.set(0.05, 0.12, -0.18); }
+      this.flagNow.add(h.group); this.wreck.push(h);
+    }
+    this.flagNow.position.copy(FLAG); this.flagNow.rotation.set(0.08, Math.PI / 2 + 0.06, 0.22); scene.add(this.flagNow);
+    this.node = glowSprite(glow, SAFE, 160, 0.4); this.node.position.copy(this.nodeP); scene.add(this.node);
     this.nodeRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 6, 64), new THREE.MeshBasicMaterial({ color: 0xe0f2ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    this.nodeRing.position.copy(NODE); this.nodeRing.rotation.x = Math.PI / 2; scene.add(this.nodeRing);
+    this.nodeRing.position.copy(this.nodeP); this.nodeRing.rotation.x = Math.PI / 2; scene.add(this.nodeRing);
 
-    // the Thrask fleet, out ahead, waiting to talk
+    // the Thrask fleet, out ahead, waiting to talk: the Unbroken Oath and a dreadnought
+    const tfam = familyMaterials('thrask');
     THRASK.forEach((p, i) => {
-      const t = thraskCapital(2200 + i * 500, FACTIONS[1], capitalMaterials(FACTIONS[1], 90 + i), glow, rand, low);
+      const t = buildCapital(i ? 'thrask.dreadnought' : 'thrask.unbroken-oath', { glow, rand, quality, length: i ? 2000 : 2400, materials: tfam });
       t.group.position.copy(p); t.group.rotation.y = Math.PI / 2 + (i ? 0.3 : -0.2); scene.add(t.group); this.thrask.push(t);
     });
 
@@ -156,7 +173,7 @@ export class ChoirCutscene implements CutscenePlayer {
     else if (t < SHOT.turn) {
       // up to the flagship's spine: Node 0 wakes and the note sweeps out over the wing
       k = smooth((t - SHOT.node) / (SHOT.turn - SHOT.node));
-      _v.set(900 - k * 300, 1100 - k * 200, 400 + k * 200); _w.copy(NODE).lerp(V(0, 0, -200), smooth((t - SHOT.node - 1.8) / 2.5));
+      _v.set(900 - k * 300, 1100 - k * 200, 400 + k * 200); _w.copy(this.nodeP).lerp(V(0, 0, -200), smooth((t - SHOT.node - 1.8) / 2.5));
     }
     else if (t < SHOT.volley) {
       // over the wing's shoulder toward the Thrask fleet: the eyes go red and the sight lines reach out
@@ -207,7 +224,8 @@ export class ChoirCutscene implements CutscenePlayer {
   /** where every interceptor points, how its eye looks, and its sight line: calm, turning, firing (then); dark, waking for racers (now) */
   private place(t: number) {
     const then = this.then, racing = t >= SHOT.race;
-    this.flagThen.group.visible = then; this.flagNow.group.visible = !then;
+    this.flagThen.group.visible = then; this.flagNow.visible = !then;
+    if (!then) for (const h of this.wreck) { h.update(t); for (const l of h.lights) l.sp.material.opacity = Math.sin(t * l.rate * 6.283 + l.ph) > 0.7 ? 0.9 : 0.05; }
     for (const s of this.thrask) s.group.visible = then;
     this.hull.color.setHex(then ? 0x8a94a8 : 0x4a5262);
     const col = new THREE.Color();
@@ -263,7 +281,7 @@ export class ChoirCutscene implements CutscenePlayer {
     (this.nodeRing.material as THREE.MeshBasicMaterial).opacity = live ? 0.8 * (1 - ring) : 0;
     this.nodeRing.scale.setScalar(60 + ring * 2600);
     if (live && !this.nodeRing.userData.sung) { this.nodeRing.userData.sung = true; this.onClang?.(0.25); }
-    if (live && this.rand() < 0.5) { const a = this.rand() * Math.PI * 2, r = 60 + ring * 2600; this.sparks.emit(_v.copy(NODE).add(V(Math.cos(a) * r, 0, Math.sin(a) * r)), 20, SONGC, t, 0.6); }
+    if (live && this.rand() < 0.5) { const a = this.rand() * Math.PI * 2, r = 60 + ring * 2600; this.sparks.emit(_v.copy(this.nodeP).add(V(Math.cos(a) * r, 0, Math.sin(a) * r)), 20, SONGC, t, 0.6); }
   }
 
   /** 06:11:01: thirty-nine guns fire on the Thrask line (not CH-07); the Thrask ships burn; three seconds on, they fire back */
@@ -340,8 +358,8 @@ export class ChoirCutscene implements CutscenePlayer {
     const L = this.labels, cam = this.camera.position;
     const put = (id: string, p: THREE.Vector3, o: number) => { const m = L[id]; m.position.copy(p); m.lookAt(cam); fade(m, o); };
     put('safe', V(-60, 34, -430), window1(t, SHOT.then + 0.8, SHOT.node));
-    put('order', V(0, NODE.y + 220, NODE.z - 200), window1(t, SHOT.node + 0.8, SHOT.turn));
-    put('signed', V(0, NODE.y + 150, NODE.z - 200), window1(t, SHOT.node + 2.0, SHOT.turn));
+    put('order', V(0, this.nodeP.y + 220, NODE.z - 200), window1(t, SHOT.node + 0.8, SHOT.turn));
+    put('signed', V(0, this.nodeP.y + 150, NODE.z - 200), window1(t, SHOT.node + 2.0, SHOT.turn));
     put('hands', V(140, 140, 400), window1(t, SHOT.turn + 1.2, SHOT.volley));
     put('fire', V(-60, 110, 300), window1(t, FIRE_AT, SHOT.volley + 2.9));
     put('refused', this.units[K7].home.clone().add(V(0, 24, -20)), window1(t, SHOT.volley + 3.1, SHOT.reply));

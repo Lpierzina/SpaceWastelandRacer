@@ -123,6 +123,12 @@ export class HullKit {
   readonly parts: Record<Mat, THREE.BufferGeometry[]> = { hull: [], panel: [], dark: [], trim: [], paint: [], glow: [], burn: [] };
   /** simplified collision: boxes in the ship's local frame (centre, size) */
   readonly boxes: { c: THREE.Vector3; s: THREE.Vector3 }[] = [];
+  /** chance that a small armour plate is missing (a wreck that has lost plating over twelve years) */
+  drop = 0;
+  /** draws for `drop`, apart from `rand`, so a wreck keeps every other part where the intact ship has it */
+  dropRand: (() => number) | null = null;
+  /** only plates thinner than this can drop (armour, patches); blocks that hold other parts up stay */
+  dropThin = Infinity;
   constructor(readonly rand: () => number, readonly x0 = -Infinity, readonly x1 = Infinity) {}
   inRange(x: number) { return x >= this.x0 && x < this.x1; }
   add(mat: Mat, g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
@@ -155,6 +161,7 @@ export class HullKit {
   }
   /** chamfered box centred at (x, y, z) */
   plate(mat: Mat, w: number, h: number, d: number, x: number, y: number, z: number, bevel = Math.min(w, h, d) * 0.18, rx = 0, ry = 0, rz = 0) {
+    if (this.drop && Math.min(w, h, d) < this.dropThin && (this.dropRand ?? this.rand)() < this.drop) return null;
     return this.add(mat, bevelBoxGeometry(w, h, d, bevel), x, y, z, rx, ry, rz);
   }
   box(mat: Mat, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {

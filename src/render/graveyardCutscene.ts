@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { Blasts, FACTIONS, Particles, shipMaterials } from './battle';
+import { Blasts, Particles } from './battle';
 import { box, glowSprite } from './ashfall';
-import { titanHalf, type WreckMaterials } from './titans';
-import { capitalMaterials, coalitionCapital, thraskCapital, type CapitalShip } from './capitalShips';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
+import { brokenHalf, flankOver } from './capitalScene';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
@@ -41,7 +41,8 @@ export class GraveyardCutscene implements CutscenePlayer {
   private rand = rng(1001);
   private stern: THREE.Group; private bow: THREE.Group;
   private debris: { m: THREE.Mesh; spin: THREE.Vector3; v: THREE.Vector3 }[] = [];
-  private fleets: { ship: CapitalShip; dir: number }[] = [];
+  private fleets: { ship: BuiltCapital; dir: number }[] = [];
+  private hulls: BuiltCapital[] = [];
   private tug = new THREE.Group(); private beacon: THREE.Sprite; private beam: THREE.Mesh;
   private scows: THREE.Group[] = [];
   private claim: THREE.Sprite;
@@ -62,13 +63,17 @@ export class GraveyardCutscene implements CutscenePlayer {
     this.blasts = new Blasts(glow, 16); scene.add(this.blasts.group);
 
     // the Dauntless, in two halves: dark, cold burns, her name still on the stern
-    const dm = shipMaterials(FACTIONS[0], 1001);
-    const wm: WreckMaterials = { hull: dm.hull, plate: dm.dark, dark: dm.dark, burn: new THREE.MeshBasicMaterial({ color: 0x3a1810 }) };
-    dm.hull.emissiveIntensity = 0.08;
-    this.stern = titanHalf(HULL_LEN, BEAM, 'engines', wm, glow, rand); this.stern.rotation.set(0.02, -Math.PI / 2, 0.06); this.stern.position.set(0, 0, BREACH); scene.add(this.stern);
-    this.bow = titanHalf(HULL_LEN * 1.05, BEAM, 'bow', wm, glow, rand); this.bow.rotation.set(-0.12, Math.PI / 2 + 0.5, -0.2); this.bow.position.set(-900, 260, BREACH + HULL_LEN + 900); scene.add(this.bow);
-    for (const half of [this.stern, this.bow]) half.traverse(o => { if (o instanceof THREE.Sprite) o.visible = false; });
-    const name = paintedName('CSV DAUNTLESS', '#d8dce4', 560); name.position.set(HULL_LEN * 0.55, 0, -BEAM / 2 - 8); name.rotation.y = Math.PI; this.stern.add(name); // on the side facing +X, the camera's side
+    // (registry hulls, twelve years wrecked: scorched, cold, her armour falling away, the Belt's salvage cuts in her flanks)
+    const fam = familyMaterials('coalition', 'wrecked'), wm = fam.mats;
+    const half = (end: 'bow' | 'engines') => brokenHalf('coalition.dauntless', end, { glow, rand, quality, length: HULL_LEN * 2, state: 'wrecked', materials: fam, fragments: false });
+    const sternShip = half('engines'), bowShip = half('bow');
+    this.hulls.push(sternShip, bowShip);
+    this.stern = sternShip.group; this.bow = bowShip.group;
+    // her name on the stern, on the flank facing the camera's side (-Z here, before she is turned into place)
+    const flank = flankOver(this.stern, HULL_LEN * 0.55 - 290, HULL_LEN * 0.55 + 290, -10, 50, -1, -BEAM / 2);
+    const name = paintedName('CSV DAUNTLESS', '#b8bcc4', 560); name.position.set(HULL_LEN * 0.55, 20, flank - 3); name.rotation.y = Math.PI; this.stern.add(name);
+    this.stern.rotation.set(0.02, -Math.PI / 2, 0.06); this.stern.position.set(0, 0, BREACH); scene.add(this.stern);
+    this.bow.rotation.set(-0.12, Math.PI / 2 + 0.5, -0.2); this.bow.position.set(-900, 260, BREACH + HULL_LEN + 900); scene.add(this.bow);
     // the breach: the broken end, black inside, a ragged ring of girders and a faint pink glow through it
     const hole = new THREE.Mesh(new THREE.CircleGeometry(84, 24), new THREE.MeshBasicMaterial({ color: 0x050208, fog: false })); hole.position.set(0, 0, BREACH - 2); hole.rotation.y = Math.PI; scene.add(hole);
     for (let i = 0; i < 18; i++) {
@@ -77,7 +82,7 @@ export class GraveyardCutscene implements CutscenePlayer {
     }
     const inner = glowSprite(glow, PINK, 160, 0.35); inner.position.set(0, 0, BREACH + 40); scene.add(inner);
     // debris, turning slowly round the wreck
-    const plate = wm.plate;
+    const plate = wm.panel;
     for (let i = 0; i < (low ? 60 : 140); i++) {
       const m = box(6 + rand() * 40, 2 + rand() * 6, 6 + rand() * 30, plate, (rand() - 0.5) * 1800, (rand() - 0.5) * 900, rand() * 4200 - 400);
       if (Math.hypot(m.position.x, m.position.y) < 110) m.position.x += m.position.x < 0 ? -160 : 160; // off the race line
@@ -87,8 +92,7 @@ export class GraveyardCutscene implements CutscenePlayer {
 
     // both fleets, far off, their backs to it
     for (const f of [0, 1]) {
-      const mats = capitalMaterials(FACTIONS[f], 120 + f);
-      const ship = f ? thraskCapital(1800, FACTIONS[f], mats, glow, rand, low) : coalitionCapital(1800, FACTIONS[f], mats, glow, rand, low);
+      const ship = buildCapital(f ? 'thrask.dreadnought' : 'coalition.cruiser', { glow, rand, quality, length: 1800 });
       ship.group.position.set(f ? 3800 : -3800, f ? 600 : -300, 9000); ship.group.rotation.y = f ? -1.05 : -2.09; scene.add(ship.group); // bows (+X) away from the wreck
       this.fleets.push({ ship, dir: f ? 1 : -1 });
     }
@@ -146,6 +150,8 @@ export class GraveyardCutscene implements CutscenePlayer {
     for (const d of this.debris) { d.m.rotation.x += d.spin.x * dt; d.m.rotation.y += d.spin.y * dt; d.m.rotation.z += d.spin.z * dt; d.m.position.addScaledVector(d.v, dt); }
     this.stern.rotation.z = 0.06 + Math.sin(t * 0.05) * 0.01;
     this.bow.rotation.y = Math.PI / 2 + 0.5 + t * 0.004;
+    // the odd emergency light, still blinking on the wreck
+    for (const h of this.hulls) { h.update(t); for (const l of h.lights) l.sp.material.opacity = Math.sin(t * l.rate * 6.283 + l.ph) > 0.7 ? 0.9 : 0.05; }
     // the fleets turn away and go
     for (const f of this.fleets) { const g = f.ship.group; g.position.z += dt * 30; g.position.x += f.dir * dt * 18; for (const l of f.ship.lights) l.sp.material.opacity = 0.5 + 0.5 * Math.sin(t * l.rate + l.ph); }
     // the tug's beacon turns; its beam sweeps

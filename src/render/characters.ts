@@ -1154,7 +1154,12 @@ function bake(root: THREE.Group) {
   });
   const out = new THREE.Group();
   for (const [m, gs] of by) {
-    for (const g of gs) { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k); }
+    for (const g of gs) {
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      // every part needs the same three, or the merge fails and drops the whole material's parts
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    }
     const merged = mergeGeometries(gs); if (!merged) continue;
     const mesh = new THREE.Mesh(merged, m); mesh.userData.noDetail = true; mesh.userData.noGreeble = true; out.add(mesh);
   }

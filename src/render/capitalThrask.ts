@@ -14,10 +14,13 @@ import type { CapitalAttach, Detail } from './capitalRegistry';
  * - A squat armoured citadel in place of a tower, triple-gun turrets and broadside casemates.
  * - Huge amber engines: two great bells and a third above, under rows of heat fins.
  *
+ * The cruiser (the Iron Psalm's class) is the same forge on a lighter frame: three segments, a narrower bow, one great
+ * engine between two small ones.
+ *
  * Iron, bronze and red. Nothing like the Coalition's long steel-blue spines. Bow along +X.
  */
 
-export interface ThraskSpec { L: number; flagship: boolean; name?: string; detail: Detail }
+export interface ThraskSpec { L: number; kind: 'flagship' | 'dreadnought' | 'cruiser'; name?: string; detail: Detail }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -34,7 +37,7 @@ function turret(k: HullKit, s: number, x: number, y: number, z: number, aim: num
 }
 
 export function buildThrask(k: HullKit, spec: ThraskSpec): CapitalAttach {
-  const { L, detail } = spec, B = L * 0.15, H = L * 0.1, rand = k.rand;
+  const { L, detail } = spec, cruiser = spec.kind === 'cruiser', B = L * (cruiser ? 0.13 : 0.15), H = L * 0.1, rand = k.rand, bw = cruiser ? 0.86 : 1;
   const X = (f: number) => f * L;
   const at: CapitalAttach = { engines: [], guns: [], flak: [], fires: [], lights: [], windows: [], letters: [], cameras: {} as CapitalAttach['cameras'] };
 
@@ -43,28 +46,28 @@ export function buildThrask(k: HullKit, spec: ThraskSpec): CapitalAttach {
 
   // ---- the broad armoured bow: half again as wide as the body behind it, a shovel of layered slabs
   k.loft('hull', [
-    { x: X(0.08), w: B * 0.98, h: H * 0.92 }, { x: X(0.16), w: B * 1.42, h: H * 1.14, y: H * 0.04 }, { x: X(0.32), w: B * 1.6, h: H * 1.1, y: H * 0.02 },
-    { x: X(0.42), w: B * 1.55, h: H * 0.76, y: -H * 0.06 }, { x: X(0.5), w: B * 1.3, h: H * 0.3, y: -H * 0.15 },
+    { x: X(0.08), w: B * 0.98, h: H * 0.92 }, { x: X(0.16), w: B * 1.42 * bw, h: H * 1.14, y: H * 0.04 }, { x: X(0.32), w: B * 1.6 * bw, h: H * 1.1, y: H * 0.02 },
+    { x: X(0.42), w: B * 1.55 * bw, h: H * 0.76, y: -H * 0.06 }, { x: X(0.5), w: B * 1.3 * bw, h: H * 0.3, y: -H * 0.15 },
   ], SHOULDER(), true);
-  k.loft('panel', [{ x: X(0.15), w: B * 1.3, h: H * 0.14, y: H * 0.6 }, { x: X(0.36), w: B * 1.42, h: H * 0.14, y: H * 0.56 }, { x: X(0.46), w: B * 1.2, h: H * 0.1, y: H * 0.16 }], DECK());
+  k.loft('panel', [{ x: X(0.15), w: B * 1.3 * bw, h: H * 0.14, y: H * 0.6 }, { x: X(0.36), w: B * 1.42 * bw, h: H * 0.14, y: H * 0.56 }, { x: X(0.46), w: B * 1.2 * bw, h: H * 0.1, y: H * 0.16 }], DECK());
   k.loft('trim', [{ x: X(0.19), w: B * 1.0, h: H * 0.12, y: H * 0.7 }, { x: X(0.36), w: B * 1.06, h: H * 0.12, y: H * 0.65 }, { x: X(0.42), w: B * 0.84, h: H * 0.1, y: H * 0.42 }], DECK());
   // the red crest slab on top, with a visor slit in its face
   k.loft('paint', [{ x: X(0.23), w: B * 0.6, h: H * 0.12, y: H * 0.78 }, { x: X(0.35), w: B * 0.64, h: H * 0.12, y: H * 0.73 }], DECK());
   k.box('glow', X(0.003), H * 0.035, B * 0.54, X(0.351), H * 0.74, 0);
   // the ram: a bronze edge across the front; cheek plates flaring off the flanks
-  k.loft('trim', [{ x: X(0.47), w: B * 1.44, h: H * 0.11, y: -H * 0.16 }, { x: X(0.515), w: B * 1.3, h: H * 0.06, y: -H * 0.17 }], chamfered(0.4));
+  k.loft('trim', [{ x: X(0.47), w: B * 1.44 * bw, h: H * 0.11, y: -H * 0.16 }, { x: X(0.515), w: B * 1.3 * bw, h: H * 0.06, y: -H * 0.17 }], chamfered(0.4));
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
     const g = bevelBoxGeometry(X(0.085), H * 0.62, B * 0.07, B * 0.015); g.rotateX(-s * 0.22);
-    k.add(i === 1 ? 'trim' : 'panel', g, X(0.2 + i * 0.085), H * 0.02, s * B * (0.74 + i * 0.03));
+    k.add(i === 1 ? 'trim' : 'panel', g, X(0.2 + i * 0.085), H * 0.02, s * B * (0.74 + i * 0.03) * bw);
   }
   // amber sight slits low on the bow's flanks
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.box('glow', X(0.012), H * 0.03, 1.5, X(0.39 + i * 0.016), -H * 0.15, s * B * 0.785);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.box('glow', X(0.012), H * 0.03, 1.5, X(0.39 + i * 0.016), -H * 0.15, s * B * 0.785 * bw);
   at.lights.push({ p: V(X(0.5), -H * 0.05, 0), color: 0xffa040, size: B * 0.3 });
 
   // ---- segmented body: four angular sections, each flaring at its front like an overlapping plate, with gaps
   // where the engineering shows, and a frame rib standing proud round every gap
   const COFFIN = (): Profile => [P(0.5, -0.25), P(0.5, 0.15), P(0.22, 0.5), P(-0.22, 0.5), P(-0.5, 0.15), P(-0.5, -0.25), P(-0.25, -0.5), P(0.25, -0.5)];
-  const segs = 4, s0 = -0.4, s1 = 0.1, gap = 0.018, segL = (s1 - s0 - gap * (segs - 1)) / segs;
+  const segs = cruiser ? 3 : 4, s0 = -0.4, s1 = 0.1, gap = 0.018, segL = (s1 - s0 - gap * (segs - 1)) / segs;
   const rib = (x: number) => {
     const t = X(0.012), c = B * 0.075, zO = B * 0.6, yT = H * 0.6, yB = -H * 0.55;
     k.plate('trim', t, c, zO * 2 + c, x, yT, 0, c * 0.3);
@@ -118,7 +121,9 @@ export function buildThrask(k: HullKit, spec: ThraskSpec): CapitalAttach {
     const g = new THREE.BoxGeometry(X(0.075), H * 0.36, B * 0.012); g.rotateX(s * 0.5);
     k.add('dark', g, X(-0.455), H * 0.62, s * (B * 0.06 + i * B * 0.045));
   }
-  const bells: [number, number, number][] = [[-H * 0.05, -B * 0.27, B * 0.27], [-H * 0.05, B * 0.27, B * 0.27], [H * 0.42, 0, B * 0.15]];
+  const bells: [number, number, number][] = cruiser
+    ? [[-H * 0.02, 0, B * 0.32], [H * 0.12, -B * 0.4, B * 0.12], [H * 0.12, B * 0.4, B * 0.12]]
+    : [[-H * 0.05, -B * 0.27, B * 0.27], [-H * 0.05, B * 0.27, B * 0.27], [H * 0.42, 0, B * 0.15]];
   for (const [y, z, r] of bells) {
     k.add('dark', nozzleGeometry(r * 0.66, r, r * 1.35, detail === 'low' ? 10 : 18), X(-0.5), y, z);
     k.add('glow', new THREE.CircleGeometry(r * 0.7, 18), X(-0.5) - r * 0.22, y, z, 0, -Math.PI / 2, 0);
@@ -132,7 +137,7 @@ export function buildThrask(k: HullKit, spec: ThraskSpec): CapitalAttach {
   // ---- guns: triple turrets on the bow and the stern, casemates down the flanks
   const tS = B * 0.13;
   at.guns.push(turret(k, tS, X(0.27), H * 0.72, 0, 0.05));
-  at.guns.push(turret(k, tS, X(0.17), H * 0.66, 0, 0.25));
+  if (!cruiser) at.guns.push(turret(k, tS, X(0.17), H * 0.66, 0, 0.25));
   at.guns.push(turret(k, tS, X(-0.33), H * 0.5, 0, Math.PI + 0.25));
   at.guns.push(turret(k, tS * 0.9, X(0.05), -H * 0.48, 0, -0.2, -1));
   // flak blisters along the shoulders

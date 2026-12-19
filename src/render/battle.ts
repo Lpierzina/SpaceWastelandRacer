@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Track } from '../game/track';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
-import { windowTexture } from './textures';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { PLANET_DIR } from './sky';
 import { disposeTree } from './dispose';
 
@@ -135,47 +135,6 @@ export class Blasts {
 interface Capital { group: THREE.Group; faction: number; len: number; base: THREE.Vector3; heading: THREE.Vector3; turrets: THREE.Vector3[];
   phase: number; nextShot: number; nextBeam: number; nextSalvo: number }
 
-export function shipMaterials(f: Faction, seed: number) {
-  const { map, emissive } = windowTexture(seed, f.base, f.warm); map.repeat.set(8, 1); emissive.repeat.set(8, 1);
-  return {
-    hull: new THREE.MeshStandardMaterial({ color: f.hull, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.6, metalness: 0.5, fog: false }),
-    dark: new THREE.MeshStandardMaterial({ color: new THREE.Color(f.hull).multiplyScalar(0.45), roughness: 0.5, metalness: 0.7, fog: false }),
-    accent: new THREE.MeshBasicMaterial({ color: new THREE.Color(f.accent).multiplyScalar(1.4), fog: false }),
-  };
-}
-type ShipMats = ReturnType<typeof shipMaterials>;
-
-/** An intact warship. Local frame: bow along +X, Y up. Returns turret positions (local). */
-export function warship(len: number, f: Faction, mats: ShipMats, glow: THREE.Texture, rand: () => number) {
-  const g = new THREE.Group(), B = len * 0.15, H = len * 0.1, turrets: THREE.Vector3[] = [];
-  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
-  box(len, H, B, mats.hull, 0, 0, 0);
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(B * 0.62, len * 0.32, 4), mats.hull);
-  bow.rotation.set(Math.PI / 4, 0, -Math.PI / 2); bow.scale.set(1, 1, H / B); bow.position.x = len / 2 + len * 0.16; g.add(bow);
-  for (let i = 0; i < 3; i++) box(len * (0.5 - i * 0.12), H * 0.35, B * (0.7 - i * 0.15), mats.hull, -len * 0.06 - i * len * 0.04, H * (0.62 + i * 0.32), 0); // stepped superstructure
-  box(len * 0.07, H * 1.1, B * 0.28, mats.hull, -len * 0.3, H * 1.4, 0);                                // bridge tower
-  box(len * 0.9, H * 0.3, B * 0.6, mats.dark, -len * 0.02, -H * 0.62, 0);                               // keel
-  for (const z of [-1, 1]) {
-    box(len * 0.42, H * 0.6, B * 0.24, mats.hull, -len * 0.08, -H * 0.05, z * (B / 2 + B * 0.11));     // sponsons
-    box(len * 0.85, H * 0.06, 1.2, mats.accent, 0, H * 0.18, z * (B / 2 + 0.7));                       // glowing faction stripe
-  }
-  // turrets along the spine (top and belly)
-  const nT = 4 + Math.floor(rand() * 3);
-  for (let i = 0; i < nT; i++) {
-    const x = len * (-0.35 + 0.75 * (i + 0.5) / nT), top = i % 2 === 0, y = top ? H * 0.5 + H * 0.15 : -H * 0.8, z = (rand() - 0.5) * B * 0.3;
-    box(B * 0.18, H * 0.16, B * 0.18, mats.dark, x, y, z);
-    box(B * 0.32, 1.6, 1.6, mats.dark, x + B * 0.16, y + (top ? H * 0.04 : -H * 0.04), z);
-    turrets.push(new THREE.Vector3(x + B * 0.32, y, z));
-  }
-  // engines
-  for (const [y, z] of [[0, -B * 0.28], [0, B * 0.28], [H * 0.3, 0]]) {
-    const e = new THREE.Mesh(new THREE.CylinderGeometry(B * 0.13, B * 0.17, B * 0.3, 12), mats.dark); e.rotation.z = Math.PI / 2; e.position.set(-len / 2 - B * 0.1, y, z); g.add(e);
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: f.engine, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    gl.position.set(-len / 2 - B * 0.3, y, z); gl.scale.setScalar(B * 0.7); g.add(gl);
-  }
-  return { group: g, turrets };
-}
-
 // ------------------------------------------------------------------ fighters
 interface Pair { anchor: THREE.Vector3; amp: THREE.Vector3; freq: THREE.Vector3; ph: THREE.Vector3; leader: number; burst: number; nextShot: number; dead: number; t0: number }
 
@@ -194,6 +153,7 @@ export class Battle {
   onBlast: ((p: THREE.Vector3, size: number) => void) | null = null;
   private rand: () => number;
   private caps: Capital[] = [];
+  private hulls: BuiltCapital[] = [];
   private bolts: Bolts[]; private small: Bolts[];
   private blasts: Blasts;
   private smoke: Particles; private exhaust: Particles;
@@ -238,10 +198,16 @@ export class Battle {
     let extent = 0; const p = new THREE.Vector3();
     for (let s = 0; s < tr.length; s += 100) extent = Math.max(extent, tr.pointAt(s, p).distanceTo(c));
     const fwd = new THREE.Vector3(PLANET_DIR.x, 0, PLANET_DIR.z).normalize(), side = new THREE.Vector3().crossVectors(Y, fwd).normalize();
-    const mats = FACTIONS.map((f, i) => shipMaterials(f, 300 + i * 17));
+    // registry hulls (the same ships as the story scenes): Coalition cruisers and battleships against Thrask cruisers and
+    // dreadnoughts, low detail at this range; the second ship of each line has already taken hits
+    const fam = [familyMaterials('coalition'), familyMaterials('thrask')];
     for (let f = 0; f < 2; f++) for (let i = 0; i < perSide; i++) {
-      const len = 700 + rand() * 900;
-      const { group, turrets } = warship(len, FACTIONS[f], mats[f], this.glow, rand);
+      const len = 700 + rand() * 900, big = len > 1150;
+      const id = f ? (big ? 'thrask.dreadnought' : 'thrask.cruiser') : (big ? 'coalition.battleship' : 'coalition.cruiser');
+      const ship = buildCapital(id, { glow: this.glow, rand, quality: 'low', length: len, materials: fam[f], state: i === 1 ? 'damaged' : 'intact' });
+      ship.group.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; for (const x of m ? (Array.isArray(m) ? m : [m]) : []) (x as THREE.MeshBasicMaterial).fog = false; }); // a backdrop: never fogged out
+      this.hulls.push(ship);
+      const group = ship.group, turrets = ship.turrets.length ? ship.turrets : [new THREE.Vector3(len * 0.3, 0, 0)];
       const base = c.clone().addScaledVector(side, (f ? -1 : 1) * (extent + 350 + rand() * 900))
         .addScaledVector(fwd, (i - (perSide - 1) / 2) * 1700 + (rand() - 0.5) * 600).add(_v.set(0, 280 + rand() * 900, 0));
       const heading = fwd.clone().applyAxisAngle(Y, (rand() - 0.5) * 0.5).normalize(); // both battle lines steam the same way, broadside to broadside
@@ -278,6 +244,7 @@ export class Battle {
   update(dt: number, camera: THREE.Camera, focusS: number, viewH: number) {
     const rand = this.rand, t = (this.time += dt);
     // capital ships drift in their battle lines and fire
+    for (const h of this.hulls) h.update(t); // running lights, and the fires on the ships already hit
     for (const c of this.caps) {
       c.group.position.copy(c.base).addScaledVector(c.heading, Math.sin(t * 0.025 + c.phase) * 260).add(_v.set(0, Math.sin(t * 0.11 + c.phase) * 18, 0));
       c.group.updateMatrixWorld();

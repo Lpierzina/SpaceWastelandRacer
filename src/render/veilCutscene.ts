@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { FACTIONS, Particles, fighterGeometry, shipMaterials } from './battle';
-import { capitalMaterials, coalitionCapital, detailTitanHalf, thraskCapital, type CapitalShip } from './capitalShips';
-import { titanHalf, type WreckMaterials } from './titans';
+import { FACTIONS, Particles, fighterGeometry } from './battle';
+import { buildCapital, familyMaterials, glowColor, type BuiltCapital } from './capitalRegistry';
+import { battleLines, brokenHalf } from './capitalScene';
 import { buildShip, type ShipModel } from './shipMesh';
 import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
@@ -45,7 +45,12 @@ const sprite = (glow: THREE.Texture, color: number, scale: number, opacity = 1) 
 };
 const flatRing = (color: number, inner = 0.96) => { const m = new THREE.Mesh(new THREE.RingGeometry(inner, 1, 160), additive(color, 0)); m.rotation.x = -Math.PI / 2; return m; };
 
-interface Wreck { group: THREE.Group; faction: number; lights: CapitalShip['lights']; mats: THREE.MeshStandardMaterial[]; accent: THREE.MeshBasicMaterial; accentC: THREE.Color; glows: { sp: THREE.Sprite; o: number }[]; aura: THREE.Sprite; turrets: THREE.Vector3[]; order: number; spin: THREE.Vector3 }
+interface Wreck {
+  group: THREE.Group; faction: number; lights: BuiltCapital['lights'];
+  /** this wreck's own (scorched) plating, lit violet as it wakes; its window strips; its channels, cold until then */
+  mats: THREE.MeshStandardMaterial[]; windows: THREE.MeshBasicMaterial[]; accent: THREE.MeshBasicMaterial; accentC: THREE.Color;
+  glows: { sp: THREE.Sprite; o: number }[]; aura: THREE.Sprite; turrets: THREE.Vector3[]; order: number; spin: THREE.Vector3;
+}
 
 /**
  * The battlefield both scenes share. `wake` (0..1 per wreck, by its order) lights the wrecks, `heart` (0..1) is the
@@ -64,44 +69,51 @@ class Battlefield {
   /** rings: the Heart's pulse, Node 0's note, the open channel, K-7's note */
   readonly rings: { mesh: THREE.Mesh; t0: number; dur: number; r0: number; r1: number; peak: number }[] = [];
 
-  constructor(glow: THREE.Texture, low: boolean) {
-    const g = this.group;
-    // the two battle lines, exactly as the opening built them (rng 1207, same calls in the same order), now dead
-    const rand = rng(1207);
-    for (let f = 0; f < 2; f++) for (let i = 0; i < 5; i++) {
-      if (f === 0 && i === 2) continue;
-      const mats = capitalMaterials(FACTIONS[f], 300 + f * 17);
-      const len = f ? 750 + rand() * 600 : 650 + rand() * 650;
-      const ship = f ? thraskCapital(len, FACTIONS[f], mats, glow, rand, low) : coalitionCapital(len, FACTIONS[f], mats, glow, rand, low);
-      const group = ship.group;
-      group.position.set((i - 2) * 1700 + (rand() - 0.5) * 500, (rand() - 0.5) * 700, f ? 1500 + rand() * 500 : -1600 - rand() * 500);
-      group.rotation.x = (rand() - 0.5) * 0.12;
-      const accent = mats.accent as THREE.MeshBasicMaterial, lit = new Set(ship.lights.map(l => l.sp)), glows: Wreck['glows'] = [];
-      group.traverse(o => { if (o instanceof THREE.Sprite && !lit.has(o)) glows.push({ sp: o, o: o.material.opacity }); });
-      this.wrecks.push({ group, faction: f, lights: ship.lights, mats: [mats.hull as THREE.MeshStandardMaterial], accent, accentC: accent.color.clone(), glows, aura: sprite(glow, VIOLET, len * 1.2, 0), turrets: ship.turrets, order: 0, spin: new THREE.Vector3() });
+  private hulls: BuiltCapital[] = [];
+
+  constructor(glow: THREE.Texture, quality: 'low' | 'medium' | 'high') {
+    const g = this.group, low = quality === 'low';
+    // the two battle lines, rebuilt through the opening's own layout from its stream (rng 1207), now twelve years dead
+    const rand = rng(1207), lr = rng(1011);
+    const fam = [familyMaterials('coalition', 'wrecked'), familyMaterials('thrask', 'wrecked')];
+    const shared = new Set<THREE.Material>(fam.flatMap(m => Object.values(m.mats)));
+    const lines = battleLines(rand, (id, len, f) => buildCapital(id, { glow, rand, quality, length: len, materials: fam[f], state: 'wrecked', windows: true, fragments: !low }));
+    for (const { ship, faction: f, len } of lines) {
+      const group = ship.group; this.hulls.push(ship);
+      // what the Heart wakes: the plating (violet), the windows, the channels, the engines and the running lights as they were
+      const mats = new Set<THREE.MeshStandardMaterial>(), windows: THREE.MeshBasicMaterial[] = [];
+      const accentC = new THREE.Color(glowColor(ship.def.faction)), accent = new THREE.MeshBasicMaterial({ color: accentC.clone().multiplyScalar(0.1) });
+      group.traverse(o => {
+        const m = o as THREE.Mesh; if (!m.isMesh || m instanceof THREE.InstancedMesh) return;
+        const mat = m.material as THREE.Material;
+        if (mat === fam[f].mats.glow) m.material = accent;
+        else if ((mat as THREE.MeshBasicMaterial).map === fam[f].windows) { const w = mat as THREE.MeshBasicMaterial; w.opacity = 0; windows.push(w); }
+        else if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial && !shared.has(mat)) mats.add(mat as THREE.MeshStandardMaterial);
+      });
+      for (const m of mats) { m.emissive.setHex(0x2a1640); m.emissiveIntensity = 0.04; }
+      for (const l of ship.lights) l.sp.visible = false; // the Belt's beacons: not what the Heart remembers
+      const glows: Wreck['glows'] = [], lights: Wreck['lights'] = [];
+      const big = Math.max(...ship.attach.engines.map(e => e.r), 1);
+      for (const e of ship.attach.engines) if (e.r > big * 0.6) { const sp = sprite(glow, fam[f].engine, e.r * 3, 0); sp.position.copy(e.p); group.add(sp); glows.push({ sp, o: 0.9 }); }
+      for (const l of ship.attach.lights) { const sp = sprite(glow, l.color, l.size, 0); sp.position.copy(l.p); group.add(sp); lights.push({ sp, ph: lr() * 6, rate: 1.1 + lr() * 1.4 }); }
+      this.wrecks.push({ group, faction: f, lights, mats: [...mats], windows, accent, accentC, glows, aura: sprite(glow, VIOLET, len * 1.2, 0), turrets: ship.attach.guns, order: 0, spin: new THREE.Vector3() });
       g.add(group);
     }
-    const dm = shipMaterials(FACTIONS[0], 911);
-    const wm: WreckMaterials = { hull: dm.hull, plate: dm.dark, dark: dm.dark, burn: new THREE.MeshBasicMaterial({ color: 0xff7a30 }) };
-    this.bow = titanHalf(1100, 300, 'bow', wm, glow, rand); this.stern = titanHalf(1100, 300, 'engines', wm, glow, rand);
-    this.stern.rotation.y = Math.PI;
-    const dmc = capitalMaterials(FACTIONS[0], 911);
-    for (const [half, end] of [[this.bow, 'bow'], [this.stern, 'engines']] as const) detailTitanHalf(half, 1100, 300, end, dmc, glow, rand, low);
-    // the Dauntless, in two halves, where it broke (the bridge went into the Heart)
+    // the Dauntless, in two halves, where it broke (the bridge went into the Heart); the same hull as the opening's
+    const half = (end: 'bow' | 'engines') => { const h = brokenHalf('coalition.dauntless', end, { glow, rand, quality, state: 'wrecked', materials: fam[0], fragments: !low }); this.hulls.push(h); return h; };
+    const bow = half('bow'), stern = half('engines');
+    this.bow = bow.group; this.stern = stern.group;
     this.bow.position.set(-380, -140, -1150); this.bow.rotation.set(0.12, 0.25, -0.22);
     this.stern.position.set(420, 40, -980); this.stern.rotation.set(-0.1, Math.PI - 0.32, 0.18);
     g.add(this.bow, this.stern);
-    // dead: no engine glow, the burns long cold
-    for (const half of [this.bow, this.stern]) half.traverse(o => { if (o instanceof THREE.Sprite) o.visible = false; });
-    (wm.burn as THREE.MeshBasicMaterial).color.setHex(0x2a1410);
-    // wrecked: everything tilted and turned a little, windows dark
+    // dead and dark: not even the Belt's beacons
+    for (const h of [bow, stern]) for (const l of h.lights) l.sp.visible = false;
+    // wrecked: everything tilted and turned a little
     const wr = rng(1010);
     for (const w of this.wrecks) {
       w.group.rotation.x += (wr() - 0.5) * 0.5; w.group.rotation.z += (wr() - 0.5) * 0.4; w.group.rotation.y += (wr() - 0.5) * 0.5;
       w.group.position.y += (wr() - 0.5) * 300;
       w.spin.set((wr() - 0.5) * 0.004, (wr() - 0.5) * 0.004, (wr() - 0.5) * 0.004);
-      for (const m of w.mats) m.emissiveIntensity = 0.06;
-      for (const l of w.lights) l.sp.material.opacity = 0;
       w.aura.position.copy(w.group.position); g.add(w.aura);
     }
     // wake order: nearest the Heart first, alternating fleets
@@ -189,12 +201,14 @@ class Battlefield {
     this.halo.material.opacity = Math.min(1, k * 0.85) * thin; this.halo.scale.setScalar(1400 + k * 1800 + beat * 200 * k);
     this.hot.material.opacity = Math.min(1, k) * thin; this.hot.scale.setScalar(300 + k * 500);
     this.light.intensity = k * 7;
+    for (const h of this.hulls) h.update(t);
     this.bridge.rotation.set(0.15, 0.4 + t * 0.04, -0.08);
     // the wrecks remember: lights and windows, by wake order
     for (const w of this.wrecks) {
       const a = s.wake(w.order);
       w.group.rotation.x += w.spin.x * dt; w.group.rotation.y += w.spin.y * dt; w.group.rotation.z += w.spin.z * dt;
       for (const m of w.mats) m.emissiveIntensity = 0.04 + a * 0.9;
+      for (const m of w.windows) m.opacity = a;
       w.accent.color.copy(w.accentC).multiplyScalar(0.1 + a * 0.9);
       for (const gl of w.glows) gl.sp.material.opacity = gl.o * a;
       w.lights.forEach((l, i) => { l.sp.material.opacity = s.sync !== undefined ? a * s.sync : a * (Math.sin(t * l.rate * 6.283 + l.ph + i) > 0.3 ? 1 : 0.25); });
@@ -265,7 +279,7 @@ export class VeilHeartCutscene implements CutscenePlayer {
   constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high') {
     const low = quality === 'low';
     setUp(this.scene, sky);
-    this.field = new Battlefield(glow, low); this.scene.add(this.field.group);
+    this.field = new Battlefield(glow, quality); this.scene.add(this.field.group);
     // the Heart's beat through the scene: pulses at these times
     for (const p of [2.5, 11, 20.5, 30]) this.field.ring(VIOLET, p, 3.2, 150, 7000);
     for (const p of [25, 26.6]) this.field.ring(0xffffff, p, 1.2, 10, 160, 0.8, 0.9); // Node 0's note
@@ -380,7 +394,7 @@ export class EndingCutscene implements CutscenePlayer {
     this.hear = new HearItScene(glow, null, env, quality, faction);
     this.hear.onNote = n => this.onNote?.(n); this.hear.onClang = v => this.onClang?.(v);
     this.lights = setUp(this.world, sky);
-    this.field = new Battlefield(glow, low); this.world.add(this.field.group);
+    this.field = new Battlefield(glow, quality); this.world.add(this.field.group);
     for (const p of [1.5, 8]) this.field.ring(VIOLET, p, 3.2, 150, 6000);
     for (const p of [6.5, 8.2, 9.9, 11.6, 13.3, 15.0, 16.7, 18.4]) this.field.ring(0xffffff, p, 1.4, 10, 180, 0.85, 0.9); // Node 0, singing
     for (let i = 0; i < 4; i++) this.field.ring(SIGNAL, E.channel + 0.4 + i * 1.1, 4.2, 120, 9000, 0.7, 0.985); // the open channel

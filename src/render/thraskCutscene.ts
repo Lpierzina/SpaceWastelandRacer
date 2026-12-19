@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { FACTIONS, Particles } from './battle';
+import { Particles } from './battle';
 import { box, glowSprite } from './ashfall';
 import { thraskMaterials, CLAN, AMBER, type ThraskMaterials } from './thrask';
-import { capitalMaterials, thraskCapital, type CapitalShip } from './capitalShips';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { halcyonCourier, type CourierModel } from './courier';
 import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
@@ -67,7 +67,7 @@ export class ThraskCutscene implements CutscenePlayer {
   private sparks: Particles;
   private gantries: Gantry[] = [];
   private yardLights: { sp: THREE.Sprite; ph: number }[] = [];
-  private warship: CapitalShip; private broker: CapitalShip;
+  private warship: BuiltCapital; private broker: BuiltCapital;
   private convoy: Convoy[] = [];
   private grokk: ShipModel; private tug: ShipModel;
   private flashes: { sp: THREE.Sprite; at: number; size: number }[] = [];
@@ -90,8 +90,9 @@ export class ThraskCutscene implements CutscenePlayer {
     scene.add(this.sparks.points);
 
     this.buildYards(low);
-    const cm = capitalMaterials(FACTIONS[1], 66);
-    this.warship = thraskCapital(1500, FACTIONS[1], cm, glow, rand, low);
+    // during the war: a Hegemony dreadnought takes the drafted haulers; a battery cruiser takes Halcyon's crates
+    const cm = familyMaterials('thrask');
+    this.warship = buildCapital('thrask.dreadnought', { glow, rand, quality, length: 1500, materials: cm });
     this.warship.group.position.copy(MUSTER); this.warship.group.rotation.y = 0.35; scene.add(this.warship.group);
     for (let i = 0; i < (low ? 4 : 7); i++) {
       const model = buildShip('hauler', glow, env, i % 3 ? '#6e6a66' : '#585450'); model.group.scale.setScalar(5); scene.add(model.group);
@@ -106,7 +107,7 @@ export class ThraskCutscene implements CutscenePlayer {
     this.cable = this.buildTow(low);
     this.finding = this.buildHall(low);
     this.statueEye = glowSprite(glow, AMBER, 30, 0.8); this.statueEye.position.copy(HALL).add(V(0, 250, -120)); scene.add(this.statueEye);
-    this.broker = thraskCapital(1300, FACTIONS[1], cm, glow, rand, low);
+    this.broker = buildCapital('thrask.cruiser', { glow, rand, quality, length: 1300, materials: cm });
     this.broker.group.position.copy(BROKER); this.broker.group.rotation.y = -0.2; scene.add(this.broker.group);
     this.courier = halcyonCourier(glow, env); this.courier.group.position.copy(BROKER).add(V(40, -190, 220)); this.courier.group.rotation.y = -0.2; scene.add(this.courier.group);
     this.buildCrates();

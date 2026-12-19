@@ -106,7 +106,7 @@ export class World {
     this.buildGates();
     this.buildObstacles(env, rand);
     this.buildDecor(quality, env, rand);
-    this.buildWrecks(rand);
+    this.buildWrecks(rand, quality);
     this.buildSections(rand);
     this.buildPickups(env);
     this.buildGhost();
@@ -391,13 +391,12 @@ export class World {
     return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.7, metalness: 0.4 });
   }
 
-  private buildWrecks(rand: () => number) {
+  private buildWrecks(rand: () => number, quality: Quality) {
     const tr = this.track;
     if (tr.titans.length) {
       // Titan's Fall: colossal broken dreadnoughts, some of them split right across the track
       for (const t of tr.titans) {
-        const mats = wreckMaterials(31 + Math.floor(t.s), this.env);
-        this.group.add(t.def.kind === 'split' ? splitTitan(tr, t, mats, this.glowTex, rand) : distantTitan(tr, t, mats, this.glowTex, rand));
+        this.group.add(t.def.kind === 'split' ? splitTitan(tr, t, wreckMaterials(31 + Math.floor(t.s), this.env), this.glowTex, rand, quality) : distantTitan(tr, t, this.glowTex, rand));
       }
       return;
     }

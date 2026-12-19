@@ -29,7 +29,7 @@ export const TRACK03: TrackDef = {
     { kind: 'ionRail', name: 'Ring Run', from: 10.8, to: 12.0, theme: 'ring' },
   ],
   titans: [
-    { at: 12.6, kind: 'split', name: 'Iron Psalm', length: 1300 },
+    { at: 12.6, kind: 'split', name: 'Iron Psalm', length: 1300, hull: 'thrask.cruiser' },
   ],
   seed: 9090,
   theme: 'gasGiant',

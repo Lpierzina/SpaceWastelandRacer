@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Particles } from './battle';
 import { beltMaterials, oreBarge, ring9Station, type SetPiece } from './ashfall';
-import { titanHalf, wreckMaterials } from './titans';
+import { brokenHalf, hullTop } from './capitalScene';
 import { buildShip, type ShipModel } from './shipMesh';
 import { halcyonCourier, type CourierModel } from './courier';
 import { CORE_DIR } from './sky';
@@ -79,12 +79,19 @@ export class BeltSeat implements CutscenePlayer {
     _v.copy(CAB).negate().normalize(); cab.rotation.y = Math.atan2(-_v.x, -_v.z); cab.position.copy(CAB); cab.scale.setScalar(4); scene.add(cab); cab.updateMatrixWorld(true);
 
     // a week later: the Dauntless in two halves, Belt crews swarming her
-    const wm = wreckMaterials(31, env);
-    const bow = titanHalf(1400, 260, 'bow', wm, glow, rand); bow.position.copy(DAUNT).add(V(80, 0, 0)); bow.rotation.set(0.06, 0.1, 0.18); scene.add(bow);
-    const stern = titanHalf(1300, 260, 'engines', wm, glow, rand); stern.position.copy(DAUNT).add(V(-200, -80, 60)); stern.rotation.set(-0.05, Math.PI + 0.2, -0.12); scene.add(stern);
+    // (the registry's CSV Dauntless: a week dead, so battle damage rather than twelve years of it; the fires are out
+    // and nothing aboard is powered)
+    const half = (end: 'bow' | 'engines') => {
+      const h = brokenHalf('coalition.dauntless', end, { glow, rand, quality, length: 2800, state: 'damaged', powered: false });
+      h.group.traverse(o => { if (o instanceof THREE.Sprite) o.visible = false; });
+      return h.group;
+    };
+    const bow = half('bow'); bow.position.copy(DAUNT).add(V(80, 0, 0)); bow.rotation.set(0.06, 0.1, 0.18); scene.add(bow);
+    const stern = half('engines'); stern.position.copy(DAUNT).add(V(-200, -80, 60)); stern.rotation.set(-0.05, Math.PI + 0.2, -0.12); scene.add(stern);
     for (let i = 0; i < 6; i++) {
       const m = buildShip(i % 3 ? 'scrap' : 'hauler', glow, env); m.group.scale.setScalar(3); scene.add(m.group);
-      const p = DAUNT.clone().add(V(150 + i * 170 + rand() * 60, 140 + rand() * 60, (rand() - 0.5) * 260));
+      const x = DAUNT.x + 150 + i * 170 + rand() * 60, z = (rand() - 0.5) * 260; // over the bow half's back
+      const p = V(x, hullTop(bow, x, z, 160) + 40 + rand() * 40, z);
       const light = sprite(glow, 0xfff0c0, 90, 0.8); scene.add(light);
       this.crews.push({ m, p, light });
     }
@@ -97,7 +104,7 @@ export class BeltSeat implements CutscenePlayer {
     this.coreGlow = sprite(glow, 0x3ff0ff, 1.6, 0.8); this.coreGlow.position.set(0, 0.5, -1); this.site.add(this.coreGlow);
     this.torch = sprite(glow, 0xfff0c0, 0.6, 0); this.torch.position.set(-0.6, 0.6, -0.6); this.site.add(this.torch);
     this.plate = block(7, 0.4, 5, hullPlate); this.plate.geometry.translate(0, 0, 2.5); this.plate.position.set(-1, 4.6, -3.5); this.plate.rotation.x = -1.1; this.site.add(this.plate);
-    this.site.position.copy(SITE); this.site.scale.setScalar(2); scene.add(this.site); this.site.updateMatrixWorld(true);
+    this.site.position.set(SITE.x, hullTop(bow, SITE.x, SITE.z, SITE.y) + 1, SITE.z); this.site.scale.setScalar(2); scene.add(this.site); this.site.updateMatrixWorld(true); // on her back
 
     // the dock: Halcyon's courier, no transponder, crates going aboard
     this.courier = halcyonCourier(glow, env); this.courier.group.position.copy(DOCK); this.courier.group.rotation.y = 0.4; scene.add(this.courier.group);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { FACTIONS } from './battle';
-import { capitalMaterials, coalitionCapital, thraskCapital } from './capitalShips';
+import { buildCapital, familyMaterials } from './capitalRegistry';
 import { halcyonCourier, type CourierModel } from './courier';
 import { bannerTexture } from './textures';
 import { rng } from '../core/rng';
+import { namedRand } from './capitalScene';
 import { disposeTree } from './dispose';
 import { FIELD_SUPPORT } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
@@ -45,27 +45,30 @@ export class FieldSupportScene implements CutscenePlayer {
   private panelState = ''; private panelK = -1;
 
   constructor(private glow: THREE.Texture, sky: THREE.Texture, private env: THREE.Texture, quality: 'low' | 'medium' | 'high') {
-    const low = quality === 'low', scene = this.scene, rand = this.rand;
+    const scene = this.scene, rand = this.rand;
     scene.background = sky;
     // night: the nebula's light only, dim and cold
     scene.add(new THREE.HemisphereLight(0x8a90c8, 0x08060e, 0.55));
     const key = new THREE.DirectionalLight(0xc8c0ff, 1.1); key.position.set(-0.6, 0.5, 0.3).normalize().multiplyScalar(1000); scene.add(key);
 
     // the two fleets, waiting for the talks, broadside to each other; every hull gets cores that will tick blue
-    const lines: [number, boolean][] = [[COAL_Z, true], [THRASK_Z, false]];
+    // (registry hulls: the Dauntless and the Unbroken Oath hold the centres of their lines)
+    const lines: [number, boolean][] = [[COAL_Z, true], [THRASK_Z, false]], fam = [familyMaterials('coalition'), familyMaterials('thrask')];
     for (const [z, coal] of lines) {
       for (let i = 0; i < 5; i++) {
-        const len = 1800 + rand() * 900, x = (i - 2) * 2400 + (rand() - 0.5) * 400, y = (rand() - 0.5) * 500;
+        let len = 1800 + rand() * 900; const x = (i - 2) * 2400 + (rand() - 0.5) * 400, y = (rand() - 0.5) * 500;
         if (coal && i === 0) continue; // the Cinder Crown takes that place
-        const f = FACTIONS[coal ? 0 : 1];
-        const ship = coal ? coalitionCapital(len, f, capitalMaterials(f, 80 + i), glow, rand, low) : thraskCapital(len, f, capitalMaterials(f, 90 + i), glow, rand, low);
+        const flag = i === 2; if (flag) len = 2400;
+        const id = coal ? (flag ? 'coalition.dauntless' : 'coalition.cruiser') : flag ? 'thrask.unbroken-oath' : 'thrask.dreadnought';
+        const ship = buildCapital(id, { glow, rand, quality, length: len, materials: fam[coal ? 0 : 1] });
         ship.group.position.set(x, y, z + (rand() - 0.5) * 600); ship.group.rotation.y = coal ? Math.PI / 2 : -Math.PI / 2; scene.add(ship.group);
         this.addTicks(ship.group.position, len);
       }
     }
-    const crown = coalitionCapital(3400, FACTIONS[0], capitalMaterials(FACTIONS[0], 77), glow, rand, low);
+    // the Cinder Crown: the Coalition titan the forge later burns (the same seed and length build the same hull there)
+    const crown = buildCapital('coalition.battleship', { glow, rand: namedRand('Cinder Crown'), quality, length: 2600, materials: fam[0] });
     crown.group.position.copy(CROWN); crown.group.rotation.y = Math.PI / 2; scene.add(crown.group);
-    this.addTicks(CROWN, 3400);
+    this.addTicks(CROWN, 2600);
     this.ticks.sort((a, b) => a.at - b.at).forEach((k, i) => { k.at = T.card + 3.0 + i * (1.6 / this.ticks.length) + rand() * 0.2; });
 
     // the courier, every light off: no wing tips, no engine glow, the HALCYON panels barely catching the nebula

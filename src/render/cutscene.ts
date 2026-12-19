@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Ambience } from '../core/audio';
 import { Blasts, Bolts, FACTIONS, Particles, fighterGeometry } from './battle';
-import type { CapitalShip } from './capitalShips';
-import { buildCapital, familyMaterials } from './capitalRegistry';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
+import { battleLines } from './capitalScene';
 import { buildShip, type ShipModel } from './shipMesh';
 import { buildEscapePod, type EscapePod } from './escapePod';
 import { buildThraskTorpedo, type Torpedo } from './torpedo';
@@ -52,7 +52,7 @@ export interface CutscenePlayer {
   dispose(): void;
 }
 
-interface Capital { group: THREE.Group; faction: number; len: number; turrets: THREE.Vector3[]; next: number; salvo: number; lights: CapitalShip['lights'] }
+interface Capital { group: THREE.Group; faction: number; len: number; turrets: THREE.Vector3[]; next: number; salvo: number; lights: BuiltCapital['lights'] }
 /** a point-defence turret that throws up flak: position local to `obj` */
 interface FlakSource { obj: THREE.Object3D; p: THREE.Vector3; faction: number }
 interface Missile { p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3; k: number; dur: number; cut: number; faction: number }
@@ -67,6 +67,8 @@ export class Cutscene implements CutscenePlayer {
   time = 0;
   private rand = rng(1207);
   private caps: Capital[] = [];
+  /** registry hulls, for their damage effects (fires, venting, faltering engines) */
+  private hulls: BuiltCapital[] = [];
   private bolts: Bolts[]; private small: Bolts[];
   private blasts: Blasts; private smoke: Particles; private fire: Particles;
   private fighters: Fighter[] = [];
@@ -103,21 +105,18 @@ export class Cutscene implements CutscenePlayer {
     // two battle lines, broadside to broadside, both steaming along +X (ships from the capital-ship registry);
     // the Unbroken Oath, Admiral Tuvak's flagship, holds the centre of the Hegemony line
     const fam = [familyMaterials('coalition'), familyMaterials('thrask')];
-    for (let f = 0; f < 2; f++) for (let i = 0; i < 5; i++) {
-      if (f === 0 && i === 2) continue; // the Dauntless holds the centre of the Coalition line
-      const oath = f === 1 && i === 2;
-      const len = oath ? 1500 : f ? 750 + rand() * 600 : 650 + rand() * 650;
-      const ship = buildCapital(f ? (oath ? 'thrask.unbroken-oath' : 'thrask.dreadnought') : 'coalition.cruiser', { glow, rand, quality, length: len, materials: fam[f] });
-      const group = ship.group;
-      group.position.set((i - 2) * 1700 + (rand() - 0.5) * 500, (rand() - 0.5) * 700, f ? 1500 + rand() * 500 : -1600 - rand() * 500);
-      group.rotation.x = (rand() - 0.5) * 0.12;
-      this.scene.add(group);
-      this.caps.push({ group, faction: f, len, turrets: ship.turrets, next: rand(), salvo: 1 + rand() * 3, lights: ship.lights });
-      for (const p of ship.pd) this.flakSrc.push({ obj: group, p, faction: f });
+    // a ship at each end of both lines has already been hit when the scene opens
+    const lines = battleLines(rand, (id, len, f, i) => buildCapital(id, { glow, rand, quality, length: len, materials: fam[f], state: (f === 0 && i === 0) || (f === 1 && i === 4) ? 'damaged' : 'intact' }));
+    for (const { ship, faction: f, len, next, salvo } of lines) {
+      this.hulls.push(ship); this.scene.add(ship.group);
+      this.caps.push({ group: ship.group, faction: f, len, turrets: ship.turrets, next, salvo, lights: ship.lights });
+      for (const p of ship.pd) this.flakSrc.push({ obj: ship.group, p, faction: f });
     }
-    // CSV Dauntless: built as two halves that meet at x = 0; the burning cut faces stay hidden inside her until she breaks
-    const half = (h: 'bow' | 'stern') => buildCapital('coalition.dauntless', { glow, rand, quality, state: 'wrecked', half: h, materials: fam[0] });
+    // CSV Dauntless: built as two halves that meet at x = 0; the burning cut faces stay hidden inside her until she breaks.
+    // She is already battle-damaged (breaches, fires, a faltering engine) when the torpedo comes.
+    const half = (h: 'bow' | 'stern') => buildCapital('coalition.dauntless', { glow, rand, quality, state: 'damaged', half: h, materials: fam[0] });
     const bow = half('bow'), stern = half('stern');
+    this.hulls.push(bow, stern);
     this.bow = bow.group; this.stern = stern.group;
     for (const h of [bow, stern]) for (const p of h.pd) this.flakSrc.push({ obj: h.group, p, faction: 0 });
     this.dauntless.add(this.bow, this.stern); this.dauntless.position.set(0, -60, -1050); this.scene.add(this.dauntless);
@@ -182,6 +181,7 @@ export class Cutscene implements CutscenePlayer {
     for (const c of this.caps) { if (c.group !== this.dauntless) c.group.position.x += dt * (12 + leave); c.group.updateMatrixWorld(); }
     // running lights blink
     for (const c of this.caps) for (const l of c.lights) l.sp.material.opacity = Math.sin(t * l.rate * 6.283 + l.ph) > 0.55 ? 1 : 0.1;
+    for (const h of this.hulls) h.update(t);
     // flak: point-defence turrets fill the gap between the lines with bursts (thicker while the torpedo is inbound)
     if (heat > 0) {
       this.fx.flakT += dt * (this.low ? 90 : 230) * heat * (t > T_TORP && t < T_BREAK ? 2.2 : 1);

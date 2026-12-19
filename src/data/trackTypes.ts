@@ -55,6 +55,10 @@ export interface TitanDef {
   length: number;
   /** distant only: sideways distance from the track and side (+1 right, -1 left) */
   offset?: number; side?: number;
+  /** the hull, a capital-ship registry id (render/capitalRegistry.ts); a Coalition titan by default */
+  hull?: string;
+  /** off for a wreck nobody has cut (no salvage marks or beacons) */
+  salvaged?: boolean;
 }
 
 export interface TrackDef {
