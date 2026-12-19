@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { FACTIONS, Particles, fighterGeometry } from './battle';
-import { buildCapital, familyMaterials, glowColor, type BuiltCapital } from './capitalRegistry';
+import { buildCapital, buildFlagBridgePiece, familyMaterials, glowColor, type BuiltCapital } from './capitalRegistry';
 import { battleLines, brokenHalf } from './capitalScene';
 import { buildShip, type ShipModel } from './shipMesh';
 import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
 import { shipOwner } from '../data/ships';
 import { CORE_DIR } from './sky';
+import { STRIPES, fragmentGeometry } from './fragments';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, ENDING_SCENE, HEAR_AT, HEAR_LEN } from '../data/circuitScenes';
@@ -64,7 +65,8 @@ class Battlefield {
   readonly bridge = new THREE.Group(); readonly node: THREE.Sprite; readonly nodeCore: THREE.Mesh;
   readonly light: THREE.PointLight;
   private tracers: THREE.LineSegments; private tracerCol: Float32Array; private tracerDelay: number[] = [];
-  private debris: THREE.InstancedMesh; private debrisState: { p: THREE.Vector3; r: THREE.Euler; spin: THREE.Vector3; s: number }[] = [];
+  /** the debris disc: pieces of both fleets' hulls, four looks (Coalition white band, Thrask red) */
+  private debris: THREE.InstancedMesh[]; private debrisState: { p: THREE.Vector3; r: THREE.Euler; spin: THREE.Vector3; s: number }[] = [];
   private fighters: THREE.InstancedMesh[] = []; private fighterState: { f: number; p: THREE.Vector3; r: THREE.Euler; spin: THREE.Vector3 }[][] = [[], []];
   /** rings: the Heart's pulse, Node 0's note, the open channel, K-7's note */
   readonly rings: { mesh: THREE.Mesh; t0: number; dur: number; r0: number; r1: number; peak: number }[] = [];
@@ -127,19 +129,15 @@ class Battlefield {
     this.hot = sprite(glow, HOT, 700, 0.9); this.hot.position.copy(HEART); g.add(this.hot);
     this.light = new THREE.PointLight(VIOLET, 6, 9000, 1.1); this.light.position.copy(HEART); g.add(this.light);
     // the Dauntless's bridge, torn off and turning slowly inside the light; Node 0 under its floor
-    const plate = new THREE.MeshStandardMaterial({ color: 0x8a90a0, metalness: 0.6, roughness: 0.5, emissive: 0x301848, emissiveIntensity: 0.5 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x30303c, metalness: 0.5, roughness: 0.7 });
-    const glass = new THREE.MeshBasicMaterial({ color: 0x9ad8ff, transparent: true, opacity: 0.5 });
-    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); this.bridge.add(o); return o; };
-    add(new THREE.BoxGeometry(150, 34, 70), plate, 0, 0, 0);
-    add(new THREE.BoxGeometry(110, 22, 56), plate, -10, 28, 0);
-    add(new THREE.BoxGeometry(90, 8, 58), glass, -14, 30, 0);
-    add(new THREE.BoxGeometry(40, 60, 8), dark, 50, -20, 30, 0.4, 0, 0.3);   // torn bulkhead
-    add(new THREE.BoxGeometry(30, 50, 6), dark, 60, -14, -30, -0.5, 0.2, -0.2);
-    for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(4, 4, 40 + i * 6), dark, 72, -10 + i * 6, (i - 3) * 8, 0.2 * i, 0, 0.8); // cables
+    // (the same flag bridge the opening shows torn off the Dauntless's island, weathered, its window band lit violet by
+    // the Heart; a wash of the Heart's colour on its plating so it reads inside the light)
+    const piece = buildFlagBridgePiece({ glow, quality, state: 'wrecked', windows: 0xd8b8ff });
+    piece.group.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.isMeshStandardMaterial) { m.emissive.setHex(0x301848); m.emissiveIntensity = 0.55; } });
+    this.bridge.add(piece.group);
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); this.bridge.add(o); return o; };
     this.nodeCore = add(new THREE.SphereGeometry(5, 16, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, -24, 0) as THREE.Mesh;
     this.node = sprite(glow, 0xffffff, 60, 1); this.node.position.set(0, -24, 0); this.bridge.add(this.node);
-    this.bridge.position.copy(HEART); this.bridge.scale.setScalar(1.3); g.add(this.bridge);
+    this.bridge.position.copy(HEART).add(_v.set(0, -60, 0)); g.add(this.bridge);
 
     // ghost tracers: the first volley, from the Coalition line's guns to the Thrask line's and back
     const coal = this.wrecks.filter(w => w.faction === 0), thr = this.wrecks.filter(w => w.faction === 1), n = low ? 30 : 60;
@@ -169,8 +167,10 @@ class Battlefield {
 
     // millions of pieces (well, hundreds): a disc of debris round the Heart, thickest near the lines
     const nd = low ? 260 : 620;
-    this.debris = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x6a6478, metalness: 0.5, roughness: 0.7, flatShading: true }), nd);
-    this.debris.frustumCulled = false; g.add(this.debris);
+    const dMat = new THREE.MeshStandardMaterial({ color: 0x6a6478, metalness: 0.5, roughness: 0.7, flatShading: true, vertexColors: true });
+    // (the field detail: hundreds of pieces, none of them close; the full-detail slab alone is 480 triangles)
+    const looks = [fragmentGeometry('section', STRIPES.coalition, 7, 'field'), fragmentGeometry('slab', STRIPES.thrask, 8, 'field'), fragmentGeometry('plate', STRIPES.coalition, 9, 'field'), fragmentGeometry('frame', STRIPES.thrask, 10, 'field')];
+    this.debris = looks.map((geo, k) => { const m = new THREE.InstancedMesh(geo, dMat, Math.ceil((nd - k) / 4)); m.frustumCulled = false; g.add(m); return m; });
     for (let i = 0; i < nd; i++) {
       const a = wr() * Math.PI * 2, r = 400 + Math.pow(wr(), 0.7) * 6500;
       const p = V(Math.cos(a) * r * 1.2, (wr() - 0.5) * 500 * (0.4 + r / 6500), Math.sin(a) * r);
@@ -231,9 +231,9 @@ class Battlefield {
     // drift
     this.debrisState.forEach((d, i) => {
       d.r.x += d.spin.x * dt; d.r.y += d.spin.y * dt; d.r.z += d.spin.z * dt;
-      _m.compose(d.p, _q.setFromEuler(d.r), _s.setScalar(d.s)); this.debris.setMatrixAt(i, _m);
+      _m.compose(d.p, _q.setFromEuler(d.r), _s.setScalar(d.s)); this.debris[i % 4].setMatrixAt(i >> 2, _m);
     });
-    this.debris.instanceMatrix.needsUpdate = true;
+    for (const m of this.debris) m.instanceMatrix.needsUpdate = true;
     this.fighterState.forEach((list, f) => {
       list.forEach((d, i) => {
         d.r.x += d.spin.x * dt; d.r.y += d.spin.y * dt; d.r.z += d.spin.z * dt;

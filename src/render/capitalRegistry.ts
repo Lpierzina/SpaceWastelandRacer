@@ -3,7 +3,7 @@ import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
 import { greeble } from './greeble';
 import { HullKit, hullLettering, windowRowTexture, windowStrip, type HullMats } from './hullKit';
-import { buildCoalition } from './capitalCoalition';
+import { buildCoalition, buildFlagBridge } from './capitalCoalition';
 import { buildThrask } from './capitalThrask';
 import { buildChoir } from './capitalChoir';
 import { buildBelt } from './capitalBelt';
@@ -185,6 +185,11 @@ export interface CapitalBuildOpts {
   powered?: boolean;
   /** window strips even on a dead hull, for a scene that lights them itself (default: only when powered) */
   windows?: boolean;
+  /**
+   * the Dauntless's flag bridge on its island (default: only when intact; it was torn off in the war's first minute,
+   * and drifted into the Heart). Every other hull ignores it.
+   */
+  bridge?: boolean;
 }
 
 export interface BuiltCapital {
@@ -203,6 +208,11 @@ export interface BuiltCapital {
   breaches: BreachSite[];
   /** animate the damage (fires, venting, arcs, faltering engines, drifting plates); a no-op when intact */
   update(t: number): void;
+  /**
+   * Show or hide the damage (a damaged ship built before its first hit, as the opening's are): the breaches, fires and
+   * loose plates, and the scorch painted on its plating. Hidden, the ship looks intact and its engines run steady.
+   */
+  showDamage(on: boolean): void;
 }
 
 function sprite(glow: THREE.Texture, color: number, size: number, p: THREE.Vector3, opacity = 1) {
@@ -219,7 +229,8 @@ export function buildCapital(id: string, o: CapitalBuildOpts): BuiltCapital {
   const x0 = o.half === 'bow' ? 0 : -Infinity, x1 = o.half === 'stern' ? 0 : Infinity;
   const drawn = Math.floor(rand() * 1e6), seed = def.seed ?? drawn;
   const lr = rng(seed + 5); // lights and cut fires: from the ship's own seed, never the scene's stream
-  const kit = new HullKit(rng(seed), x0, x1);
+  const kit = new HullKit(rng(seed), x0, x1), lost = !(o.bridge ?? state === 'intact');
+  if (lost) kit.flags.add('bridge-lost');
   if (wrecked) { kit.drop = 0.3; kit.dropRand = rng(seed + 11); kit.dropThin = L * 0.006; } // armour lost over twelve years
   const attach = def.build(kit, L, q);
   const near = kit.build(M.mats, def.id);
@@ -244,6 +255,7 @@ export function buildCapital(id: string, o: CapitalBuildOpts): BuiltCapital {
   const group = new THREE.Group(); group.name = def.id;
   if (o.lod ?? q !== 'low') {
     const farKit = new HullKit(rng(seed + 1), x0, x1);
+    if (lost) farKit.flags.add('bridge-lost');
     def.build(farKit, L, 'low');
     const far = farKit.build(M.mats, def.id + '-far');
     const lod = new THREE.LOD(); lod.addLevel(near, 0); lod.addLevel(far, L * 3.2);
@@ -264,12 +276,16 @@ export function buildCapital(id: string, o: CapitalBuildOpts): BuiltCapital {
   }
   // battle damage, or twelve years of it
   const fx = damageHull({ state, hull: near, mats: M.mats, B: L * 0.12, glow: o.glow, rand: rng(seed + 3), quality: q, x0, x1, half: o.half, boxes: kit.boxes, fragments: o.fragments, engines, salvaged: o.salvaged, cold: dead });
+  const scorched: [THREE.Mesh, THREE.Material, THREE.Material][] = [];
   if (state !== 'intact') {
     group.add(fx.group);
     // the hull wears its own damage: swap in the materials with this ship's scorch painted on
     const swap = new Map<THREE.Material, THREE.Material>();
     if (fx.mats) for (const key of Object.keys(M.mats) as (keyof HullMats)[]) swap.set(M.mats[key], fx.mats[key]);
-    group.traverse(obj => { const m = obj as THREE.Mesh; if (m.isMesh && swap.has(m.material as THREE.Material)) m.material = swap.get(m.material as THREE.Material)!; });
+    group.traverse(obj => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && swap.has(m.material as THREE.Material)) { scorched.push([m, m.material as THREE.Material, swap.get(m.material as THREE.Material)!]); m.material = swap.get(m.material as THREE.Material)!; }
+    });
     for (const b of fx.beacons) addLight(b.p, b.color, b.size, 0.35 + lr() * 0.3);
     if (fx.sites.length) attach.fires = fx.sites.map(s => s.n.clone().multiplyScalar(s.r * 0.3).add(s.p));
   }
@@ -280,8 +296,35 @@ export function buildCapital(id: string, o: CapitalBuildOpts): BuiltCapital {
   }
   group.userData.engine = dead ? undefined : { kind: 'big', ref: L * 0.6 };
   const keep = (p: THREE.Vector3) => inRange(p.x);
+  let shown = true;
   return {
     def, group, length: L, attach, turrets: wrecked ? [] : attach.guns.filter(keep), pd: wrecked ? [] : attach.flak.filter(keep), lights,
-    collision: kit.boxes, state, breaches: fx.sites, update: fx.update,
+    collision: kit.boxes, state, breaches: fx.sites, update: t => { if (shown) fx.update(t); },
+    showDamage: on => {
+      shown = on; fx.group.visible = on;
+      for (const [m, clean, burnt] of scorched) m.material = on ? burnt : clean;
+      if (!on) for (const sp of engines) sp.material.opacity = 0.9;
+    },
   };
+}
+
+export interface FlagBridge { group: THREE.Group; attach: CapitalAttach; lights: BuiltCapital['lights'] }
+
+/**
+ * The Dauntless's flag bridge on its own: torn off the island in the war's first minute (the opening shows it go), and
+ * twelve years later turning slowly inside the Heart. Built from the same recipe as the bridge on the ship, at the
+ * ship's scale, so it is recognisably the same structure. `state` 'wrecked' gives the weathered set; `windows` lights
+ * its window band in a colour (the opening: the crew's own light; the Heart: its violet through the glass), or leaves
+ * it dark (false).
+ */
+export function buildFlagBridgePiece(o: { glow: THREE.Texture; quality?: Quality; state?: DamageState; materials?: CapitalMaterials; windows?: number | false; L?: number }): FlagBridge {
+  const state = o.state ?? 'intact', M = o.materials ?? familyMaterials('coalition', state), L = o.L ?? 2200, q = o.quality ?? 'medium';
+  const kit = new HullKit(rng(220707 + 9));
+  const attach = buildFlagBridge(kit, L);
+  const group = kit.build(M.mats, 'flag-bridge');
+  if (o.windows !== false) for (const w of attach.windows) group.add(windowStrip(M.windows, o.windows ?? 0xffffff, w.len, w.h, w.x, w.y, (w.side ?? 1) * w.z, w.side ?? 1));
+  if (q !== 'low') group.add(greeble(group, { count: q === 'high' ? 90 : 50, size: L * 0.105 * 0.04, seed: 9, lights: 0, lightColors: [PALETTE.coalition.lamp] }));
+  const lights: BuiltCapital['lights'] = [];
+  if (state !== 'wrecked') for (const l of attach.lights) { const sp = sprite(o.glow, l.color, l.size, l.p); group.add(sp); lights.push({ sp, ph: 1.3, rate: 1.4 }); }
+  return { group, attach, lights };
 }

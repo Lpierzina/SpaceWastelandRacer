@@ -160,7 +160,7 @@ class App implements AppApi {
     // stalling on the loading line
     if (!webglAvailable()) { loading.remove(); showGpuError(document.body, 'unavailable'); return; }
     try {
-      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
+      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake, finishCam: s.raceIntro });
     } catch (e) { loading.remove(); showGpuError(document.body, 'unavailable', String((e as Error)?.message ?? e)); return; }
     // a lost context normally comes back within a second or two (three.js restores it); if it never does, explain
     let lostTimer = 0;
@@ -235,7 +235,7 @@ class App implements AppApi {
   applySettings() {
     const s = this.save.settings;
     this.audio.setVolumes(s.master, s.music, s.sfx);
-    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake });
+    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake, finishCam: s.raceIntro });
     this.platform.info.setFullscreen(s.fullscreen);
     this.input.tilt.sensitivity = s.tiltSensitivity;
     this.hud.calls = s.cornerCalls;
@@ -582,9 +582,9 @@ class App implements AppApi {
   private runScene(cs: CutscenePlayer, caps: Caption[], after: () => void, teller?: { name: string; color: string }) {
     this.menu.close(); clearTimeout(this.previewTimer);
     this.audio.unlock();
-    cs.onBlast = (v, big) => {
+    cs.onBlast = (v, big, flash) => {
       const now = performance.now();
-      if (big) { this.csUi.flash(); this.audio.explode(); }
+      if (big) { this.csUi.flash(flash); this.audio.explode(); }
       if (v > 0.03 && now - this.lastBoom > 120) { this.lastBoom = now; this.audio.boom(v); }
     };
     cs.onClang = v => this.audio.clang(v);
@@ -620,6 +620,8 @@ class App implements AppApi {
     if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') this.endCutscene(); return; }
     if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.menu.nav(a); return; }
     if (this.mode === 'race' && this.intro) { if (a === 'confirm' || a === 'back' || a === 'pause') this.skipIntro(); return; }
+    // over the line: confirm or back drops the finish camera straight back to the chase view
+    if (this.mode === 'race' && (a === 'confirm' || a === 'back') && this.race?.ships.find(s => s.isPlayer)?.finished) { this.view.skipFinishCam(); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
   }
 
@@ -682,8 +684,8 @@ class App implements AppApi {
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
     } else if (this.mode === 'cutscene' && this.cutscene) {
       this.cutscene.update(dt, this.view.viewHeight);
-      this.csUi.update(this.cutscene.time);
-      this.view.renderScene(this.cutscene.scene, this.cutscene.camera);
+      this.csUi.update(this.cutscene.time, this.cutscene.dip?.(this.cutscene.time) ?? 0);
+      this.view.renderScene(this.cutscene.scene, this.cutscene.camera, this.cutscene.bloom);
       if (this.ear) { const e = this.ear.update(this.cutscene.camera, dt); this.audio.flyby(e.small, e.big); }
       if (this.cutscene.done) this.endCutscene();
     } else if (race && this.mode === 'paused') {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STRIPES, fragmentGeometry } from './fragments';
 import { clearProxy, pushClear, pushClearShortest } from './clearance';
 import { brokenHalf, namedRand } from './capitalScene';
 import type { Quality } from '../core/save';
@@ -52,7 +53,9 @@ function wreckHalf(t: TitanPlacement, end: 'bow' | 'engines', glow: THREE.Textur
 
 /** Small debris (outside the tube) drifting around a wreck, in the track frame at s. */
 function wreckDebris(track: Track, s: number, spread: number, count: number, mats: WreckMaterials, rand: () => number): THREE.InstancedMesh {
-  const R = track.def.radius, mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mats.plate, count);
+  // the titan's own plating: lengths of hull and bent plates with the fleet's white band (Coalition titans), never rock
+  const R = track.def.radius, mat = (mats.plate as THREE.MeshStandardMaterial).clone(); mat.vertexColors = true;
+  const mesh = new THREE.InstancedMesh(fragmentGeometry(['section', 'slab', 'plate'][count % 3] as 'section', STRIPES.coalition, count, 'field'), mat, count);
   for (let i = 0; i < count; i++) {
     let x = 0, y = 0;
     do { x = (rand() - 0.5) * spread; y = (rand() - 0.5) * spread * 0.6; } while (Math.hypot(x, y) < R + 10);

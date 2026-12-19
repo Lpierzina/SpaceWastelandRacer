@@ -7,7 +7,9 @@ import { bannerTexture, checkerTexture, flagTexture, windowTexture } from './tex
 import { THEMES, type ThemePalette } from './themes';
 import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
 import { disposeTree } from './dispose';
-import { fitOutside } from './clearance';
+import { clearProxy, fitOutside, pushClearShortest } from './clearance';
+import { buildCapital, familyMaterials } from './capitalRegistry';
+import { brokenHalf } from './capitalScene';
 import { anchorage, blastDoors, catapult, corvaneMaterials, dockingSpines, mooredFleet, tractorField, PINK, type CorvaneMaterials } from './corvane';
 import { ashStorm, beltMaterials, beltRocks, crusherGates, massDriver, oreLine, ring9, tailings, type Animator, type BeltMaterials } from './ashfall';
 import type { Crusher } from '../game/track';
@@ -17,6 +19,7 @@ import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, mol
 import { assemblyCanyon, constructionTunnel, engineRow, gantryGauntlet, halcyonMaterials, halcyonYards, launchCorridor, weldingStorm, type HalcyonMaterials } from './halcyon';
 import { battleLine, firstShotStraight, heartOrbit, pulseCorridor, veilBattlefield, veilMaterials, veilState, wreckLine, type VeilMaterials, type VeilState } from './veilHeart';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry, rockGeometry } from './fragments';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
@@ -242,19 +245,37 @@ export class World {
 
   private buildObstacles(env: THREE.Texture | null, rand: () => number) {
     const tr = this.track;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.45 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.45, vertexColors: true });
     this.readableDebris(mat); this.outlineMat = this.makeOutlineMaterial();
-    const geos = { chunk: new THREE.DodecahedronGeometry(1, 0), plate: new THREE.BoxGeometry(1, 1, 1), girder: new THREE.BoxGeometry(1, 1, 1), bucket: oreBucketGeometry() };
-    const byKind = { chunk: [] as Obstacle[], plate: [] as Obstacle[], girder: [] as Obstacle[], bucket: [] as Obstacle[] };
-    for (const o of tr.obstacles) if (!o.hidden) byKind[o.kind].push(o); // hidden pieces belong to bigger shapes (barrels)
+    // On the battlefields loose chunks are pieces of hull (a length of armoured section, a bent stack of plates) and
+    // plates are torn plating with its ribs; the mining rings and yards keep their rock. Which look a piece wears comes
+    // from a hash of its id, so the stream below draws exactly as it always has. The hitbox is the obstacle's sphere,
+    // as before: every look fits the same extents as the shape it replaces.
+    const share = HULL_SHARE[tr.def.theme] ?? 0, h01 = (id: number) => { const s = Math.sin(id * 12.9898 + 4.1) * 43758.5453; return s - Math.floor(s); };
+    type Look = 'rock' | 'section' | 'slab' | 'plate' | 'box' | 'girder' | 'bucket';
+    const look = (o: Obstacle): Look => {
+      if (o.kind === 'chunk') { const h = h01(o.id); return h < share ? (h < share / 2 ? 'section' : 'slab') : 'rock'; }
+      if (o.kind === 'plate') return share > 0 ? 'plate' : 'box';
+      return o.kind;
+    };
+    const geoFor = (l: Look): THREE.BufferGeometry => l === 'rock' ? rockGeometry() : l === 'section' || l === 'slab' ? fragmentGeometry(l, STRIPES.plain, 5, 'field')
+      : l === 'plate' ? fitBox(fragmentGeometry('plate', STRIPES.plain, 1, 'field'), 1, 1, 1) : l === 'box' ? colored(new THREE.BoxGeometry(1, 1, 1))
+      : l === 'girder' ? girderGeometry() : colored(oreBucketGeometry());
+    const byLook = new Map<Look, Obstacle[]>();
+    for (const o of tr.obstacles) if (!o.hidden) { const l = look(o); if (!byLook.has(l)) byLook.set(l, []); byLook.get(l)!.push(o); } // hidden pieces belong to bigger shapes (barrels)
+    const meshes = new Map<Look, { mesh: THREE.InstancedMesh; danger: THREE.InstancedBufferAttribute; n: number }>();
+    for (const [l, list] of byLook) {
+      const geo = geoFor(l), danger = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1); danger.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aDanger', danger);
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      meshes.set(l, { mesh, danger, n: 0 });
+    }
     const col = new THREE.Color();
     for (const kind of ['chunk', 'plate', 'girder', 'bucket'] as const) {
-      const list = byKind[kind]; if (!list.length) continue;
-      const danger = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1); danger.setUsage(THREE.DynamicDrawUsage);
-      geos[kind].setAttribute('aDanger', danger);
-      const mesh = new THREE.InstancedMesh(geos[kind], mat, list.length);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      list.forEach((o, i) => {
+      const list = tr.obstacles.filter(o => !o.hidden && o.kind === kind); if (!list.length) continue;
+      list.forEach(o => {
+        const slot = meshes.get(look(o))!, mesh = slot.mesh, danger = slot.danger, i = slot.n++;
         // ore buckets hang square to their conveyor line; loose debris tumbles at any angle
         const base = o.belt ? frameQuat(tr, o.s, new THREE.Quaternion()).multiply(_q2.setFromAxisAngle(_axis.set(0, 0, 1), o.belt.angle))
           : new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
@@ -265,9 +286,11 @@ export class World {
         mesh.setColorAt(i, kind === 'bucket' ? col.setHex(rand() < 0.5 ? 0xc89030 : 0xb06a28) : col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.6));
         this.placeObstacle(o, 0, false);
       });
+    }
+    for (const { mesh } of meshes.values()) {
       this.obsMeshes.push(mesh); this.group.add(mesh);
       // crisp outline: a slightly larger back-face shell drawn in a flat glow colour (danger tints it hot orange)
-      const outline = new THREE.InstancedMesh(geos[kind], this.outlineMat, list.length);
+      const outline = new THREE.InstancedMesh(mesh.geometry, this.outlineMat, mesh.count);
       outline.instanceMatrix = mesh.instanceMatrix; outline.frustumCulled = false; mesh.frustumCulled = false;
       this.group.add(outline);
     }
@@ -363,10 +386,17 @@ export class World {
 
   private buildDecor(quality: Quality, env: THREE.Texture | null, rand: () => number) {
     const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000) * (this.hal || this.vei ? 0.5 : 1));
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3 });
-    // (Halcyon Yards has no rock: what drifts round a working yard is offcuts and cargo)
-    const geo = this.hal ? new THREE.BoxGeometry(1.4, 0.8, 1) : new THREE.DodecahedronGeometry(1, 0), plateGeo = new THREE.BoxGeometry(1, 0.2, 0.7);
-    const chunks = new THREE.InstancedMesh(geo, mat, n), plates = new THREE.InstancedMesh(plateGeo, mat, Math.floor(n / 3));
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3, vertexColors: true });
+    // (Halcyon Yards has no rock: what drifts round a working yard is offcuts and cargo.) On the battlefields most of the
+    // loose stuff is hull: lengths of section, bent plate stacks and rib frames among the rock, and the plates are torn
+    // plating with their ribs. Each piece takes the same draws from the stream as before, whatever it looks like.
+    const share = HULL_SHARE[tr.def.theme] ?? 0, nFrag = Math.round(n * share);
+    const looks: THREE.BufferGeometry[] = [this.hal ? colored(new THREE.BoxGeometry(1.4, 0.8, 1)) : rockGeometry()];
+    if (nFrag) looks.push(fragmentGeometry('section', STRIPES.plain, 2, 'field'), fragmentGeometry('slab', STRIPES.plain, 3, 'field'), fragmentGeometry('frame', STRIPES.plain, 4, 'field'));
+    const counts = looks.map((_, k) => k === 0 ? n - nFrag : Math.floor(nFrag / 3) + (k <= nFrag % 3 ? 1 : 0));
+    const chunkMeshes = looks.map((g, k) => new THREE.InstancedMesh(g, mat, counts[k]));
+    const plateGeo = share > 0 ? fitBox(fragmentGeometry('plate', STRIPES.plain, 6, 'field'), 1, 0.2, 0.7) : colored(new THREE.BoxGeometry(1, 0.2, 0.7));
+    const plates = new THREE.InstancedMesh(plateGeo, mat, Math.floor(n / 3));
     const col = new THREE.Color();
     const place = (mesh: THREE.InstancedMesh, i: number, plate: boolean) => {
       const s = rand() * tr.length; const dense = tr.sectionAt(s)?.kind === 'shards';
@@ -380,9 +410,16 @@ export class World {
       mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
       mesh.setColorAt(i, col.setHex(this.pal.debris[Math.floor(rand() * this.pal.debris.length)]).multiplyScalar(1.3));
     };
-    for (let i = 0; i < chunks.count; i++) place(chunks, i, false);
+    // interleave the looks along the stream, so hull and rock mix everywhere rather than in runs
+    const used = counts.map(() => 0);
+    for (let i = 0; i < n; i++) {
+      let k = 0;
+      if (nFrag && (i * nFrag) % n < nFrag) k = 1 + (i % 3);
+      if (used[k] >= counts[k]) k = counts.findIndex((c, j) => used[j] < c);
+      place(chunkMeshes[k], used[k]++, false);
+    }
     for (let i = 0; i < plates.count; i++) place(plates, i, true);
-    this.group.add(chunks, plates);
+    this.group.add(...chunkMeshes.filter(m => m.count), plates);
   }
 
   private hullMaterial(seed: number, repeat: [number, number]) {
@@ -439,20 +476,57 @@ export class World {
         this.group.add(st.group); this.animators.push(st.update);
       }
     }
+    // The dead capital ships, from the registry: twelve years cold at the Veil and over Jadeheart, cut half away on the
+    // Belt (with the Belt's own salvage ships at work on two of them), and Hegemony hulls towed home to Thrask Minor for
+    // the breakers, some in halves. Each wreck takes the same draws from the scene's stream as the plain hulls these
+    // replaced, so everything placed after them lands where it did; its own detail comes from its own seed. A hull is
+    // moved out along its bearing from the line (or up, or down) if any of it would reach into the tube.
+    this.fieldWrecks(rand, ash);
+  }
+
+  private fieldWrecks(rand: () => number, ash: BeltMaterials | null | undefined) {
+    const tr = this.track, theme = tr.def.theme;
+    const LINEUP: Record<string, string[]> = {
+      nebula: ['coalition.cruiser', 'thrask.cruiser', 'coalition.frigate', 'thrask.dreadnought', 'coalition.battleship', 'thrask.cruiser', 'coalition.cruiser'],
+      gasGiant: ['thrask.cruiser', 'coalition.cruiser', 'coalition.frigate', 'thrask.cruiser', 'coalition.battleship', 'thrask.dreadnought', 'coalition.frigate'],
+      ashfall: ['coalition.battleship', 'thrask.cruiser', 'coalition.cruiser', 'thrask.dreadnought', 'coalition.frigate', 'thrask.cruiser', 'coalition.cruiser'],
+      thrask: ['thrask.cruiser', 'thrask.dreadnought', 'thrask.cruiser', 'coalition.cruiser', 'thrask.cruiser', 'thrask.dreadnought', 'thrask.cruiser'],
+    };
+    const lineup = LINEUP[theme] ?? LINEUP.nebula, SCALE: Record<string, number> = { battleship: 1.35, dreadnought: 1.3, cruiser: 1.1, frigate: 0.75 };
+    const fam = { coalition: familyMaterials('coalition', 'wrecked'), thrask: familyMaterials('thrask', 'wrecked'), belt: familyMaterials('belt') };
+    const q: Quality = 'low', up = new THREE.Vector3(), at = new THREE.Vector3(), box = new THREE.Box3();
     for (let i = 0; i < 7; i++) {
-      const g = new THREE.Group(); const len = 260 + rand() * 520, th = len * (0.12 + rand() * 0.06);
-      const mat = this.hullMaterial(20 + i, [len / 60, th / 40]);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(len, th, th * 1.3), mat); g.add(body);
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(len * 0.18, th * 0.6, th * 0.5), mat); tower.position.set(len * 0.05, th * 0.75, 0); g.add(tower);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(th * 0.75, len * 0.25, 4), mat); nose.rotation.z = Math.PI / 2; nose.position.x = len * 0.62; g.add(nose);
-      const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff7030, blending: THREE.AdditiveBlending, depthWrite: false }));
-      fire.position.x = -len / 2; fire.scale.setScalar(th * 2.2); g.add(fire);
+      const g = new THREE.Group(); const len = 260 + rand() * 520; rand(); // (the old plain hull's depth: drawn, unused)
+      const id = lineup[i], L = len * (SCALE[id.split('.')[1]] ?? 1), own = rng(4100 + i * 131 + Math.floor(len));
+      const half = (theme === 'thrask' || theme === 'nebula') && i % 3 === 2 ? (i % 2 ? 'engines' : 'bow') : null;
+      const o = { glow: this.glowTex, rand: own, quality: q, length: L, state: 'wrecked' as const, fragments: false, lod: false,
+        salvaged: theme !== 'gasGiant', materials: fam[id.startsWith('thrask') ? 'thrask' : 'coalition'] };
+      const built = half ? brokenHalf(id, half, o) : buildCapital(id, o);
+      g.name = `field-wreck ${id}`; g.add(built.group); this.animators.push(t => built.update(t));
+      box.setFromObject(built.group);
+      const hw = Math.max(-box.min.z, box.max.z), top = box.max.y, x0 = box.min.x, xs = box.max.x - box.min.x;
+      // the Belt at work: a salvage mothership alongside one wreck, a mining hauler alongside another, cables across
+      if (ash && (i === 0 || i === 3)) {
+        const sid = i === 0 ? 'belt.salvage' : 'belt.hauler', SL = L * (i === 0 ? 0.55 : 0.42);
+        const sv = buildCapital(sid, { glow: this.glowTex, rand: rng(5200 + i), quality: q, length: SL, fragments: false, lod: false, materials: fam.belt });
+        const sb = new THREE.Box3().setFromObject(sv.group), side = hw + Math.max(-sb.min.z, sb.max.z) + SL * 0.12;
+        sv.group.position.set(L * 0.08, top * 0.1, side); g.add(sv.group); this.animators.push(t => sv.update(t));
+        const cable = new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 0.8, metalness: 0.5 });
+        for (let k = 0; k < 3; k++) {
+          const a = new THREE.Vector3(L * (-0.12 + k * 0.14), top * 0.4, hw * 0.8), b = new THREE.Vector3(L * (-0.04 + k * 0.12), top * 0.25, side - SL * 0.05);
+          const c = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, a.distanceTo(b), 5), cable);
+          c.position.copy(a).add(b).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(c);
+        }
+      }
+      clearProxy(g);
       const s = (i + rand() * 0.5) / 7 * tr.length, a = rand() * Math.PI * 2, d = 500 + rand() * 900;
       tr.toWorld(s, Math.cos(a) * d, Math.sin(a) * d * 0.6 + 120, g.position);
       g.rotation.set(rand() - 0.5, rand() * 6, rand() - 0.5);
+      tr.upAt(s, up);
+      pushClearShortest(tr, g, [g.position.clone().sub(tr.pointAt(s, at)).normalize(), up.clone(), up.clone().negate()]);
       this.group.add(g);
       // Ashfall: breakers' cutting torches spark along the hull
-      if (ash) for (let k = 0; k < 3; k++) this.addFlasher(g.localToWorld(new THREE.Vector3((rand() - 0.5) * len * 0.8, th * 0.55, (rand() - 0.5) * th)), 0xfff0c0, 30 + rand() * 30, 0.4 + rand() * 0.6, 0.25, rand);
+      if (ash) for (let k = 0; k < 3; k++) this.addFlasher(g.localToWorld(new THREE.Vector3(x0 + (0.1 + rand() * 0.8) * xs, top * 0.92, (rand() - 0.5) * hw)), 0xfff0c0, 30 + rand() * 30, 0.4 + rand() * 0.6, 0.25, rand);
     }
   }
 

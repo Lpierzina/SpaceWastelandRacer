@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Small pieces shared by the story scenes (render/seat*.ts, render/fieldSupport.ts, render/hearIt.ts): easing,
@@ -95,4 +96,40 @@ export function textSprite(text: string, color: string, height: number, weight =
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
   s.scale.set(height * c.width / c.height, height, 1); s.renderOrder = 10;
   return s;
+}
+
+/**
+ * Set dressing in few draw calls: boxes, cylinders and any other geometry added in place, then merged into one mesh
+ * per material. For the dozens of beams, brackets, tools and crates that furnish a room.
+ */
+export class PropKit {
+  private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3();
+  add(mat: THREE.Material, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+    g.applyMatrix4(this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz)), this.s.set(sx, sy, sz)));
+    const n = g.index ? g.toNonIndexed() : g; if (n !== g) g.dispose();
+    const keep = (mat as THREE.MeshStandardMaterial).vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+    for (const k of Object.keys(n.attributes)) if (!keep.includes(k)) n.deleteAttribute(k);
+    if (!n.attributes.uv) n.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2));
+    // a plain part under a painted material takes white, so it merges with the painted ones (and shows the material)
+    if (keep.includes('color') && !n.attributes.color) n.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 3).fill(1), 3));
+    const list = this.parts.get(mat) ?? []; list.push(n); this.parts.set(mat, list);
+    return this;
+  }
+  box(mat: THREE.Material, w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { return this.add(mat, new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz); }
+  cyl(mat: THREE.Material, rt: number, rb: number, h: number, seg: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { return this.add(mat, new THREE.CylinderGeometry(rt, rb, h, seg), x, y, z, rx, ry, rz); }
+  /** a straight run (a beam, a pipe, a strut) from a to b: boxes `w` thick, or round with `seg` sides */
+  run(mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, w: number, seg = 0) {
+    const d = new THREE.Vector3().subVectors(b, a), len = d.length(), mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const g = seg ? new THREE.CylinderGeometry(w / 2, w / 2, len, seg) : new THREE.BoxGeometry(w, len, w);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    return this.add(mat, g, mid.x, mid.y, mid.z);
+  }
+  /** one mesh per material, the parts merged */
+  build(): THREE.Group {
+    const g = new THREE.Group();
+    for (const [mat, list] of this.parts) { const m = new THREE.Mesh(mergeGeometries(list)!, mat); list.forEach(p => p.dispose()); g.add(m); }
+    this.parts.clear();
+    return g;
+  }
 }

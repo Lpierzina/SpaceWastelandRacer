@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { animateCharacter, character, VEX, NYLA, GROKK, K7, type Look } from './characters';
 import { buildShip, type Finale, type ShipLook, type ShipModel } from './shipMesh';
 import { idleRig } from './shipRig';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
 
@@ -16,7 +17,10 @@ const isPilot = (s: string): s is PilotId => s in LOOKS;
 /** a speaker or racer id as a pilot on the stage, if they are one of the four */
 export const pilotOf = (id: string): PilotId | undefined => (isPilot(id) ? id : undefined);
 
-interface Built { holder: THREE.Group; pilot?: THREE.Group; ship: ShipModel; spin: THREE.Group }
+interface Built { holder: THREE.Group; pilot?: THREE.Group; ship: ShipModel; spin: THREE.Group; tilt: THREE.Group; floor: number }
+
+/** how far a ship-only stage lets you tip the ship (radians) and zoom in or out */
+const PITCH: [number, number] = [-0.4, 0.55], ZOOM: [number, number] = [0.72, 1.55]; // (not under the turntable)
 
 /**
  * The menus' 3D stage: a pilot standing on a lit pad with their ship turning behind them (Choose Your People, Choose
@@ -30,14 +34,20 @@ export class Showcase {
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   private glow = glowTexture();
-  private rim: THREE.DirectionalLight;
+  private rim: THREE.DirectionalLight; private fill: THREE.DirectionalLight;
   private pad = new THREE.Group(); private ring: THREE.MeshBasicMaterial; private under: THREE.Sprite;
+  /** behind the pilot: a soft wash in their people's colour */
+  private aura: THREE.Sprite;
+  /** under a ship on its own: a slow turntable, its rim and ticks lit in the ship's colour */
+  private table = new THREE.Group(); private tableRing: THREE.MeshBasicMaterial; private tableGlow: THREE.Sprite;
   private built = new Map<string, Built>();
   private stills = new Map<string, string>();
   private host: HTMLElement | null = null;
   private cur: { spec: StageSpec; b: Built } | null = null;
-  private t = 0; private yaw = 0; private idle = 0;
-  private drag: { x: number; yaw: number } | null = null;
+  private t = 0; private yaw = 0; private idle = 0; private pitch = 0; private zoom = 1;
+  private drag: { x: number; y: number; yaw: number; pitch: number } | null = null;
+  /** two fingers down: pinch to zoom */
+  private touches = new Map<number, { x: number; y: number }>(); private pinch: { d: number; zoom: number } | null = null;
 
   /** null where WebGL is not available: the menus then show the flat ship art */
   static create(live: boolean): Showcase | null { try { return new Showcase(live); } catch { return null; } }
@@ -54,6 +64,8 @@ export class Showcase {
     this.scene.add(new THREE.HemisphereLight(0xd8d0ff, 0x2a1a3a, 0.9));
     const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-3, 6, -7); this.scene.add(key);
     this.rim = new THREE.DirectionalLight(0xffffff, 3); this.rim.position.set(5, 3.5, 6); this.scene.add(this.rim);
+    // a cool fill from low on the camera side, so the near flank of a ship is not a black shape against the card
+    this.fill = new THREE.DirectionalLight(0x9fb4ff, 0.75); this.fill.position.set(4, -1.5, -6); this.scene.add(this.fill);
     // the pad: a dark disc with a lit ring, in the pilot's colour
     this.ring = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     this.pad.add(new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.07, 40), new THREE.MeshStandardMaterial({ color: 0x1a1622, roughness: 0.5, metalness: 0.7 })));
@@ -61,12 +73,51 @@ export class Showcase {
     this.under = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
     this.under.scale.set(2.2, 0.5, 1); this.under.position.y = -0.02; this.pad.add(this.under);
     this.scene.add(this.pad);
-    // drag to turn a ship round (a pilot's card is only to pick)
-    this.canvas.addEventListener('pointerdown', e => { if (!this.cur || this.cur.spec.pilot) return; this.drag = { x: e.clientX, yaw: this.yaw }; this.canvas.setPointerCapture(e.pointerId); });
-    this.canvas.addEventListener('pointermove', e => { if (this.drag) { this.yaw = this.drag.yaw + (e.clientX - this.drag.x) * 0.012; this.idle = 2.5; } });
-    const up = () => { this.drag = null; };
+    this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.68, toneMapped: false }));
+    this.aura.scale.set(2.3, 3.3, 1); this.aura.position.set(-0.45, 1.15, 0.9); this.aura.renderOrder = -1; this.scene.add(this.aura);
+    // the turntable: a dark plate, a lit rim, tick marks round the edge (they turn with the ship), a glow beneath
+    this.tableRing = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.85 });
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.15, 0.08, 64), new THREE.MeshStandardMaterial({ color: 0x15121d, roughness: 0.62, metalness: 0.35, envMapIntensity: 0.3 }));
+    plate.position.y = -0.04; // (rough and dull: a shiny plate catches the room light and goes white seen low) this.table.add(plate);
+    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(2.08, 0.016, 6, 96).rotateX(Math.PI / 2), this.tableRing); rimRing.position.y = 0.005; this.table.add(rimRing);
+    const inner = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.22, 72).rotateX(-Math.PI / 2), this.tableRing); inner.position.y = 0.004; this.table.add(inner);
+    const ticks: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2, long = i % 6 === 0;
+      ticks.push(new THREE.PlaneGeometry(0.03, long ? 0.3 : 0.14).rotateX(-Math.PI / 2).translate(0, 0.004, -(1.95 - (long ? 0.15 : 0.07))).rotateY(a));
+    }
+    this.table.add(new THREE.Mesh(mergeGeometries(ticks), this.tableRing));
+    this.tableGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
+    this.tableGlow.scale.set(6.2, 1.5, 1); this.tableGlow.position.y = -0.12; this.table.add(this.tableGlow);
+    this.scene.add(this.table);
+    // a ship on its own can be looked over: drag across to turn it, up and down to tip it, wheel or pinch to zoom,
+    // double-click to put it back (a pilot's card is only to pick)
+    const inspect = () => !!this.cur && !this.cur.spec.pilot;
+    this.canvas.addEventListener('pointerdown', e => {
+      if (!inspect()) return;
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.canvas.setPointerCapture(e.pointerId);
+      if (this.touches.size === 2) { this.drag = null; this.pinch = { d: this.spread(), zoom: this.zoom }; }
+      else this.drag = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch };
+    });
+    this.canvas.addEventListener('pointermove', e => {
+      const p = this.touches.get(e.pointerId); if (!p) return;
+      p.x = e.clientX; p.y = e.clientY;
+      if (this.pinch) { this.setZoom(this.pinch.zoom * (this.pinch.d / Math.max(8, this.spread()))); this.idle = 2.5; }
+      else if (this.drag) {
+        this.yaw = this.drag.yaw + (e.clientX - this.drag.x) * 0.012;
+        this.pitch = THREE.MathUtils.clamp(this.drag.pitch + (e.clientY - this.drag.y) * 0.008, PITCH[0], PITCH[1]);
+        this.idle = 2.5;
+      }
+    });
+    const up = (e: PointerEvent) => { this.touches.delete(e.pointerId); this.drag = null; if (this.touches.size < 2) this.pinch = null; };
     this.canvas.addEventListener('pointerup', up); this.canvas.addEventListener('pointercancel', up);
+    this.canvas.addEventListener('wheel', e => { if (!inspect()) return; e.preventDefault(); this.setZoom(this.zoom * Math.exp(e.deltaY * 0.0012)); this.idle = 2.5; }, { passive: false });
+    this.canvas.addEventListener('dblclick', () => { if (inspect()) this.resetView(); });
   }
+
+  private spread() { const [a, b] = [...this.touches.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 1; }
+  private setZoom(z: number) { this.zoom = THREE.MathUtils.clamp(z, ZOOM[0], ZOOM[1]); }
+  private resetView() { this.yaw = 0; this.pitch = 0; this.zoom = 1; this.idle = 0; }
 
   private stage(spec: StageSpec): Built {
     const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${lookKey(spec)}`;
@@ -77,23 +128,24 @@ export class Showcase {
     const box = new THREE.Box3().setFromObject(ship.group), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
     ship.group.position.set(-c.x, -c.y, -c.z); const fit = 1 / Math.max(sz.x, sz.z, 1e-3);
     const tilt = new THREE.Group(); tilt.add(ship.group); spin.add(tilt);
-    let pilot: THREE.Group | undefined;
+    let pilot: THREE.Group | undefined, floor = 0;
     if (spec.pilot) {
       pilot = character(LOOKS[spec.pilot]); pilot.position.set(-0.42, 0.035, 0); pilot.rotation.y = 0.22; holder.add(pilot);
       spin.position.set(0.9, 1.45, 2.4); spin.scale.setScalar(2.1 * fit); tilt.rotation.x = 0.18;
-    } else spin.scale.setScalar(3.6 * fit);
-    b = { holder, pilot, ship, spin }; this.built.set(k, b);
+    } else { spin.scale.setScalar(3.6 * fit); floor = -sz.y * 0.5 * 3.6 * fit - 0.28; }
+    b = { holder, pilot, ship, spin, tilt, floor }; this.built.set(k, b);
     return b;
   }
 
   /** frame the stage for its spec at this aspect, and pose it at time t */
-  private compose(spec: StageSpec, b: Built, aspect: number, t: number, yaw: number) {
+  private compose(spec: StageSpec, b: Built, aspect: number, t: number, yaw: number, pitch = 0, zoom = 1) {
     for (const o of this.built.values()) o.holder.visible = false;
     if (!b.holder.parent) this.scene.add(b.holder);
     b.holder.visible = true;
     const c = new THREE.Color(spec.color);
     this.rim.color.copy(c); this.ring.color.copy(c).multiplyScalar(1.5); this.under.material.color.copy(c);
-    this.pad.visible = !!spec.pilot;
+    this.pad.visible = this.aura.visible = !!spec.pilot; this.table.visible = !spec.pilot;
+    this.aura.material.color.copy(c); this.tableRing.color.copy(c).multiplyScalar(1.3); this.tableGlow.material.color.copy(c);
     this.cam.aspect = aspect; this.cam.fov = spec.pilot ? 30 : 32;
     if (spec.pilot) {
       // the pilot full height on the left, the ship turning over their shoulder
@@ -103,9 +155,12 @@ export class Showcase {
       b.spin.position.y = 1.45 * tall + Math.sin(t * 1.3) * 0.04;
       animateCharacter(b.pilot!, t, { look: [Math.sin(t * 0.45) * 0.22, 0] }); // breathing, weight shifting, glancing about
     } else {
-      this.cam.position.set(0, 3.3, -6.6 * Math.max(1, 1.3 / aspect)); this.cam.lookAt(0, -0.15, 0);
+      // dragging up or down swings the camera over the top or under the keel; the wheel moves it in and out
+      const d = 7.4 * Math.max(1, 1.3 / aspect) * zoom, el = 0.48 + pitch;
+      this.cam.position.set(0, Math.sin(el) * d, -Math.cos(el) * d); this.cam.lookAt(0, -0.15, 0);
       b.spin.rotation.y = Math.PI * 0.78 + yaw;
       b.spin.position.y = Math.sin(t * 1.2) * 0.05;
+      this.table.position.y = b.floor; this.table.rotation.y = yaw * 0.5;
     }
     this.cam.updateProjectionMatrix();
     // engines idling, flickering; the control surfaces working lazily, the hull humming (render/shipRig.ts)
@@ -137,7 +192,7 @@ export class Showcase {
     if (this.canvas.parentElement !== host) host.append(this.canvas);
     host.classList.add('live');
     const b = this.stage(spec);
-    if (prev?.b !== b) { this.yaw = 0; this.idle = 0; }
+    if (prev?.b !== b) this.resetView();
     this.cur = { spec, b };
     this.size();
   }
@@ -156,7 +211,7 @@ export class Showcase {
     this.t += dt;
     if (this.idle > 0) this.idle -= dt; else if (!this.drag) this.yaw += dt * 0.35;
     this.size();
-    this.compose(cur.spec, cur.b, host.clientWidth / host.clientHeight, this.t, this.yaw);
+    this.compose(cur.spec, cur.b, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom);
     this.r.render(this.scene, this.cam);
   }
 }
