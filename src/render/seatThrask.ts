@@ -7,7 +7,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { GROKK, TUVAK, animateFace, character, crewLook } from './characters';
+import { GROKK, TUVAK, animateCharacter, animateFace, character, crewLook } from './characters';
 import { speechSpans, talking } from '../data/speech';
 import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
 
@@ -195,7 +195,7 @@ export class ThraskSeat implements CutscenePlayer {
     this.holdLight.intensity = 6 + (Math.sin(t * 7) * Math.sin(t * 2.3) > 0.3 ? 30 : 0);
     this.grokk.rotation.y = Math.PI * 0.85 + Math.sin(t * 0.7) * 0.1;
     // faces: the Admiral as he speaks, everyone blinking
-    animateFace(this.tuvak, t, talking(SPEECH, 'tuvak', t)); animateFace(this.grokk, t);
+    animateCharacter(this.tuvak, t, { talk: talking(SPEECH, 'tuvak', t) }); animateCharacter(this.grokk, t, { hands: 0 });
     for (const c of this.crew) animateFace(c, t);
     // the tow
     const u = t - T.tow;

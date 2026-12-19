@@ -3,8 +3,9 @@ import { Blasts, Particles } from './battle';
 import { box, glowSprite } from './ashfall';
 import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
-import { halcyonMaterials, warship, ARC, GO, LIVERY, PLASMA_HOT, SPARK, WARN, WORK, type HalcyonMaterials } from './halcyon';
+import { halcyonMaterials, lineHull, warship, LINE_HULLS, ARC, GO, LIVERY, PLASMA_HOT, SPARK, WARN, WORK, type HalcyonMaterials } from './halcyon';
 import { YARD_SUN } from './sky';
+import { familyMaterials } from './capitalRegistry';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
@@ -78,11 +79,14 @@ export class HalcyonCutscene implements CutscenePlayer {
     this.blasts = new Blasts(glow, 40); scene.add(this.blasts.group);
 
     // the assembly line, far down the yard: warships in their dock frames, creeping along
+    const fam = [familyMaterials('coalition'), familyMaterials('thrask')], primer = mats.primer.clone(); primer.userData.panel = 20;
     for (let i = 0; i < 3; i++) {
       const dock = new THREE.Group(); dock.position.set(-2400 + i * 2400, 0, LINE_Z - i * 300); scene.add(dock);
       for (const [y, z] of [[-200, -260], [-200, 260], [220, -260], [220, 260]]) dock.add(box(2200, 16, 16, mats.frame, 0, y, z));
       for (let x = -1100; x <= 1100; x += 220) { dock.add(box(14, 420, 14, mats.frame, x, 10, -260), box(14, 420, 14, mats.frame, x, 10, 260), box(14, 14, 520, mats.hazard, x, 220, 0)); const l = glowSprite(glow, WORK, 26, 0.9); l.position.set(x, 230, -260); dock.add(l); }
-      const ship = warship(1400, i === 1 ? mats.primer : mats.hull, mats, glow, rand); dock.add(ship); this.line.push(ship);
+      // a Coalition hull, a Thrask hull still in primer, a Coalition hull: the same line builds for both fleets
+      const M = i === 1 ? { ...fam[1], mats: { ...fam[1].mats, hull: primer, panel: primer } } : fam[0];
+      const { ship } = lineHull(LINE_HULLS[i === 1 ? 1 : i === 0 ? 0 : 2], 1400, 460, 380, glow, rand, M, quality); dock.add(ship); this.line.push(ship);
     }
     // batch 7: a stack of fire-control core crates, and two tugs that take them to the two fleets
     const cores = new THREE.Group(); cores.position.set(0, -40, LINE_Z + 260); scene.add(cores);

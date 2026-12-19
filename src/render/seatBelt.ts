@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Particles } from './battle';
 import { beltMaterials, oreBarge, ring9Station, type SetPiece } from './ashfall';
-import { brokenHalf, hullTop } from './capitalScene';
+import { brokenHalf, hullTop, namedRand } from './capitalScene';
+import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { buildShip, type ShipModel } from './shipMesh';
 import { halcyonCourier, type CourierModel } from './courier';
 import { CORE_DIR } from './sky';
@@ -9,7 +10,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { EVA, VEX, animateFace, character } from './characters';
+import { EVA, VEX, animateCharacter, character } from './characters';
 import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
 
 /**
@@ -39,7 +40,7 @@ export class BeltSeat implements CutscenePlayer {
   time = 0;
   private rand = rng(9013);
   private cues = new Cues();
-  private ring: SetPiece; private barges: { g: THREE.Group; v: number }[] = [];
+  private ring: SetPiece; private barges: { g: THREE.Group; v: number }[] = []; private hauler: BuiltCapital;
   private cab = new THREE.Group(); private vex: THREE.Group; private radio: Screen; private radioGlow: THREE.Sprite; private cabLight: THREE.PointLight;
   private flashes: { sp: THREE.Sprite; next: number; t: number }[] = [];
   private crews: { m: ShipModel; p: THREE.Vector3; light: THREE.Sprite }[] = [];
@@ -58,6 +59,9 @@ export class BeltSeat implements CutscenePlayer {
     for (const [x, y, z, v, len] of [[-900, 300, -400, 14, 240], [900, 160, 300, -10, 300], [-300, -420, 600, 8, 200]] as const) {
       const g = oreBarge(len, mats, glow, rand); g.position.set(x, y, z); g.rotation.y = v > 0 ? 0 : Math.PI; scene.add(g); this.barges.push({ g, v });
     }
+    // one of the ring's big ore haulers, holding station behind it (her own seed: the scene's stream is untouched)
+    this.hauler = buildCapital('belt.hauler', { glow, rand: namedRand('Ring 9 Ore'), quality, length: 600, materials: familyMaterials('belt'), fragments: false });
+    this.hauler.group.position.set(-1750, -560, 60); this.hauler.group.rotation.y = 0.55; scene.add(this.hauler.group);
     // the far sky toward the Veil: flashes, three systems away
     for (let i = 0; i < 9; i++) {
       const sp = sprite(glow, i % 2 ? 0xffc0e8 : 0xffffff, 2400 + rand() * 1600, 0); sp.position.copy(VEIL).add(V((rand() - 0.5) * 4000, (rand() - 0.5) * 1200, (rand() - 0.5) * 1500)); scene.add(sp);
@@ -133,11 +137,12 @@ export class BeltSeat implements CutscenePlayer {
     this.setRadio(t > T.note && t < T.week ? 'tone' : 'calm');
     this.ring.update(t, dt);
     for (const b of this.barges) b.g.position.x += b.v * dt;
+    for (const l of this.hauler.lights) l.sp.material.opacity = Math.sin(t * l.rate * 3 + l.ph) > 0 ? 1 : 0.2;
     // the radio squeals; Vex turns to it
     const tone = t > T.note && t < T.week ? 1 : 0;
     this.radioGlow.scale.setScalar(0.22 + tone * (0.14 + 0.08 * Math.sin(t * 40))); this.radioGlow.material.color.setHex(tone ? 0xffffff : 0xffb050);
     this.vex.rotation.y = tone ? -0.6 * smooth((t - T.note) / 0.6) : 0;
-    animateFace(this.vex, t);
+    animateCharacter(this.vex, t, { hands: 0, look: tone ? [0.5, 0.05] : undefined });
     this.cabLight.color.setHex(tone ? 0xffd8c0 : 0xffa060);
     // the far sky flickers toward the Veil, for an hour
     for (const f of this.flashes) {

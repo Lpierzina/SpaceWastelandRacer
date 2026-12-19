@@ -6,7 +6,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
-import { NYLA, animateFace, character, rigOf } from './characters';
+import { NYLA, animateCharacter, character, restPose, rigOf } from './characters';
 import { speechSpans, talking } from '../data/speech';
 import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './sceneKit';
 
@@ -80,7 +80,7 @@ export class CoalitionSeat implements CutscenePlayer {
     cab.add(block(0.8, 1.3, 0.16, dark, 0, 0.75, 0.42)); // seat back
     cab.add(block(0.8, 0.14, 0.7, dark, 0, 0.32, 0.1));
     this.pilot = character(NYLA, { seated: true }); cab.add(this.pilot);
-    { const r = rigOf(this.pilot); r.shR.rotation.x = 0.75; r.elR.rotation.x = 0.7; r.shL.rotation.set(0.55, 0, 0.25); r.elL.rotation.x = 0.9; } // right hand on the stick, left on the throttle
+    { const r = rigOf(this.pilot); r.shR.rotation.x = 0.75; r.elR.rotation.x = 0.7; r.shL.rotation.set(0.55, 0, 0.25); r.elL.rotation.x = 0.9; restPose(this.pilot); } // right hand on the stick, left on the throttle
     cab.add(block(1.5, 0.5, 0.5, trim, 0, 0.72, -0.95)); // the dash
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.45, 6), trim); stick.position.set(0, 0.55, -0.35); cab.add(stick);
     for (const z of [-0.55, 0.3]) { const arch = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.03, 6, 24, Math.PI), trim); arch.position.set(0, 0.85, z); cab.add(arch); }
@@ -161,7 +161,7 @@ export class CoalitionSeat implements CutscenePlayer {
     // K-7's eye: steady blue, flaring with each word it says (and bright, alone, at the end); Nyla's face as she talks
     const speak = talking(SPEECH, 'k7', t), words = 0.55 + 0.45 * Math.abs(Math.sin(t * 11.3) * Math.sin(t * 6.7 + 0.8));
     this.k7Eye.scale.setScalar(0.14 + 0.06 * Math.max(speak * words, t > T.empty ? 0.8 : 0));
-    animateFace(this.pilot, t, talking(SPEECH, 'nyla', t));
+    animateCharacter(this.pilot, t, { talk: talking(SPEECH, 'nyla', t), hands: 0 });
     // eject: the canopy off, the seat away, the cockpit empty
     const ej = t - T.eject - 0.6;
     this.pilot.visible = ej < 0;

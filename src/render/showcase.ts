@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { animateFace, character, look, rigOf, VEX, NYLA, GROKK, K7, type Look } from './characters';
+import { animateCharacter, character, VEX, NYLA, GROKK, K7, type Look } from './characters';
 import { buildShip, type Finale, type ShipModel } from './shipMesh';
 import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
@@ -99,9 +99,7 @@ export class Showcase {
       this.cam.position.set(0.05, 1.25 * tall, -4.85 * tall * Math.max(1, 1.25 / aspect)); this.cam.lookAt(0.26, 1.02 * tall, 0.5);
       b.spin.rotation.y = Math.PI * 0.8 + yaw;
       b.spin.position.y = 1.45 * tall + Math.sin(t * 1.3) * 0.04;
-      const r = rigOf(b.pilot!);
-      if (r) { r.spine.rotation.x = (r.hero ? -0.04 : 0) + Math.sin(t * 1.7) * 0.012; look(b.pilot!, Math.sin(t * 0.45) * 0.22, r.hero ? -0.12 : 0); }
-      animateFace(b.pilot!, t);
+      animateCharacter(b.pilot!, t, { look: [Math.sin(t * 0.45) * 0.22, 0] }); // breathing, weight shifting, glancing about
     } else {
       this.cam.position.set(0, 3.3, -6.6 * Math.max(1, 1.3 / aspect)); this.cam.lookAt(0, -0.15, 0);
       b.spin.rotation.y = Math.PI * 0.78 + yaw;
