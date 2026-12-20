@@ -9,7 +9,7 @@ const { createSteam, newerSave, appIdFrom, libFile } = steamCjs;
 type Bytes = { toString(enc?: string): string };
 
 /** a stand-in for steamworks-ffi-node that records what the game asked of Steam */
-function fakeSdk(opts: { init?: boolean; restart?: boolean; cloud?: boolean } = {}) {
+function fakeSdk(opts: { init?: boolean; restart?: boolean; cloud?: boolean; keyboard?: boolean | 'throw' } = {}) {
   const calls: string[] = [];
   const presence = new Map<string, string>();
   const files = new Map<string, { data: Bytes; time: number }>();
@@ -39,11 +39,18 @@ function fakeSdk(opts: { init?: boolean; restart?: boolean; cloud?: boolean } = 
       fileWrite: (f: string, d: Bytes) => { files.set(f, { data: d, time: 2_000_000_000 }); return true; },
     },
     overlay: { onGameOverlayActivated: (cb: (e: { active: boolean }) => void) => { overlay = cb; return () => {}; } },
+    utils: {
+      showFloatingGamepadTextInput: (mode: number, x: number, y: number, w: number, h: number) => {
+        if (opts.keyboard === 'throw') throw new Error('no keyboard');
+        calls.push(`keyboard ${mode} ${x} ${y} ${w} ${h}`); return opts.keyboard !== false;
+      },
+    },
   };
   const lib = {
     default: { getInstance: () => inst },
     LeaderboardSortMethod: { Ascending: 1 }, LeaderboardDisplayType: { TimeMilliseconds: 3 },
     LeaderboardUploadScoreMethod: { KeepBest: 1 }, LeaderboardDataRequest: { GlobalAroundUser: 1 },
+    EFloatingGamepadTextInputMode: { SingleLine: 0, MultipleLines: 1 },
   };
   return { lib, calls, presence, files, fireOverlay: (active: boolean) => overlay?.({ active }), libLogger: () => logger };
 }
@@ -144,6 +151,23 @@ describe('Steam adapter (electron/steam.cjs)', () => {
     await Promise.resolve();
     expect(f.calls.filter(c => c.startsWith('ach'))).toEqual(['ach VEIL_CHAMPION']);
     s.shutdown();
+  });
+
+  it("asks Steam for its floating keyboard over the text box, in whole screen pixels", () => {
+    const f = fakeSdk(), s = make(f);
+    expect(s.showKeyboard({ x: 10, y: 20, w: 100, h: 30 })).toBe(false); // not started
+    s.start();
+    expect(s.showKeyboard({ x: 10.4, y: -3, w: 99.6, h: 30 })).toBe(true);
+    expect(f.calls.filter(c => c.startsWith('keyboard'))).toEqual(['keyboard 0 10 0 100 30']);
+    expect(s.showKeyboard(null)).toBe(false);
+    s.shutdown();
+    // Steam says no (not on a Deck or in Big Picture), or the call fails: the game shows its own keyboard instead
+    const no = make(fakeSdk({ keyboard: false })); no.start(); expect(no.showKeyboard({ x: 0, y: 0, w: 1, h: 1 })).toBe(false); no.shutdown();
+    const lines: string[] = [];
+    const bad = make(fakeSdk({ keyboard: 'throw' }), { log: m => lines.push(m) }); bad.start();
+    expect(bad.showKeyboard({ x: 0, y: 0, w: 1, h: 1 })).toBe(false);
+    expect(lines.some(l => l.includes('keyboard failed'))).toBe(true);
+    bad.shutdown();
   });
 
   it('reads the App ID from Steam, then the environment, then the config', () => {

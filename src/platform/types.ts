@@ -9,6 +9,8 @@ export interface PlatformInfo {
   deck: boolean;
   /** the player's Steam name ('' without Steam) */
   playerName: string;
+  /** cb() when the machine goes to sleep or locks (the desktop build; a browser only hides the page) */
+  onSuspend?(cb: () => void): void;
 }
 /** what your Steam friends see you doing: a token from steam/rich_presence_english.vdf, the values it fills in, and plain text */
 export interface Presence { display: string; params: Record<string, string>; text: string }
@@ -21,6 +23,9 @@ export interface SteamHooks {
   submitTime(board: string, ms: number, details: number[]): Promise<LeaderboardStanding | null>;
   /** cb(true) when the Steam overlay opens */
   onOverlay(cb: (open: boolean) => void): void;
+  /** Steam's floating keyboard over a text box (window pixels); false where Steam can't show one (away from a Steam Deck
+   *  and Big Picture) */
+  showKeyboard(r: { x: number; y: number; w: number; h: number }): boolean;
 }
 export interface Platform { save: SaveStore; achievements: Achievements; info: PlatformInfo; steam: SteamHooks | null }
 

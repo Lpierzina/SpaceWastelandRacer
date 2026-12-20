@@ -369,10 +369,28 @@ Design notes:
 - **Rich Presence.** Friends see what you're doing, for example *Racing The Veil Graveyard · Lap 2/3 · P4*. The wording is in `steam/rich_presence_english.vdf`.
 - **Leaderboards.** Every finished single-player race posts your race time and best lap. There is one board per track and race speed (`track01_race_90`, `track01_lap_90`, …), so times at different speeds never mix. The results screen shows your global rank.
 - **Steam Cloud.** The save is written to Steam Cloud through the API as `save.json`. At launch the newer of the local and the Cloud copy is used.
-- **Steam Deck.** On the Deck, the first launch picks the Low graphics preset and goes fullscreen.
+- **Steam Deck.** On the Deck, the first launch picks the Low graphics preset and goes fullscreen (see Steam Deck below).
+- **Text boxes with a controller.** Selecting the multiplayer name, room code or server box with a controller asks Steam for its floating keyboard over the box (Steam shows it on the Deck and in Big Picture). Where Steam doesn't, the game shows its own (below).
+- **Suspend.** The race pauses when the computer suspends or the screen locks (the Deck's power button).
 - **Overlay.** Opening the Steam overlay (Shift+Tab) pauses the race. On Windows the overlay fixes for Electron are switched on.
 - **Launching from outside Steam.** In a release build, the game relaunches through Steam if it was started outside it.
 - **Without Steam,** the build runs as a plain desktop game: no App ID or no Steamworks library simply means no Steam features. The reason is written to the log.
+
+### Steam Deck
+
+- **Screen.** The window opens at 1280×800 (the Deck's screen; 960×600 at the smallest) and every screen is laid out for it. On a screen that size or larger no text is smaller than 12 px (Valve asks for at least 9 px and recommends 12). A check at 1280×800 with a controller covers 30 screens, from the title to the results and the cut-scenes: nothing under 12 px except where something is scaled down a little (a focused card, a marker that shrinks with distance: 11.6 px at the smallest), nothing cut off, no keyboard or mouse wording outside the Controls page (which lists all three devices, with yours highlighted). Phones keep their own sizes.
+- **Prompts** show whichever device you used last: A, B, Y and Start with a controller.
+- **Pausing.** The race pauses when the window loses focus or is hidden, when the Steam overlay opens, and when the Deck sleeps.
+- **Typing with a controller.** Steam's floating keyboard where Steam offers it, otherwise the game's own keyboard: the d-pad or stick moves, A types, B deletes (and closes it when the box is empty), Start or **Done** finishes. Done on the room code joins the room. Names get both cases, space and `. _ -`; room codes capitals and digits; the server box the characters of a web address.
+- **Save export and import** (Settings › Save data) use the system file dialog. On the Deck that is easiest with the touchscreen.
+
+### Steam Input
+
+The game reads the standard gamepad layout (the browser Gamepad API), which Steam Input provides for every controller it supports. In Steamworks, under Steam Input, set the default configuration to Valve's standard **gamepad** template, so Steam presents every controller (Xbox, PlayStation, Switch, the Deck) as one standard pad. That gives: left stick and d-pad steer, A boosts, B brakes, Y uses your racer's ability, RB/RT boost, LT brakes, LB is the ability, Start pauses (the table under Controls has them all). No custom layout file is needed. The exact names of the Steamworks options couldn't be checked from here, so pick the gamepad template by its description.
+
+### Store art
+
+The capsules (header 920×430, small 462×174, main 1232×706, vertical 748×896), the library art (capsule 600×900, hero 3840×1240 with no text, logo as a transparent PNG), the 184×184 community icon and ten 1920×1080 screenshots were all drawn by the game itself: one moment of a real race on the Veil Heart for the capsules and the hero, with the title screen's own logo laid over them, and the game as it plays (HUD and all) for the screenshots. Only the opening cut-scene appears, so the store gives no part of the story away. The images aren't kept in this repository; the sizes are the ones third-party guides give for Valve's list (Valve's own page couldn't be opened from the build machine), and Steamworks says so when an upload has the wrong size.
 
 The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Windows and `~/.config/SpaceWasters` on Linux.
 
@@ -394,17 +412,13 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ### Still to do
 
-1. **Steam Input.** Publish a default controller config: gamepad template, A=boost, B=brake, Y=ability. The game reads the standard Gamepad API layout, which Steam Input provides.
-2. **Steam Deck verification:**
-   - It starts at 1280×800, all UI is navigable with the pad, and text is at least 9px at 800p.
-   - Prompts show pad glyphs.
-   - It pauses on focus loss and suspend.
-   - Test on the Deck with the "low" preset.
-3. **Store assets:** capsules, screenshots and a trailer. `docs/concept/` has key art to start from.
+1. **Steam Input:** choose the gamepad template in Steamworks (see Steam Input above).
+2. **On a real Steam Deck:** the layout, text sizes, prompts, pausing and keyboard are done and checked in a browser at the Deck's size. Still to check on the Deck itself: 60 fps on the Low preset, sleep and wake mid-race, and Steam's floating keyboard on the multiplayer boxes. Then ask Valve for the Deck review in Steamworks.
+3. **Store page:** upload the capsules, library art and screenshots, and the trailer made earlier.
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.14.0:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.15.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for circuits 4 to 10, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits. The whole story is told by your people's mentor, with a debrief in the mentor's own place after each of circuits 1 to 9.
 - A visual overhaul in seven phases (see `docs/VISUAL_OVERHAUL.md`): the warships of the Battle of Lyra's Veil, alive in the opening and the story scenes and wrecked on the tracks, and the battle lines of the Jadeheart Siege come from one capital-ship registry (Coalition, Thrask, Choir and Ashfall Belt families, each intact, battle-damaged or a twelve-year-old wreck), so the wrecks you race through are the ships that fought (Track 07's burning titan is the Cinder Crown herself, and the warships fitting out at Halcyon Yards are registry hulls too); Nyla's escape pod and the Thrask torpedo that broke the Dauntless are rebuilt to match. The characters share one rig and one animation path (breathing, weight shifts, heads that turn toward what they look at, hands that move with the words, each in their own manner), Vex and K-7 have articulated machine hands, and the cast's costumes, faces and the supporting crews are refined, with Nyla's helmet carried, worn or left behind as a scene asks. The racing ships are rebuilt on the same hitboxes and handling: engine bells blued by their heat, armour and patch plates, pipes, the Hauler's ram plow and cab, the Drone's circuits and sensor eye, flank art with each people's mark and a hull number of its own on every rival, control surfaces that answer the stick, a hull that shakes with its engines, manoeuvring-thruster puffs, and damage that shows on the hull and goes again when it is mended. The opening battle is rebuilt shot by shot (the nebula in depth, the interceptor wing in its flights, the Dauntless's flag bridge blown off in the first minute, the torpedo, and a cut to the same wreck today with the salvage racers diving for it). The mentors are in rooms of their own (Vex's salvage workshop, Nyla's flight deck, Grokk's engineering bay, K-7's control assembly), the circuits' debris and background wrecks are pieces of the ships that fought, and the Veil Heart's dead fleets lie broken round it. The last phase tested every system again against the build from before the overhaul (the same seeded races give the same results, old saves load, old and new builds race each other online) and measured both: the battle scenes build up to five times faster than they did after Phase 6 (all the story scenes together in 5.4 s, not 9.1 s), damaged hulls render faster close up, the circuits draw fewer debris triangles, ships share their painted textures (up to 21 MB less texture memory in a race), and one Escape press now skips one scene, not two. Under a software renderer the races run within 3 % of the pre-overhaul build overall; the numbers and their limits are in the doc.
@@ -413,11 +427,11 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 - Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, race intros, vibration, touch steering, a Controls page, and Save data (export to a file, import, reset progress).
 - A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
-- Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam).
+- Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam). Ready for the Deck: 12 px text at its size and up, pad prompts, a pause on sleep, and a keyboard for typing with a controller (Steam's, or the game's own). Store and library art and screenshots, all rendered from the game.
 - Online multiplayer: quick match and private rooms of up to 8, with a lobby, bots for empty seats, a synchronised start, abilities between players, and results (server: [SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)).
 - Unit tests, including full AI races on every track.
 
-**Not yet tested on Steam itself:** the Steam calls are covered by tests against a stand-in Steam library, and the desktop build was run without Steam. They need a first run with a real App ID and the Steam client.
+**Not yet tested on Steam itself:** the Steam calls (Steam's floating keyboard included) are covered by tests against a stand-in Steam library, and the desktop build was run without Steam. They need a first run with a real App ID and the Steam client, and the Deck items above a run on a Deck.
 
 **Next ideas:**
 - More tracks after the Championship. A new track is a `TrackDef` in `src/data/` added to `TRACKS`; `test/difficulty.test.ts` checks every track's balance automatically.

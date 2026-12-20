@@ -12,6 +12,8 @@ export interface DesktopBridge {
   setPresence(p: Presence): void;
   submitTime(board: string, ms: number, details: number[]): Promise<LeaderboardStanding | null>;
   onOverlay(cb: (open: boolean) => void): void;
+  showKeyboard?(r: { x: number; y: number; w: number; h: number }): boolean;
+  onSuspend?(cb: () => void): void;
 }
 
 declare global { interface Window { spacewasteDesktop?: DesktopBridge } }
@@ -37,12 +39,13 @@ class DesktopAchievements implements Achievements {
 export function desktopPlatform(b: DesktopBridge, onUnlock: (id: string) => void): Platform {
   const s = b.steamInfo();
   const steam: SteamHooks | null = s.steam
-    ? { presence: p => b.setPresence(p), submitTime: (board, ms, details) => b.submitTime(board, ms, details).catch(() => null), onOverlay: cb => b.onOverlay(cb) }
+    ? { presence: p => b.setPresence(p), submitTime: (board, ms, details) => b.submitTime(board, ms, details).catch(() => null), onOverlay: cb => b.onOverlay(cb), showKeyboard: r => b.showKeyboard?.(r) ?? false }
     : null;
   return {
     save: new FileSaveStore(b),
     achievements: new DesktopAchievements(b, onUnlock, s.steam),
-    info: { kind: 'desktop', canQuit: true, steam: s.steam, deck: s.deck, playerName: s.name, quit: () => b.quit(), setFullscreen: on => b.setFullscreen(on) },
+    info: { kind: 'desktop', canQuit: true, steam: s.steam, deck: s.deck, playerName: s.name, quit: () => b.quit(), setFullscreen: on => b.setFullscreen(on),
+      onSuspend: cb => b.onSuspend?.(cb) },
     steam,
   };
 }

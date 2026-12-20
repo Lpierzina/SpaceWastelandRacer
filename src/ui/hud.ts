@@ -39,6 +39,14 @@ export class Hud {
   private spd = h('div', 'spd'); private cr = h('div', 'cr');
   private boost = h('i'); private hull = h('i'); private shield = h('div', 'perkline'); private perk = h('div', 'perkline');
   private map = h('canvas', 'map'); private mapCtx = this.map.getContext('2d')!;
+  private mapFontW = -1; private mapMinText = 0;
+  /** a font size for the minimap's 260-wide canvas that shows at least the screen's smallest text size (--min-text in
+   *  styles.css: 12 px from a Steam Deck's screen up), however small the map is drawn */
+  private mapFont(base: number) {
+    const w = this.map.clientWidth;
+    if (w !== this.mapFontW) { this.mapFontW = w; this.mapMinText = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--min-text')) || 0; }
+    return w > 0 ? Math.max(base, Math.ceil(this.mapMinText * 260 / w)) : base;
+  }
   private center = h('div', 'center'); private section = h('div', 'section'); private warn = h('div', 'warn'); private vig = h('div', 'vignette');
   private toasts = h('div', 'toasts');
   private stand = h('div', 'stand'); private ability = h('div', 'ability'); private combo = h('div', 'combo');
@@ -469,8 +477,8 @@ export class Hud {
     const c = this.mapCtx, tr = race.track; c.clearRect(0, 0, 260, 200);
     if (tr.sectionAt(player.progress)?.kind === 'storm' && !player.finished) { // the ash blinds the sensors
       for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(200,180,160,${Math.random() * 0.25})`; c.fillRect(Math.random() * 260, Math.random() * 200, 2 + Math.random() * 30, 1.5); }
-      c.font = 'bold 18px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = Math.random() < 0.85 ? '#ffb070' : '#fff';
-      c.fillText('SENSORS DOWN', 130, 92); c.font = '12px monospace'; c.fillStyle = 'rgba(255,200,160,.7)'; c.fillText('ASH STORM', 130, 114);
+      c.font = `bold ${this.mapFont(18)}px monospace`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = Math.random() < 0.85 ? '#ffb070' : '#fff';
+      c.fillText('SENSORS DOWN', 130, 92); c.font = `${this.mapFont(12)}px monospace`; c.fillStyle = 'rgba(255,200,160,.7)'; c.fillText('ASH STORM', 130, 116);
       c.textAlign = 'start'; c.textBaseline = 'alphabetic';
       return;
     }
@@ -489,7 +497,7 @@ export class Hud {
     c.fillStyle = '#fff'; c.fillRect(fx - 1, fy - 16, 2, 16);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(fx + 1 + i * 3, fy - 16 + j * 3, 3, 3); }
     c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1; c.strokeRect(fx + 1, fy - 16, 12, 9);
-    c.font = 'bold 13px monospace'; c.textBaseline = 'middle';
+    c.font = `bold ${this.mapFont(13)}px monospace`; c.textBaseline = 'middle';
     for (const sh of [...race.ships].sort((a, b) => (a === player ? 1 : 0) - (b === player ? 1 : 0))) { // player drawn on top
       tr.pointAt(sh.progress, p); const [a, b] = this.mp(p.x, p.z);
       c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 7 : 5, 0, 7); c.fill();

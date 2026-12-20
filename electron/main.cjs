@@ -1,5 +1,5 @@
 // Electron entry point: the desktop build of the game (the one that ships on Steam), and its bridge to Steam.
-const { app, BrowserWindow, ipcMain, shell, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, session, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -100,11 +100,14 @@ function run() {
   ipcMain.on('steam:achievement', (_e, id) => steam.unlockAchievement(id));
   ipcMain.on('steam:presence', (_e, p) => steam.setPresence(p));
   ipcMain.handle('steam:time', (_e, board, ms, details) => steam.submitTime(board, ms, details));
+  ipcMain.on('steam:keyboard', (e, r) => { e.returnValue = steam.showKeyboard(r); });
 
   app.whenReady().then(() => {
     // the game has no text boxes worth checking; this also stops Chromium downloading spelling dictionaries from Google
     session.defaultSession.setSpellCheckerEnabled(false);
     createWindow();
+    // the machine going to sleep (a Steam Deck's power button, a laptop's lid) or locking: the race pauses
+    for (const ev of ['suspend', 'lock-screen']) powerMonitor.on(ev, () => win?.webContents.send('app:suspend'));
   });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => steam.shutdown());
