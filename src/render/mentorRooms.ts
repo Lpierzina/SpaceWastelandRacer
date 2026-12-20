@@ -39,8 +39,21 @@ function localSize(o: THREE.Object3D) {
   return { hw: Math.max(o.position.x - b.min.x, b.max.x - o.position.x), hl: Math.max(o.position.z - b.min.z, b.max.z - o.position.z), top: b.max.y };
 }
 
+/**
+ * The lamps the rooms gained in Phase 6. A light costs every lit pixel in the room each frame, so it is a real light on
+ * high only. On medium the same lamp throws a soft glow on the floor beneath it instead, and on low there is none.
+ */
+export type Lamps = 'light' | 'pool' | 'off';
+export const lampsFor = (q: 'low' | 'medium' | 'high'): Lamps => (q === 'high' ? 'light' : q === 'medium' ? 'pool' : 'off');
+function roomLamp(g: THREE.Group, mode: Lamps, glow: THREE.Texture | null, color: number, intensity: number, range: number, x: number, y: number, z: number, decay = 1.4, floor = 0.03, pool = 0.3) {
+  if (mode === 'light') { const l = new THREE.PointLight(color, intensity, range, decay); l.position.set(x, y, z); g.add(l); return; }
+  if (mode !== 'pool' || !glow) return;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow, color, transparent: true, opacity: pool, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, floor, z); m.scale.setScalar(range * 0.9); m.renderOrder = 1; g.add(m);
+}
+
 // ---------------------------------------------------------------- the Belt: the union hall's salvage workshop
-export function beltWorkshop(g: THREE.Group, comet: THREE.Object3D, low: boolean): Dressing {
+export function beltWorkshop(g: THREE.Group, comet: THREE.Object3D, lampMode: Lamps): Dressing {
   const P = new PropKit();
   const steel = std(0x5a4a3c, 0.6, 0.6), dark = std(0x2a221c, 0.8, 0.5), rack = std(0xa8562a, 0.7, 0.4), wood = std(0x4a3626, 0.9, 0.1);
   const crateA = std(0x6a5a46, 0.85, 0.3), crateB = std(0x7a4426, 0.85, 0.35), crateC = std(0x46524e, 0.8, 0.4), yellow = std(0xc89a2a, 0.75, 0.2);
@@ -120,7 +133,7 @@ export function beltWorkshop(g: THREE.Group, comet: THREE.Object3D, low: boolean
   dash(1.0, -7.5, 8.5, -7.5); dash(1.0, -0.9, 8.5, -0.9); dash(1.0, -7.5, 1.0, -0.9); dash(8.5, -7.5, 8.5, -0.9);
 
   g.add(P.build());
-  if (!low) { const l = new THREE.PointLight(0xffa050, 2.2, 4.5, 1.4); l.position.set(bx, 2.25, -8.0); g.add(l); }
+  roomLamp(g, lampMode, null, 0xffa050, 2.2, 4.5, bx, 2.25, -8.0); // (small enough to leave out on medium)
   return { update() {} };
 }
 
@@ -148,7 +161,7 @@ function radarScreen(w: number, h: number) {
   s.refresh(); return s;
 }
 
-export function flightDeck(g: THREE.Group, glow: THREE.Texture, low: boolean): Dressing {
+export function flightDeck(g: THREE.Group, glow: THREE.Texture, lampMode: Lamps): Dressing {
   const P = new PropKit();
   const frame = std(0x3a4252, 0.5, 0.6), dark = std(0x1c222c, 0.6, 0.6), panel = std(0x323a48, 0.55, 0.5), grey = std(0x8a92a0, 0.5, 0.5);
   const locker = std(0x5a6474, 0.45, 0.7), yellow = std(0xc8a02a, 0.7, 0.2), shell = std(0xe8eaee, 0.35, 0.2);
@@ -225,13 +238,13 @@ export function flightDeck(g: THREE.Group, glow: THREE.Texture, low: boolean): D
   P.box(yellow, 0.3, 0.18, 0.3, 6.4, 0.09, -6.78);
 
   g.add(P.build());
-  if (!low) { const l = new THREE.PointLight(0x5a9aff, 5, 11, 1.4); l.position.set(11.0, 3.4, -5.5); g.add(l); }
+  roomLamp(g, lampMode, glow, 0x5a9aff, 5, 11, 11.0, 3.4, -5.5);
   const strobe = sprite(glow, 0xff4fb0, 0.5, 0); strobe.position.set(11.4, 7.85, -2.2); g.add(strobe);
   return { update(t) { strobe.material.opacity = Math.max(0, Math.sin(t * 3)) ** 8 * 0.9; } };
 }
 
 // ---------------------------------------------------------------- the Thrask: the Marr yards as a heavy engineering bay
-export function engineeringBay(g: THREE.Group, hauler: THREE.Object3D, glow: THREE.Texture, low: boolean): Dressing {
+export function engineeringBay(g: THREE.Group, hauler: THREE.Object3D, glow: THREE.Texture, lampMode: Lamps): Dressing {
   const P = new PropKit(), G = new PropKit();
   const iron = std(0x4a3e34, 0.8, 0.6), dark = std(0x2a221c, 0.85, 0.6), crane = std(0x8a6a2a, 0.7, 0.6), black = std(0x1a1612, 0.8, 0.4);
   const yellow = std(0xc89a2a, 0.7, 0.3), steel = std(0x7a7468, 0.5, 0.8), armour = std(0x5a5648, 0.55, 0.75), red = std(0xa8281a, 0.7, 0.4);
@@ -308,7 +321,7 @@ export function engineeringBay(g: THREE.Group, hauler: THREE.Object3D, glow: THR
     P.run(dark, V(x, 8.4, z), V(hx2, 8.6, hz2), 0.12);
     P.box(dark, 0.9, 0.22, 0.5, hx2, 8.6, hz2); P.box(sodium, 0.8, 0.04, 0.4, hx2, 8.47, hz2);
     const s = sprite(glow, 0xffa040, 2.2, 0.45); s.position.set(hx2, 8.3, hz2); g.add(s); lamps.push(s);
-    if (!low) { const l = new THREE.PointLight(0xffa040, 30, 16, 1.5); l.position.set(hx2, 8.0, hz2); g.add(l); }
+    roomLamp(g, lampMode, glow, 0xffa040, 30, 16, hx2, 8.0, hz2, 1.5, 0.03, 0.4);
   }
   g.add(P.build());
   return {

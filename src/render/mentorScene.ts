@@ -8,7 +8,7 @@ import type { Caption } from '../data/cutsceneScript';
 import type { CutscenePlayer } from './cutscene';
 import { GROKK, K7, NYLA, VEX, animateCharacter, character, crewLook, look, rigOf } from './characters';
 import { Cues, SCREEN_LEVEL, Screen, V, additive, block, lerpV, room, smooth, sprite, starfield, std, win } from './sceneKit';
-import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade } from './mentorRooms';
+import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade, lampsFor, type Lamps } from './mentorRooms';
 
 /**
  * The debrief: after you claim circuits 1 to 9, your mentor talks you through what you brought back, in their own place
@@ -42,7 +42,7 @@ interface Place {
   ambience: 'space' | 'interior';
 }
 interface Ctx {
-  scene: THREE.Scene; glow: THREE.Texture; sky: THREE.Texture | null; env: THREE.Texture; rand: () => number; low: boolean;
+  scene: THREE.Scene; glow: THREE.Texture; sky: THREE.Texture | null; env: THREE.Texture; rand: () => number; low: boolean; lamps: Lamps;
   /** how many circuits are claimed, this one included */ n: number;
   /** log titles, c1 up to this one */ titles: string[];
   ms: MentorScene;
@@ -72,7 +72,7 @@ export class MentorScene implements CutscenePlayer {
     this.cuts = [0, at(0, 4.4), at(2, 16), at(3, 22)];
     const f = FACTIONS.find(x => x.id === faction)!;
     const titles = Array.from({ length: circuit }, (_, i) => f.circuits[`c${i + 1}`]?.log.title ?? '');
-    const ctx: Ctx = { scene: this.scene, glow, sky, env, rand: rng(9000 + circuit * 17), low: quality === 'low', n: circuit, titles, ms: this };
+    const ctx: Ctx = { scene: this.scene, glow, sky, env, rand: rng(9000 + circuit * 17), low: quality === 'low', lamps: lampsFor(quality), n: circuit, titles, ms: this };
     this.p = faction === 'coalition' ? hangar3(ctx) : faction === 'thrask' ? yards(ctx) : faction === 'choir' ? band(ctx) : unionHall(ctx);
     this.ambience = this.p.ambience;
     // the mentor faces their work, then turns (the short way round) to where you stand in the second shot
@@ -139,7 +139,7 @@ function logCard(w: number, h: number, n: number, title: string, bg: string, ink
 }
 
 // ---------------------------------------------------------------- the Belt: Ring 9, the union hall, after hours
-function unionHall({ scene, glow, env, rand, low, n, titles, ms }: Ctx): Place {
+function unionHall({ scene, glow, env, rand, low, lamps, n, titles, ms }: Ctx): Place {
   scene.background = new THREE.Color(0x0a0604);
   const g = new THREE.Group(); scene.add(g);
   g.add(room(18, 6.5, 18, std(0x4a3426, 0.9, 0.2)));
@@ -179,7 +179,7 @@ function unionHall({ scene, glow, env, rand, low, n, titles, ms }: Ctx): Place {
   const pip = character({ ...crewLook('belt', rng(77), 0x3a8a8a), style: 'messy', hair: 0x8a3a1e, stubble: false, age: 0, marks: 0.6, feminine: true }, { seated: true, scale: 0.82 });
   pip.position.set(-0.6, 0.17, -2.4); pip.rotation.y = -2.5; g.add(pip);
   const pr = rigOf(pip);
-  const shop = beltWorkshop(g, comet, low);
+  const shop = beltWorkshop(g, comet, lamps);
   return {
     mentor: vex, busy: V(-1.6, 2.2, -8.9), others: [pip], ambience: 'interior',
     shots: [
@@ -206,7 +206,7 @@ function oceanWorld(rand: () => number) {
   for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(255,255,255,${0.12 + rand() * 0.25})`; x.beginPath(); x.ellipse(rand() * 1024, rand() * 512, 20 + rand() * 90, 3 + rand() * 9, (rand() - 0.5) * 0.4, 0, Math.PI * 2); x.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function hangar3({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Place {
+function hangar3({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx): Place {
   scene.background = sky ?? new THREE.Color(0x02040a);
   const g = new THREE.Group(); scene.add(g);
   const wall = std(0x2a3240, 0.55, 0.5);
@@ -253,7 +253,7 @@ function hangar3({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Plac
   const lockL = new THREE.PointLight(0xffe8f0, 2.5, 3, 1.4); lockL.position.set(lx + 0.4, 1.9, lz + 1.4); g.add(lockL);
   const newest = pages[n - 1]; newest.visible = false;
   const nyla = character(NYLA); nyla.position.set(-1.6, 0, -3.0); g.add(nyla);
-  const deck = flightDeck(g, glow, low);
+  const deck = flightDeck(g, glow, lamps);
   return {
     mentor: nyla, busy: V(2.2, 1.4, -5.2), others: crew, ambience: 'interior',
     shots: [
@@ -272,7 +272,7 @@ function hangar3({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Plac
 }
 
 // ---------------------------------------------------------------- the Thrask: the Clan Marr yards, Thrask Minor
-function yards({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Place {
+function yards({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx): Place {
   scene.background = sky ?? new THREE.Color(0x1a0e08);
   scene.fog = new THREE.Fog(0x4a3020, 30, 140);
   const g = new THREE.Group(); scene.add(g);
@@ -322,7 +322,7 @@ function yards({ scene, glow, sky, env, rand, low, n, titles, ms }: Ctx): Place 
   const arcS = sprite(glow, 0xd8ecff, 0.5, 0); arcS.position.copy(arc.position); g.add(arcS);
   const grokk = character(GROKK); grokk.position.set(-0.8, 0, -2.8); g.add(grokk);
   const wr = rigOf(welder);
-  const bay = engineeringBay(g, hauler, glow, low);
+  const bay = engineeringBay(g, hauler, glow, lamps);
   let flash = 0, rolled = false;
   return {
     mentor: grokk, busy: V(3.6, 1.8, -5.4), others: cousins, ambience: 'interior',

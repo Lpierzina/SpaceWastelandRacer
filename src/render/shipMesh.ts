@@ -203,7 +203,15 @@ function heatMaps(): [HTMLCanvasElement, HTMLCanvasElement] {
   ];
   return heatCanvas;
 }
-const canvasTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+/** one texture per canvas: the art canvases are cached (every hull of a kind has the same top art, rivals in the same
+ *  colours the same flanks, every ship the same heat maps), so the GPU holds each once, not once per ship. Disposing a
+ *  ship frees the texture; the next ship drawn with it uploads it again. */
+const texOf = new WeakMap<HTMLCanvasElement, THREE.CanvasTexture>();
+const canvasTex = (c: HTMLCanvasElement) => {
+  let t = texOf.get(c);
+  if (!t) { t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; texOf.set(c, t); }
+  return t;
+};
 
 // ------------------------------------------------------------------------------------------------ the near detail
 /** how close (world units, at a 60 degree view) a ship's fine detail draws, by graphics quality */
