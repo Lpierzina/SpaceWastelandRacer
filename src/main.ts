@@ -23,6 +23,7 @@ import { Showcase } from './render/showcase';
 import { Hud } from './ui/hud';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
+import { PadKeyboard, type KeyboardOpts } from './ui/padKeyboard';
 import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
@@ -110,6 +111,8 @@ class App implements AppApi {
   private backActed = false;
   private ear: EngineEar | null = null;
   private csUi = new CutsceneUi(() => this.endCutscene());
+  /** the on-screen keyboard for a controller, where Steam's can't come up (ui/padKeyboard.ts) */
+  private osk = new PadKeyboard(c => this.audio.ui(c));
   private pilots: AiPilot[] = [];
   private controls: Controls[] = [];
   private playerControls = idleControls();
@@ -184,6 +187,8 @@ class App implements AppApi {
     addEventListener('blur', () => { if (this.mode === 'race') this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'race') this.pause(); });
     this.platform.steam?.onOverlay(open => { if (open && this.mode === 'race') this.pause(); });
+    // the machine going to sleep (a Steam Deck's power button) or locking: the desktop build says so
+    this.platform.info.onSuspend?.(() => { if (this.mode === 'race') this.pause(); });
     this.input.onNav(a => this.onNav(a));
     const onDevice = (d: typeof this.input.lastDevice) => {
       this.menu.setDevice(d);
@@ -620,6 +625,7 @@ class App implements AppApi {
 
   private onNav(a: NavAction) {
     if (a === 'debug') { this.toggleDebug(); return; }
+    if (this.osk.open && this.osk.nav(a)) { this.acted(a); return; }
     if (a === 'pause' && this.backActed) return;
     if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') { this.acted(a); this.endCutscene(); } return; }
     if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.acted(a); this.menu.nav(a); return; }
@@ -627,6 +633,20 @@ class App implements AppApi {
     // over the line: confirm or back drops the finish camera straight back to the chase view
     if (this.mode === 'race' && (a === 'confirm' || a === 'back') && this.race?.ships.find(s => s.isPlayer)?.finished) { this.acted(a); this.view.skipFinishCam(); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
+  }
+  /**
+   * A text box was selected (the multiplayer name or room code). With a keyboard the cursor goes in it; on a touch screen
+   * the system keyboard comes up. With a controller, Steam's floating keyboard where it can come up (a Steam Deck, Big
+   * Picture), else the game's own; `done` runs when the game's own is closed.
+   */
+  textEntry(input: HTMLInputElement, opts: KeyboardOpts, done: () => void) {
+    if (this.input.lastDevice !== 'pad') { input.focus(); input.select(); return; }
+    const r = input.getBoundingClientRect(), k = devicePixelRatio || 1;
+    input.focus();
+    if (this.platform.steam?.showKeyboard({ x: r.left * k, y: r.top * k, w: r.width * k, h: r.height * k })) { input.dataset.osk = 'steam'; return; }
+    input.blur();
+    // on the screen the box is on, so it goes when that screen does
+    this.osk.show(input.closest<HTMLElement>('.screen') ?? this.ui, input, opts, done);
   }
   /** a back that did something: the pause the same key sends straight after it is let go (see backActed) */
   private acted(a: NavAction) { if (a !== 'back' || this.backActed) return; this.backActed = true; queueMicrotask(() => { this.backActed = false; }); }

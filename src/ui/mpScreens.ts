@@ -4,14 +4,16 @@ import { button, h, type Item } from './menu';
 import { fmtTime } from './hud';
 import { shipImg } from './shipBits';
 import type { AppApi } from './screens';
+import type { Charset } from './padKeyboard';
 import type { MpSession } from '../net/session';
 import { BOT_MAX, DEFAULT_SERVER, SLOT_COLORS, cleanName, type BotLevel, type ResultEntry } from '../net/protocol';
 import { DIFFICULTIES } from '../game/difficulty';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** A menu row holding a text box: selecting the row puts the cursor in the box; Enter or Esc leaves it. */
-function field(label: string, value: string, opts: { placeholder?: string; max?: number; upper?: boolean; onChange: (v: string) => void; onEnter?: () => void }): Item & { input: HTMLInputElement } {
+/** A menu row holding a text box: selecting the row puts the cursor in the box (with a controller, a keyboard comes up:
+ *  see AppApi.textEntry); Enter or Esc leaves it. */
+function field(app: AppApi, label: string, value: string, opts: { placeholder?: string; max: number; upper?: boolean; charset: Charset; onChange: (v: string) => void; onEnter?: () => void }): Item & { input: HTMLInputElement } {
   const el = h('div', 'btn mp-field');
   const lab = h('span', 'mp-lab', label);
   const input = h('input', '');
@@ -23,8 +25,9 @@ function field(label: string, value: string, opts: { placeholder?: string; max?:
     if (e.key === 'Enter') { e.preventDefault(); input.blur(); opts.onEnter?.(); }
     else if (e.key === 'Escape') { e.preventDefault(); input.blur(); }
   });
+  input.addEventListener('blur', () => { delete input.dataset.osk; });
   el.append(lab, input);
-  return { el, input, onConfirm: () => { input.focus(); input.select(); } };
+  return { el, input, onConfirm: () => app.textEntry(input, { title: label, max: opts.max, charset: opts.charset }, () => opts.onEnter?.()) };
 }
 
 /** Multiplayer menus: connect, quick match or a room code, the lobby, and results. */
@@ -46,9 +49,9 @@ export class MpScreens {
     const el = h('div', 'screen solid mp'); el.append(h('h2', '', 'MULTIPLAYER'));
     const n = this.save.net;
     let code = '';
-    const name = field('Name', n.name, { placeholder: 'Your pilot name', max: 16, onChange: v => { n.name = cleanName(v); this.app.persist(); } });
-    const join = field('Room code', '', { placeholder: 'ABCD', max: 4, upper: true, onChange: v => { code = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); }, onEnter: () => go('join') });
-    const server = field('Server', n.server, { placeholder: DEFAULT_SERVER.replace('wss://', ''), max: 200, onChange: v => { n.server = v.trim(); this.app.persist(); } });
+    const name = field(this.app, 'Name', n.name, { placeholder: 'Your pilot name', max: 16, charset: 'name', onChange: v => { n.name = cleanName(v); this.app.persist(); } });
+    const join = field(this.app, 'Room code', '', { placeholder: 'ABCD', max: 4, upper: true, charset: 'code', onChange: v => { code = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); }, onEnter: () => go('join') });
+    const server = field(this.app, 'Server', n.server, { placeholder: DEFAULT_SERVER.replace('wss://', ''), max: 200, charset: 'url', onChange: v => { n.server = v.trim(); this.app.persist(); } });
     const go = (what: 'quick' | 'create' | 'join') => {
       if (!cleanName(n.name)) { status.textContent = 'Enter your name first.'; name.onConfirm?.(); return; }
       if (what === 'join' && code.length !== 4) { status.textContent = 'Room codes are four letters and numbers.'; join.onConfirm?.(); return; }
@@ -72,7 +75,8 @@ export class MpScreens {
     const stats = h('div', 'tag', `Online: ${n.races} races · ${n.wins} wins · up to 8 racers a room · every ship flies stock, no upgrades`);
     el.append(menu, status, stats);
     this.app.menu.show({ el, items, focus: cleanName(n.name) ? 1 : 0, onBack: () => this.back(), prompts: ['confirm', 'back'] });
-    if (!cleanName(n.name)) setTimeout(() => name.input.focus(), 50);
+    // no name yet: the cursor goes straight in the box (with a controller, A on the row brings the keyboard up instead)
+    if (!cleanName(n.name) && this.app.menu.device !== 'pad') setTimeout(() => name.input.focus(), 50);
   }
 
   private back() { this.mp.disconnect(); this.showing = null; this.nav.title(); }

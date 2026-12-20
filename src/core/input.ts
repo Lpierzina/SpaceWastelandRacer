@@ -37,7 +37,8 @@ export class Input {
     addEventListener('keydown', e => {
       // typing in a text box (multiplayer name, room code): the keys are text, not menu moves or steering
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) { this.setDevice('kbd'); return; }
+      // (keys from Steam's floating keyboard, brought up for a controller, leave the prompts on the controller)
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) { if (!el.dataset.osk) this.setDevice('kbd'); return; }
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       this.setDevice('kbd');
       if (!e.repeat) { const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause'); if (e.code === 'KeyE') this.perkTap = true; }

@@ -11,4 +11,6 @@ contextBridge.exposeInMainWorld('spacewasteDesktop', {
   setPresence: p => ipcRenderer.send('steam:presence', p),
   submitTime: (board, ms, details) => ipcRenderer.invoke('steam:time', board, ms, details),
   onOverlay: cb => { ipcRenderer.on('steam:overlay', (_e, open) => cb(!!open)); },
+  showKeyboard: r => ipcRenderer.sendSync('steam:keyboard', r) === true,
+  onSuspend: cb => { ipcRenderer.on('app:suspend', () => cb()); },
 });

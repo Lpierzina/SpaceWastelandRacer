@@ -5,7 +5,8 @@
 // and every call below does nothing.
 //
 // When Steam is there: achievements, Rich Presence (what your friends see you doing), a leaderboard per track for race
-// and lap times, Steam Cloud for the save, Steam Deck detection, and pausing when the overlay opens.
+// and lap times, Steam Cloud for the save, Steam Deck detection, pausing when the overlay opens, and Steam's floating
+// keyboard for text boxes on the Deck.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -125,6 +126,18 @@ function createSteam({ appId, sdkDirs, release, log = console.log, load = () => 
     cloudWrite(data) {
       if (!self.cloudOn()) return false;
       try { return sdk.cloud.fileWrite(CLOUD_FILE, Buffer.from(data, 'utf8')); } catch (e) { log(`[steam] cloud write failed: ${e && e.message}`); return false; }
+    },
+
+    /**
+     * Steam's floating keyboard over a text box the player selected with a controller (Steam Deck, Big Picture): it
+     * types into the box the way a keyboard would. r is the box in window pixels, so the keyboard comes up clear of it.
+     * false when Steam can't show one here (a desktop away from Big Picture): the game then shows its own.
+     */
+    showKeyboard(r) {
+      if (!sdk || !r) return false;
+      const n = v => Math.max(0, Math.round(Number(v) || 0));
+      try { return !!sdk.utils.showFloatingGamepadTextInput(lib.EFloatingGamepadTextInputMode?.SingleLine ?? 0, n(r.x), n(r.y), n(r.w), n(r.h)); }
+      catch (e) { log(`[steam] keyboard failed: ${e && e.message}`); return false; }
     },
 
     /** cb(true) when the Steam overlay opens, cb(false) when it closes */

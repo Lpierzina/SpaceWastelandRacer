@@ -15,6 +15,7 @@ import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
 import { stageHtml, statBars } from './shipBits';
 import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
 import { MenuHost, button, h, type Item } from './menu';
+import type { KeyboardOpts } from './padKeyboard';
 import { fmtTime } from './hud';
 import type { Stats } from '../data/racers';
 import { factionById } from '../data/factions';
@@ -61,6 +62,9 @@ export interface AppApi {
   previewTrack(id: string): void;
   /** the menus' 3D stage for pilots and ships (null without WebGL: the cards fall back to the flat ship art) */
   readonly showcase: Showcase | null;
+  /** a text box was selected: the cursor, the system keyboard, Steam's floating keyboard or the game's own for a
+   *  controller (see main.ts) */
+  textEntry(input: HTMLInputElement, opts: KeyboardOpts, done: () => void): void;
   /** Swap in a whole save (an imported file, or a reset), store it and apply its settings. */
   replaceSave(save: SaveData): void;
 }
