@@ -12,6 +12,7 @@ import { SEAT_SCENES } from '../data/storyScenes';
 import type { CutscenePlayer } from './cutscene';
 import { EVA, VEX, animateCharacter, character } from './characters';
 import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
+import { comfort, blink } from './comfort';
 
 /**
  * Four Seats, the Ashfall Belt's: "Three Systems Away". The Belt was not at the Veil. At 06:11:00 Vex Corrado, hauling
@@ -147,19 +148,19 @@ export class BeltSeat implements CutscenePlayer {
     // the far sky flickers toward the Veil, for an hour
     for (const f of this.flashes) {
       if (t > f.next && t < T.week) { f.t = t; f.next = t + 0.4 + rand() * 1.6; }
-      const e = t - f.t; f.sp.material.opacity = e > 0 && e < 0.6 ? (1 - e / 0.6) * 0.9 : 0;
+      const e = t - f.t; f.sp.material.opacity = e > 0 && e < 0.6 ? (1 - e / 0.6) * 0.9 * comfort.flash : 0;
     }
     // the crews at the Dauntless: cutting lights and sparks
     this.crews.forEach((c, i) => {
       c.m.group.position.copy(c.p).add(_v.set(Math.sin(t * 0.3 + i) * 10, Math.sin(t * 0.5 + i) * 6, 0)); c.m.group.rotation.set(0.6, Math.PI / 2 + i, 0.2);
-      c.light.position.copy(c.m.group.position).add(_v.set(0, -30, 0)); c.light.material.opacity = Math.sin(t * 25 + i * 3) > 0 ? 0.9 : 0.4;
+      c.light.position.copy(c.m.group.position).add(_v.set(0, -30, 0)); c.light.material.opacity = Math.sin(t * blink(25) + i * 3) > 0 ? 0.9 : 0.4;
       if (t > T.week && t < T.core && rand() < dt * 30) this.sparks.emit(c.light.position, 6 + rand() * 6, SPARK, t, 0.6);
     });
     // the core: humming the note; the torch cutting it free
     const hum = t > T.core ? 0.6 + 0.4 * Math.sin(t * 22) : 0.6;
     this.coreGlow.scale.setScalar(1.4 + hum * 0.8);
     const cutting = t > T.core && t < T.plate + 1.2;
-    this.torch.material.opacity = cutting ? (Math.sin(t * 50) > 0 ? 1 : 0.6) : 0;
+    this.torch.material.opacity = cutting ? (Math.sin(t * blink(50)) > 0 ? 1 : 0.6) : 0;
     if (cutting && rand() < dt * 40) { this.site.localToWorld(_v.set(-0.6 + (rand() - 0.5) * 0.4, 0.6, -0.6)); this.sparks.emit(_v, 0.6 + rand() * 0.6, SPARK, t, 0.5); }
     this.worker.rotation.x = cutting ? 0.25 : 0;
     // the plate: shifts, swings down beside him (what it did is left off screen)

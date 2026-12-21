@@ -1,5 +1,6 @@
 import { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH, type Caption } from '../data/cutsceneScript';
 import { h } from './menu';
+import { comfort } from '../render/comfort';
 
 /** Letterbox bars, captions, a skip hint and fades over the campaign cut-scene. */
 export class CutsceneUi {
@@ -24,7 +25,7 @@ export class CutsceneUi {
   }
   hide() { this.el.remove(); }
   /** a white flash (the Dauntless breaking, the exchange going up); `strength`: how white it starts (0..1) */
-  flash(strength = 0.95) { this.flashEl.style.setProperty('--fl', String(strength)); this.flashEl.classList.remove('go'); void this.flashEl.offsetWidth; this.flashEl.classList.add('go'); }
+  flash(strength = 0.95) { this.flashEl.style.setProperty('--fl', String(strength * (comfort.calm ? 0.25 : 1))); this.flashEl.classList.remove('go'); void this.flashEl.offsetWidth; this.flashEl.classList.add('go'); }
   /** `dip`: the scene's own dip to black (0..1), for a cut between times */
   update(t: number, dip = 0) {
     const i = this.caps.findIndex(c => t >= c.t0 && t < c.t1);

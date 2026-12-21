@@ -9,6 +9,7 @@ import type { CutscenePlayer } from './cutscene';
 import { GROKK, K7, NYLA, VEX, animateCharacter, character, crewLook, look, rigOf } from './characters';
 import { Cues, SCREEN_LEVEL, Screen, V, additive, block, lerpV, room, smooth, sprite, starfield, std, win } from './sceneKit';
 import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade, lampsFor, type Lamps } from './mentorRooms';
+import { comfort } from './comfort';
 
 /**
  * The debrief: after you claim circuits 1 to 9, your mentor talks you through what you brought back, in their own place
@@ -335,13 +336,14 @@ function yards({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx):
     update(t, dt) {
       bay.update(t);
       wr.shR.rotation.x = 1.3; wr.elR.rotation.x = 0.5; wr.shL.rotation.x = 1.0; look(welder, 0, -0.3);
-      const on = Math.sin(t * 1.1) > -0.2 && Math.sin(t * 37) * Math.sin(t * 13.3) > -0.3;
-      arc.intensity = on ? 3 + Math.sin(t * 61) * 1.5 : 0; arcS.material.opacity = on ? 0.9 : 0;
+      // the arc welder sputters (with Reduce flashing it holds steady while it burns)
+      const on = Math.sin(t * 1.1) > -0.2 && (comfort.calm || Math.sin(t * 37) * Math.sin(t * 13.3) > -0.3);
+      arc.intensity = on ? (comfort.calm ? 2.4 : 3 + Math.sin(t * 61) * 1.5) : 0; arcS.material.opacity = on ? 0.9 : 0;
       // thunder: a far flash, the roll a beat later
       flash = Math.max(0, flash - dt * 3);
       if (t > 1.4 && t < 1.5 && flash === 0) flash = 1;
       if (t > 2.4 && !rolled) { rolled = true; ms.onBlast?.(0.06, false); }
-      hemi.intensity = 1.0 + flash * 1.6;
+      hemi.intensity = 1.0 + flash * 1.6 * comfort.flash;
     },
     reveal() { newest.visible = true; ms.onClang?.(0.2); },
   };

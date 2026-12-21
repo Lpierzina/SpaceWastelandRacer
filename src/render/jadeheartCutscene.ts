@@ -8,6 +8,7 @@ import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { Pack, V, along, label, showLabel, smooth, win } from './openerKit';
+import { blink as blinkRate } from './comfort';
 
 /**
  * Circuit 03's opener, "Standing Order", in about 38 seconds. Jadeheart's orbit: the gas giant behind, the siege's
@@ -149,7 +150,7 @@ export class JadeheartCutscene implements CutscenePlayer {
     const firing = t > SHOT.fire && !this.derelictHit;
     for (const p of this.platforms) {
       // after the note: turned toward where it came from
-      if (t > p.heard && !p.done) { this.aim(p, NOTE_SRC); p.eye.material.opacity = 1; p.eye.material.color.setHex(t < p.heard + 1.4 && Math.sin(t * 30) > 0 ? 0xffffff : VIOLET); continue; }
+      if (t > p.heard && !p.done) { this.aim(p, NOTE_SRC); p.eye.material.opacity = 1; p.eye.material.color.setHex(t < p.heard + 1.4 && Math.sin(t * blinkRate(30)) > 0 ? 0xffffff : VIOLET); continue; }
       p.eye.material.color.setHex(RED); p.eye.material.opacity = 0.6 + 0.4 * Math.sin(t * 5 + p.g.position.z);
       if (firing) {
         this.aim(p, this.derelict.position);

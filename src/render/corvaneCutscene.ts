@@ -12,6 +12,7 @@ import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
 import type { ShipKind } from '../data/racers';
 import type { CutscenePlayer } from './cutscene';
+import { comfort } from './comfort';
 
 /**
  * Circuit 05's opener, "The Inquiry", in about 38 seconds: Corvane Station over its ocean world, the 7th Fleet at
@@ -322,7 +323,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     for (const g of this.gates) {
       g.g.visible = show;
       if (!show) continue;
-      if (!g.lit && t >= g.at) { g.lit = true; g.mat.color.setHex(0xff7fc8); g.flash.material.opacity = 1; }
+      if (!g.lit && t >= g.at) { g.lit = true; g.mat.color.setHex(0xff7fc8); g.flash.material.opacity = comfort.flash; }
       g.flash.material.opacity = Math.max(0, g.flash.material.opacity - dt * 2.5);
       for (const b of g.beacons) b.material.opacity = g.lit ? (Math.sin(t * 6 + g.at * 3) > -0.2 ? 1 : 0.4) : 0;
     }

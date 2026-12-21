@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Ship } from '../game/race';
 import { ABILITY } from '../game/race';
+import { comfort } from './comfort';
 
 /** glowing beads along a tow cable */
 const BEADS = 28;
@@ -59,7 +60,7 @@ export class AbilityFx {
         p.aura.position.copy(pos);
         const m = p.aura.material;
         if (phasing) { m.color.copy(p.color); m.opacity = 0.55 + Math.sin(time * 30) * 0.25; p.aura.scale.setScalar(20 + Math.sin(time * 12) * 3); }
-        else { m.color.setHex(0x6ad8ff); m.opacity = Math.random() < 0.45 ? 0.8 : 0.1; p.aura.scale.setScalar(12 + Math.random() * 8); }
+        else { m.color.setHex(0x6ad8ff); m.opacity = comfort.calm ? 0.4 : Math.random() < 0.45 ? 0.8 : 0.1; p.aura.scale.setScalar(12 + Math.random() * 8); }
       }
       // ram charge: a spinning shield bubble that fades out as the charge runs down
       p.shield.visible = ramming;
@@ -88,7 +89,7 @@ export class AbilityFx {
       if (f >= 1) { this.group.remove(w.mesh); (w.mesh.material as THREE.Material).dispose(); this.waves.splice(i, 1); continue; }
       w.mesh.scale.setScalar(4 + (ABILITY.empPulse.range - 4) * (1 - (1 - f) * (1 - f)));
       w.mesh.rotation.y += dt * 0.8;
-      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - f);
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - f) * (comfort.calm ? 0.55 : 1);
     }
   }
 

@@ -1,35 +1,181 @@
 import { button, h, type Item } from './menu';
 import type { AppApi } from './screens';
-import { CONTROLS, controlsFor } from '../data/controls';
+import { controlRows, controlsFor } from '../data/controls';
+import { BIND_ACTIONS, BIND_LABEL, MAX_BINDS, assign, bindName, defaultBindings, sameBindings, unassign, type BindAction, type BindDevice } from '../core/bindings';
+import type { CaptureResult } from '../core/input';
 import { CREDITS } from '../data/credits';
 import { GAME_VERSION } from '../version';
-import { defaultSave, parseSave, serialize } from '../core/save';
+import { RACE_SPEEDS, TEXT_SCALES, defaultSave, parseSave, serialize } from '../core/save';
 import { resetParts } from '../game/economy';
 
 /** Controls, How to play, Save data and Credits. */
 export class ExtraScreens {
   constructor(private app: AppApi) {}
 
-  /** every control on every device, side by side */
-  controls(onBack: () => void) {
+  /**
+   * Every control on every device, side by side, and the race controls' keys and buttons to change: pick an action,
+   * ← → picks which of its keys (or + for one more), confirm and press the new one. The current device's column is the
+   * one that changes (a click on a key or button picks it directly).
+   */
+  controls(onBack: () => void, focus = 0, note = '', bad = false) {
+    const s = this.app.save.settings;
     const el = h('div', 'screen solid'); el.append(h('h2', '', 'CONTROLS'));
     const dev = this.app.menu.device;
+    const edits = (): BindDevice => (this.app.menu.device === 'pad' ? 'pad' : 'kbd');
     const col = (d: 'kbd' | 'pad' | 'touch') => (d === dev ? ' class="cur"' : '');
+    const rows = controlRows(s.bindings);
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const MOUSE: Partial<Record<BindAction, string>> = { boost: 'or hold the left mouse button', ability: 'or the right mouse button' };
+    const chips = (d: BindDevice, a: BindAction) => {
+      const xs = s.bindings[d][a] as (string | number)[];
+      return xs.map((x, i) => `<span class="bk-chip" data-dev="${d}" data-slot="${i}">${esc(bindName(d, x))}</span>`).join('')
+        + (xs.length < MAX_BINDS ? `<span class="bk-chip add" data-dev="${d}" data-slot="${xs.length}" title="Add one">+</span>` : '')
+        + (d === 'kbd' && MOUSE[a] ? `<small>${MOUSE[a]}</small>` : '');
+    };
     const table = h('div', 'ctl-table');
-    table.innerHTML = `<table><thead><tr><th></th><th${col('kbd')}>Keyboard and mouse</th><th${col('pad')}>Gamepad</th><th${col('touch')}>Touch</th></tr></thead><tbody>
-      ${CONTROLS.map(r => `<tr><th>${r.action}</th><td${col('kbd')}>${r.kbd}</td><td${col('pad')}>${r.pad}</td><td${col('touch')}>${r.touch}</td></tr>`).join('')}</tbody></table>
-      <p class="ctl-tips">Throttle is always on: you steer, brake, boost and pick your moment for the ability.
-      Boost burns the bar and refills slowly; gates, boost pads and near misses top it up.
-      Touch: <b>Invert Y</b>, <b>Touch steering</b> and <b>Tilt sensitivity</b> are in Settings.</p>`;
-    const back = button('Back', '', onBack);
-    const menu = h('div', 'menu'); menu.append(back.el);
-    el.append(table, menu);
-    this.app.menu.show({ el, items: [back], onBack, prompts: ['back'] });
+    const tbl = h('table', 'binds');
+    tbl.innerHTML = `<thead><tr><th></th><th${col('kbd')}>Keyboard and mouse</th><th${col('pad')}>Gamepad</th><th${col('touch')}>Touch</th></tr></thead>`;
+    const body = h('tbody');
+    const items: Item[] = [];
+    let slot = 0; let pick: { dev: BindDevice; slot: number } | null = null;
+    const count = (a: BindAction) => Math.min(MAX_BINDS, s.bindings[edits()][a].length + 1); // the slots, + included
+    const mark = () => {
+      tbl.querySelectorAll('.bk-chip.sel').forEach(c => c.classList.remove('sel'));
+      const i = cur(); if (i < 0 || this.app.menu.device === 'touch') return;
+      slot = Math.min(slot, count(BIND_ACTIONS[i]) - 1);
+      items[i].el.querySelector(`.bk-chip[data-dev="${edits()}"][data-slot="${slot}"]`)?.classList.add('sel');
+    };
+    let focused = focus;
+    const cur = () => (focused < BIND_ACTIONS.length ? focused : -1);
+    const touchText: Record<BindAction, string> = {
+      left: rows[0].touch, right: '', up: '', down: '', brake: rows[2].touch, boost: rows[1].touch, ability: rows[3].touch,
+    };
+    BIND_ACTIONS.forEach((a, i) => {
+      const tr = h('tr', 'bind');
+      tr.innerHTML = `<th>${BIND_LABEL[a]}</th><td${col('kbd')}>${chips('kbd', a)}</td><td${col('pad')}>${chips('pad', a)}</td>`
+        + (a === 'left' ? `<td rowspan="4"${col('touch')}>${touchText.left}</td>` : touchText[a] ? `<td${col('touch')}>${touchText[a]}</td>` : '');
+      // a click on a key or button picks it; the row's own click (MenuHost) then starts the wait
+      tr.querySelectorAll<HTMLElement>('.bk-chip').forEach(c => c.addEventListener('click', () => { pick = { dev: c.dataset.dev as BindDevice, slot: Number(c.dataset.slot) }; }));
+      body.append(tr);
+      items.push({
+        el: tr,
+        onLeft: () => { slot = Math.max(0, slot - 1); mark(); },
+        onRight: () => { slot = Math.min(count(a) - 1, slot + 1); mark(); },
+        onConfirm: () => {
+          const p = pick; pick = null;
+          if (!p && this.app.menu.device === 'touch') return; // a tap beside the keys: nothing to change
+          wait(a, i, p ?? { dev: edits(), slot });
+        },
+      });
+    });
+    for (const r of rows.slice(4)) {
+      const tr = h('tr', 'fixed');
+      tr.innerHTML = `<th>${r.action}</th><td${col('kbd')}>${r.kbd}</td><td${col('pad')}>${r.pad}</td><td${col('touch')}>${r.touch}</td>`;
+      body.append(tr);
+    }
+    tbl.append(body); table.append(tbl);
+    const tips = h('p', 'ctl-tips', `Pick an action and press <b>${dev === 'pad' ? 'A' : 'Enter'}</b> to change it, then the new
+      ${dev === 'pad' ? 'button' : 'key'}; ${dev === 'pad' ? '◀ ▶' : '← →'} picks which one, <b>+</b> adds another. One taken from
+      another action moves over, or swaps if it was that action's only one. Pause, the menus and the mouse keep theirs.
+      Throttle is always on. <b>Invert Y</b>, <b>Steering assist</b> and the touch options are in Settings.`);
+    const reset = (d: BindDevice) => () => {
+      s.bindings = { ...s.bindings, [d]: defaultBindings()[d] };
+      this.app.applySettings(); this.app.persist();
+      this.controls(onBack, items.length - (d === 'kbd' ? 3 : 2), d === 'kbd' ? 'Keys back to the defaults' : 'Buttons back to the defaults');
+    };
+    const def = defaultBindings();
+    const back = () => { this.app.cancelCapture(); onBack(); };
+    items.push(
+      button('Reset keys', '', reset('kbd'), sameBindings(s.bindings, def, 'kbd')),
+      button('Reset buttons', '', reset('pad'), sameBindings(s.bindings, def, 'pad')),
+      button('Back', '', back),
+    );
+    const menu = h('div', 'menu menu-row'); items.slice(BIND_ACTIONS.length).forEach(i => menu.append(i.el));
+    const noteEl = h('div', 'tag bind-note' + (bad ? ' bad' : ''), note ? esc(note) : '&nbsp;');
+    el.append(table, noteEl, tips, menu);
+
+    /** the wait for the new key or button, over the whole screen */
+    const wait = (a: BindAction, i: number, p: { dev: BindDevice; slot: number }) => {
+      const xs = s.bindings[p.dev][a] as (string | number)[], now = xs[p.slot];
+      const kbd = p.dev === 'kbd', name = BIND_LABEL[a];
+      const box = h('div', 'bind-wait');
+      box.innerHTML = `<div class="explain"><div class="step">${kbd ? 'KEYBOARD' : 'CONTROLLER'}</div><h3>${name.toUpperCase()}</h3>
+        <p>Press the ${kbd ? 'key' : 'button'} for ${name.toLowerCase()}${now !== undefined ? ` (now <b>${esc(bindName(p.dev, now))}</b>)` : ''}.</p>
+        <p class="small">${kbd ? 'Esc' : 'Start'} cancels${now !== undefined && xs.length > 1 ? ` · ${kbd ? 'Backspace' : 'View'} takes it off` : ''}</p></div>`;
+      const row = h('div', 'menu menu-row');
+      const cancel = h('button', 'btn', 'Cancel'); cancel.addEventListener('click', () => this.app.cancelCapture());
+      row.append(cancel);
+      if (now !== undefined && xs.length > 1) {
+        const off = h('button', 'btn', 'Take it off');
+        off.addEventListener('click', () => { takeOff = true; this.app.cancelCapture(); });
+        row.append(off);
+      }
+      box.firstElementChild!.append(row);
+      el.append(box);
+      let takeOff = false;
+      const done = (r: CaptureResult) => {
+        box.remove();
+        if ('cancel' in r && !takeOff) return;
+        const res = 'set' in r ? assign(s.bindings, p.dev, a, p.slot, r.set) : unassign(s.bindings, p.dev, a, p.slot);
+        if (res.ok && res.bindings !== s.bindings) { s.bindings = res.bindings; this.app.applySettings(); this.app.persist(); }
+        else if (!res.ok && res.note) this.app.cue('locked');
+        this.controls(onBack, i, res.note || (res.ok ? `${name}: ${(s.bindings[p.dev][a] as (string | number)[]).map(x => bindName(p.dev, x)).join(', ')}` : ''), !res.ok);
+      };
+      this.app.captureBinding(p.dev, done);
+    };
+
+    this.app.menu.show({ el, items, focus, onBack: back, prompts: ['change', 'slot', 'back'], onFocus: i => { focused = i; mark(); } });
+    mark();
+  }
+
+  /**
+   * Settings › Accessibility: text size, reduce flashing, colour-blind signals, and the other settings that make the
+   * game easier to take in (some are also in Settings). Every change applies at once.
+   */
+  accessibility(onBack: () => void, focus = 0) {
+    const s = this.app.save.settings;
+    if (!this.app.save.tips.includes('flash')) { this.app.save.tips.push('flash'); this.app.persist(); } // the title's warning has done its job
+    const el = h('div', 'screen solid'); el.append(h('h2', '', 'ACCESSIBILITY'));
+    const redraw = (i: number) => { this.app.applySettings(); this.app.persist(); this.accessibility(onBack, i); };
+    const row = (label: string, val: string, step: (d: number) => void): Item => {
+      const e = h('div', 'btn set', `<span>${label}</span><span class="val"><b class="arr" data-dir="-1">◀</b><span>${val}</span><b class="arr" data-dir="1">▶</b></span>`);
+      return { el: e, onLeft: () => step(-1), onRight: () => step(1), onConfirm: () => step(1) };
+    };
+    const tog = (label: string, k: 'reduceFlashing' | 'colourSignals' | 'cameraShake' | 'steeringAssist' | 'cornerCalls', i: number) =>
+      row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; redraw(i); });
+    const ti = () => Math.max(0, TEXT_SCALES.findIndex(t => t.value === s.textScale));
+    const sp = () => Math.max(0, RACE_SPEEDS.findIndex(r => Math.abs(r.value - s.raceSpeed) < 0.01));
+    const items: Item[] = [
+      row('Text size', TEXT_SCALES[ti()].label, d => { s.textScale = TEXT_SCALES[Math.min(TEXT_SCALES.length - 1, Math.max(0, ti() + d))].value; redraw(0); }),
+      tog('Reduce flashing', 'reduceFlashing', 1),
+      tog('Colour-blind signals', 'colourSignals', 2),
+      tog('Camera shake', 'cameraShake', 3),
+      tog('Steering assist', 'steeringAssist', 4),
+      tog('Corner calls', 'cornerCalls', 5),
+      row('Race speed', RACE_SPEEDS[sp()].label, d => { s.raceSpeed = RACE_SPEEDS[Math.min(RACE_SPEEDS.length - 1, Math.max(0, sp() + d))].value; redraw(6); }),
+      button('Controls', 'Change the keys and buttons', () => this.controls(() => this.accessibility(onBack, 7))),
+      button('Back', '', onBack),
+    ];
+    const HELP = [
+      'Every text in the menus, the HUD and the cut-scene captions: Standard, Large (+15%) or Largest (+30%)',
+      'Explosions, lightning, flak, the bomb, the Veil Heart\'s pulse and the finish flash are dimmed to a third; nothing blinks faster than twice a second',
+      'Lights that mean go, closing and shut (the Ashfall crushers, the Halcyon launch, the Cinder flares) turn blue, yellow and vermilion instead of green, amber and red',
+      'Bumps, hits and blasts shake the camera',
+      'A gentle nudge away from debris you are about to clip',
+      'Pace notes for the bends ahead and a heads-up before every hazard section',
+      'Every ship, yours and the rivals\', at 80%, 90% or 100% of full speed',
+      'Put boost, brake, the ability and steering on the keys and buttons you want',
+      '',
+    ];
+    const menu = h('div', 'menu settings a11y'); items.forEach(i => menu.append(i.el));
+    const help = h('div', 'tag controls-help a11y-help');
+    el.append(help, menu); // the help under the title, where larger text can't push it off the screen
+    this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'], onFocus: i => { help.textContent = HELP[i] ?? ''; } });
   }
 
   /** before your first race (unless the campaign explainer already showed this): the controls for your device */
   howToPlay(onDone: () => void) {
-    const keys = controlsFor(this.app.menu.device);
+    const keys = controlsFor(this.app.menu.device, this.app.save.settings.bindings);
     const el = h('div', 'screen solid camp');
     const box = h('div', 'explain'); box.style.setProperty('--c', '#3ff0ff');
     box.innerHTML = `<div class="step">BEFORE YOU FLY</div><h3>HOW TO PLAY</h3>

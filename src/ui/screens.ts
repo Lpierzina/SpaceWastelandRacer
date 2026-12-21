@@ -25,6 +25,8 @@ import { campaignReach } from '../game/campaign';
 import { CampaignScreens, campaignResultHtml, type CampaignResult } from './campaignScreens';
 import { MpScreens } from './mpScreens';
 import type { MpSession } from '../net/session';
+import type { BindDevice } from '../core/bindings';
+import type { CaptureResult } from '../core/input';
 
 export interface AppApi {
   save: SaveData;
@@ -67,6 +69,9 @@ export interface AppApi {
   textEntry(input: HTMLInputElement, opts: KeyboardOpts, done: () => void): void;
   /** Swap in a whole save (an imported file, or a reset), store it and apply its settings. */
   replaceSave(save: SaveData): void;
+  /** Settings › Controls: wait for the next key ('kbd') or controller button ('pad'), see core/input.ts */
+  captureBinding(dev: BindDevice, done: (r: CaptureResult) => void): void;
+  cancelCapture(): void;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -141,6 +146,14 @@ export class Screens {
     if (this.app.platform.info.canQuit) items.push(button('Quit', '', () => this.app.platform.info.quit()));
     items.forEach(i => menu.append(i.el));
     el.append(menu);
+    // until the player has seen Settings › Accessibility or raced a few times: the flashing lights, and the way to dim them
+    const st = this.save.settings;
+    if (!st.reduceFlashing && !this.save.tips.includes('flash') && this.save.stats.races < 3) {
+      const note = button('Photosensitivity warning', 'This game has flashing lights: explosions, lightning, the finish. Select to turn on Reduce flashing (also in Settings › Accessibility)', () => {
+        st.reduceFlashing = true; this.save.tips.push('flash'); this.app.applySettings(); this.app.persist(); this.title();
+      });
+      note.el.classList.add('flash-note'); items.push(note); el.append(note.el);
+    }
     const top = h('div', 'topbar'); top.append(h('div', 'tag', `v${GAME_VERSION}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
     this.app.menu.show({ el, items, prompts: ['confirm'] });
   }
@@ -288,8 +301,9 @@ export class Screens {
         () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(15); }));
     }
     const here = items.length;
-    items.push(button('Controls', 'Every key, button and touch control', () => this.extra.controls(() => this.settings(onBack, here))));
-    items.push(button('Save data', 'Export, import or reset your progress', () => this.extra.saveData(() => this.settings(onBack, here + 1))));
+    items.push(button('Controls', 'Change the keys and buttons; every touch control', () => this.extra.controls(() => this.settings(onBack, here))));
+    items.push(button('Accessibility', 'Text size, reduce flashing, colour-blind signals', () => this.extra.accessibility(() => this.settings(onBack, here + 1))));
+    items.push(button('Save data', 'Export, import or reset your progress', () => this.extra.saveData(() => this.settings(onBack, here + 2))));
     items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');
     el.append(box, h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike`));

@@ -6,6 +6,7 @@ import { box, glowSprite, type SetPiece } from './ashfall';
 import { STAR_DIR } from './sky';
 import { buildCapital, familyMaterials } from './capitalRegistry';
 import { hullTop, namedRand } from './capitalScene';
+import { comfort, blink as blinkRate, signal } from './comfort';
 
 /*
  * Set pieces for Cinder Crown Forge (Track 07): the titan Cinder Crown, towed into the corona of Lyra B and still
@@ -242,7 +243,7 @@ export function crownRings(track: Track, sec: Section, doors: Door[], mats: Cind
         for (const b of r.leaves) { const a = b.userData.a as number, out = r.open * (r.d.hub - 2); b.position.set(Math.cos(a) * out, Math.sin(a) * out, 0); b.visible = r.open < 0.97; }
         const col = st.on ? 0xff3020 : st.charge > 0 ? (Math.sin(time * 26) > 0 ? 0xffb020 : 0x3a1a00) : 0x60ff90;
         for (const l of r.lights) l.material.color.setHex(col);
-        for (const l of r.edge) l.material.opacity = Math.sin(time * 8) > 0 ? 1 : 0.45;
+        for (const l of r.edge) l.material.opacity = Math.sin(time * blinkRate(8)) > 0 ? 1 : 0.45;
       }
     },
   };
@@ -297,12 +298,12 @@ export function flareAlley(track: Track, sec: Section, flare: Flare, plates: Cov
     group: g,
     update: time => {
       const st = Track.pulseState(flare.pulse, time), len = flare.s1 - flare.s0, band = FLARE.band;
-      const blink = st.charge > 0 ? (Math.sin(time * (8 + st.charge * 30)) > 0 ? 1 : 0.2) : st.on ? 1 : 0.35;
-      for (const l of warn) { l.material.color.setHex(st.on ? 0xff3020 : st.charge > 0 ? 0xffb020 : FORGE); l.material.opacity = blink; }
+      const blink = st.charge > 0 ? (Math.sin(time * blinkRate(8 + st.charge * 30)) > 0 ? 1 : 0.2) : st.on ? 1 : 0.35;
+      for (const l of warn) { l.material.color.setHex(st.on ? signal('stop', 0xff3020) : st.charge > 0 ? signal('warn', 0xffb020) : FORGE); l.material.opacity = blink; }
       (edges.material as THREE.PointsMaterial).opacity = st.on ? 1 : 0.5 + st.charge * 0.5;
       if (!st.on) { waveMat.opacity = 0; coreMat.opacity = 0; for (const s of shafts) s.material.opacity = 0; return; }
       const f = flare.s0 + (len + band) * (st.u / flare.pulse.on);
-      waveMat.opacity = 0.16; coreMat.opacity = 0.5;
+      waveMat.opacity = 0.16; coreMat.opacity = comfort.calm ? 0.3 : 0.5;
       for (let i = 0; i < N; i++) {
         const s = Math.max(flare.s0, Math.min(flare.s1, f - (i + 0.5) / N * band));
         track.toWorld(track.wrap(s), 0, 0, _p); frameQuat(track, track.wrap(s), _q);
@@ -313,7 +314,7 @@ export function flareAlley(track: Track, sec: Section, flare: Flare, plates: Cov
       track.toWorld(track.wrap(fs), 0, 0, front.position); frameQuat(track, track.wrap(fs), front.quaternion);
       shafts.forEach((sp, i) => {
         const s = Math.max(flare.s0, Math.min(flare.s1, f - i / shafts.length * band));
-        track.toWorld(track.wrap(s), ca * (R * 0.6), sa * (R * 0.6), sp.position); sp.material.opacity = 0.55;
+        track.toWorld(track.wrap(s), ca * (R * 0.6), sa * (R * 0.6), sp.position); sp.material.opacity = 0.55 * comfort.flash;
       });
     },
   };
@@ -379,7 +380,7 @@ export function moltenHeart(track: Track, sec: Section, pours: Beam[], mats: Cin
     group: g,
     update: time => {
       for (const p of fx) {
-        const st = Track.pulseState(p.b.pulse, time), fl = 0.85 + 0.15 * Math.sin(time * 50 + p.b.id);
+        const st = Track.pulseState(p.b.pulse, time), fl = comfort.calm ? 0.9 : 0.85 + 0.15 * Math.sin(time * 50 + p.b.id);
         (p.core.material as THREE.MeshBasicMaterial).opacity = st.on ? 0.95 * fl : 0;
         (p.halo.material as THREE.MeshBasicMaterial).opacity = st.on ? 0.32 : 0;
         p.drip.material.opacity = st.on ? 0 : st.charge; p.drip.scale.setScalar(30 + st.charge * 60);

@@ -10,6 +10,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
+import { blink, signal } from './comfort';
 
 /**
  * Circuit 09's opener, "The Launch", in about 46 seconds. The yard over its ocean world; an assembly line of warships
@@ -271,7 +272,7 @@ export class HalcyonCutscene implements CutscenePlayer {
     for (const f of this.flames) { f.material.opacity = burn; f.scale.setScalar(200 + burn * 700); }
     if (warn && !this.lit.has('ign')) { this.lit.add('ign'); this.onClang?.(0.6); this.onBlast?.(0.3, false); }
     if (t > L.lift && !this.lit.has('lift')) { this.lit.add('lift'); this.onBlast?.(0.7, true); }
-    const flash = Math.sin(t * 14) > 0, col = !warn ? WORK : shut ? WARN : flash ? WARN : 0x401008;
+    const flash = Math.sin(t * blink(14)) > 0, col = !warn ? signal('go', WORK) : shut ? signal('stop', WARN) : flash ? signal('warn', WARN) : 0x401008;
     for (const b of this.belly) b.material.color.setHex(t > L.lift ? 0xe8f4ff : col);
     for (const c of this.clamps) { const s = Math.sign(c.position.x); c.position.x = s * (st.half + 9); c.scale.y = st.belly + 220; c.position.y = (st.belly - 220) / 2; }
     this.clampLights.forEach(l => { l.position.x = Math.sign(l.position.x) * (st.half - 1); l.position.y = st.belly - 8; l.material.color.setHex(col); });
@@ -282,7 +283,7 @@ export class HalcyonCutscene implements CutscenePlayer {
     this.gate.forEach((sp, j) => {
       let d = j / m * per, px: number, py: number;
       if (d < 2 * h) { px = -h + d; py = top - 3; } else if ((d -= 2 * h) < top - bot) { px = h; py = top - d; } else if ((d -= top - bot) < 2 * h) { px = h - d; py = bot; } else { d -= 2 * h; px = -h; py = bot + d; }
-      sp.position.x = px; sp.position.y = py; sp.material.color.setHex(live ? GO : WARN); sp.material.opacity = live ? 0.95 : flash ? 0.9 : 0.2;
+      sp.position.x = px; sp.position.y = py; sp.material.color.setHex(live ? signal('go', GO) : signal('stop', WARN)); sp.material.opacity = live ? 0.95 : flash ? 0.9 : 0.2;
     });
     if (st.c > 0.98 && !this.lit.has('shut')) { this.lit.add('shut'); this.onClang?.(1); this.blasts.flash(V(0, 0, CHECK_Z - 100), 0xffe0c0, 300, 0.3); }
     if (t > L.lift && this.rand() < dt * 40) this.sparks.emit(_v.set((this.rand() - 0.5) * 300, st.belly + this.rand() * 40, SHIP_Z + (this.rand() - 0.5) * SHIP_LEN * 0.8), 40, ARCC, t, 0.5);

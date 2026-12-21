@@ -93,7 +93,7 @@ export const launch = () => chromium.launch({ args: ARGS });
 
 /**
  * A page on the game at `port`, `w` x `h`, at `quality`, past the title screen's loading; `video` adds the virtual
- * clock. The how-to-play card is marked as seen so races start straight away.
+ * clock. The how-to-play card and the title's flashing-lights warning are marked as seen.
  */
 export async function open(browser, port, w, h, { quality = 'high', video = false, sound = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
@@ -107,7 +107,7 @@ export async function open(browser, port, w, h, { quality = 'high', video = fals
     const s = app.save.settings; s.quality = q;
     // the real output is never heard: a video's sound is rendered offline from the calls (see replay.mjs)
     if (sound) { s.master = 0.8; s.music = 0.6; s.sfx = 0.8; } else s.master = 0;
-    if (!app.save.tips.includes('howto')) app.save.tips.push('howto');
+    for (const t of ['howto', 'flash']) if (!app.save.tips.includes(t)) app.save.tips.push(t);
     app.applySettings(); app.persist();
   }, [quality, sound]);
   return page;

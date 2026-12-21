@@ -96,7 +96,7 @@ export class CampaignScreens {
   /** After the cut-scene: four quick cards on how wreck racing and the campaign work. */
   explainer(onDone: () => void, step = 0) {
     const dev = this.app.menu.device;
-    const keys = controlsFor(dev);
+    const keys = controlsFor(dev, this.app.save.settings.bindings);
     const cards: { title: string; color: string; html: string }[] = [
       { title: 'WRECK RACING', color: '#ff6fd0', html: '<p>The fleets call wreck racers <b>wasters</b>. Wear it.</p><p>Every race is three laps through a battlefield. Fly through the gates, keep clear of debris that glows orange in your path, and cross the <b>checkered gate</b> first.</p><p>Amber and red <b>chevrons</b> mark the bends, and the call on your HUD says which way and how far. On the final lap a FINISH bar at the top counts down the distance to the line.</p>' },
       { title: 'CONTROLS', color: '#3ff0ff', html: `<p>Boost burns the bar and refills slowly. Gates and boost pads top it up.</p><div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` },

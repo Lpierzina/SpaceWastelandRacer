@@ -3,6 +3,7 @@ import type { Particles } from './battle';
 import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
 import type { ShipKind } from '../data/racers';
+import { comfort } from './comfort';
 
 /**
  * Pieces shared by the openers of circuits 1-3 (render/graveyardCutscene.ts, titansCutscene.ts, jadeheartCutscene.ts):
@@ -61,7 +62,7 @@ export function gates(scene: THREE.Scene, glow: THREE.Texture, zs: number[], rad
 }
 export function updateGates(gs: Gate[], t: number) {
   for (const g of gs) {
-    const u = t - g.at, on = u >= 0 ? 1 : 0, flash = u >= 0 ? Math.max(0, 1 - u / 0.5) : 0;
+    const u = t - g.at, on = u >= 0 ? 1 : 0, flash = u >= 0 ? Math.max(0, 1 - u / 0.5) * comfort.flash : 0;
     g.mat.opacity = 0.15 + on * 0.6 + flash * 0.4;
     for (const b of g.beacons) { b.material.opacity = 0.1 + on * 0.8; b.scale.setScalar(18 + flash * 40); }
   }

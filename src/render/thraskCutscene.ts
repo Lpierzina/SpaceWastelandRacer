@@ -10,6 +10,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
+import { comfort } from './comfort';
 
 /**
  * Circuit 06's opener, "Heavy Iron", in about 42 seconds: Grokk's world and where it sat in the war. Thrask Minor
@@ -325,7 +326,7 @@ export class ThraskCutscene implements CutscenePlayer {
       if (!f.sp.visible) continue;
       if (u < 0.05 && !f.sp.userData.boomed) { f.sp.userData.boomed = true; this.onBlast?.(0.08, false); }
       const p = (u % 2.6), o = p < 0.6 ? 1 - p / 0.6 : 0;
-      f.sp.material.opacity = o; f.sp.scale.setScalar(f.size * (0.5 + p));
+      f.sp.material.opacity = o * comfort.flash; f.sp.scale.setScalar(f.size * (0.5 + p));
     }
   }
 
@@ -376,7 +377,7 @@ export class ThraskCutscene implements CutscenePlayer {
     for (const g of this.gates) {
       g.g.visible = show;
       if (!show) continue;
-      if (!g.lit && t >= g.at) { g.lit = true; g.mat.color.setHex(CLAN); g.flash.material.opacity = 1; }
+      if (!g.lit && t >= g.at) { g.lit = true; g.mat.color.setHex(CLAN); g.flash.material.opacity = comfort.flash; }
       g.flash.material.opacity = Math.max(0, g.flash.material.opacity - dt * 2.5);
       for (const b of g.beacons) b.material.opacity = g.lit ? (Math.sin(t * 6 + g.at * 3) > -0.2 ? 1 : 0.4) : 0;
     }

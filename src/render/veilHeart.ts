@@ -11,6 +11,7 @@ import { fitOutside } from './clearance';
 import { brokenHalf } from './capitalScene';
 import { fragmentGeometry, STRIPES } from './fragments';
 import { rng } from '../core/rng';
+import { comfort } from './comfort';
 
 /**
  * The Veil Heart: the centre of the battlefield at Lyra's Veil, where the first shot was fired. A violet core pulses at
@@ -211,7 +212,7 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
       const beat = 0.5 + 0.5 * Math.sin(t * (2 + hs.charge * 10));
       // on the final lap the Heart brightens steadily until it wakes
       const rise = finalAt < 0 ? 0 : Math.min(1, (t - finalAt) / 16);
-      const k = 0.55 + rise * 0.45 + hs.charge * 0.35 * beat + state.burst * 0.6 + state.flood * 0.4;
+      const k = 0.55 + rise * 0.45 + hs.charge * 0.35 * beat + state.burst * 0.6 * comfort.flash + state.flood * 0.4;
       core.scale.setScalar(0.92 + hs.charge * 0.12 * beat + state.burst * 0.2);
       shells.forEach((m, i) => { m.scale.setScalar(1 + 0.08 * Math.sin(t * 0.7 + i) + state.burst * (0.3 + i * 0.2)); (m.material as THREE.MeshBasicMaterial).opacity = (0.12 - i * 0.03) * (0.7 + k); m.rotation.y = t * (0.05 + i * 0.03); });
       halo.material.opacity = Math.min(0.8, 0.3 + k * 0.42); halo.scale.setScalar(1250 + k * 700 + state.great * 2600);

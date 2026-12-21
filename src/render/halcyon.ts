@@ -8,6 +8,7 @@ import { sector } from './cinder';
 import { YARD_DIR } from './sky';
 import { buildCapital, familyMaterials, type CapitalMaterials } from './capitalRegistry';
 import type { Quality } from '../core/save';
+import { blink, signal } from './comfort';
 
 /*
  * Set pieces for Halcyon Yards (Track 09): the orbital shipyard that built the war's warships and is still building
@@ -335,7 +336,7 @@ export function weldingStorm(track: Track, sec: Section, welds: WeldArm[], mats:
         a.head.rotation.z = Track.weldAim(a.w, time) - Math.PI / 2;
         const st = Track.pulseState(a.w.pulse, time), arm = st.charge > 0;
         a.core.visible = a.halo.visible = a.sparks.visible = st.on;
-        a.guide.visible = arm && !st.on; if (arm) (a.guide.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.5 * st.charge * (Math.sin(time * 40) > 0 ? 1 : 0.4);
+        a.guide.visible = arm && !st.on; if (arm) (a.guide.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.5 * st.charge * (Math.sin(time * blink(40)) > 0 ? 1 : 0.4);
         a.tip.visible = st.on || arm; a.tip.scale.setScalar(st.on ? 30 + Math.sin(time * 50) * 6 : 10 + st.charge * 14);
         if (st.on) {
           const p = a.sparks.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -498,9 +499,9 @@ export function launchCorridor(track: Track, l: Launch, mats: HalcyonMaterials, 
     update: time => {
       const st = Track.launchState(l, time);
       // the lights' colour by stage
-      if (st.stage === 'open') sc.set(WORK);
-      else if (st.stage === 'closing') sc.set(Math.sin(time * 14) > 0 ? WARN : 0x401008);
-      else if (st.stage === 'shut') sc.set(WARN);
+      if (st.stage === 'open') sc.set(signal('go', WORK));
+      else if (st.stage === 'closing') sc.set(Math.sin(time * blink(14)) > 0 ? signal('warn', WARN) : 0x401008);
+      else if (st.stage === 'shut') sc.set(signal('stop', WARN));
       else sc.set(0xe8f4ff);
       mats.signal.color.copy(sc);
       let kc = 0, kb = 0;
@@ -532,11 +533,11 @@ export function launchCorridor(track: Track, l: Launch, mats: HalcyonMaterials, 
       for (const a of arms) a.pivot.rotation.z = -a.side * Math.PI / 2 * e;
       // the checkpoint frame: green while it can still be beaten
       const live = st.stage !== 'lift' && st.ceil >= LAUNCH.beat, h = halfAt(l.s1, st), top = Math.min(yb, R * 1.3), bot = -R * 0.9, m = frameLights.length;
-      const per = (2 * h + 2 * (top - bot)), col = live ? GO : WARN;
+      const per = (2 * h + 2 * (top - bot)), col = live ? signal('go', GO) : signal('stop', WARN);
       frameLights.forEach((sp, j) => {
         let d = j / m * per, px: number, py: number;
         if (d < 2 * h) { px = -h + d; py = top - 3; } else if ((d -= 2 * h) < top - bot) { px = h; py = top - d; } else if ((d -= top - bot) < 2 * h) { px = h - d; py = bot; } else { d -= 2 * h; px = -h; py = bot + d; }
-        sp.position.set(px, py, 0); sp.material.color.set(col); sp.material.opacity = live ? 0.95 : (Math.sin(time * 14) > 0 ? 0.9 : 0.2);
+        sp.position.set(px, py, 0); sp.material.color.set(col); sp.material.opacity = live ? 0.95 : (Math.sin(time * blink(14)) > 0 ? 0.9 : 0.2);
       });
     },
   };

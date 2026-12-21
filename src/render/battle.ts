@@ -6,6 +6,7 @@ import { rng } from '../core/rng';
 import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { PLANET_DIR } from './sky';
 import { disposeTree } from './dispose';
+import { comfort } from './comfort';
 
 /**
  * Jadeheart Siege: a space battle that keeps going while you race. Purely visual: two fleets of capital ships
@@ -128,7 +129,7 @@ export class Blasts {
       const b = this.live[i]; b.age += dt; const k = b.age / b.life;
       if (k >= 1) { b.sp.visible = false; this.free.push(b.sp); this.live.splice(i, 1); continue; }
       b.sp.scale.setScalar(b.size * (0.5 + k * b.grow));
-      b.sp.material.opacity = b.flash ? 1 - k : (1 - k) * (1 - k) * 1.2;
+      b.sp.material.opacity = b.flash ? (1 - k) * comfort.flash : (1 - k) * (1 - k) * 1.2;
     }
   }
 }

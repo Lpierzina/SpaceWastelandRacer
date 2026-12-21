@@ -167,9 +167,16 @@ Basic Info. Optional, but Valve recommends it. What the game has today, to match
 - **Every word is on screen**: the story has no speech, and the cut-scenes can be skipped and replayed.
 - **Pause** at any time in single player (online races don't stop).
 - **Input:** playable with a controller alone, or with a keyboard alone (the mouse is optional).
-- **Text** is at least 12 px at the Deck's size and up.
+- **Remapping:** every race control can be put on other keys (keyboard) and other buttons (controller), in
+  Settings › Controls.
+- **Text size:** Standard, Large (+15%) or Largest (+30%), for the menus, the HUD and the captions. Text is at least
+  12 px at the Deck's size and up even at Standard.
+- **Colour-blind option:** Colour-blind signals swaps the go / closing / shut lights for blue, yellow and vermilion,
+  and the minimap marks the rivals with their place, not only their colour.
+- **Reduce flashing** dims every flash and slows every blink to twice a second at most, and the title screen points to
+  it with a photosensitivity warning until it is used.
 
-Not in the game, so answer no: remapping controls, text size or colour-blind options, and a screen reader.
+Not in the game, so answer no: a screen reader (the menus are not read aloud).
 
 ## Content Survey
 
