@@ -278,6 +278,15 @@ Veil Heart) and Track 7 (Cinder Crown) on Low and on High, and note the graphics
 card that holds 60 fps on Low at 1280×800 is the minimum; one that holds 60 fps on High at 1920×1080 is the
 recommendation. The Steam Deck check in the README's "Still to do" gives one more data point.
 
+Measured so far:
+
+| Date | Graphics | Build, track, preset | Frame rate | Notes |
+|---|---|---|---|---|
+| 21 Dec 2026 | NVIDIA GeForce RTX 5070 Ti Laptop GPU (Windows laptop) | Desktop demo 1.17.0, Track 01 in a race, High | 240 fps (4.2 ms), as F3 shows it | Probably capped by the screen's refresh rate; the NVIDIA overlay showed the GPU at about 30 % load, so there is headroom. The first run of the demo landed on the laptop's built-in chip (NVIDIA GPU idle). The build that asks for the faster chip fixed that. |
+
+A high-end card says nothing about the minimum. Still needed: the laptop's built-in chip (start the game with
+`SPACEWASTERS_LOW_POWER_GPU=1`), and Tracks 07 and 10, which need a full-game build.
+
 ## Sources
 
 The rules above come from these pages (Valve's own Steamworks pages are listed where the search results quoted them):
