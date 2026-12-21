@@ -9,6 +9,7 @@ import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
 import { halcyonCourier, type CourierModel } from './courier';
 import type { CutscenePlayer } from './cutscene';
+import { comfort, blink, signal } from './comfort';
 
 /**
  * Circuit 04's opener, "Ring Nine", in about 36 seconds: Mining Ring 9 turning in the ash; wreck salvage riding an
@@ -324,7 +325,7 @@ export class BeltCutscene implements CutscenePlayer {
     this.updateGates(t, dt);
     this.lightning.forEach(l => {
       if (t > l.next) { l.t = 0.16; l.next = t + 0.6 + rand() * 2.2; }
-      l.t = Math.max(0, l.t - dt); l.sp.material.opacity = l.t > 0 ? (rand() < 0.7 ? 0.9 : 0.3) * (l.t / 0.16) : 0;
+      l.t = Math.max(0, l.t - dt); l.sp.material.opacity = l.t > 0 ? (comfort.calm ? 0.9 : rand() < 0.7 ? 0.9 : 0.3) * (l.t / 0.16) * comfort.flash : 0;
     });
     this.blasts.update(dt);
     this.fire.update(t, viewH); this.smoke.update(t, viewH); this.trails.update(t, viewH);
@@ -345,10 +346,10 @@ export class BeltCutscene implements CutscenePlayer {
     const gap = 6 + 52 * open;
     this.jaws[0].position.z = LINE_Z + gap; this.jaws[1].position.z = LINE_Z - gap;
     const shut = open === 0;
-    const col = shut ? 0xff3020 : u >= 0 && u < 0.35 ? (Math.sin(t * 30) > 0 ? 0xffb020 : 0x402000) : 0x40ff80;
+    const col = shut ? signal('stop', 0xff3020) : u >= 0 && u < 0.35 ? (Math.sin(t * blink(30)) > 0 ? signal('warn', 0xffb020) : 0x402000) : signal('go', 0x40ff80);
     for (const l of this.crushLights) l.material.color.setHex(col);
     if (shut && !this.shut) {
-      this.crushFlash.material.opacity = 1;
+      this.crushFlash.material.opacity = comfort.flash;
       for (let i = 0; i < 18; i++) this.fire.emit(_v.set(CRUSH_X - 50 + (this.rand() - 0.5) * 20, LINE_Y + 8 + (this.rand() - 0.5) * 40, LINE_Z + (this.rand() - 0.5) * 60), 6 + this.rand() * 10, SPARK, t, 0.4 + this.rand() * 0.4);
       for (let i = 0; i < 6; i++) this.smoke.emit(_v.set(CRUSH_X - 70 - this.rand() * 40, LINE_Y + 10 + this.rand() * 40, LINE_Z + (this.rand() - 0.5) * 80), 40 + this.rand() * 30, SMOKE, t, 2 + this.rand());
       if (t >= SHOT.line && t < SHOT.cores) { this.shake = Math.min(0.5, this.shake + 0.25); this.onClang?.(0.9); }
@@ -421,7 +422,7 @@ export class BeltCutscene implements CutscenePlayer {
     for (const g of this.gates) {
       g.flash.parent!.visible = show;
       if (!show) continue;
-      if (!g.lit && t >= g.at) { g.lit = true; g.mat.color.setHex(0xff9a3a); g.flash.material.opacity = 1; }
+      if (!g.lit && t >= g.at) { g.lit = true; g.mat.color.setHex(0xff9a3a); g.flash.material.opacity = comfort.flash; }
       g.flash.material.opacity = Math.max(0, g.flash.material.opacity - dt * 2.5);
       for (const b of g.beacons) b.material.opacity = g.lit ? (Math.sin(t * 6 + g.at * 3) > -0.2 ? 1 : 0.4) : 0;
     }

@@ -12,7 +12,9 @@ import { racerById } from './data/racers';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
 import { PART_MARKS, type PartCategory } from './data/parts';
 import { deserialize, serialize, type SaveData } from './core/save';
-import { Input, type NavAction } from './core/input';
+import { Input, type CaptureResult, type NavAction } from './core/input';
+import type { BindDevice } from './core/bindings';
+import { setComfort } from './render/comfort';
 import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { leaderboardNames, presenceFor, standingText, toMs, type PresenceState } from './platform/steamText';
@@ -246,6 +248,11 @@ class App implements AppApi {
     this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake, finishCam: s.raceIntro });
     this.platform.info.setFullscreen(s.fullscreen);
     this.input.tilt.sensitivity = s.tiltSensitivity;
+    this.input.bindings = s.bindings; this.hud.setBindings(s.bindings);
+    // Accessibility: flashes and signal colours for the renderers, the flash and flicker CSS, and the text size
+    setComfort(s.reduceFlashing, s.colourSignals);
+    document.body.classList.toggle('calm', s.reduceFlashing);
+    document.documentElement.style.setProperty('--ts', String(s.textScale)); this.hud.textScale = s.textScale;
     this.hud.calls = s.cornerCalls;
     this.updateTiltMode();
   }
@@ -270,6 +277,8 @@ class App implements AppApi {
       return ok;
     });
   }
+  captureBinding(dev: BindDevice, done: (r: CaptureResult) => void) { this.input.capture(dev, done); }
+  cancelCapture() { this.input.cancelCapture(); }
   showTouchOptions() { return this.input.lastDevice === 'touch' || this.input.tilt.available; }
   setTouchSteer(mode: 'tilt' | 'stick', done: () => void) {
     const s = this.save.settings;

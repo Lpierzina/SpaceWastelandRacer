@@ -20,6 +20,7 @@ import { assemblyCanyon, constructionTunnel, engineRow, gantryGauntlet, halcyonM
 import { battleLine, firstShotStraight, heartOrbit, pulseCorridor, veilBattlefield, veilMaterials, veilState, wreckLine, type VeilMaterials, type VeilState } from './veilHeart';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry, rockGeometry } from './fragments';
+import { comfort, flicker } from './comfort';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
@@ -887,7 +888,7 @@ export class World {
     this.ghost.frustumCulled = false; this.ghost.visible = false; this.group.add(this.ghost);
   }
 
-  flashGate(index: number, missed: boolean, time: number) { this.lastGateFlash.set(index, time); this.gateMats[index].color.setHex(missed ? 0xff3040 : 0xffffff); }
+  flashGate(index: number, missed: boolean, time: number) { this.lastGateFlash.set(index, time); this.gateMats[index].color.setHex(comfort.calm ? (missed ? 0xc05060 : 0x9ff4ff) : missed ? 0xff3040 : 0xffffff); }
 
   update(time: number, race: Race | null, player: Ship | null, foundBoxes: string[]) {
     const tr = this.track;
@@ -931,7 +932,7 @@ export class World {
     }
     for (const f of this.flashers) {
       const u = ((time + f.phase) % f.period) / f.dur;
-      f.sp.material.opacity = u < 1 ? f.peak * (1 - u) * (Math.sin(u * 30) > -0.3 ? 1 : 0.3) : 0;
+      f.sp.material.opacity = u < 1 ? f.peak * comfort.flash * (1 - u) * flicker(u) : 0;
       f.sp.scale.setScalar(f.size * (0.7 + Math.min(1, u) * 0.5));
     }
     this.updateFinish(time, race, player);
@@ -963,7 +964,7 @@ export class World {
     const done = !!player?.finished;
     // crossing the line (start, each lap, the finish): flash the curtain
     if (player) {
-      if (Number.isFinite(f.lastProgress) && Math.floor(f.lastProgress / L) !== Math.floor(player.progress / L)) f.flash = 1;
+      if (Number.isFinite(f.lastProgress) && Math.floor(f.lastProgress / L) !== Math.floor(player.progress / L)) f.flash = comfort.flash;
       f.lastProgress = player.progress;
     } else f.lastProgress = NaN;
     f.flash = Math.max(0, f.flash - dt * 1.4);

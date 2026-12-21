@@ -3,6 +3,7 @@ import type { Difficulty } from '../game/difficulty';
 import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
+import { defaultBindings, sanitizeBindings, type Bindings } from './bindings';
 
 export const SAVE_VERSION = 8;
 
@@ -26,7 +27,18 @@ export interface Settings {
   difficulty: Difficulty;
   /** the short camera intro before a race: over the grid, round your ship, your pilot's card (skippable) */
   raceIntro: boolean;
+  /** the race controls' keys and buttons (Settings › Controls) */
+  bindings: Bindings;
+  /** dims and slows every flash: explosions, lightning, the Veil Heart's pulse, the finish (Settings › Accessibility) */
+  reduceFlashing: boolean;
+  /** signals told apart by colour alone also differ in a colour-blind-safe way: blue / yellow / vermilion, not green / amber / red */
+  colourSignals: boolean;
+  /** every text in the menus and the HUD, scaled: 1, 1.15 or 1.3 */
+  textScale: number;
 }
+
+/** the text sizes, smallest first */
+export const TEXT_SCALES = [{ value: 1, label: 'STANDARD' }, { value: 1.15, label: 'LARGE' }, { value: 1.3, label: 'LARGEST' }] as const;
 
 /** the race speed settings, slowest first */
 export const RACE_SPEEDS = [{ value: 0.8, label: 'RELAXED' }, { value: 0.9, label: 'STANDARD' }, { value: 1, label: 'FULL' }] as const;
@@ -90,6 +102,7 @@ export const defaultSettings = (): Settings => ({
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
   raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true,
+  bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1,
 });
 
 export const defaultSave = (): SaveData => ({
@@ -206,6 +219,11 @@ export function migrate(raw: unknown): SaveData {
   out.settings.vibration = out.settings.vibration !== false;
   out.settings.raceIntro = out.settings.raceIntro !== false;
   if (!['easy', 'normal', 'hard'].includes(out.settings.difficulty)) out.settings.difficulty = 'normal';
+  // saves from before the accessibility options get the defaults; anything broken in them does too
+  out.settings.bindings = sanitizeBindings(out.settings.bindings);
+  out.settings.reduceFlashing = out.settings.reduceFlashing === true;
+  out.settings.colourSignals = out.settings.colourSignals === true;
+  if (!TEXT_SCALES.some(x => x.value === out.settings.textScale)) out.settings.textScale = 1;
   return out;
 }
 

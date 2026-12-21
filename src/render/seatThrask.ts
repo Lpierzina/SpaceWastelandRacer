@@ -10,6 +10,7 @@ import type { CutscenePlayer } from './cutscene';
 import { GROKK, TUVAK, animateCharacter, animateFace, character, crewLook } from './characters';
 import { speechSpans, talking } from '../data/speech';
 import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
+import { comfort } from './comfort';
 
 /**
  * Four Seats, the Thrask Hegemony's: "Flag of Parley". The minute the war began, from the bridge of the Unbroken Oath.
@@ -168,7 +169,7 @@ export class ThraskSeat implements CutscenePlayer {
     if (t > T.fire && t < T.tender && rand() < dt * 22) {
       const from = this.wingPos[Math.floor(rand() * this.wingPos.length)].clone();
       const to = V((rand() - 0.5) * 90, -14 + (rand() - 0.5) * 30, -70 - rand() * 60);
-      this.in.fire(from, to, 2400, 80, 3, 1, () => { this.blasts.boom(to, 12); this.flashL.intensity = 40; this.shake = Math.max(this.shake, 0.35); this.onBlast?.(0.4, false); });
+      this.in.fire(from, to, 2400, 80, 3, 1, () => { this.blasts.boom(to, 12); this.flashL.intensity = 40 * comfort.flash; this.shake = Math.max(this.shake, 0.35); this.onBlast?.(0.4, false); });
     }
     if (t > T.fire + 0.3 && t < T.tender && rand() < dt * 16) {
       const from = V((rand() - 0.5) * 120, -24 - rand() * 8, -30), to = COAL[Math.floor(rand() * 3)].clone().add(_s.set((rand() - 0.5) * 900, (rand() - 0.5) * 200, 0));

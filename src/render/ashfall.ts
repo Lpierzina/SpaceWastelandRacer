@@ -3,6 +3,7 @@ import { fitOutside } from './clearance';
 import { Track, type Belt, type Crusher, type Section } from '../game/track';
 import { frameQuat } from './titans';
 import { bannerTexture, hazardTexture, windowTexture } from './textures';
+import { comfort, blink, signal } from './comfort';
 
 /*
  * Set pieces for the Ashfall Belt (Track 04) and its circuit cut-scene: the Ore Line's conveyor gallery, the
@@ -194,12 +195,12 @@ export function crusherGates(track: Track, crushers: Crusher[], mats: BeltMateri
       const reach = R + 12;
       f.a.position.y = c.c + c.gap + (reach - c.c - c.gap) * open;
       f.b.position.y = c.c - c.gap + (-reach - c.c + c.gap) * open;
-      const col = st.on ? 0xff3020 : st.charge > 0 ? (Math.sin(time * 30) > 0 ? 0xffb020 : 0x402000) : 0x40ff80;
+      const col = st.on ? signal('stop', 0xff3020) : st.charge > 0 ? (Math.sin(time * blink(30)) > 0 ? signal('warn', 0xffb020) : 0x402000) : signal('go', 0x40ff80);
       for (const l of f.lights) { l.material.color.setHex(col); l.scale.setScalar(st.on ? 44 : 34); }
       if (st.on && !f.shut) { f.flashT = 1; out.onSlam?.(c); }
       f.shut = st.on;
       f.flashT = Math.max(0, f.flashT - dt * 3.5);
-      f.flash.material.opacity = f.flashT; f.flash.scale.setScalar(140 + (1 - f.flashT) * 120);
+      f.flash.material.opacity = f.flashT * comfort.flash; f.flash.scale.setScalar(140 + (1 - f.flashT) * 120);
     }
   };
   return out;

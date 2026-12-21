@@ -10,6 +10,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
+import { blink } from './comfort';
 
 /**
  * Circuit 08's opener, "The First Volley", in about 46 seconds: who shot first, shown. The graveyard today, then twelve
@@ -341,7 +342,7 @@ export class ChoirCutscene implements CutscenePlayer {
       const lp = this.lockLine.geometry.attributes.position as THREE.BufferAttribute, e = gun.eye.position;
       _a.copy(to).sub(e).multiplyScalar(1.6).add(e);
       lp.setXYZ(0, e.x, e.y, e.z); lp.setXYZ(1, _a.x, _a.y, _a.z); lp.needsUpdate = true;
-      (this.lockLine.material as THREE.LineBasicMaterial).opacity = locked ? (Math.sin(t * 40) > 0 ? 1 : 0.3) : 0.6;
+      (this.lockLine.material as THREE.LineBasicMaterial).opacity = locked ? (Math.sin(t * blink(40)) > 0 ? 1 : 0.3) : 0.6;
       gun.eye.scale.setScalar(locked ? 30 : 24); gun.eye.material.opacity = 1;
     }
     if (show && u > LOCK.fire && !this.downed) {

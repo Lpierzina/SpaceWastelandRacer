@@ -33,6 +33,7 @@ import { disposeTree } from './dispose';
 
 export { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH, type Caption } from '../data/cutsceneScript';
 import { CUTSCENE_LENGTH } from '../data/cutsceneScript';
+import { comfort } from './comfort';
 
 const T_VOLLEY = 8.8, T_HIT = 16.3, T_EJECT = 17.0, T_BREAK = 22.2;
 
@@ -579,7 +580,7 @@ export class Cutscene implements CutscenePlayer {
     if (k < 0 || !N.core.visible) return;
     if (k > 4) { for (const o of [N.core, N.bubble, N.ring, N.wave]) o.visible = false; N.light.intensity = 0; return; }
     const fade = (x: number) => Math.max(0, Math.min(1, x));
-    N.core.scale.setScalar(520 * fade(k / 0.12) + 120); N.core.material.opacity = Math.pow(fade(1 - k / 0.4), 1.5); // a hard flash, gone fast: no lingering white disc
+    N.core.scale.setScalar(520 * fade(k / 0.12) + 120); N.core.material.opacity = Math.pow(fade(1 - k / 0.4), 1.5) * comfort.flash; // a hard flash, gone fast: no lingering white disc
     const rb = 60 + 700 * (1 - Math.exp(-k * 2.4));
     N.bubble.scale.setScalar(2.4 * rb);
     // a flat glow at the centre would be half hidden by the hull it is tearing through: bring the glows out toward the

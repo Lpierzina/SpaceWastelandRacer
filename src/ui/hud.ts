@@ -3,6 +3,7 @@ import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
 import { h } from './menu';
+import { buttonName, keyName, type Bindings } from '../core/bindings';
 import { Vector3 } from 'three';
 
 /** HUD distances: world units to metres (matches the speed readout) */
@@ -40,12 +41,14 @@ export class Hud {
   private boost = h('i'); private hull = h('i'); private shield = h('div', 'perkline'); private perk = h('div', 'perkline');
   private map = h('canvas', 'map'); private mapCtx = this.map.getContext('2d')!;
   private mapFontW = -1; private mapMinText = 0;
+  /** Settings › Accessibility › Text size (the CSS gets it as --ts) */
+  textScale = 1;
   /** a font size for the minimap's 260-wide canvas that shows at least the screen's smallest text size (--min-text in
-   *  styles.css: 12 px from a Steam Deck's screen up), however small the map is drawn */
+   *  styles.css: 12 px from a Steam Deck's screen up, times the text size), however small the map is drawn */
   private mapFont(base: number) {
     const w = this.map.clientWidth;
-    if (w !== this.mapFontW) { this.mapFontW = w; this.mapMinText = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--min-text')) || 0; }
-    return w > 0 ? Math.max(base, Math.ceil(this.mapMinText * 260 / w)) : base;
+    if (w !== this.mapFontW) { this.mapFontW = w; this.mapMinText = matchMedia('(min-width: 900px) and (min-height: 560px)').matches ? 12 : 0; }
+    return w > 0 ? Math.max(Math.round(base * this.textScale), Math.ceil(this.mapMinText * this.textScale * 260 / w)) : base;
   }
   private center = h('div', 'center'); private section = h('div', 'section'); private warn = h('div', 'warn'); private vig = h('div', 'vignette');
   private toasts = h('div', 'toasts');
@@ -64,6 +67,9 @@ export class Hud {
   /** online races pay nothing: the credits line shows ONLINE instead */
   online = false;
   private boostMeter!: HTMLElement; private emptyTimer = 0;
+  /** the keys and buttons named on the boost meter and the ability line (setBindings) */
+  private boostKeys = h('em', 'bk k-key', 'SHIFT · L-CLICK'); private boostPad = h('em', 'bk k-pad', 'A · RT');
+  private abilityKeys = '<span class="k-key">E</span><span class="k-pad">Y</span>';
   /** big centre banner (lap n, final lap, finish), the final-lap distance-to-finish bar, the checkered finish flash */
   private banner = h('div', 'banner'); private bannerTimer = 0;
   private finishBar = h('div', 'finishbar'); private finishDist = h('b'); private finishEta = h('i'); private finishFill = h('i', 'fill');
@@ -86,7 +92,8 @@ export class Hud {
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
-    this.boostMeter = meter('BOOST<em class="bk k-key">SHIFT · L-CLICK</em><em class="bk k-pad">A · RT</em>', this.boost, '#3ff0ff');
+    this.boostMeter = meter('BOOST', this.boost, '#3ff0ff');
+    this.boostMeter.firstElementChild!.append(this.boostKeys, this.boostPad);
     br.append(this.ability, this.boostMeter, meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     this.wind.append(this.windArr, this.windLabel);
@@ -175,7 +182,7 @@ export class Hud {
         // closer rivals get bigger, clearer tags; far-off ones shrink and fade so they don't crowd the view ahead
         const k = Math.max(0.68, Math.min(1.15, 1.15 - dist / 700 * 0.47));
         m.el.className = `mk on${sh.jammed > 0 ? ' jam' : ''}`;
-        const key = `${W}x${H}`;
+        const key = `${W}x${H}x${this.textScale}`;
         if (this.tagFor !== key || !this.tagH) { this.tagH = m.el.offsetHeight; this.tagFor = key; }
         // a tag hangs above its anchor y and scales about its bottom: it covers (y - k*h, y]. Stack overlapping ones upward.
         const h = this.tagH;
@@ -439,8 +446,18 @@ export class Hud {
     this.finishBar.classList.toggle('close', toGo < 700);
   }
 
+  /** name the player's own keys and buttons on the boost meter and the ability line (Settings › Controls) */
+  setBindings(b: Bindings) {
+    const kb = b.kbd.boost.map(keyName), pb = b.pad.boost.map(buttonName);
+    const shift = kb.includes('Left Shift') && kb.includes('Right Shift') ? 'SHIFT' : kb[0].toUpperCase();
+    this.boostKeys.textContent = `${shift} · L-CLICK`;
+    this.boostPad.textContent = (pb.length > 2 ? [pb[0], pb[pb.length - 1]] : pb).join(' · ');
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    this.abilityKeys = `<span class="k-key">${esc(keyName(b.kbd.ability[0]))}</span><span class="k-pad">${esc(buttonName(b.pad.ability[0]))}</span>`;
+  }
+
   private updateAbility(p: Ship) {
-    const r = p.racer, keys = '<span class="k-key">E</span><span class="k-pad">Y</span>';
+    const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
     else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : 'ACTIVE'; cls = 'active'; }
@@ -502,7 +519,8 @@ export class Hud {
       tr.pointAt(sh.progress, p); const [a, b] = this.mp(p.x, p.z);
       c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 7 : 5, 0, 7); c.fill();
       c.strokeStyle = sh === player ? '#fff' : 'rgba(0,0,0,.7)'; c.lineWidth = 2; c.stroke();
-      if (sh !== player) { c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(sh.racer.nick[0], a + 8, b); c.fillText(sh.racer.nick[0], a + 8, b); }
+      // each rival's place, as on its tag and in the standings: a racer's colour is never the only way to tell them apart
+      if (sh !== player) { const n = String(race.placeOf(sh)); c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(n, a + 8, b); c.fillText(n, a + 8, b); }
     }
   }
 }

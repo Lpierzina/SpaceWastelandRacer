@@ -1,5 +1,6 @@
 import type { Controls } from '../game/race';
 import { TiltSteer } from './tilt';
+import { PAD, defaultBindings, reservedButton, setKeyLayout, type BindDevice, type Bindings } from './bindings';
 
 export type Device = 'kbd' | 'pad' | 'touch';
 
@@ -11,9 +12,10 @@ const KEY_NAV: Record<string, NavAction> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   Enter: 'confirm', Space: 'confirm', Escape: 'back', Backspace: 'back', F3: 'debug',
 };
-// Standard gamepad mapping indices
-const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.18;
+
+/** what a rebinding wait (Settings › Controls) ended with: a key or button, take this one off, or never mind */
+export type CaptureResult = { set: string | number } | { clear: true } | { cancel: true };
 
 /** Keyboard + Gamepad API. Produces race controls and UI navigation events; tracks the last used device for button prompts. */
 export class Input {
@@ -30,6 +32,10 @@ export class Input {
   inRace = false;
   private mouseBoost = false; private mousePerk = false;
   readonly tilt = new TiltSteer();
+  /** the race controls' keys and buttons (from Settings; menus keep their own fixed keys) */
+  bindings: Bindings = defaultBindings();
+  /** waiting for the next key or button to put on an action: nothing else reacts until it comes */
+  private waiting: { dev: BindDevice; done: (r: CaptureResult) => void } | null = null;
   lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
   onDeviceChange: ((d: Device) => void) | null = null;
 
@@ -41,7 +47,17 @@ export class Input {
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) { if (!el.dataset.osk) this.setDevice('kbd'); return; }
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       this.setDevice('kbd');
-      if (!e.repeat) { const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause'); if (e.code === 'KeyE') this.perkTap = true; }
+      if (this.waiting) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (e.code === 'Escape') this.endWait({ cancel: true });
+        else if (this.waiting.dev === 'kbd') this.endWait(e.code === 'Backspace' || e.code === 'Delete' ? { clear: true } : { set: e.code });
+        return;
+      }
+      if (!e.repeat) {
+        const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause');
+        if (this.bindings.kbd.ability.includes(e.code)) this.perkTap = true;
+      }
       this.keys.add(e.code);
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
@@ -58,7 +74,20 @@ export class Input {
     // pointer events tell mouse and touch apart (touch screens also fire emulated mouse events)
     addEventListener('pointermove', e => { if (e.pointerType === 'mouse') this.setDevice('kbd'); });
     addEventListener('pointerdown', e => this.setDevice(e.pointerType === 'mouse' ? 'kbd' : 'touch'), { capture: true });
+    // key names as this keyboard prints them (Chromium, so the desktop build too); elsewhere they read as on a US keyboard
+    type LayoutApi = { getLayoutMap?: () => Promise<{ get(code: string): string | undefined }> };
+    (navigator as Navigator & { keyboard?: LayoutApi }).keyboard?.getLayoutMap?.().then(setKeyLayout, () => { /* not allowed here */ });
   }
+
+  /**
+   * Wait for the next key (dev 'kbd') or controller button ('pad') and hand it to `done`: Esc or Start cancels,
+   * Backspace, Delete or View asks to take the current one off. Menus and steering ignore everything until then.
+   */
+  capture(dev: BindDevice, done: (r: CaptureResult) => void) { this.waiting = { dev, done }; }
+  /** stop waiting (the Cancel chip, or the screen closing) */
+  cancelCapture() { if (this.waiting) this.endWait({ cancel: true }); }
+  get capturing() { return this.waiting !== null; }
+  private endWait(r: CaptureResult) { const w = this.waiting; this.waiting = null; w?.done(r); }
 
   /**
    * Rumble: the connected controller's dual-rumble motors (strong = low motor, weak = high, 0..1), or a short buzz on a
@@ -86,6 +115,14 @@ export class Input {
     const b = p.buttons.map(x => x.pressed);
     const pressed = (i: number) => b[i] && !this.prevButtons[i];
     if (b.some(Boolean) || p.axes.some(a => Math.abs(a) > 0.5)) this.setDevice('pad');
+    if (this.waiting) {
+      // only a fresh press counts, so the A that opened the wait is not taken as the answer
+      const i = b.findIndex((x, k) => x && !this.prevButtons[k]);
+      if (i === PAD.START) this.endWait({ cancel: true });
+      else if (i >= 0 && this.waiting.dev === 'pad') this.endWait(i === PAD.BACK ? { clear: true } : reservedButton(i) ? { cancel: true } : { set: i });
+      this.prevButtons = b; this.stickHeld = null;
+      return;
+    }
     if (pressed(PAD.A)) this.emit('confirm');
     if (pressed(PAD.B)) this.emit('back');
     if (pressed(PAD.START)) this.emit('pause');
@@ -101,22 +138,29 @@ export class Input {
   }
 
   raceControls(invertY: boolean, out: Controls): Controls {
-    const k = this.keys;
-    let sx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    let sy = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    let brake = k.has('Space') ? 1 : 0;
-    let boost = k.has('ShiftLeft') || k.has('ShiftRight') || (this.inRace && this.mouseBoost);
-    let perk = k.has('KeyE') || (this.inRace && this.mousePerk);
+    const k = this.keys, kb = this.bindings.kbd, pb = this.bindings.pad;
+    const key = (codes: string[]) => codes.some(c => k.has(c));
+    let sx = (key(kb.right) ? 1 : 0) - (key(kb.left) ? 1 : 0);
+    let sy = (key(kb.up) ? 1 : 0) - (key(kb.down) ? 1 : 0);
+    let brake = key(kb.brake) ? 1 : 0;
+    let boost = key(kb.boost) || (this.inRace && this.mouseBoost);
+    let perk = key(kb.ability) || (this.inRace && this.mousePerk);
     const p = this.pad;
-    if (p) {
+    if (p && !this.waiting) {
       const dz = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
+      const bt = (i: number) => p.buttons[i]?.value ?? 0;
+      const any = (is: number[]) => is.some(i => bt(i) > 0.5);
+      const most = (is: number[]) => is.reduce((m, i) => Math.max(m, bt(i)), 0);
+      // buttons on the steering actions (the D-pad, by default), then the left stick wherever it's pushed
+      const dx = (any(pb.right) ? 1 : 0) - (any(pb.left) ? 1 : 0), dy = (any(pb.up) ? 1 : 0) - (any(pb.down) ? 1 : 0);
+      if (dx) sx = dx;
+      if (dy) sy = dy;
       const ax = dz(p.axes[0] ?? 0), ay = dz(p.axes[1] ?? 0);
       if (ax) sx = ax;
       if (ay) sy = -ay;
-      const bt = (i: number) => p.buttons[i]?.value ?? 0;
-      brake = Math.max(brake, bt(PAD.LT), bt(PAD.B));
-      boost = boost || bt(PAD.A) > 0.5 || bt(PAD.RB) > 0.5 || bt(PAD.RT) > 0.5;
-      perk = perk || bt(PAD.Y) > 0.5 || bt(PAD.LB) > 0.5;
+      brake = Math.max(brake, most(pb.brake)); // analogue on a trigger
+      boost = boost || any(pb.boost);
+      perk = perk || any(pb.ability);
     }
     const t = this.touch;
     if (t.sx || t.sy) { sx = t.sx; sy = t.sy; } // thumb stick, when touched, always wins

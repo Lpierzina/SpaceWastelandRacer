@@ -5,6 +5,7 @@ import type { Race, Ship } from '../game/race';
 import { frameQuat } from './titans';
 import { windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
+import { blink } from './comfort';
 
 /*
  * Set pieces for the Silent Choir (Track 08): the 7th Fleet's fire-control wing, left to drift where it died. Forty
@@ -241,9 +242,9 @@ export function hollowCathedral(track: Track, sec: Section, columns: Barrel[], a
     update: time => {
       for (const a of fx) {
         const st = Track.pulseState(a.b.pulse, time);
-        (a.core.material as THREE.MeshBasicMaterial).opacity = st.on ? (Math.sin(time * 70 + a.b.id) > -0.5 ? 1 : 0.4) : 0;
+        (a.core.material as THREE.MeshBasicMaterial).opacity = st.on ? (Math.sin(time * blink(70) + a.b.id) > -0.5 ? 1 : 0.4) : 0;
         (a.halo.material as THREE.MeshBasicMaterial).opacity = st.on ? 0.4 : 0;
-        for (const e of a.ends) { e.material.opacity = st.on ? 1 : st.charge > 0 ? st.charge * (Math.sin(time * 50) > 0 ? 1 : 0.3) : 0.15; e.scale.setScalar(st.on ? 70 : 30 + st.charge * 40); }
+        for (const e of a.ends) { e.material.opacity = st.on ? 1 : st.charge > 0 ? st.charge * (Math.sin(time * blink(50)) > 0 ? 1 : 0.3) : 0.15; e.scale.setScalar(st.on ? 70 : 30 + st.charge * 40); }
         if (st.on) { // jitter the bolt so it crackles
           const pos = a.core.geometry.attributes.position as THREE.BufferAttribute, arr = pos.array as Float32Array;
           for (let i = 0; i < arr.length; i += 3) { const y = a.base[i + 1], j = Math.sin(y * 9 + time * 60) * 1.5 + Math.sin(y * 23 - time * 41) * 0.9; arr[i] = a.base[i] + j; arr[i + 2] = a.base[i + 2] + j * 0.6; }
@@ -299,7 +300,7 @@ export function choirRings(track: Track, ch: ChoirChannel, mats: ChoirMaterials,
       }
       for (const r of rings) {
         const near = st.on ? Math.max(0, 1 - Math.abs(r.s - front - CHOIR.band / 2) / 140) : 0;
-        const warn = st.charge > 0 && ch.s1 - r.s < 400 ? st.charge * (Math.sin(time * 30) > 0 ? 1 : 0.3) : 0;
+        const warn = st.charge > 0 && ch.s1 - r.s < 400 ? st.charge * (Math.sin(time * blink(30)) > 0 ? 1 : 0.3) : 0;
         const k = Math.max(near, warn);
         (r.hoop.material as THREE.MeshBasicMaterial).opacity = 0.45 + k * 0.55;
         (r.hoop.material as THREE.MeshBasicMaterial).color.setHex(k > 0.2 ? 0xffffff : SONG);
@@ -336,7 +337,7 @@ export function commandNode(track: Track, sec: Section, guns: LockGun[], mats: C
       if (!pulse) return;
       const st = Track.pulseState(pulse, time);
       eye.material.opacity = st.on ? 1 : 0.2 + st.charge * 0.7; eye.scale.setScalar(st.on ? 420 : 200 + st.charge * 160);
-      (threads.material as THREE.LineBasicMaterial).opacity = st.on ? 0.9 : st.charge > 0 ? st.charge * (Math.sin(time * 24) > 0 ? 0.8 : 0.3) : 0;
+      (threads.material as THREE.LineBasicMaterial).opacity = st.on ? 0.9 : st.charge > 0 ? st.charge * (Math.sin(time * blink(24)) > 0 ? 0.8 : 0.3) : 0;
     },
   };
 }
@@ -380,14 +381,14 @@ export function gunBattery(track: Track, list: LockGun[], mats: ChoirMaterials, 
         _q.setFromUnitVectors(Z, _p.set(-Math.cos(aim), -Math.sin(aim), 0)); fx.turret.quaternion.copy(_q);
         fx.mount.rotation.z = aim - Math.PI / 2; // the beam group's +Y along the aim
         const len = 2 * R + 60, live = !!race && !!L && race.gunLive(gun), hunting = !!L?.target && !jammed;
-        const lineOp = jammed ? 0 : live ? 0 : L?.locked ? (Math.sin(time * 40) > 0 ? 0.9 : 0.25) : hunting && st.charge > 0 ? 0.35 + st.charge * 0.4 : hunting ? 0.12 : 0;
+        const lineOp = jammed ? 0 : live ? 0 : L?.locked ? (Math.sin(time * blink(40)) > 0 ? 0.9 : 0.25) : hunting && st.charge > 0 ? 0.35 + st.charge * 0.4 : hunting ? 0.12 : 0;
         (fx.line.material as THREE.MeshBasicMaterial).opacity = lineOp;
         fx.line.scale.set(L?.locked ? 0.9 : 0.45, len, L?.locked ? 0.9 : 0.45);
         (fx.core.material as THREE.MeshBasicMaterial).opacity = live ? 0.95 : 0; fx.core.scale.set(LOCK.width * 0.6, len, LOCK.width * 0.6);
         (fx.halo.material as THREE.MeshBasicMaterial).opacity = live ? 0.35 : 0; fx.halo.scale.set(LOCK.width * 1.8, len, LOCK.width * 1.8);
         fx.eye.material.color.setHex(jammed ? ARC : L?.locked || live ? LOCKED : EYE);
         fx.eye.material.opacity = jammed ? 0.3 : live ? 1 : 0.4 + st.charge * 0.6; fx.eye.scale.setScalar(live ? 40 : 18 + st.charge * 18);
-        fx.spark.material.opacity = jammed ? (Math.sin(time * 33 + gun.id) > 0.3 ? 0.9 : 0.1) : 0;
+        fx.spark.material.opacity = jammed ? (Math.sin(time * blink(33) + gun.id) > 0.3 ? 0.9 : 0.1) : 0;
       }
     },
   };

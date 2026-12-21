@@ -66,7 +66,7 @@ Throttle is always on. Ships auto-accelerate, and you fly them: the stick turns 
 | Pause | Esc | Start |
 | Menus | Arrows + Enter / Esc, or mouse | D-pad/stick + A / B |
 
-Every control is also listed in the game: **Settings › Controls**, with the column for the device you're using highlighted. Before your first Quick Race a **How to play** card shows the controls for your device (campaign pilots get the same in the campaign's explainer cards).
+Every control is also listed in the game: **Settings › Controls**, with the column for the device you're using highlighted. The keys and buttons above are the defaults: they can all be changed there (see [Changing the keys and buttons](#changing-the-keys-and-buttons)). Before your first Quick Race a **How to play** card shows the controls for your device (campaign pilots get the same in the campaign's explainer cards).
 
 On-screen button prompts switch to whichever device you used last. Controllers **rumble** on hits, scrapes, bumps, wall contact and near misses (and phones vibrate); turn it off with **Vibration** in Settings. The boost meter shows its keys.
 
@@ -105,6 +105,30 @@ How it adapts to the screen:
 - On a phone or tablet's first launch, graphics start on **Low**.
 
 Checked in emulated iPhone 13 (portrait and landscape), iPhone SE (portrait) and iPad (portrait and landscape) at 1280×800. Tilt was tested with simulated orientation events, and the tilt maths has unit tests (`test/tilt.test.ts`).
+
+### Changing the keys and buttons
+
+**Settings › Controls** has a row for each action (Turn left, Turn right, Climb, Dive, Brake, Boost, Ability) with its keys and its controller buttons. The column for the device you used last is the one you change.
+
+- Pick a row, pick one of its keys (← → moves between them, or click it), press **Enter** or **A**, then press the new key or button. **+** adds another, up to three for each action.
+- While it waits: **Esc** or **Start** cancels, **Backspace**, **Delete** or **View** (or **Take it off**) removes that key.
+- A key that already belongs to another action moves over to this one. If it was that action's only key, the two swap, so no action is ever left without one. The last key of an action can't be taken off.
+- Esc, Tab, the F-keys and the Windows key, and Start, View and the Guide button stay as they are, for pausing and the menus. The menus keep their own keys (arrows, Enter, Esc; D-pad or stick, A, B). The mouse buttons and the touch controls don't change.
+- **Reset keys** and **Reset buttons** put the defaults back.
+- Key names follow your keyboard layout where the browser reports it (Chromium browsers such as Chrome and Edge); elsewhere a key is named by its place on a US keyboard.
+
+The boost meter, the How to play card and the campaign's explainer cards show your own keys. The bindings are kept in the save and in Steam Cloud. The rules are tested in `test/bindings.test.ts`.
+
+### Accessibility
+
+**Settings › Accessibility** gathers what makes the game easier to take in. Every change shows at once.
+
+- **Text size:** Standard, Large (+15%) or Largest (+30%), for every text in the menus, the HUD and the cut-scene captions. Checked at Largest on 20 screens at 1280×800 (menus, campaign, results, the race HUD, a cut-scene caption) and on the busiest at 1920×1080: no text is cut off. A few screens that fitted now scroll (the championship map, Choose Your People), the button prompts stay clear of them, and the hangar's ship preview shrinks a little so its notes fit.
+- **Reduce flashing:** explosions, lightning, flak, the bomb, the Veil Heart's pulse, the gate and finish flashes and the cut-scenes' full-screen flashes are dimmed to about a third and no longer flicker, and no light blinks faster than twice a second (warning lights, a crusher closing, the EMP's static). Until it is turned on or the Accessibility page has been opened, the title screen shows a **Photosensitivity warning** for the first three races; selecting it turns Reduce flashing on.
+- **Colour-blind signals:** lights whose meaning is in their colour alone (go, closing, shut: the Ashfall crushers, the Halcyon launch lights and checkpoint, the Cinder Crown's flare warnings) turn blue, yellow and vermilion instead of green, amber and red. These stay apart with every common colour-vision deficiency. The rivals on the minimap are labelled with their place, so they no longer depend on colour either.
+- **Camera shake**, **Steering assist**, **Corner calls** and **Race speed** are here as well as in Settings, and **Controls** opens the page above.
+
+The comfort settings are tested in `test/accessibility.test.ts`.
 
 ## The game
 
@@ -419,13 +443,13 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.15.0:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.16.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 17 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for every circuit, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits. The whole story is told by your people's mentor, with a debrief in the mentor's own place after each of circuits 1 to 9.
 - A visual overhaul in seven phases (see `docs/VISUAL_OVERHAUL.md`): the warships of the Battle of Lyra's Veil, alive in the opening and the story scenes and wrecked on the tracks, and the battle lines of the Jadeheart Siege come from one capital-ship registry (Coalition, Thrask, Choir and Ashfall Belt families, each intact, battle-damaged or a twelve-year-old wreck), so the wrecks you race through are the ships that fought (Track 07's burning titan is the Cinder Crown herself, and the warships fitting out at Halcyon Yards are registry hulls too); Nyla's escape pod and the Thrask torpedo that broke the Dauntless are rebuilt to match. The characters share one rig and one animation path (breathing, weight shifts, heads that turn toward what they look at, hands that move with the words, each in their own manner), Vex and K-7 have articulated machine hands, and the cast's costumes, faces and the supporting crews are refined, with Nyla's helmet carried, worn or left behind as a scene asks. The racing ships are rebuilt on the same hitboxes and handling: engine bells blued by their heat, armour and patch plates, pipes, the Hauler's ram plow and cab, the Drone's circuits and sensor eye, flank art with each people's mark and a hull number of its own on every rival, control surfaces that answer the stick, a hull that shakes with its engines, manoeuvring-thruster puffs, and damage that shows on the hull and goes again when it is mended. The opening battle is rebuilt shot by shot (the nebula in depth, the interceptor wing in its flights, the Dauntless's flag bridge blown off in the first minute, the torpedo, and a cut to the same wreck today with the salvage racers diving for it). The mentors are in rooms of their own (Vex's salvage workshop, Nyla's flight deck, Grokk's engineering bay, K-7's control assembly), the circuits' debris and background wrecks are pieces of the ships that fought, and the Veil Heart's dead fleets lie broken round it. The last phase tested every system again against the build from before the overhaul (the same seeded races give the same results, old saves load, old and new builds race each other online) and measured both: the battle scenes build up to five times faster than they did after Phase 6 (all the story scenes together in 5.4 s, not 9.1 s), damaged hulls render faster close up, the circuits draw fewer debris triangles, ships share their painted textures (up to 21 MB less texture memory in a race), and one Escape press now skips one scene, not two. Under a software renderer the races run within 3 % of the pre-overhaul build overall; the numbers and their limits are in the doc.
 - Pilots, ships and story characters built in 3D, with live previews in the menus, a pre-race intro, engines, banking and damage of each hull's own, Circuit 10 championship liveries, and faces that blink and talk in the story scenes.
 - Garage with persistent upgrades, 52 accomplishments (43 on the tracks, 9 career), results and prizes.
-- Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, race intros, vibration, touch steering, a Controls page, and Save data (export to a file, import, reset progress).
+- Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, race intros, vibration, touch steering, Controls (change any key or button), Accessibility (text size, reduce flashing, colour-blind signals), and Save data (export to a file, import, reset progress).
 - A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
 - Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam). Ready for the Deck: 12 px text at its size and up, pad prompts, a pause on sleep, and a keyboard for typing with a controller (Steam's, or the game's own). Store and library art and screenshots, all rendered from the game.

@@ -16,7 +16,7 @@ export interface Screen {
   onFocus?: (i: number) => void;
   prompts?: PromptAction[];
 }
-export type PromptAction = 'confirm' | 'back' | 'adjust' | 'buy' | 'select';
+export type PromptAction = 'confirm' | 'back' | 'adjust' | 'buy' | 'select' | 'change' | 'slot';
 
 const LABELS: Record<PromptAction, { kbd: string; pad: [string, string]; text: string; touch: string }> = {
   confirm: { kbd: 'Enter', pad: ['A', 'a'], text: 'Select', touch: '' },
@@ -24,8 +24,10 @@ const LABELS: Record<PromptAction, { kbd: string; pad: [string, string]; text: s
   buy: { kbd: 'Enter', pad: ['A', 'a'], text: 'Buy', touch: 'Tap a part twice to buy' },
   back: { kbd: 'Esc', pad: ['B', 'b'], text: 'Back', touch: '‹ Back' },
   adjust: { kbd: '← →', pad: ['◀ ▶', ''], text: 'Adjust', touch: 'Tap ◀ ▶ to adjust' },
+  change: { kbd: 'Enter', pad: ['A', 'a'], text: 'Change', touch: 'Tap a key or button to change it' },
+  slot: { kbd: '← →', pad: ['◀ ▶', ''], text: 'Pick one', touch: '' },
 };
-const PROMPT_NAV: Partial<Record<PromptAction, NavAction>> = { confirm: 'confirm', select: 'confirm', buy: 'confirm', back: 'back' };
+const PROMPT_NAV: Partial<Record<PromptAction, NavAction>> = { confirm: 'confirm', select: 'confirm', buy: 'confirm', change: 'confirm', back: 'back' };
 
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e;
@@ -76,6 +78,11 @@ export class MenuHost {
     s.focus = (i + s.items.length) % s.items.length;
     s.items[s.focus].el.classList.add('focus');
     s.items[s.focus].el.scrollIntoView?.({ block: 'nearest' });
+    // a panel beside the items can run past the last one (larger text): on the last item show the end of the screen,
+    // on the first its top, so a controller can reach everything there is to read
+    if (!s.horizontal && s.items.length > 1 && (s.focus === 0 || s.focus === s.items.length - 1)) {
+      s.el.scrollTo?.({ top: s.focus ? s.el.scrollHeight : 0 });
+    }
     if (!silent) this.audio.ui();
     s.onFocus?.(s.focus);
   }
