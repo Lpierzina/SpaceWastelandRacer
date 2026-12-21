@@ -17,14 +17,15 @@ These need you, not a draft:
 1. **Price, and the free browser version: decided.** $9.99, with 20% off ($7.99) for the first two weeks. The
    game is free to play at `spacewastelandracer.shadw.app` and shares its online rooms with the desktop build; on
    launch day that site becomes the free demo: campaign circuits 1 and 2, Quick Race on their two tracks, and online
-   races on all ten tracks. The same cut can ship as a Steam demo for Next Fest. [`PRICING.md`](PRICING.md) has the
+   races on all ten tracks. [`PRICING.md`](PRICING.md) has the
    study behind it, and the README's [free demo](../README.md#the-free-demo) section how to build and switch it.
 2. **The AI disclosure: decided.** You chose to disclose openly. The text to paste is under
    [Content Survey](#content-survey).
-3. **The release date.** The Coming Soon page has to be live for at least two weeks before release. Ask for the store
-   review at least 7 business days before you want the page up. Once the page is live and the date is less than
-   14 days away, the date can't be changed without contacting Valve. Until you pick a date, "Coming soon" collects
-   wishlists.
+3. **The release date: as soon as Steam allows** (late January to 16 February 2027, no Next Fest). The Coming Soon
+   page has to be live for at least two weeks before release. Ask for the store review at least 7 business days
+   before you want the page up. Once the page is live and the date is less than 14 days away, the date can't be
+   changed without contacting Valve. Until you pick a date, "Coming soon" collects wishlists.
+   [`LAUNCH.md`](LAUNCH.md) puts every step in order.
 4. **The developer and publisher name.** The drafts use your name, as in the credits. A studio name works too.
 5. **Graphics cards in the system requirements.** The memory and disk figures below are measured; which graphics
    cards run the game well isn't. That needs a run on real PCs (see

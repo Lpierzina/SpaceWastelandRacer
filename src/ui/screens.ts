@@ -145,6 +145,9 @@ export class Screens {
       button('Credits', '', () => this.extra.credits(() => this.title())),
     ];
     if (DEMO) items.splice(1, 0, button('Full game', `What the full game adds${STEAM_URL ? ' · wishlist it on Steam' : ' · coming to Steam'}`, () => this.extra.fullGame(() => this.title(1))));
+    // the full browser version, once the store page is up: wishlists, and fair warning that this site becomes the demo
+    else if (STEAM_URL && this.app.platform.info.kind === 'web') items.splice(3, 0, button('Wishlist on Steam',
+      'Coming to Steam. At launch this browser version becomes a free demo: Settings › Save data exports your progress', () => { window.open(STEAM_URL, '_blank', 'noopener'); }));
     if (this.app.platform.info.canQuit) items.push(button('Quit', '', () => this.app.platform.info.quit()));
     items.forEach(i => menu.append(i.el));
     el.append(menu);

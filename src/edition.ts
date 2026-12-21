@@ -15,8 +15,13 @@ export const DEMO_CIRCUITS = 2;
 /** Quick Race tracks in the demo: those of circuits 1 and 2 (test/edition.test.ts keeps the two in step) */
 export const DEMO_TRACKS: readonly string[] = ['track01', 'track02'];
 
-/** the full game's store page, once it exists (VITE_STEAM_URL at build time); until then the demo says "coming to Steam" */
-const url = String(import.meta.env.VITE_STEAM_URL ?? '');
+/**
+ * The full game's Steam store page. Set it the day the Coming Soon page goes public (VITE_STEAM_URL at build time
+ * overrides it). With it set, the browser version's title gets a "Wishlist on Steam" button and the demo's Full game
+ * screen links to it; until then the demo says "coming to Steam". See docs/LAUNCH.md.
+ */
+const STORE_PAGE = '';
+const url = String(import.meta.env.VITE_STEAM_URL || STORE_PAGE);
 export const STEAM_URL: string = /^https:\/\/[^\s"'<>]+$/.test(url) ? url : '';
 
 /** a circuit the player may race in this edition (1-based number) */
