@@ -1,3 +1,7 @@
+import { DEMO_CIRCUITS, STEAM_URL, circuitInEdition, quickRaceOpen } from '../edition';
+import { CIRCUITS, missionById, circuitById } from '../data/campaign';
+import { TRACKS } from '../data/tracks';
+import { SHIPS, shipOwner } from '../data/ships';
 import { button, h, type Item } from './menu';
 import type { AppApi } from './screens';
 import { controlRows, controlsFor } from '../data/controls';
@@ -243,6 +247,40 @@ export class ExtraScreens {
     const no = button('Cancel', '', onNo), ok = button(yes, '', onYes);
     const menu = h('div', 'menu'); menu.append(no.el, ok.el); el.append(menu);
     this.app.menu.show({ el, items: [no, ok], focus: 0, onBack: onNo, prompts: ['confirm', 'back'] });
+  }
+
+  /**
+   * The demo's "full game" screen: what the demo holds, what the full game adds (no story beyond circuit 2), how a save
+   * carries over, and the store page once there is one.
+   */
+  fullGame(onBack: () => void) {
+    const el = h('div', 'screen solid fullgame');
+    const demoTracks = TRACKS.filter(t => quickRaceOpen(t.id, true)), more = TRACKS.length - demoTracks.length;
+    const ships = SHIPS.filter(d => { const c = d.sellsAt ? circuitById(d.sellsAt) : circuitById(missionById(d.trial)?.circuit ?? ''); return !!c && !circuitInEdition(c.n, true); });
+    const list = (xs: string[]) => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join('');
+    const two = (n: number) => String(n).padStart(2, '0');
+    const box = h('div', 'panel fg-box');
+    box.innerHTML = `<div class="credits-logo">SPACE<span>WASTERS</span></div><div class="credits-sub">WRECK RACING · FREE DEMO · v${GAME_VERSION}</div>
+      <div class="fg-cols">
+        <div><div class="ct">IN THIS DEMO</div>
+          <div class="cl">Campaign circuits ${two(1)} and ${two(DEMO_CIRCUITS)}, about an hour</div>
+          <div class="cl">Quick Race on ${list(demoTracks.map(t => t.name))}</div>
+          <div class="cl">Online races on all ${TRACKS.length} tracks, in stock ships</div></div>
+        <div><div class="ct">THE FULL GAME ADDS</div>
+          <div class="cl">Circuits ${two(DEMO_CIRCUITS + 1)} to ${two(CIRCUITS.length)} of the championship, and the rest of the story, told your people's way</div>
+          <div class="cl">${more} more tracks in Quick Race</div>
+          ${ships.length ? `<div class="cl">${ships.length} more ships to earn: ${list(ships.map(d => `the ${shipOwner(d.kind).shipName}`))}</div>` : ''}
+          <div class="cl">Steam achievements and leaderboards, on Windows, Linux and Steam Deck</div></div>
+      </div>
+      <p class="confirm-text">Your progress carries over: Settings › Save data › Export save here, then Import save in the full game.</p>`;
+    const store = STEAM_URL
+      ? button('Wishlist on Steam', 'Opens the store page', () => { window.open(STEAM_URL, '_blank', 'noopener'); })
+      : button('Coming soon to Steam', 'The store page opens here once it is live', () => this.app.cue('locked'));
+    if (!STEAM_URL) store.el.classList.add('disabled');
+    const back = button('Back', '', onBack);
+    const menu = h('div', 'menu'); menu.append(store.el, back.el);
+    el.append(box, menu);
+    this.app.menu.show({ el, items: [store, back], focus: STEAM_URL ? 0 : 1, onBack, prompts: ['confirm', 'back'] });
   }
 
   /** the credits; `roll`: scroll them by on their own (after the championship ending), any button skips */

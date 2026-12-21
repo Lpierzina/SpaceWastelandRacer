@@ -1,3 +1,4 @@
+import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
 import { RACERS } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
 import { GAME_VERSION } from '../version';
@@ -121,13 +122,13 @@ export class Screens {
   readonly extra: ExtraScreens;
   readonly mp: MpScreens;
   constructor(private app: AppApi) {
-    this.campaign = new CampaignScreens(app, { title: () => this.title() });
+    this.campaign = new CampaignScreens(app, { title: () => this.title(), fullGame: onBack => this.extra.fullGame(onBack) });
     this.extra = new ExtraScreens(app);
     this.mp = new MpScreens(app, app.mp, { title: () => this.title() });
   }
   private get save() { return this.app.save; }
 
-  title() {
+  title(focus = 0) {
     this.mp.showing = null;
     const el = h('div', 'screen title');
     const brand = h('div', 'brand'); brand.append(h('h1', 'logo', 'SPACE<span>WASTERS</span>'), h('div', 'sub', '<i></i><b>WRECK RACING</b><i></i>'),
@@ -135,14 +136,15 @@ export class Screens {
     el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
-      button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
-      button('Quick Race', `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
-      button('Multiplayer', 'Race other pilots online · up to 8 a room', () => this.mp.open()),
+      button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${DEMO ? ` · the demo runs to ${DEMO_CIRCUITS}` : ''}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
+      button('Quick Race', DEMO ? `${DEMO_TRACKS.length} of ${TRACKS.length} tracks in the demo · any racer` : `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
+      button('Multiplayer', `Race other pilots online · up to 8 a room${DEMO ? ` · all ${TRACKS.length} tracks` : ''}`, () => this.mp.open()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
       button('Settings', 'Audio, graphics, controls, difficulty, save data', () => this.settings(() => this.title())),
       button('Credits', '', () => this.extra.credits(() => this.title())),
     ];
+    if (DEMO) items.splice(1, 0, button('Full game', `What the full game adds${STEAM_URL ? ' · wishlist it on Steam' : ' · coming to Steam'}`, () => this.extra.fullGame(() => this.title(1))));
     if (this.app.platform.info.canQuit) items.push(button('Quit', '', () => this.app.platform.info.quit()));
     items.forEach(i => menu.append(i.el));
     el.append(menu);
@@ -154,15 +156,17 @@ export class Screens {
       });
       note.el.classList.add('flash-note'); items.push(note); el.append(note.el);
     }
-    const top = h('div', 'topbar'); top.append(h('div', 'tag', `v${GAME_VERSION}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
-    this.app.menu.show({ el, items, prompts: ['confirm'] });
+    const top = h('div', 'topbar'); top.append(h('div', 'tag', `v${GAME_VERSION}${DEMO ? ' · FREE DEMO' : ''}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
+    if (DEMO) brand.append(h('div', 'demo-badge', 'FREE DEMO'));
+    this.app.menu.show({ el, items, focus, prompts: ['confirm'] });
   }
 
-  trackSelect() {
+  trackSelect(at?: number) {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR TRACK'));
     const wrap = h('div', 'cards tracks');
-    const items: Item[] = TRACKS.map(t => {
-      const c = h('div', 'card tcard'); c.style.setProperty('--c', THEME_COLORS[t.theme]);
+    const items: Item[] = TRACKS.map((t, ti) => {
+      const open = quickRaceOpen(t.id);
+      const c = h('div', `card tcard${open ? '' : ' full'}`); c.style.setProperty('--c', THEME_COLORS[t.theme]);
       const best = this.save.bestLaps[t.id];
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
@@ -170,12 +174,14 @@ export class Screens {
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
-        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>`;
+        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>
+        ${open ? '' : '<div class="fullflag">FULL GAME<span>Race it online in the demo</span></div>'}`;
       wrap.append(c);
+      if (!open) return { el: c, twoTap: true, onConfirm: () => this.extra.fullGame(() => this.trackSelect(ti)) };
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
     });
     el.append(wrap);
-    const focus = Math.max(0, TRACKS.findIndex(t => t.id === this.save.lastTrack));
+    const focus = at ?? Math.max(0, TRACKS.findIndex(t => t.id === this.save.lastTrack));
     this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.title(), prompts: ['select', 'back'] });
   }
 
@@ -255,7 +261,7 @@ export class Screens {
     rows.append(h('div', 'tag mhead', 'CAREER · COUNTS ON EVERY TRACK'));
     items.push(...accomplishmentsFor(CAREER).map(m => row(m)));
     for (const t of TRACKS) {
-      rows.append(h('div', 'tag mhead', `${t.label.toUpperCase()} · ${t.name.toUpperCase()}`));
+      rows.append(h('div', 'tag mhead', `${t.label.toUpperCase()} · ${t.name.toUpperCase()}${quickRaceOpen(t.id) ? '' : ' · FULL GAME'}`));
       items.push(...accomplishmentsFor(t.id).map(m => row(m)));
     }
     const back = button('Back', '', () => this.title()); items.push(back); rows.append(back.el);
