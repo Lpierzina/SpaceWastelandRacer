@@ -11,6 +11,9 @@ import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
 import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
 import { contextGpu } from './gpuName';
+import { AutoResolution, autoMax, refreshFrom, targetFps } from './autoRes';
+import { GpuTimer } from './gpuTimer';
+import { UltraAO } from './ultraAo';
 import { glowTexture } from './textures';
 import { buildShip, disposeShip, setShipDetail, lookOf, type ShipModel } from './shipMesh';
 import { World } from './world';
@@ -45,8 +48,18 @@ interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number
 /** Where a ship is on screen: CSS pixels, whether it is in front of the camera, camera-space direction and distance. */
 export interface ScreenPos { x: number; y: number; front: boolean; cx: number; cy: number; dist: number }
 
-/** finishCam: after you cross the line, the camera swings round your ship (Settings, Race intros) */
-export interface ViewOptions { quality: Quality; resolutionScale: number; cameraShake: boolean; finishCam?: boolean }
+/** finishCam: after you cross the line, the camera swings round your ship (Settings, Race intros);
+ *  autoResolution: the resolution follows the graphics card's speed (render/autoRes.ts) instead of resolutionScale */
+export interface ViewOptions {
+  quality: Quality; resolutionScale: number; autoResolution?: boolean; cameraShake: boolean; finishCam?: boolean;
+  /** battery-powered handhelds (phones, tablets, the Steam Deck): automatic resolution never goes past the screen's */
+  handheld?: boolean;
+}
+
+/** the most pixels per screen pixel each preset draws at 100 % (high-DPI screens are drawn at up to this) */
+const PIXEL_CAP: Record<Quality, number> = { low: 1.25, medium: 1.25, high: 2, ultra: 2 };
+/** what each preset is for the scenes built elsewhere (cut-scenes, mentor rooms), which know three levels */
+export const sceneDetail = (q: Quality): 'low' | 'medium' | 'high' => q === 'ultra' ? 'high' : q;
 
 /** Owns the WebGL renderer, the scene graph and the chase camera. */
 export class GameView {
@@ -56,7 +69,17 @@ export class GameView {
   private composer: EffectComposer | null = null;
   private renderPass: RenderPass | null = null;
   private bloom: UnrealBloomPass | null = null;
+  /** Ultra's ambient occlusion */
+  private ao: UltraAO | null = null;
   private glow = glowTexture();
+  // automatic resolution: the scale, the GPU's time per frame where the browser reports it, the screen's refresh rate
+  private autoRes = new AutoResolution();
+  private autoKey = '';
+  private gpuTimer: GpuTimer;
+  private gpuMs = -1; private refreshHz = 60; private refreshT = 0; private lastNow = 0;
+  private frameMs: number[] = [];
+  /** the pixel ratio at 100 % for the current preset and screen */
+  private basePr = 1;
   private env: THREE.Texture | null = null;
   /**
    * sky cube + PMREM environment per backdrop, built on first use and kept (going back to a track is quicker after
@@ -99,6 +122,8 @@ export class GameView {
   constructor(canvas: HTMLCanvasElement, opts: ViewOptions) {
     this.opts = opts; setShipDetail(opts.quality);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.quality !== 'low', powerPreference: 'high-performance' });
+    this.gpuTimer = new GpuTimer(this.renderer.getContext());
+    canvas.addEventListener('webglcontextlost', () => this.gpuTimer.lost());
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.info.autoReset = false;
     this.scene.fog = this.fog;
@@ -129,22 +154,56 @@ export class GameView {
   }
 
   applyOptions(opts: ViewOptions) {
-    this.opts = opts;
-    const dpr = Math.min(window.devicePixelRatio || 1, opts.quality === 'high' ? 2 : 1.25) * opts.resolutionScale;
-    this.renderer.setPixelRatio(dpr);
+    this.opts = opts; setShipDetail(opts.quality);
+    this.basePr = Math.min(window.devicePixelRatio || 1, PIXEL_CAP[opts.quality]);
+    this.autoRes.max = opts.handheld ? 1 : autoMax(this.basePr);
+    // a new preset (or auto just switched on) starts again from the screen's resolution
+    const key = `${opts.quality}/${!!opts.autoResolution}`;
+    if (key !== this.autoKey) { this.autoKey = key; this.autoRes.reset(1); }
+    this.renderer.setPixelRatio(this.pixelRatio());
     // free the previous post-processing chain (render targets) before building a new one
-    this.bloom?.dispose(); this.composer?.dispose();
+    this.bloom?.dispose(); this.ao?.dispose(); this.composer?.dispose(); this.ao = null;
     if (opts.quality === 'low') { this.composer = null; this.bloom = null; this.renderPass = null; }
     else {
-      this.composer = new EffectComposer(this.renderer);
+      // Ultra: 4x multisampling on the scene (with bloom on, the screen's own antialiasing never sees the geometry),
+      // then ambient occlusion
+      const ultra = opts.quality === 'ultra';
+      const samples = Math.min(4, this.renderer.capabilities.maxSamples);
+      this.composer = new EffectComposer(this.renderer, ultra ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples }) : undefined);
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.composer.addPass(this.renderPass);
+      // Ultra draws the scene itself, in two parts around the occlusion (see ultraAo.ts)
+      if (ultra) { this.renderPass.enabled = false; this.ao = new UltraAO(this.scene, this.camera, innerWidth, innerHeight); this.composer.addPass(this.ao); }
       const half = opts.quality === 'medium' ? 0.5 : 1;
       this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
     this.resize();
+  }
+
+  /** pixels drawn per screen pixel: the preset's, times the scale (automatic, or the setting) */
+  private pixelRatio() { return this.basePr * (this.opts.autoResolution ? this.autoRes.scale : this.opts.resolutionScale); }
+
+  /** Call at the start of each frame, before anything is drawn: times the frame on the GPU, and moves the resolution. */
+  frameStart(now: number) {
+    const ms = this.lastNow ? now - this.lastNow : 0; this.lastNow = now;
+    const gpu = this.gpuTimer.poll(); if (gpu !== null) this.gpuMs = gpu;
+    if (ms > 0 && ms < 250) { this.frameMs.push(ms); if (this.frameMs.length > 240) this.frameMs.shift(); }
+    if ((this.refreshT -= ms) <= 0) { this.refreshT = 2000; this.refreshHz = refreshFrom(this.frameMs); }
+    if (this.opts.autoResolution && this.autoRes.update(ms, gpu, 1000 / targetFps(this.refreshHz), this.gpuTimer.available)) {
+      this.renderer.setPixelRatio(this.pixelRatio()); this.resize();
+    }
+    this.gpuTimer.begin();
+  }
+  /** call when the frame's drawing is done */
+  frameEnd() { this.gpuTimer.end(); }
+
+  /** for F3: the resolution scale, whether it's automatic, pixels per screen pixel, the GPU's time and the target */
+  resolutionInfo() {
+    const auto = !!this.opts.autoResolution;
+    return { auto, scale: auto ? this.autoRes.scale : this.opts.resolutionScale, pixelRatio: this.renderer.getPixelRatio(),
+      gpuMs: this.gpuTimer.available && this.gpuMs >= 0 ? this.gpuMs : null, target: targetFps(this.refreshHz), refresh: this.refreshHz };
   }
 
   resize() {
@@ -166,9 +225,10 @@ export class GameView {
     if (pal.rimDir) this.rim.position.set(...pal.rimDir).normalize().multiplyScalar(1000);
     else this.rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000);
     this.fogBase.setHex(pal.fog); this.fog.color.copy(this.fogBase); this.veilCol.setHex(pal.veil); this.fogDensity = pal.fogDensity;
-    if (pal.comets && !this.comets) { this.comets = new Comets(this.glow, this.opts.quality === 'low' ? 2 : 4); this.scene.add(this.comets.group); }
+    const q = this.opts.quality;
+    if (pal.comets && !this.comets) { this.comets = new Comets(this.glow, q === 'low' ? 2 : q === 'ultra' ? 6 : 4); this.scene.add(this.comets.group); }
     if (!pal.comets && this.comets) { this.scene.remove(this.comets.group); this.comets.dispose(); this.comets = null; }
-    if (pal.dust && !this.dust) { this.dust = new GoldDust(this.glow, this.opts.quality === 'low' ? 350 : 700, pal.dustColor); this.scene.add(this.dust.points); }
+    if (pal.dust && !this.dust) { this.dust = new GoldDust(this.glow, q === 'low' ? 350 : q === 'ultra' ? 1200 : 700, pal.dustColor); this.scene.add(this.dust.points); }
     else if (pal.dust && this.dust) ((this.dust.points.material as THREE.PointsMaterial).color.setHex(pal.dustColor ?? 0xffc860));
     if (!pal.dust && this.dust) { this.scene.remove(this.dust.points); this.dust.dispose(); this.dust = null; }
   }
@@ -177,7 +237,7 @@ export class GameView {
   backdrop(theme: SkyId) {
     let sk = this.skies.get(theme);
     if (sk) { this.skies.delete(theme); this.skies.set(theme, sk); return sk; }
-    const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : 1024, theme);
+    const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : this.opts.quality === 'ultra' ? 2048 : 1024, theme);
     const pm = new THREE.PMREMGenerator(this.renderer); const envRT = pm.fromCubemap(sky); pm.dispose();
     sk = { sky, env: envRT.texture, envRT }; this.skies.set(theme, sk);
     this.trimSkies();
@@ -194,7 +254,10 @@ export class GameView {
   }
   /** the shared additive glow sprite texture */
   get glowTexture() { return this.glow; }
-  get quality() { return this.opts.quality; }
+  /** the detail level for scenes built elsewhere (Ultra builds them as High; it adds its own on top when drawing) */
+  get quality() { return sceneDetail(this.opts.quality); }
+  /** the graphics preset itself */
+  get preset() { return this.opts.quality; }
   get viewHeight() { return this.renderer.domElement.height; }
 
   private plated = new WeakMap<THREE.Scene, number>();
@@ -211,11 +274,13 @@ export class GameView {
     this.renderer.info.reset();
     if (this.composer && this.renderPass) {
       this.renderPass.scene = scene; this.renderPass.camera = camera;
+      if (this.ao) { this.ao.scene = scene; this.ao.camera = camera; }
       const strength = this.bloom?.strength ?? 0;
       if (this.bloom && bloom !== undefined) this.bloom.strength = bloom;
       this.composer.render();
       if (this.bloom) this.bloom.strength = strength;
       this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
+      if (this.ao) { this.ao.scene = this.scene; this.ao.camera = this.camera; }
     } else this.renderer.render(scene, camera);
   }
 

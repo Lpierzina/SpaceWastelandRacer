@@ -140,9 +140,9 @@ export class ShipFx {
   private rate = 1;
 
   constructor(glowTex: THREE.Texture, quality: Quality) {
-    this.rate = quality === 'low' ? 0.35 : quality === 'medium' ? 0.7 : 1;
-    this.glow = new Particles(glowTex, quality === 'low' ? 500 : 1400, true, false);
-    this.smoke = new Particles(puffTexture(), quality === 'low' ? 300 : 800, false, true);
+    this.rate = quality === 'low' ? 0.35 : quality === 'medium' ? 0.7 : quality === 'ultra' ? 1.4 : 1;
+    this.glow = new Particles(glowTex, quality === 'low' ? 500 : quality === 'ultra' ? 2200 : 1400, true, false);
+    this.smoke = new Particles(puffTexture(), quality === 'low' ? 300 : quality === 'ultra' ? 1200 : 800, false, true);
     // after the flames and glows (drawn in front of them, so smoke isn't washed out by an engine's bloom)
     this.glow.points.renderOrder = 2; this.smoke.points.renderOrder = 3;
     this.group.add(this.smoke.points, this.glow.points);

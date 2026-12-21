@@ -67,7 +67,7 @@ On Steam launch day the browser version becomes a free demo (the plan, $9.99 wit
 
 Dev helpers:
 - `?laps=1` in the URL runs a short race.
-- `F3` (or the pad's **View/Back** button) toggles the debug overlay (fps, draw calls, triangles, and the graphics chip drawing the game).
+- `F3` (or the pad's **View/Back** button) toggles the debug overlay (fps, draw calls, triangles, the resolution and the graphics card's time per frame, and the graphics chip drawing the game; see [Graphics](#graphics)).
 
 ## Controls
 
@@ -145,6 +145,28 @@ The boost meter, the How to play card and the campaign's explainer cards show yo
 - **Camera shake**, **Steering assist**, **Corner calls** and **Race speed** are here as well as in Settings, and **Controls** opens the page above.
 
 The comfort settings are tested in `test/accessibility.test.ts`.
+
+### Graphics
+
+**Settings › Graphics quality** has four presets; **Settings › Resolution** sets how sharp the picture is drawn.
+
+- **Low:** no bloom or edge smoothing, fewer particles and debris, a 512-pixel sky. For older laptops and the Steam Deck (its first launch picks Low).
+- **Medium** (the default): bloom at half size, plated hull detail, more debris.
+- **High:** full-size bloom, the most debris of the first three, high-DPI screens drawn at up to twice the pixels.
+- **Ultra** (1.18.0), for fast graphics cards:
+  - 4× multisampled edges through the bloom chain (on the other presets bloom draws the scene without them);
+  - ambient occlusion: the creases of hulls, the seams between plates and the undersides of debris darken where light can't reach. The solid parts of the scene are drawn first, the occlusion is worked out from them and multiplied in, and the glows, beams, rings and particles are drawn over it afterwards, so they stay as bright as on High and cast no dark halos (`src/render/ultraAo.ts`);
+  - a 2048-pixel sky; 6,500 pieces of loose debris instead of High's 4,000 (half of each on Halcyon Yards and the Veil Heart); 1,200 motes of gold dust and 6 comets where a track has them, against 700 and 4; denser exhaust and boost trails; about 40% more surface detail on the capital ships; and the ships' fine detail kept about 60% farther from the camera.
+
+  Cut-scenes and mentor rooms are built as on High and drawn with Ultra's edges and occlusion. The price is on the
+  processor as well as the graphics card: the solid parts are drawn twice (once for the picture, once for the
+  occlusion's depth and normals), so F3's draw calls come to about 1.6 times High's and its triangles to twice
+  (1,005 calls and 694k triangles against 614 and 340k, on one frozen moment of a Track 10 race), before Ultra's
+  extra debris.
+- **Resolution: AUTO** (the default) follows the graphics card **both ways**. If a frame takes longer than the screen allows, it lowers the resolution in 5% steps, down to 50%. If the card has time to spare, it raises it above the screen's own, up to twice the pixels each way (supersampling: smoother edges and finer plating and greebles), until the card is about three-quarters busy. It aims for the screen's refresh rate, at least 60 fps and at most 144: past 144, a sharper picture is worth more than frames the eye can't use. Where the browser reports how long the graphics card takes over a frame (`EXT_disjoint_timer_query_webgl2`), it steers by that. Otherwise it goes by frame times: it tries a step, keeps it if it helped, and takes it back if not. A step down that doesn't speed the game up means the processor is the limit, so the pixels go back. A step up that makes frames late is taken back and tried again after 1 minute, then 2, 4, 8 and every 10 minutes, so a card with nothing to spare isn't made to stutter over and over. On phones, tablets and the Steam Deck it never goes past the screen's own resolution, to save battery. The controller is `src/render/autoRes.ts`, tested in `test/autoRes.test.ts`.
+- **Resolution: 50% to 100%** fixes it instead. ◀ from AUTO goes to 100%, ▶ from 100% to AUTO. Saves from before 1.18.0 get AUTO only if they had never moved the old Resolution scale off 100%.
+
+**F3** shows, under the frame rate, the resolution (`RES 140% auto  1.40x`: the scale and the pixels drawn per screen pixel), the screen's refresh rate and the frame rate AUTO aims for, and the graphics card's time per frame (`GPU time 3.2 ms`, or n/a where the browser doesn't report it), then the graphics chip.
 
 ## The game
 
@@ -398,7 +420,7 @@ docs/        concept art, the original build prompt, the campaign plan (CAMPAIGN
 Design notes:
 - **Simulation is separate from rendering.** The race runs at a fixed 120 Hz step in track-local coordinates: distance along the spline, plus lateral and vertical offsets inside the tube. Rendering interpolates between steps. The whole race (AI included) runs headless in Node, and the tests run complete 4-ship races that way.
 - **The platform layer is the only thing that knows about Steam.** Game code calls `platform.save`, `platform.achievements` and `platform.info` only.
-- **Steam Deck target:** 1280×800 at 60 fps. Quality presets (low/medium/high) scale bloom, debris count and pixel ratio. A resolution-scale slider is included.
+- **Steam Deck target:** 1280×800 at 60 fps. Quality presets (low/medium/high/ultra) scale bloom, edge smoothing, ambient occlusion, debris count and pixel ratio, and automatic resolution follows the card both ways (see [Graphics](#graphics)).
 
 ## Path to Steam
 
@@ -460,13 +482,13 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.17.0:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.18.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 30 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for every circuit, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits. The whole story is told by your people's mentor, with a debrief in the mentor's own place after each of circuits 1 to 9.
 - A visual overhaul in seven phases (see `docs/VISUAL_OVERHAUL.md`): the warships of the Battle of Lyra's Veil, alive in the opening and the story scenes and wrecked on the tracks, and the battle lines of the Jadeheart Siege come from one capital-ship registry (Coalition, Thrask, Choir and Ashfall Belt families, each intact, battle-damaged or a twelve-year-old wreck), so the wrecks you race through are the ships that fought (Track 07's burning titan is the Cinder Crown herself, and the warships fitting out at Halcyon Yards are registry hulls too); Nyla's escape pod and the Thrask torpedo that broke the Dauntless are rebuilt to match. The characters share one rig and one animation path (breathing, weight shifts, heads that turn toward what they look at, hands that move with the words, each in their own manner), Vex and K-7 have articulated machine hands, and the cast's costumes, faces and the supporting crews are refined, with Nyla's helmet carried, worn or left behind as a scene asks. The racing ships are rebuilt on the same hitboxes and handling: engine bells blued by their heat, armour and patch plates, pipes, the Hauler's ram plow and cab, the Drone's circuits and sensor eye, flank art with each people's mark and a hull number of its own on every rival, control surfaces that answer the stick, a hull that shakes with its engines, manoeuvring-thruster puffs, and damage that shows on the hull and goes again when it is mended. The opening battle is rebuilt shot by shot (the nebula in depth, the interceptor wing in its flights, the Dauntless's flag bridge blown off in the first minute, the torpedo, and a cut to the same wreck today with the salvage racers diving for it). The mentors are in rooms of their own (Vex's salvage workshop, Nyla's flight deck, Grokk's engineering bay, K-7's control assembly), the circuits' debris and background wrecks are pieces of the ships that fought, and the Veil Heart's dead fleets lie broken round it. The last phase tested every system again against the build from before the overhaul (the same seeded races give the same results, old saves load, old and new builds race each other online) and measured both: the battle scenes build up to five times faster than they did after Phase 6 (all the story scenes together in 5.4 s, not 9.1 s), damaged hulls render faster close up, the circuits draw fewer debris triangles, ships share their painted textures (up to 21 MB less texture memory in a race), and one Escape press now skips one scene, not two. Under a software renderer the races run within 3 % of the pre-overhaul build overall; the numbers and their limits are in the doc.
 - Pilots, ships and story characters built in 3D, with live previews in the menus, a pre-race intro, engines, banking and damage of each hull's own, Circuit 10 championship liveries, and faces that blink and talk in the story scenes.
 - Garage with persistent upgrades, 52 accomplishments (43 on the tracks, 9 career), results and prizes.
-- Settings: audio, graphics, race speed, AI difficulty, steering assist, corner calls, race intros, vibration, touch steering, Controls (change any key or button), Accessibility (text size, reduce flashing, colour-blind signals), and Save data (export to a file, import, reset progress).
+- Settings: audio, graphics (Low, Medium, High, Ultra; resolution automatic or fixed), race speed, AI difficulty, steering assist, corner calls, race intros, vibration, touch steering, Controls (change any key or button), Accessibility (text size, reduce flashing, colour-blind signals), and Save data (export to a file, import, reset progress).
 - A How to play card before the first race, a Credits screen (the names are in `src/data/credits.ts`), and a clear message (instead of a stuck loading screen) when the browser has 3D graphics switched off.
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
 - Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam). Ready for the Deck: 12 px text at its size and up, pad prompts, a pause on sleep, and a keyboard for typing with a controller (Steam's, or the game's own). Store and library art and screenshots, all rendered from the game.

@@ -296,8 +296,16 @@ Measured so far:
 | 21 Dec 2026 | Same laptop | Full game 1.17.0, Track 10 Quick Race, High | 25–34 fps (30–40 ms), mostly 26–29 | Read the same way over 23 s (draw calls about 450, triangles 170k–220k). A screenshot during the run showed 37 fps. |
 
 The Iris Xe runs were screen-recorded at the same time, which costs some speed, so the real figures are a little
-higher. Still worth running on the Iris Xe: Track 07 on Low, and Low with Settings › Resolution scale at 80 %, to see
-whether that holds 60 fps on Track 10.
+higher. All three runs were before 1.18.0, at a fixed 100 % resolution.
+
+Still to measure, with 1.18.0 (F3's second line shows the resolution AUTO settles on and, where the browser reports it,
+the graphics card's time per frame):
+
+- **Iris Xe:** Track 10 on Low and on High with Resolution AUTO (the new default). Note the frame rate and the RES
+  percentage it settles on: if Low holds 60 fps at 80–100 %, the minimum stands as it is.
+- **RTX 5070 Ti:** Track 10 and Track 07 on Ultra with AUTO. Note the frame rate, the RES percentage (up to 200 %) and
+  the GPU time. Ultra is not part of the requirements above: it is for cards with time to spare, and AUTO lowers its
+  resolution on a card without.
 
 ## Sources
 

@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { AutoResolution, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
+
+/** run `seconds` of frames: each frame's GPU time comes from `gpu(scale)`, its frame time from `frame(scale)` */
+function run(a: AutoResolution, seconds: number, budget: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
+  let t = 0;
+  while (t < seconds * 1000) {
+    const f = frame(a.scale);
+    a.update(f, gpu ? gpu(a.scale) : null, budget, !!gpu);
+    t += f;
+  }
+  return a.scale;
+}
+
+describe('refresh rate and target', () => {
+  it('reads the refresh rate from the quickest frames', () => {
+    expect(refreshFrom(Array(100).fill(16.7))).toBe(60);
+    expect(refreshFrom(Array(100).fill(4.17))).toBe(240);
+    expect(refreshFrom([...Array(80).fill(6.94), ...Array(20).fill(20)])).toBe(144);
+    expect(refreshFrom([1, 2, 3])).toBe(60); // too few to tell
+    expect(refreshFrom(Array(100).fill(150))).toBe(60); // a game at 7 fps says nothing about the screen
+  });
+  it('aims for the screen, between 60 and 144', () => {
+    expect(targetFps(30)).toBe(60);
+    expect(targetFps(60)).toBe(60);
+    expect(targetFps(144)).toBe(144);
+    expect(targetFps(240)).toBe(144);
+  });
+  it('never draws more than twice the screen each way', () => {
+    expect(autoMax(1)).toBe(2);
+    expect(autoMax(1.25)).toBeCloseTo(1.6);
+    expect(autoMax(2)).toBe(1);
+  });
+});
+
+describe('automatic resolution with GPU times', () => {
+  // a fill-bound card: 2 ms of fixed work plus pixels, which grow with the square of the scale
+  const card = (pixelsMs: number) => (s: number) => 2 + pixelsMs * s * s;
+
+  it('lowers the resolution on a slow card until it holds the budget', () => {
+    const a = new AutoResolution(0.5, 2);
+    const gpu = card(16); // 18 ms at full size against 16.7: the Iris Xe on Low, roughly
+    run(a, 15, 16.7, s => Math.max(16.7, gpu(s)), gpu);
+    expect(a.scale).toBeLessThan(1);
+    expect(a.scale).toBeGreaterThanOrEqual(0.5);
+    expect(gpu(a.scale)).toBeLessThan(16.7);
+  });
+
+  it('raises it above the screen on a fast card, and stops short of the budget', () => {
+    const a = new AutoResolution(0.5, 2);
+    const gpu = card(1.2); // a big card with time to spare
+    run(a, 60, 6.94, s => Math.max(4.17, gpu(s)), gpu);
+    expect(a.scale).toBeGreaterThan(1.3);
+    expect(gpu(a.scale)).toBeLessThan(6.94 * 0.95);
+  });
+
+  it('settles: no change on a card that sits comfortably inside the budget', () => {
+    const a = new AutoResolution(0.5, 2);
+    const gpu = (_: number) => 12; // 72 % of 16.7 ms whatever the scale
+    run(a, 30, 16.7, () => 16.7, gpu);
+    expect(a.scale).toBe(1);
+  });
+
+  it('keeps the screen resolution when the processor, not the card, is slow', () => {
+    const a = new AutoResolution(0.5, 2);
+    run(a, 20, 16.7, () => 25, () => 8); // late frames, an idle card
+    expect(a.scale).toBeGreaterThanOrEqual(1);
+  });
+
+  it('stays within its limits', () => {
+    const a = new AutoResolution(0.5, 1.6);
+    run(a, 60, 16.7, () => 16.7, () => 1);
+    expect(a.scale).toBeLessThanOrEqual(1.6);
+    const b = new AutoResolution(0.5, 2);
+    run(b, 30, 16.7, () => 60, () => 60);
+    expect(b.scale).toBe(0.5);
+  });
+
+  it('ignores stalls (loading, a hidden tab)', () => {
+    const a = new AutoResolution(0.5, 2);
+    for (let i = 0; i < 50; i++) expect(a.update(400, 300, 16.7, true)).toBe(false);
+    expect(a.scale).toBe(1);
+  });
+});
+
+describe('automatic resolution from frame times alone', () => {
+  it('lowers the resolution when frames come late and that helps', () => {
+    const a = new AutoResolution(0.5, 2);
+    const frame = (s: number) => Math.max(16.7, 4 + 16 * s * s);
+    run(a, 20, 16.7, frame, null);
+    expect(a.scale).toBeLessThan(1);
+    expect(frame(a.scale)).toBeLessThanOrEqual(16.7 * 1.1);
+  });
+
+  it('takes a step down back when it made no difference (the processor is the limit)', () => {
+    const a = new AutoResolution(0.5, 2);
+    run(a, 20, 16.7, () => 25, null);
+    expect(a.scale).toBe(1);
+  });
+
+  it('probes upwards with time to spare, and backs off when frames start coming late', () => {
+    const a = new AutoResolution(0.5, 2);
+    const frame = (s: number) => Math.max(16.7, 3 + 9 * s * s); // late beyond about 1.23
+    run(a, 120, 16.7, frame, null);
+    expect(a.scale).toBeGreaterThan(1);
+    expect(frame(a.scale)).toBeLessThanOrEqual(16.7 * 1.1);
+  });
+
+  it('tries a step up that failed less and less often (a stutter each time on a card with nothing to spare)', () => {
+    const a = new AutoResolution(0.5, 2);
+    const frame = (s: number) => s > 1 ? 22 : 16.7; // at the screen's resolution, exactly on time; any more and late
+    let ups = 0, last = a.scale;
+    for (let t = 0; t < 600; t++) { run(a, 1, 16.7, frame, null); if (a.scale > last) ups++; last = a.scale; }
+    expect(a.scale).toBe(1);
+    expect(ups).toBeGreaterThanOrEqual(2); // it does keep looking
+    expect(ups).toBeLessThanOrEqual(5);    // 10 minutes: tries at about 0, 1, 3 and 7 minutes, not every minute
+  });
+});

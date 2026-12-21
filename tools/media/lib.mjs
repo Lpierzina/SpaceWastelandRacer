@@ -104,7 +104,8 @@ export async function open(browser, port, w, h, { quality = 'high', video = fals
   page.errs = errs;
   await page.goto(`http://127.0.0.1:${port}/`); await page.waitForSelector('.screen.title .btn', { timeout: 180000 });
   await page.evaluate(([q, sound]) => {
-    const s = app.save.settings; s.quality = q;
+    // a fixed resolution: automatic resolution would follow the software renderer's speed and blur every picture
+    const s = app.save.settings; s.quality = q; s.autoResolution = false; s.resolutionScale = 1;
     // the real output is never heard: a video's sound is rendered offline from the calls (see replay.mjs)
     if (sound) { s.master = 0.8; s.music = 0.6; s.sfx = 0.8; } else s.master = 0;
     for (const t of ['howto', 'flash']) if (!app.save.tips.includes(t)) app.save.tips.push(t);

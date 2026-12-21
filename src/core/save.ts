@@ -7,11 +7,16 @@ import { defaultBindings, sanitizeBindings, type Bindings } from './bindings';
 
 export const SAVE_VERSION = 8;
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+/** the graphics presets, lightest first */
+export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high', 'ultra'];
 
 export interface Settings {
   master: number; music: number; sfx: number;
   quality: Quality; resolutionScale: number;
+  /** the resolution follows the graphics card: lower when it can't keep up, higher (up to twice the screen's) when it
+   *  can; resolutionScale is used when this is off */
+  autoResolution: boolean;
   fullscreen: boolean; cameraShake: boolean; invertY: boolean;
   /** phones/tablets: steer by tilting the device, or with the on-screen thumb stick */
   touchSteer: 'tilt' | 'stick'; tiltSensitivity: number;
@@ -97,7 +102,7 @@ export interface SaveData {
 }
 
 export const defaultSettings = (): Settings => ({
-  master: 0.8, music: 0.6, sfx: 0.8, quality: 'medium', resolutionScale: 1,
+  master: 0.8, music: 0.6, sfx: 0.8, quality: 'medium', resolutionScale: 1, autoResolution: true,
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
@@ -224,6 +229,13 @@ export function migrate(raw: unknown): SaveData {
   out.settings.reduceFlashing = out.settings.reduceFlashing === true;
   out.settings.colourSignals = out.settings.colourSignals === true;
   if (!TEXT_SCALES.some(x => x.value === out.settings.textScale)) out.settings.textScale = 1;
+  // graphics: an unknown preset is medium; the scale in 10 % steps from 50 to 100 %; saves from before automatic
+  // resolution get it if they never moved the scale off 100 %, and keep the scale they chose if they did
+  if (!QUALITIES.includes(out.settings.quality)) out.settings.quality = 'medium';
+  const rs = Number(out.settings.resolutionScale);
+  out.settings.resolutionScale = Number.isFinite(rs) ? Math.min(1, Math.max(0.5, Math.round(rs * 10) / 10)) : 1;
+  const ar = (r.settings as Partial<Settings> | undefined)?.autoResolution;
+  out.settings.autoResolution = typeof ar === 'boolean' ? ar : out.settings.resolutionScale === 1;
   return out;
 }
 

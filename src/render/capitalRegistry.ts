@@ -250,7 +250,7 @@ export function buildCapital(id: string, o: CapitalBuildOpts): BuiltCapital {
   }
   if (q !== 'low') {
     const B = L * 0.12, lit = dead ? 0 : state === 'damaged' ? 0.03 : 0.05;
-    near.add(greeble(near, { count: q === 'high' ? 520 : 300, size: B * 0.045, seed: seed % 9973, lights: lit, lightColors: [pal.lamp, 0xffffff] }));
+    near.add(greeble(near, { count: q === 'ultra' ? 720 : q === 'high' ? 520 : 300, size: B * 0.045, seed: seed % 9973, lights: lit, lightColors: [pal.lamp, 0xffffff] }));
   }
   const group = new THREE.Group(); group.name = def.id;
   if (o.lod ?? q !== 'low') {
@@ -323,7 +323,7 @@ export function buildFlagBridgePiece(o: { glow: THREE.Texture; quality?: Quality
   const attach = buildFlagBridge(kit, L);
   const group = kit.build(M.mats, 'flag-bridge');
   if (o.windows !== false) for (const w of attach.windows) group.add(windowStrip(M.windows, o.windows ?? 0xffffff, w.len, w.h, w.x, w.y, (w.side ?? 1) * w.z, w.side ?? 1));
-  if (q !== 'low') group.add(greeble(group, { count: q === 'high' ? 90 : 50, size: L * 0.105 * 0.04, seed: 9, lights: 0, lightColors: [PALETTE.coalition.lamp] }));
+  if (q !== 'low') group.add(greeble(group, { count: q === 'ultra' ? 130 : q === 'high' ? 90 : 50, size: L * 0.105 * 0.04, seed: 9, lights: 0, lightColors: [PALETTE.coalition.lamp] }));
   const lights: BuiltCapital['lights'] = [];
   if (state !== 'wrecked') for (const l of attach.lights) { const sp = sprite(o.glow, l.color, l.size, l.p); group.add(sp); lights.push({ sp, ph: 1.3, rate: 1.4 }); }
   return { group, attach, lights };
