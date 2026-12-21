@@ -10,6 +10,7 @@ import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
 import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
+import { contextGpu } from './gpuName';
 import { glowTexture } from './textures';
 import { buildShip, disposeShip, setShipDetail, lookOf, type ShipModel } from './shipMesh';
 import { World } from './world';
@@ -523,4 +524,8 @@ export class GameView {
   }
 
   info() { return { ...this.renderer.info.render, ...this.renderer.info.memory }; }
+
+  private gpuCache = '';
+  /** the graphics chip drawing the game (for F3) */
+  gpu() { return this.gpuCache ||= contextGpu(this.renderer.getContext()); }
 }
