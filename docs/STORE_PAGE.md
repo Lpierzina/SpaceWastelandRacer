@@ -16,9 +16,11 @@ These need you, not a draft:
 
 1. **Price, and the free browser version.** The game is free to play at `spacewastelandracer.shadw.app`, and it
    shares its online rooms with the desktop build. Decide before the page goes up whether that site stays as it is,
-   becomes a demo, or comes down when the Steam version is out.
-2. **The AI disclosure** in the Content Survey. A draft and the reasons for it are under
-   [Content Survey](#content-survey). It is your declaration to make.
+   becomes a demo, or comes down when the Steam version is out. [`PRICING.md`](PRICING.md) is a study of both: it
+   recommends $9.99 with 20% off for the launch fortnight, and turning the site into a demo (the first two circuits,
+   with online races on every track) on launch day.
+2. **The AI disclosure: decided.** You chose to disclose openly. The text to paste is under
+   [Content Survey](#content-survey).
 3. **The release date.** The Coming Soon page has to be live for at least two weeks before release. Ask for the store
    review at least 7 business days before you want the page up. Once the page is live and the date is less than
    14 days away, the date can't be changed without contacting Valve. Until you pick a date, "Coming soon" collects
@@ -112,7 +114,7 @@ Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the
 [list]
 [*]Ten circuits, each a wreck site with its own track, entry fee and grid
 [*]62 side missions, briefed by the racers and Race Control
-[*]17 rival pilots alongside the four legends
+[*]30 rival pilots alongside the four legends
 [*]Cut-scenes for the battle and for every circuit, and a debrief in your mentor's own place after the races
 [/list]
 
@@ -129,7 +131,7 @@ Quick match, or a private room with a four-character code, for up to 8 players o
 ```
 
 Every claim in it is in the game today (the README's Status section lists them). The figures: 10 tracks, 4 peoples
-and racers, 62 missions, 62 mission Wreck Logs plus 41 that belong to the peoples, 17 rival pilots, 28 achievements,
+and racers, 62 missions, 62 mission Wreck Logs plus 40 that belong to the peoples, 30 rival pilots, 28 achievements,
 up to 8 online. Every circuit opens with its own cut-scene, and the mentor's debriefs follow circuits 1 to 9 (the
 final ends the story instead).
 
@@ -195,17 +197,21 @@ players see or hear in the game and on the store page, and say tools used only t
 assistants) aren't its focus. The survey itself sits behind the Steamworks login and couldn't be read from here, so
 check the wording. The game's code was written with Claude Code (it is in the credits), which reports say isn't the
 point of the question. But the story text, dialogue and other in-game writing were drafted the same way, under your
-direction, and players read them. So were these store texts. That makes a disclosure the honest answer. A draft:
+direction, and players read them. So were these store texts. You decided to disclose all of it openly. The text:
 
 > **Pre-generated:** The game's story text, dialogue and other in-game writing, and its store page text, were written
 > with an AI assistant (Claude Code), under the developer's direction. The game's code was written the
 > same way. The ships, characters, tracks, music and sound are built by that code as the game runs, and the store
-> images and trailer are captured from the game itself.
+> images and trailer are captured from the game itself. No image, music or voice generator was used.
 >
 > **Live-generated:** None. Nothing in the game uses AI generation while you play; the opponents are ordinary game AI.
 
-If the original concept art (`docs/concept/`) was made with an image generator, mention it too: the pilots and ships
-were designed from it, though the art itself isn't in the game or on the page.
+The concept art in `docs/concept/` is drawn by code too (HTML canvas pages; the PNGs are captures of them), and the
+paint on the ships' upper hulls in the game still comes from it. That is covered by the sentence about code.
+
+Players object much more to AI art, music and voices than to AI code, and the part of this disclosure most players
+will notice is the writing. Hiding AI use has cost games far more goodwill than stating it plainly (see
+[the AI section of `PRICING.md`](PRICING.md#the-ai-label-sets-a-floor-under-the-price-not-a-discount)), so keep the text specific and don't play it down.
 
 ## System requirements
 
