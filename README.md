@@ -350,6 +350,7 @@ src/
 electron/    main process (window, save file, logs), preload bridge, Steamworks (steam.cjs) and the App ID
 steam/       Rich Presence tokens and the SteamPipe build script for Steamworks
 scripts/     build helpers (the native-module check before packaging)
+tools/media/ the Steam store art, screenshots and trailer, drawn and filmed from the game itself (see its README)
 test/        Vitest suites
 docs/        concept art, the original build prompt, the campaign plan (CAMPAIGN.md), the visual overhaul's audit, numbers and plan (VISUAL_OVERHAUL.md)
 ```
@@ -390,7 +391,7 @@ The game reads the standard gamepad layout (the browser Gamepad API), which Stea
 
 ### Store art
 
-The capsules (header 920×430, small 462×174, main 1232×706, vertical 748×896), the library art (capsule 600×900, hero 3840×1240 with no text, logo as a transparent PNG), the 184×184 community icon and ten 1920×1080 screenshots were all drawn by the game itself: one moment of a real race on the Veil Heart for the capsules and the hero, with the title screen's own logo laid over them, and the game as it plays (HUD and all) for the screenshots. Only the opening cut-scene appears, so the store gives no part of the story away. The images aren't kept in this repository; the sizes are the ones third-party guides give for Valve's list (Valve's own page couldn't be opened from the build machine), and Steamworks says so when an upload has the wrong size.
+The capsules (header 920×430, small 462×174, main 1232×706, vertical 748×896), the library art (capsule 600×900, hero 3840×1240 with no text, logo as a transparent PNG), the 184×184 community icon and ten 1920×1080 screenshots were all drawn by the game itself: one moment of a real race on the Veil Heart for the capsules and the hero, with the title screen's own logo laid over them, and the game as it plays (HUD and all) for the screenshots. The trailer (about 80 seconds, 1920×1080) is cut from the game the same way: the opening battle, the four mentors in their rooms, the menus and races, with the game's own sound and music. Of the story, only the opening cut-scene and a glimpse of each mentor's first debrief (captions off) appear, so the store gives no part of it away. The scripts that make all of it are in `tools/media` (its README says how to run them); the images and video aren't kept in this repository; the sizes are the ones third-party guides give for Valve's list (Valve's own page couldn't be opened from the build machine), and Steamworks says so when an upload has the wrong size.
 
 The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Windows and `~/.config/SpaceWasters` on Linux.
 
@@ -414,7 +415,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 1. **Steam Input:** choose the gamepad template in Steamworks (see Steam Input above).
 2. **On a real Steam Deck:** the layout, text sizes, prompts, pausing and keyboard are done and checked in a browser at the Deck's size. Still to check on the Deck itself: 60 fps on the Low preset, sleep and wake mid-race, and Steam's floating keyboard on the multiplayer boxes. Then ask Valve for the Deck review in Steamworks.
-3. **Store page:** upload the capsules, library art and screenshots, and the trailer made earlier.
+3. **Store page:** upload the capsules, library art, screenshots and trailer (`tools/media` makes them all).
 
 ## Status
 
