@@ -1,3 +1,4 @@
+import { DEMO_TRACKS, quickRaceOpen } from './edition';
 import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
@@ -306,6 +307,8 @@ class App implements AppApi {
     }
     this.mission = (missionId && missionById(missionId)) || null;
     if (!this.mission) this.save.lastRacer = racerId;
+    // the demo's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
+    if (!this.mission && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
     this.persist();
     clearTimeout(this.previewTimer);
     this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack);

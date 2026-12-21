@@ -14,11 +14,11 @@ Nothing here gives the story away: it keeps to what the trailer shows (see "What
 
 These need you, not a draft:
 
-1. **Price, and the free browser version.** The game is free to play at `spacewastelandracer.shadw.app`, and it
-   shares its online rooms with the desktop build. Decide before the page goes up whether that site stays as it is,
-   becomes a demo, or comes down when the Steam version is out. [`PRICING.md`](PRICING.md) is a study of both: it
-   recommends $9.99 with 20% off for the launch fortnight, and turning the site into a demo (the first two circuits,
-   with online races on every track) on launch day.
+1. **Price, and the free browser version: decided.** $9.99, with 20% off ($7.99) for the first two weeks. The
+   game is free to play at `spacewastelandracer.shadw.app` and shares its online rooms with the desktop build; on
+   launch day that site becomes the free demo: campaign circuits 1 and 2, Quick Race on their two tracks, and online
+   races on all ten tracks. The same cut can ship as a Steam demo for Next Fest. [`PRICING.md`](PRICING.md) has the
+   study behind it, and the README's [free demo](../README.md#the-free-demo) section how to build and switch it.
 2. **The AI disclosure: decided.** You chose to disclose openly. The text to paste is under
    [Content Survey](#content-survey).
 3. **The release date.** The Coming Soon page has to be live for at least two weeks before release. Ask for the store
@@ -47,7 +47,7 @@ These need you, not a draft:
 
 - Single-player
 - Online PvP: 2 to 8 players, quick match or a private room
-- Cross-Platform Multiplayer: Windows and Linux players (and the browser version's, while it's up) race in the same rooms
+- Cross-Platform Multiplayer: Windows and Linux players (and the free browser demo's) race in the same rooms
 - Steam Achievements (28)
 - Steam Leaderboards (one board per track and race speed)
 - Steam Cloud

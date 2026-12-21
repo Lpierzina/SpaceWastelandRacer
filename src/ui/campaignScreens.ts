@@ -1,3 +1,4 @@
+import { DEMO_CIRCUITS, circuitInEdition } from '../edition';
 import { controlsFor } from '../data/controls';
 import { CAMPAIGN_NAME, CIRCUITS, SPEAKERS, circuitById, logById, missionById, missionsIn, type CircuitDef, type MissionDef } from '../data/campaign';
 import { FACTIONS, factionById } from '../data/factions';
@@ -38,9 +39,9 @@ const nl = (t: string) => t.replace(/\n/g, '<br>');
 export interface CampaignResult extends Omit<MissionOutcome, 'save'> { mission: MissionDef }
 
 /** The hooks back into the rest of the menus. */
-export interface MenuNav { title(): void }
+export interface MenuNav { title(): void; /** the demo's "in the full game" screen */ fullGame(onBack: () => void): void }
 
-const STATE_LABEL: Record<CircuitState, string> = { claimed: '★ CLAIMED', entered: 'ENTERED', forSale: 'ENTRY', locked: 'LOCKED', planned: 'COMING SOON' };
+const STATE_LABEL: Record<CircuitState, string> = { claimed: '★ CLAIMED', entered: 'ENTERED', forSale: 'ENTRY', locked: 'LOCKED', planned: 'COMING SOON', fullGame: 'FULL GAME' };
 /** map menu entries after the ten circuits */
 const M_HANGAR = CIRCUITS.length, M_LOGS = M_HANGAR + 1, M_PEOPLE = M_HANGAR + 2, M_INTRO = M_HANGAR + 3, M_SEAT = M_HANGAR + 4;
 const shipName = (k: ShipKind) => shipOwner(k).shipName;
@@ -128,6 +129,7 @@ export class CampaignScreens {
       const st = states[c.n - 1], [done, total] = circuitProgress(this.save, c.id);
       const status = st === 'claimed' ? `Claimed · missions ${done}/${total}` : st === 'entered' ? `Entered · missions ${done}/${total}`
         : st === 'forSale' ? `Open for entry · fee ${credits(c.fee)}` : st === 'locked' ? `Locked: claim circuit ${two(c.n - 1)} first · fee ${credits(c.fee)}`
+        : st === 'fullGame' ? `In the full game · the demo runs to circuit ${two(DEMO_CIRCUITS)}`
         : `Planned for a later update · fee ${credits(c.fee)}`;
       side.style.setProperty('--c', c.color);
       side.innerHTML = `<div class="cnum">CIRCUIT ${two(c.n)}</div><div class="cname">${c.name}</div><div class="cplace">${c.place}</div>
@@ -141,7 +143,10 @@ export class CampaignScreens {
         : st === 'entered' || st === 'claimed' ? `<div class="cst">${STATE_LABEL[st]} <span>${done}/${total}</span></div>` : `<div class="cst dim">${STATE_LABEL[st]}</div>`;
       r.innerHTML = `<div class="cn">${two(c.n)}</div><div><div class="t">${c.name}</div><div class="d">${c.place}</div></div>${right}`;
       rows.append(r);
-      return { el: r, onConfirm: () => { if (st === 'locked' || st === 'planned') this.app.cue('locked'); else this.circuit(c.id); } };
+      return { el: r, onConfirm: () => {
+        if (st === 'fullGame') this.nav.fullGame(() => this.map(i));
+        else if (st === 'locked' || st === 'planned') this.app.cue('locked'); else this.circuit(c.id);
+      } };
     });
     const unread = this.save.campaign.unread.length, [got, total] = logTotals(this.save);
     const f = factionById(this.save.campaign.faction);
@@ -167,6 +172,7 @@ export class CampaignScreens {
 
   circuit(id: string, focus = 0) {
     const c = circuitById(id)!; const st = circuitState(this.save, c);
+    if (st === 'fullGame') { this.nav.fullGame(() => this.map(c.n - 1)); return; }
     const seen = this.save.campaign.scenes, inside = st === 'entered' || st === 'claimed';
     // your people's Seat, the first time you open a circuit with a people (again whenever you switch people)
     const seat = seatFor(this.save.campaign.faction);
@@ -295,6 +301,7 @@ export class CampaignScreens {
       if (st === 'owned') return this.save.campaign.ship === k ? '<div class="cst">FLYING</div>' : '<div class="cst dim">OWNED</div>';
       if (st === 'forSale') return `<div class="price ${d.price > this.save.credits ? 'no' : ''}">${credits(d.price)}</div>`;
       const at = d.sellsAt ? circuitById(d.sellsAt) : undefined;
+      if (!circuitInEdition((at ?? tc)?.n ?? 0)) return '<div class="cst dim">FULL GAME</div>';
       if (at) return `<div class="cst dim">ON SALE AT · ${two(at.n)}</div>`;
       if (st === 'trial') return `<div class="cst tri">TRIAL · ${two(tc!.n)}</div>`;
       return `<div class="cst dim">LOCKED · ${tc ? two(tc.n) : '--'}</div>`;
@@ -310,6 +317,7 @@ export class CampaignScreens {
       const status = st === 'owned' ? (this.save.campaign.ship === d.kind ? 'You are flying this ship.' : 'Yours. Select it to fly it.')
         : st === 'forSale' && at && !this.save.campaign.done.includes(d.legacyTrial ?? '-') ? `On sale since you entered ${at.name}. Buy it for <b>${credits(d.price)}</b>${short}.${prizeNote}`
         : st === 'forSale' ? `Trial passed. Buy it for <b>${credits(d.price)}</b>${short}.${prizeNote}`
+        : !circuitInEdition((at ?? tc)?.n ?? 0) ? `In the full game: ${at ? 'it goes on sale' : 'its trial is'} at circuit ${two((at ?? tc)!.n)}, ${(at ?? tc)!.name}. The demo runs to circuit ${two(DEMO_CIRCUITS)}.`
         : at ? `Goes on sale when you enter circuit ${two(at.n)}, ${at.name} (${credits(d.price)}).${prizeNote}`
           : st === 'trial' ? `Fly the <b>${tm!.name}</b> in circuit ${two(tc!.n)}, ${tc!.name}, to put it up for sale (${credits(d.price)}).`
             : `Its trial, <b>${tm?.name ?? '?'}</b>, opens when you enter circuit ${tc ? `${two(tc.n)}, ${tc.name}` : '?'}. Price ${credits(d.price)}.`;
@@ -390,7 +398,7 @@ export function campaignResultHtml(r: CampaignResult): string {
   const flog = r.factionLog && lf ? `<div class="logrec" style="--c:${lf.color}"><div class="cnum">${lf.name.toUpperCase()} LOG RECOVERED · ${r.factionLog.source}</div><div class="cname">${r.factionLog.title}</div><p class="logtext">${nl(r.factionLog.text)}</p></div>` : '';
   const checks = r.checks.map(c => `<div class="goal ${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${c.text} <span>${c.got}</span></div>`).join('');
   const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partNames?.length ? ` + <b>${r.partNames.join(', ')}</b> installed free` : r.partName ? ` + <b>${r.partName}</b> installed free` : ''}${r.partCredits ? ` + <b>₡${r.partCredits.toLocaleString()}</b> for parts not in stock yet` : ''}</div>` : '';
-  const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'THE FINAL · your name goes on the Championship roll. Win it to take the Veil.'}</div>` : '';
+  const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next && !circuitInEdition(r.next.n) ? `That's the end of the demo. Circuit ${two(r.next.n)}, ${r.next.name}, and the rest of the championship are in the full game` : r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'THE FINAL · your name goes on the Championship roll. Win it to take the Veil.'}</div>` : '';
   const log = r.first && r.log ? `<div class="logrec"><div class="cnum">WRECK LOG RECOVERED · ${r.log.source}</div><div class="cname">${r.log.title}</div><p class="logtext">${nl(r.log.text)}</p></div>` : '';
   return `<div class="panel campres ${r.met ? 'met' : 'fail'}"><div class="mh">${head} · ${m.name}</div>${checks}${reward}${won}${ship}${claimed}${log}${flog}</div>`;
 }

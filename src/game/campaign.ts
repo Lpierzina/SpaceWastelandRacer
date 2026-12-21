@@ -1,3 +1,4 @@
+import { DEMO, circuitInEdition } from '../edition';
 import { CIRCUITS, LOGS, MISSIONS, circuitById, logById, missionById, missionsIn, type CircuitDef, type LogDef, type MissionDef, type Objective } from '../data/campaign';
 import { RACERS, type AbilityId, type RacerDef, type ShipKind, type Stats } from '../data/racers';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
@@ -70,7 +71,8 @@ export interface RunSummary {
   racerId: string;
 }
 
-export type CircuitState = 'claimed' | 'entered' | 'forSale' | 'locked' | 'planned';
+/** fullGame: past the demo's circuits (src/edition.ts); the save keeps whatever it holds there */
+export type CircuitState = 'claimed' | 'entered' | 'forSale' | 'locked' | 'planned' | 'fullGame';
 
 const nick = (id: string) => anyRacer(id)?.nick ?? id.toUpperCase();
 const pct = (f: number) => `${Math.round(f * 100)}%`;
@@ -174,13 +176,17 @@ export function checkMission(m: MissionDef, r: RunSummary): { met: boolean; chec
   return { met: r.finished && checks.every(c => c.ok), checks };
 }
 
-/** Where a circuit stands: claimed (its claim race is won), entered (fee paid), for sale, locked behind the previous one, or planned. */
-export function circuitState(save: SaveData, c: CircuitDef): CircuitState {
+/**
+ * Where a circuit stands: claimed (its claim race is won), entered (fee paid), for sale, locked behind the previous one,
+ * or planned; in the demo, every circuit after its two is fullGame, whatever the save says.
+ */
+export function circuitState(save: SaveData, c: CircuitDef, demo = DEMO): CircuitState {
+  if (!circuitInEdition(c.n, demo)) return 'fullGame';
   const claimId = MISSIONS.find(m => m.circuit === c.id && m.claim)?.id;
   if (claimId && save.campaign.done.includes(claimId)) return 'claimed';
   if (save.campaign.entered.includes(c.id) || (c.fee === 0 && c.track)) return 'entered';
   const prev = CIRCUITS.find(p => p.n === c.n - 1);
-  if (prev && circuitState(save, prev) !== 'claimed') return 'locked';
+  if (prev && circuitState(save, prev, demo) !== 'claimed') return 'locked';
   return c.track ? 'forSale' : 'planned';
 }
 
@@ -191,12 +197,13 @@ export function campaignReach(save: SaveData): number {
   return n;
 }
 
-export type EnterResult = { ok: true; save: SaveData } | { ok: false; reason: 'locked' | 'planned' | 'credits' | 'entered' };
+export type EnterResult = { ok: true; save: SaveData } | { ok: false; reason: 'locked' | 'planned' | 'credits' | 'entered' | 'fullGame' };
 
 /** Pay a circuit's entry fee. Pure: returns a new save. */
-export function enterCircuit(save: SaveData, id: string): EnterResult {
+export function enterCircuit(save: SaveData, id: string, demo = DEMO): EnterResult {
   const c = circuitById(id); if (!c) return { ok: false, reason: 'locked' };
-  const st = circuitState(save, c);
+  const st = circuitState(save, c, demo);
+  if (st === 'fullGame') return { ok: false, reason: 'fullGame' };
   if (st === 'entered' || st === 'claimed') return { ok: false, reason: 'entered' };
   if (st === 'locked') return { ok: false, reason: 'locked' };
   if (st === 'planned') return { ok: false, reason: 'planned' };
@@ -205,9 +212,9 @@ export function enterCircuit(save: SaveData, id: string): EnterResult {
 }
 
 /** A mission can be flown once its circuit has been entered (claimed circuits stay open for the rest). */
-export function missionOpen(save: SaveData, m: MissionDef): boolean {
+export function missionOpen(save: SaveData, m: MissionDef, demo = DEMO): boolean {
   const c = circuitById(m.circuit); if (!c?.track) return false;
-  const st = circuitState(save, c);
+  const st = circuitState(save, c, demo);
   return st === 'entered' || st === 'claimed';
 }
 

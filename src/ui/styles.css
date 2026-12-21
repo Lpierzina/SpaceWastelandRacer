@@ -100,8 +100,9 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
 .crow { grid-template-columns: calc(var(--u) * 5) 1fr auto; padding: calc(var(--u) * .9) calc(var(--u) * 1.8); border-left: 4px solid var(--c); }
 .crow .cn { font-family: var(--mono); font-weight: 700; font-size: calc(var(--t) * 2.4); color: var(--c); }
 .crow .t { font-size: calc(var(--t) * 2); }
-.crow.locked, .crow.planned { opacity: .5; border-left-color: rgba(255, 255, 255, .2); }
-.crow.locked .cn, .crow.planned .cn { color: var(--dim); }
+.crow.locked, .crow.planned, .crow.fullGame { opacity: .5; border-left-color: rgba(255, 255, 255, .2); }
+.crow.locked .cn, .crow.planned .cn, .crow.fullGame .cn { color: var(--dim); }
+.crow.fullGame.focus { opacity: .8; }
 .crow.claimed { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 16%, transparent), rgba(20, 8, 34, .8) 60%); }
 .cst { font-family: var(--mono); font-weight: 700; font-size: calc(var(--t) * 1.6); color: var(--c); text-align: right; letter-spacing: .08em; white-space: nowrap; }
 .cst span { color: var(--dim); margin-left: .4em; } .cst.dim { color: var(--dim); font-weight: 400; }
@@ -731,3 +732,19 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .ri-card { width: calc(var(--u) * 42); padding: calc(var(--u) * 1.2); } .ri-card .pk, .ri-radio ul { display: none; }
   .ri-strap .n { font-size: calc(var(--t) * 6.5); }
 }
+
+/* the free demo (src/edition.ts): its badge, the tracks and circuits kept for the full game, and the full-game screen */
+/* a sticker beside the tagline, out of the layout, so the title menu keeps its room (all of it fits on a Steam Deck) */
+.screen.title .brand { position: relative; }
+.demo-badge { position: absolute; right: 0; bottom: 0; transform: rotate(-5deg); font-family: var(--mono); font-weight: 700; letter-spacing: .3em; padding: calc(var(--u) * .4) calc(var(--u) * 1.4); border: 2px solid var(--gold); border-radius: 999px; background: rgba(10, 4, 20, .7); color: var(--gold); white-space: nowrap; font-size: max(var(--min-text), calc(var(--t) * 1.4)); }
+.tcard.full { position: relative; }
+.tcard.full > :not(.fullflag) { opacity: .38; }
+.fullflag { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%) rotate(-6deg); padding: calc(var(--u) * .8) calc(var(--u) * 2); border: 2px solid var(--gold); border-radius: calc(var(--u) * 1); background: rgba(10, 4, 20, .86); color: var(--gold); font-weight: 900; letter-spacing: .2em; white-space: nowrap; text-align: center; font-size: calc(var(--t) * 2.2); }
+.fullflag span { display: block; font-family: var(--mono); font-weight: 400; letter-spacing: .04em; color: #e8dcf4; font-size: max(var(--min-text), .6em); margin-top: .3em; }
+.fg-box { width: min(94vw, calc(var(--u) * 110)); text-align: center; padding: calc(var(--u) * 3); margin-bottom: calc(var(--u) * 2); }
+.fg-box .credits-sub { margin-bottom: calc(var(--u) * 3); }
+.fg-cols { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 3); text-align: left; margin-bottom: calc(var(--u) * 2.4); }
+.fg-cols .ct { font-family: var(--mono); letter-spacing: .24em; color: var(--pink2); font-size: max(var(--min-text), calc(var(--t) * 1.5)); margin-bottom: calc(var(--u) * 1); }
+.fg-cols .cl { color: #fff; font-size: max(calc(13px * var(--ts)), calc(var(--t) * 1.9)); font-weight: 700; line-height: 1.35; margin-bottom: calc(var(--u) * 1); padding-left: calc(var(--u) * 1.4); border-left: 3px solid var(--c, #3ff0ff); }
+.fg-cols > div:last-child .cl { --c: var(--gold); }
+@media (max-width: 700px) { .fg-cols { grid-template-columns: 1fr; } }

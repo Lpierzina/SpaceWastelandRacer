@@ -37,17 +37,32 @@ Open the printed URL (default http://localhost:5173).
 | `npm run dev:mobile` | Same, but over https on your local network, so phones can use tilt steering |
 | `npm run build` | Type-check plus production build into `dist/` |
 | `npm run build:site` | Type-check plus production build into `site/`, the copy the web host serves |
+| `npm run dev:demo` | The dev server running the free demo edition (see The free demo below) |
+| `npm run build:demo` | The demo built into `dist-demo/` and packed as two zips in `release/demo/` |
+| `npm run build:site:demo` | The demo built into `site/`, for launch day |
 | `npm run preview` | Serve the production build |
 | `npm test` | Vitest unit tests: economy, accomplishments, campaign, save migration, tilt maths, boost, full AI races, and flight-difficulty balance |
 | `npm run desktop` | Build, then launch in Electron (the desktop/Steam wrapper) |
 | `npm run dist:win` | Windows x64 Steam build in `release/win-unpacked/` (run it on Windows) |
 | `npm run dist:linux` | Linux x64 / Steam Deck build in `release/linux-unpacked/` (run it on Linux) |
+| `npm run dist:demo:win`, `dist:demo:linux` | The same desktop builds of the demo, in `release/demo-desktop/` (for a Steam demo) |
 
 ### Web hosting
 
 The hosted game (Shadw) runs no install or build commands. It serves the prebuilt files in `site/` as they are: `fluid.json` points at that folder and `vercel.json` sets empty install and build commands. After changing the game, run `npm run build:site` and commit `site/` with the change, or the site keeps serving the old build.
 
 The page carries a tab icon, a home-screen icon and web manifest, and a link preview (`og:` tags) for when the link is shared. These files live in `public/` (`icon.svg`, the PNG icons, `manifest.webmanifest`, `og.jpg`). The preview's absolute URLs in `index.html` point at `spacewastelandracer.shadw.app`; change them if the game moves. The version on the title screen and in the credits comes from `package.json`.
+
+### The free demo
+
+On Steam launch day the browser version becomes a free demo (the plan, $9.99 with 20% off for the first two weeks, is in [`docs/PRICING.md`](docs/PRICING.md)). The demo is the same game with the campaign held to **circuits 1 and 2** (about an hour) and Quick Race to **their two tracks**. **Online races stay open on all ten tracks**: they fly stock ships and pay no credits, so they give away nothing the campaign sells, and browser players keep the shared rooms full for Steam players. The cut lives in `src/edition.ts`; a build made with `--mode demo` (`.env.demo` sets `VITE_DEMO=1`) is the demo, any other build is the full game.
+
+- **What the player sees.** A FREE DEMO sticker on the title (and in the version corner). On the campaign map circuits 3 to 10 read FULL GAME, and so do Quick Race's tracks 3 to 10 ("race it online in the demo"), the Hangar's three ships earned after circuit 2, and those tracks' accomplishments. Selecting one of them, or **Title › Full game**, opens a screen with what the demo holds, what the full game adds (nothing of the story past circuit 2), how to take a save across (Settings › Save data › Export save, then Import save in the full game) and a **Wishlist on Steam** button. Claiming circuit 2 says the demo ends there.
+- **The store link.** Build with `VITE_STEAM_URL` set to the store page (an `https://` address) and the button opens it: `VITE_STEAM_URL=https://store.steampowered.com/app/<id>/ npm run build:demo` (in PowerShell, `$env:VITE_STEAM_URL="https://..."; npm run build:demo`). Without it the button reads "Coming soon to Steam" and does nothing.
+- **Saves are never cut down.** A save from the full browser version keeps all of its progress in the demo; the demo just won't race past circuit 2 or on tracks 3 to 10. Exported, it carries everything into the full game.
+- **The zips.** `npm run build:demo` writes `release/demo/SpaceWasters-Demo-<version>-shadw.zip` (`fluid.json`, `vercel.json` and `site/`: the same layout Shadw deploys from this repository) and `SpaceWasters-Demo-<version>-web.zip` (the files alone, `index.html` at the top, for any static host). The packer (`tools/demo/zip.mjs`) needs nothing installed, gives the same bytes for the same build, and refuses a build that isn't the demo.
+- **Launch day.** The committed `site/` is the full game, and Shadw redeploys it from `main`, so a merge would put the full game back over an uploaded zip. To make the switch stick, run `npm run build:site:demo` and commit `site/`. From then on, build the site that way.
+- **A Steam demo** (for Next Fest). Create the demo in Steamworks (it gets its own App ID), build it with `npm run dist:demo:win` on Windows and `npm run dist:demo:linux` on Linux, and upload `release/demo-desktop/win-unpacked` and `linux-unpacked` to its depots. Steam gives the game the demo's App ID when it starts it; to test outside Steam set `STEAM_APP_ID` to it. Steam features run against that App ID, so achievements, leaderboards and Cloud saves work in the demo only as far as they are set up for the demo app. The Linux demo build was packaged and checked to hold the demo, but not run (the build machine has no GPU).
 
 Dev helpers:
 - `?laps=1` in the URL runs a short race.
@@ -343,7 +358,7 @@ Rewards pay out once.
 
 ## Multiplayer
 
-**Title › Multiplayer** races other players online, up to 8 in a room, on any of the ten tracks.
+**Title › Multiplayer** races other players online, up to 8 in a room, on any of the ten tracks (in the free demo too).
 
 - **Quick match** puts you in a public room with whoever is waiting. It starts by itself once two or more players are all ready.
 - **Create a room** gives you a four-character code to share. You pick the track and start the race once everyone is ready. Friends use **Join room** with the code.
@@ -439,11 +454,12 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 1. **Steam Input:** choose the gamepad template in Steamworks (see Steam Input above).
 2. **On a real Steam Deck:** the layout, text sizes, prompts, pausing and keyboard are done and checked in a browser at the Deck's size. Still to check on the Deck itself: 60 fps on the Low preset, sleep and wake mid-race, and Steam's floating keyboard on the multiplayer boxes. Then ask Valve for the Deck review in Steamworks.
-3. **Store page:** upload the capsules, library art, screenshots and trailer (`tools/media` makes them all), and paste in the words from [`docs/STORE_PAGE.md`](docs/STORE_PAGE.md): descriptions, tags, features, accessibility, the Content Survey and the system requirements. It lists the decisions left to you (price, the release date) and the graphics cards still to test; the AI disclosure is decided (disclose), with its text there. For the price and the free browser version, see [`docs/PRICING.md`](docs/PRICING.md): $9.99 with 20% off at launch is its recommendation, and it sources every figure.
+3. **Store page:** upload the capsules, library art, screenshots and trailer (`tools/media` makes them all), and paste in the words from [`docs/STORE_PAGE.md`](docs/STORE_PAGE.md): descriptions, tags, features, accessibility, the Content Survey and the system requirements. It lists the decisions left to you (the release date, the developer name) and the graphics cards still to test; the AI disclosure is decided (disclose), with its text there. The price is decided too: $9.99, with 20% off ($7.99) for the first two weeks ([`docs/PRICING.md`](docs/PRICING.md) sources every figure).
+4. **Launch day:** switch the browser version to the free demo (`npm run build:site:demo`, then commit `site/`; see The free demo above), and set the launch discount in Steamworks.
 
 ## Status
 
-**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.16.0:
+**Done.** Playable in the browser and as a Windows and Linux desktop build, version 1.17.0:
 - Ten tracks, each with its own sections and hazards, a track select screen, 4 racers with perks and once-per-lap abilities, 30 rival pilots, and AI opponents that use their abilities.
 - The Veil Championship campaign, complete: opening cut-scene and explainer, four peoples with their own side of the story, ships won by trials and bought in the Hangar, entry fees, claim races, missions and Wreck Logs over all ten circuits, cut-scenes for every circuit, each people's Seat, *Field Support, 02:10*, and the championship ending followed by the credits. The whole story is told by your people's mentor, with a debrief in the mentor's own place after each of circuits 1 to 9.
 - A visual overhaul in seven phases (see `docs/VISUAL_OVERHAUL.md`): the warships of the Battle of Lyra's Veil, alive in the opening and the story scenes and wrecked on the tracks, and the battle lines of the Jadeheart Siege come from one capital-ship registry (Coalition, Thrask, Choir and Ashfall Belt families, each intact, battle-damaged or a twelve-year-old wreck), so the wrecks you race through are the ships that fought (Track 07's burning titan is the Cinder Crown herself, and the warships fitting out at Halcyon Yards are registry hulls too); Nyla's escape pod and the Thrask torpedo that broke the Dauntless are rebuilt to match. The characters share one rig and one animation path (breathing, weight shifts, heads that turn toward what they look at, hands that move with the words, each in their own manner), Vex and K-7 have articulated machine hands, and the cast's costumes, faces and the supporting crews are refined, with Nyla's helmet carried, worn or left behind as a scene asks. The racing ships are rebuilt on the same hitboxes and handling: engine bells blued by their heat, armour and patch plates, pipes, the Hauler's ram plow and cab, the Drone's circuits and sensor eye, flank art with each people's mark and a hull number of its own on every rival, control surfaces that answer the stick, a hull that shakes with its engines, manoeuvring-thruster puffs, and damage that shows on the hull and goes again when it is mended. The opening battle is rebuilt shot by shot (the nebula in depth, the interceptor wing in its flights, the Dauntless's flag bridge blown off in the first minute, the torpedo, and a cut to the same wreck today with the salvage racers diving for it). The mentors are in rooms of their own (Vex's salvage workshop, Nyla's flight deck, Grokk's engineering bay, K-7's control assembly), the circuits' debris and background wrecks are pieces of the ships that fought, and the Veil Heart's dead fleets lie broken round it. The last phase tested every system again against the build from before the overhaul (the same seeded races give the same results, old saves load, old and new builds race each other online) and measured both: the battle scenes build up to five times faster than they did after Phase 6 (all the story scenes together in 5.4 s, not 9.1 s), damaged hulls render faster close up, the circuits draw fewer debris triangles, ships share their painted textures (up to 21 MB less texture memory in a race), and one Escape press now skips one scene, not two. Under a software renderer the races run within 3 % of the pre-overhaul build overall; the numbers and their limits are in the doc.
@@ -454,6 +470,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 - Saves with versioned migration, gamepad, keyboard, mouse and touch input, procedural music and SFX, and 28 achievements.
 - Desktop builds for Windows and Linux / Steam Deck with Steam achievements, Rich Presence, leaderboards for every track, Steam Cloud saves and overlay pause (see Path to Steam). Ready for the Deck: 12 px text at its size and up, pad prompts, a pause on sleep, and a keyboard for typing with a controller (Steam's, or the game's own). Store and library art and screenshots, all rendered from the game.
 - Online multiplayer: quick match and private rooms of up to 8, with a lobby, bots for empty seats, a synchronised start, abilities between players, and results (server: [SpaceWastersServer](https://github.com/Lpierzina/SpaceWastersServer)).
+- A free demo edition (1.17.0) for the browser on Steam launch day and for a Steam demo: campaign circuits 1 and 2, Quick Race on their two tracks, online races on all ten, a Full game screen with the Wishlist button, and zips for the web host (see The free demo).
 - Unit tests, including full AI races on every track.
 
 **Not yet tested on Steam itself:** the Steam calls (Steam's floating keyboard included) are covered by tests against a stand-in Steam library, and the desktop build was run without Steam. They need a first run with a real App ID and the Steam client, and the Deck items above a run on a Deck.
