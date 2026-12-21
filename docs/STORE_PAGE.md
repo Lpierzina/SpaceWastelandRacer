@@ -1,0 +1,286 @@
+# Steam store page: the words
+
+Everything the Steam store page asks for in writing, ready to paste into Steamworks (**Store Presence › Edit Store
+Page**). The pictures and the trailer come from `tools/media` (see the README there).
+
+Valve's own Steamworks pages couldn't be opened from the machine this was written on, so the rules below come from
+search results that quote them, listed under [Sources](#sources). Where something couldn't be checked, it says so. Check
+it in the Steamworks editor before you submit; the editor's own counters and wizards have the last word.
+
+Nothing here gives the story away: it keeps to what the trailer shows (see "What the trailer may show" in
+`tools/media/README.md`). The question "who fired first" is used as a hook and never answered.
+
+## Decisions that are yours
+
+These need you, not a draft:
+
+1. **Price, and the free browser version.** The game is free to play at `spacewastelandracer.shadw.app`, and it
+   shares its online rooms with the desktop build. Decide before the page goes up whether that site stays as it is,
+   becomes a demo, or comes down when the Steam version is out.
+2. **The AI disclosure** in the Content Survey. A draft and the reasons for it are under
+   [Content Survey](#content-survey). It is your declaration to make.
+3. **The release date.** The Coming Soon page has to be live for at least two weeks before release. Ask for the store
+   review at least 7 business days before you want the page up. Once the page is live and the date is less than
+   14 days away, the date can't be changed without contacting Valve. Until you pick a date, "Coming soon" collects
+   wishlists.
+4. **The developer and publisher name.** The drafts use your name, as in the credits. A studio name works too.
+5. **Graphics cards in the system requirements.** The memory and disk figures below are measured; which graphics
+   cards run the game well isn't. That needs a run on real PCs (see
+   [System requirements](#system-requirements)).
+
+## Basic info
+
+| Field | Entry |
+| --- | --- |
+| Name | SpaceWasters: Wreck Racing |
+| Developer | Lucas Pierzina |
+| Publisher | Lucas Pierzina |
+| Genres | Racing, Action, Indie |
+| Release date | Coming soon (until you pick one) |
+| Platforms | Windows; SteamOS + Linux. No macOS build. |
+| Controller support | Full controller support: every menu, the races and typing (Steam's keyboard, or the game's own) work with a pad. Steam Input presents Xbox, PlayStation and Switch controllers and the Deck as one standard pad (see Steam Input in the README). |
+| Steam Deck | Leave the compatibility to Valve's review (see "Still to do" in the README). The layout is made for the Deck's screen, but don't call it Verified before Valve does. |
+
+**Features to tick** (only what the game does today):
+
+- Single-player
+- Online PvP: 2 to 8 players, quick match or a private room
+- Cross-Platform Multiplayer: Windows and Linux players (and the browser version's, while it's up) race in the same rooms
+- Steam Achievements (28)
+- Steam Leaderboards (one board per track and race speed)
+- Steam Cloud
+- Full controller support
+
+Don't tick Remote Play Together (there's no local multiplayer for it to share), Steam Trading Cards or Workshop (not
+set up).
+
+**Languages:** English, **Interface** only. Nobody speaks in the game (the story is on-screen text, and the radio
+transmission on Track 10 is wordless), so Full Audio doesn't apply, and Subtitles is for subtitled speech, so leave it
+unticked unless Valve's form says otherwise.
+
+## Short description
+
+Plain text, with no formatting or line breaks. Guides put the limit at 300 characters and say the editor counts them.
+Three drafts, each under the limit:
+
+> They call us wasters. We race anyway. Fly anti-gravity racers through the wreckage of a space war, buy into the Veil
+> Championship one circuit at a time, and hear the war told four ways by four peoples. Ten tracks, four ships, online
+> races for up to 8. Nobody agrees on who fired first.
+
+(285 characters)
+
+> Twelve years ago the Battle of Lyra's Veil filled a nebula with dead warships. Now salvage racers dive through them
+> for prize money and parts. Pick your people, buy into the Veil Championship, master four ships on ten tracks, and
+> find out who really fired first.
+
+(262 characters)
+
+> Anti-gravity racing through the wrecks of an old space war. Ten tracks of drifting battleships, crossfire and
+> crushers, four ships with their own abilities, a story campaign told your people's way, and online races for up to
+> 8 players.
+
+(235 characters)
+
+## About This Game
+
+Paste the block below into the description editor. It uses Steam's bracket tags (`[h2]`, `[b]`, `[list]`, `[*]`). If
+the editor shows the tags as text, switch it to its BBCode view. Since September 2024 Valve hides links to other
+websites and to other games in this section, so there are none.
+
+Steam also shows images and short clips here (PNG, JPG, GIF, WEBP, MP4, WEBM; Valve's guide suggests keeping
+the section's images and animations under about 15 MB in all). Two or three short clips between the sections (a Tow Hook
+pass, the Phase Dash through debris, the Veil Heart's pulse) would sell it better than words; `tools/media` can film them.
+
+```
+[h2]Race the wreckage of a war nobody won[/h2]
+Twelve years ago, the Battle of Lyra's Veil left a graveyard of warships drifting in the nebula. Now salvage racers dive through it for prize money and parts. The fleets call them [b]wasters[/b]. The racers took the name.
+
+Buy your way into the [b]Veil Championship[/b] one circuit at a time. Race ten tracks through broken battleships, live crossfire, ore crushers, solar flares and a shipyard that never stopped building, and piece together what really happened the day the war began. Nobody agrees on who fired first.
+
+[h2]Four peoples. Four sides of the story.[/h2]
+Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir. Your people give you a mentor, a perk, a home ship and their own version of the war: the same battle told four ways, in cut-scenes, in your mentor's debriefs and in over a hundred Wreck Logs to recover.
+
+[h2]Fly it your way[/h2]
+[list]
+[*][b]Free flight.[/b] The throttle is always on. You steer the nose, brake, boost and find your line through the debris.
+[*][b]Four ships, four abilities.[/b] Harpoon the leader with Vex's Tow Hook, phase straight through wreckage with Nyla's Phase Dash, plough a path with Grokk's Ram Charge, or jam the pack with K-7's EMP Pulse.
+[*][b]Near misses pay.[/b] Skim the debris for combo credits and boost, and fly the gates clean for bonuses.
+[*][b]Upgrades and ship trials.[/b] Spend your winnings in the Garage, master a ship on loan, then buy it in the Hangar.
+[/list]
+
+[h2]The Veil Championship[/h2]
+[list]
+[*]Ten circuits, each a wreck site with its own track, entry fee and grid
+[*]62 side missions, briefed by the racers and Race Control
+[*]17 rival pilots alongside the four legends
+[*]Cut-scenes for the battle and for every circuit, and a debrief in your mentor's own place after the races
+[/list]
+
+[h2]Race online[/h2]
+Quick match, or a private room with a four-character code, for up to 8 players on any track. The host can fill empty seats with bots. Every ship flies stock online, so the race is decided by flying.
+
+[h2]Made for controllers and Steam Deck[/h2]
+[list]
+[*]Full controller support, a layout made for the Deck's screen, and an on-screen keyboard
+[*]28 achievements, and leaderboards for every track
+[*]Steam Cloud saves
+[*]Music and sound synthesised live: every engine, blast and heartbeat is made as you play
+[/list]
+```
+
+Every claim in it is in the game today (the README's Status section lists them). The figures: 10 tracks, 4 peoples
+and racers, 62 missions, 62 mission Wreck Logs plus 41 that belong to the peoples, 17 rival pilots, 28 achievements,
+up to 8 online. Every circuit opens with its own cut-scene, and the mentor's debriefs follow circuits 1 to 9 (the
+final ends the story instead).
+
+## Tags
+
+Set them in the Tag Wizard (**Edit Store Page › Basic Info**). Only the top 20 tags show and count for visibility, and
+the order you give them is their weight. A common suggestion is to set about 15 and leave room for the ones players
+add. The wizard offers Steam's own list only; if one of these isn't offered, skip it.
+
+1. Racing
+2. Arcade
+3. Space
+4. Sci-fi
+5. Spaceships
+6. Combat Racing (if the wizard has it; otherwise Vehicular Combat)
+7. Story Rich
+8. Singleplayer
+9. Online PvP
+10. Futuristic
+11. Fast-Paced
+12. Controller
+13. Action
+14. Indie
+15. Colorful
+
+## Accessibility
+
+Steam lists accessibility features on the store page (since June 2025) from the **Accessibility Feature Wizard** under
+Basic Info. Optional, but Valve recommends it. What the game has today, to match against the wizard's questions:
+
+- **Difficulty:** AI difficulty (Easy, Normal, Hard), race speed (Relaxed, Standard, Full) and steering assist.
+- **Camera shake** can be turned off.
+- **Invert Y**, and **vibration** on or off.
+- **Separate volumes** for master, music and effects.
+- **Every word is on screen**: the story has no speech, and the cut-scenes can be skipped and replayed.
+- **Pause** at any time in single player (online races don't stop).
+- **Input:** playable with a controller alone, or with a keyboard alone (the mouse is optional).
+- **Text** is at least 12 px at the Deck's size and up.
+
+Not in the game, so answer no: remapping controls, text size or colour-blind options, and a screen reader.
+
+## Content Survey
+
+Valve asks for the Content Survey before the store page and the build can go to review.
+
+**Mature content.** In my reading, none of the survey's mature categories applies: no nudity or sexual content, no
+blood or gore, no strong language, no gambling, nothing bought with real money. The violence is a war backstory:
+warships blown apart in a space battle, a pilot ejecting, drones shot down in a race, and no one hurt on screen. Answer
+the questions as they are worded; if one asks about violence of any kind, that's what there is.
+
+**Age ratings.** Since November 2024 Steam hides games without an age rating from customers in Germany. Steam's own
+questionnaire is enough for that (a USK rating can be entered instead), and Valve issues the rating from your answers.
+
+**AI-generated content.** Valve reworded this section in January 2026. Reports describe it as being about content
+players see or hear in the game and on the store page, and say tools used only to work faster (such as coding
+assistants) aren't its focus. The survey itself sits behind the Steamworks login and couldn't be read from here, so
+check the wording. The game's code was written with Claude Code (it is in the credits), which reports say isn't the
+point of the question. But the story text, dialogue and other in-game writing were drafted the same way, under your
+direction, and players read them. So were these store texts. That makes a disclosure the honest answer. A draft:
+
+> **Pre-generated:** The game's story text, dialogue and other in-game writing, and its store page text, were written
+> with an AI assistant (Claude Code), under the developer's direction. The game's code was written the
+> same way. The ships, characters, tracks, music and sound are built by that code as the game runs, and the store
+> images and trailer are captured from the game itself.
+>
+> **Live-generated:** None. Nothing in the game uses AI generation while you play; the opponents are ordinary game AI.
+
+If the original concept art (`docs/concept/`) was made with an image generator, mention it too: the pilots and ships
+were designed from it, though the art itself isn't in the game or on the page.
+
+## System requirements
+
+Each field Steam asks for, with what the numbers rest on. The desktop build is Electron 45 (Chromium) with three.js,
+which draws with WebGL 2 through DirectX 11 on Windows and Vulkan or OpenGL on Linux.
+
+**Windows: minimum**
+
+| Field | Entry |
+| --- | --- |
+| OS | Windows 10 64-bit |
+| Processor | 64-bit dual-core processor |
+| Memory | 4 GB RAM |
+| Graphics | A graphics card with WebGL 2 and 1 GB of video memory (example models: see below) |
+| DirectX | Version 11 |
+| Network | Broadband internet connection (online races only) |
+| Storage | 500 MB available space |
+| Additional notes | Low graphics preset at 1280×800. Online races need an internet connection; everything else plays offline. |
+
+**Windows: recommended**
+
+| Field | Entry |
+| --- | --- |
+| OS | Windows 10 or 11 64-bit |
+| Processor | 64-bit quad-core processor |
+| Memory | 8 GB RAM |
+| Graphics | A graphics card with WebGL 2 and 2 GB of video memory (example models: see below) |
+| DirectX | Version 11 |
+| Network | Broadband internet connection (online races only) |
+| Storage | 500 MB available space |
+| Additional notes | High graphics preset at 1920×1080. A controller is recommended. |
+
+**SteamOS + Linux:** the same, with OS "SteamOS 3, or 64-bit Linux with glibc 2.25 or newer (Ubuntu 18.04 or later)",
+and no DirectX line.
+
+What these rest on:
+
+- **Memory, measured.** The Linux desktop build, run on a virtual display with a software renderer (SwiftShader) and
+  driven through its own menus: the title screen, a Quick Race on Tracks 10, 7, 9 and 3 (30 seconds into each), then
+  the opening cut-scene. The whole app at its peak, each shared page counted once:
+
+  | Setting | Peak | In the GPU process | Everything else |
+  | --- | --- | --- | --- |
+  | High, 1920×1080 | 1.53 GB | 1.13 GB | 0.42 GB |
+  | Low, 1280×800 | 1.01 GB | 0.61 GB | 0.41 GB |
+
+  A software renderer keeps in RAM what a graphics card keeps in video memory (shared memory on integrated
+  graphics), so the GPU process's share stands in for video memory here; it also holds the renderer's own
+  workings, so a real card should need less. Hence 1 GB and 2 GB of video memory, and 4 GB and 8 GB of RAM with room
+  for the system.
+- **Storage, measured.** The Linux build is 275 MB unpacked (the game itself is about 2 MB of it; the rest is the
+  Electron runtime). The Windows build is 143 MB zipped by CI, which suggests about 330 MB unpacked; that wasn't
+  unpacked and measured. The game's own folder (save, log, shader caches) stayed under 10 MB. 500 MB leaves room for
+  updates.
+- **Operating systems, from the build.** Electron 45 supports Windows 10 and later, and the build is 64-bit only. The
+  Linux binary asks for glibc 2.25 or newer.
+- **Not measured: processor speed and frame rate.** A software renderer's frame rate says nothing about a real graphics
+  card, so no frame rates were measured, and the processor lines are a cautious guess.
+
+**Graphics card models (to fill in).** Steam's form is clearer with example cards, and those need a test on real
+hardware. On a PC: install the desktop build, press **F3** in a race (it shows the frame rate), race Track 10 (the
+Veil Heart) and Track 7 (Cinder Crown) on Low and on High, and note the graphics card and the frame rate. The slowest
+card that holds 60 fps on Low at 1280×800 is the minimum; one that holds 60 fps on High at 1920×1080 is the
+recommendation. The Steam Deck check in the README's "Still to do" gives one more data point.
+
+## Sources
+
+The rules above come from these pages (Valve's own Steamworks pages are listed where the search results quoted them):
+
+- Short description and About This Game: [Steamworks: Description](https://partner.steamgames.com/doc/store/page/description),
+  [Steam Page Analyzer: short description guide](https://www.steampageanalyzer.com/blog/steam-short-description-guide)
+- Images and clips in the description: [Steamworks: Graphical Assets](https://partner.steamgames.com/doc/store/page/assets),
+  [Notebookcheck on the wider store page](https://www.notebookcheck.net/Valve-rolls-out-new-Steam-Store-update-with-wider-store-page-for-larger-monitors.1087754.0.html)
+- No links in descriptions (September 2024): [Game Developer](https://gamedeveloper.com/marketing/valve-implementing-new-rules-to-refine-steam-store-page-written-descriptions),
+  [GamesRadar+](https://www.gamesradar.com/games/valve-didnt-like-steam-pages-linking-to-other-pages-and-its-enforcing-new-rules-on-what-devs-can-write-on-its-store)
+- Tags: [Steamworks: Steam Tags](https://partner.steamgames.com/doc/store/tags)
+- Coming Soon and review timing: [Steamworks: Coming Soon](https://partner.steamgames.com/doc/store/coming_soon),
+  [Steamworks: Release Dates](https://partner.steamgames.com/doc/store/release_dates)
+- Content Survey and Germany: [Steamworks: Content Survey](https://partner.steamgames.com/doc/gettingstarted/contentsurvey),
+  [Steamworks: Germany](https://partner.steamgames.com/doc/gettingstarted/contentsurvey/germany),
+  [Game Rant](https://gamerant.com/steam-games-unavailable-germany-age-rating/)
+- AI disclosure (January 2026 wording): [Spritefy](https://spritefy.com/blog/steam-ai-disclosure),
+  [AI Game Dev](https://ai-game.dev/blog/steam-ai-generated-content-disclosure)
+- Accessibility features: [Steamworks: Accessibility Features](https://partner.steamgames.com/doc/accessibility_features),
+  [PC Gamer](https://www.pcgamer.com/gaming-industry/steams-store-now-lets-you-search-for-games-by-accessibility-features-like-narrated-game-menus-and-adjustable-difficulty-and-more-than-5-000-games-have-already-added-their-accessibility-details-to-the-database)
