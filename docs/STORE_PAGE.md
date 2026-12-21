@@ -27,9 +27,9 @@ These need you, not a draft:
    changed without contacting Valve. Until you pick a date, "Coming soon" collects wishlists.
    [`LAUNCH.md`](LAUNCH.md) puts every step in order.
 4. **The developer and publisher name.** The drafts use your name, as in the credits. A studio name works too.
-5. **Graphics cards in the system requirements.** The memory and disk figures below are measured; which graphics
-   cards run the game well isn't. That needs a run on real PCs (see
-   [System requirements](#system-requirements)).
+5. **Graphics cards in the system requirements.** The minimum is now measured on a real laptop (Intel Iris Xe, see
+   [System requirements](#system-requirements)). The recommended card is still an estimate: a run on a mid-range
+   dedicated card (a GTX 1660 or RTX 3050, say) would settle it.
 
 ## Basic info
 
@@ -224,13 +224,13 @@ which draws with WebGL 2 through DirectX 11 on Windows and Vulkan or OpenGL on L
 | Field | Entry |
 | --- | --- |
 | OS | Windows 10 64-bit |
-| Processor | 64-bit dual-core processor |
+| Processor | Intel Core i5-1135G7 or equivalent (4 cores) |
 | Memory | 4 GB RAM |
-| Graphics | A graphics card with WebGL 2 and 1 GB of video memory (example models: see below) |
+| Graphics | Intel Iris Xe Graphics or equivalent, with WebGL 2 |
 | DirectX | Version 11 |
 | Network | Broadband internet connection (online races only) |
 | Storage | 500 MB available space |
-| Additional notes | Low graphics preset at 1280×800. Online races need an internet connection; everything else plays offline. |
+| Additional notes | Low graphics preset. Online races need an internet connection; everything else plays offline. |
 
 **Windows: recommended**
 
@@ -239,7 +239,7 @@ which draws with WebGL 2 through DirectX 11 on Windows and Vulkan or OpenGL on L
 | OS | Windows 10 or 11 64-bit |
 | Processor | 64-bit quad-core processor |
 | Memory | 8 GB RAM |
-| Graphics | A graphics card with WebGL 2 and 2 GB of video memory (example models: see below) |
+| Graphics | NVIDIA GeForce GTX 1660 or RTX 3050, or AMD equivalent, with 4 GB of video memory |
 | DirectX | Version 11 |
 | Network | Broadband internet connection (online races only) |
 | Storage | 500 MB available space |
@@ -269,19 +269,50 @@ What these rest on:
   updates.
 - **Operating systems, from the build.** Electron 45 supports Windows 10 and later, and the build is 64-bit only. The
   Linux binary asks for glibc 2.25 or newer.
-- **Not measured: processor speed and frame rate.** A software renderer's frame rate says nothing about a real graphics
-  card, so no frame rates were measured, and the processor lines are a cautious guess.
+- **Frame rates, measured on two Windows laptops** (table below). The minimum is the slower one: an 11th-gen Core
+  i5-1135G7 with Intel Iris Xe Graphics and 8 GB of RAM. On the busiest track, at 1920×1080, it ran 50 to 59 fps on
+  Low and 25 to 34 fps on High. Low is fully playable there; High isn't, so the minimum names Low.
+- **Estimate, not measured: the recommended card.** High at 1920×1080 needs about 2.2 times the Iris Xe's speed to
+  hold 60 fps on the busiest track. Notebookcheck's 3DMark Time Spy graphics averages put the Iris Xe in this
+  processor (80 EUs) at about 1,200 points, a GTX 1650 Max-Q at about 3,000 and an RTX 3050 laptop chip at about
+  4,500, so a GTX 1650 should just about manage and a GTX 1660 or RTX 3050 should be comfortable. The figures are
+  rough (Notebookcheck's pages don't all agree), so the recommendation names the safer cards until one is tested.
+  The 4 GB is those cards' own memory.
+- **Estimate, not measured: the Steam Deck.** Its graphics are in the Iris Xe's class, and its 1280×800 screen has
+  half the pixels of 1080p, so Low should hold 60 fps there. The README's Deck check would confirm it.
 
-**Graphics card models (to fill in).** Steam's form is clearer with example cards, and those need a test on real
+**Graphics card models.** Steam's form is clearer with example cards, and those need a test on real
 hardware. On a PC: install the desktop build, press **F3** in a race (it shows the frame rate), race Track 10 (the
 Veil Heart) and Track 7 (Cinder Crown) on Low and on High, and note the graphics card and the frame rate. The slowest
 card that holds 60 fps on Low at 1280×800 is the minimum; one that holds 60 fps on High at 1920×1080 is the
 recommendation. The Steam Deck check in the README's "Still to do" gives one more data point.
 
+Measured so far:
+
+| Date | Graphics | Build, track, preset | Frame rate | Notes |
+|---|---|---|---|---|
+| 21 Dec 2026 | NVIDIA GeForce RTX 5070 Ti Laptop GPU (Windows laptop) | Desktop demo 1.17.0, Track 01 in a race, High | 240 fps (4.2 ms), as F3 shows it | Probably capped by the screen's refresh rate; the NVIDIA overlay showed the GPU at about 30 % load, so there is headroom. The first run of the demo landed on the laptop's built-in chip (NVIDIA GPU idle). The build that asks for the faster chip fixed that. |
+| 21 Dec 2026 | Intel Iris Xe Graphics (Core i5-1135G7, 8 GB RAM, Windows 11 laptop, 1920×1080 screen) | Full game 1.17.0, Track 10 Quick Race, Low | 50–59 fps (17–21 ms), mostly 52–58 | Read from F3 once a second over 15 s of a screen recording (draw calls about 400, triangles 150k–190k). The title screen holds 60 fps, the screen's refresh rate. |
+| 21 Dec 2026 | Same laptop | Full game 1.17.0, Track 10 Quick Race, High | 25–34 fps (30–40 ms), mostly 26–29 | Read the same way over 23 s (draw calls about 450, triangles 170k–220k). A screenshot during the run showed 37 fps. |
+
+The Iris Xe runs were screen-recorded at the same time, which costs some speed, so the real figures are a little
+higher. All three runs were before 1.18.0, at a fixed 100 % resolution.
+
+Still to measure, with 1.18.0 (F3's second line shows the resolution AUTO settles on and, where the browser reports it,
+the graphics card's time per frame):
+
+- **Iris Xe:** Track 10 on Low and on High with Resolution AUTO (the new default). Note the frame rate and the RES
+  percentage it settles on: if Low holds 60 fps at 80–100 %, the minimum stands as it is.
+- **RTX 5070 Ti:** Track 10 and Track 07 on Ultra with AUTO. Note the frame rate, the RES percentage (up to 200 %) and
+  the GPU time. Ultra is not part of the requirements above: it is for cards with time to spare, and AUTO lowers its
+  resolution on a card without.
+
 ## Sources
 
 The rules above come from these pages (Valve's own Steamworks pages are listed where the search results quoted them):
 
+- Graphics card estimate (3DMark Time Spy averages): [Notebookcheck: RTX 3050 Laptop vs Iris Xe G7 80EUs](https://www.notebookcheck.net/GeForce-RTX-3050-Laptop-GPU-vs-Iris-Xe-G7-80EUs_10592_10395.247598.0.html),
+  [Notebookcheck: GTX 1650 Max-Q vs Iris Xe G7 80EUs vs GTX 1660 Ti Max-Q](https://notebookcheck.com/GeForce-GTX-1650-Max-Q-vs-Iris-Xe-G7-80EUs-vs-GeForce-GTX-1660-Ti-Max-Q_9834_10395_9832.247532.0.html)
 - Short description and About This Game: [Steamworks: Description](https://partner.steamgames.com/doc/store/page/description),
   [Steam Page Analyzer: short description guide](https://www.steampageanalyzer.com/blog/steam-short-description-guide)
 - Images and clips in the description: [Steamworks: Graphical Assets](https://partner.steamgames.com/doc/store/page/assets),

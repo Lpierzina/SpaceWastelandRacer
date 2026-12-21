@@ -388,7 +388,7 @@ export class World {
   }
 
   private buildDecor(quality: Quality, env: THREE.Texture | null, rand: () => number) {
-    const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : 4000) * (this.hal || this.vei ? 0.5 : 1));
+    const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : quality === 'ultra' ? 6500 : 4000) * (this.hal || this.vei ? 0.5 : 1));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3, vertexColors: true });
     // (Halcyon Yards has no rock: what drifts round a working yard is offcuts and cargo.) On the battlefields most of the
     // loose stuff is hull: lengths of section, bent plate stacks and rib frames among the rock, and the plates are torn

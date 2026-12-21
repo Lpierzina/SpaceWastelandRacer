@@ -169,7 +169,7 @@ class App implements AppApi {
     // stalling on the loading line
     if (!webglAvailable()) { loading.remove(); showGpuError(document.body, 'unavailable'); return; }
     try {
-      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake, finishCam: s.raceIntro });
+      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
     } catch (e) { loading.remove(); showGpuError(document.body, 'unavailable', String((e as Error)?.message ?? e)); return; }
     // a lost context normally comes back within a second or two (three.js restores it); if it never does, explain
     let lostTimer = 0;
@@ -237,6 +237,9 @@ class App implements AppApi {
   }
   currentTrackId() { return this.track.def.id; }
 
+  /** a phone, a tablet or a Steam Deck: on battery, so automatic resolution stops at the screen's own */
+  private handheld() { return !!this.platform.info.deck || !!window.matchMedia?.('(pointer: coarse)').matches; }
+
   // ---------------------------------------------------------------- AppApi
   persist() { void this.platform.save.save(serialize(this.save)); }
   replaceSave(save: SaveData) {
@@ -246,7 +249,7 @@ class App implements AppApi {
   applySettings() {
     const s = this.save.settings;
     this.audio.setVolumes(s.master, s.music, s.sfx);
-    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, cameraShake: s.cameraShake, finishCam: s.raceIntro });
+    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
     this.platform.info.setFullscreen(s.fullscreen);
     this.input.tilt.sensitivity = s.tiltSensitivity;
     this.input.bindings = s.bindings; this.hud.setBindings(s.bindings);
@@ -681,6 +684,7 @@ class App implements AppApi {
     this.input.poll(dt);
     this.input.inRace = this.mode === 'race';
     this.audio.updateMusic();
+    this.view.frameStart(now);
     const race = this.race;
     if (race && (this.mode === 'race' || this.mode === 'results')) {
       const player = race.ships.find(s => s.isPlayer)!;
@@ -732,11 +736,15 @@ class App implements AppApi {
       this.view.renderAttract(dt, this.time);
       this.stage?.update(dt);
     }
+    this.view.frameEnd();
     // Steam: what your friends see you doing (once a second; Steam only hears about changes)
     if (this.platform.steam && (this.presenceT -= dt) <= 0) { this.presenceT = 1; this.platform.steam.presence(presenceFor(this.presenceState())); }
     if (this.debug) {
       const i = this.view.info();
-      this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`;
+      const r = this.view.resolutionInfo();
+      this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`
+        + `\nRES ${Math.round(r.scale * 100)}% ${r.auto ? 'auto' : 'fixed'}  ${r.pixelRatio.toFixed(2)}x  screen ${r.refresh} Hz  target ${r.target} fps  GPU time ${r.gpuMs === null ? 'n/a' : `${r.gpuMs.toFixed(1)} ms`}`
+        + `\nGPU ${this.view.gpu()}`;
     }
   }
 

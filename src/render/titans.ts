@@ -69,7 +69,7 @@ function wreckDebris(track: Track, s: number, spread: number, count: number, mat
 
 /** A titan broken in two, with the track flying through the gap between the halves (beside the line: medium at most). */
 export function splitTitan(track: Track, t: TitanPlacement, mats: WreckMaterials, glow: THREE.Texture, rand: () => number, quality: Quality): THREE.Group {
-  const g = new THREE.Group(), R = track.def.radius, gap = R + 30, q: Quality = quality === 'high' ? 'medium' : quality;
+  const g = new THREE.Group(), R = track.def.radius, gap = R + 30, q: Quality = quality === 'ultra' ? 'high' : quality === 'high' ? 'medium' : quality;
   // own vectors: the placement below reuses the module scratch vectors
   const right = track.rightAt(t.s, new THREE.Vector3()), up = track.upAt(t.s, new THREE.Vector3()), centre = track.pointAt(t.s, new THREE.Vector3());
   for (const side of [-1, 1]) {

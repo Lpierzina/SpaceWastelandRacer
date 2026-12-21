@@ -48,5 +48,6 @@ work, which takes minutes once you send what it needs.
   workflow's demo edition, already build it).
 - **The Steam Deck review.** Valve tests Deck compatibility on its own schedule; launching doesn't wait for it. Don't
   call the game Verified before Valve does.
-- **Graphics cards in the system requirements.** The store page can go up with the measured memory and disk figures;
-  add the cards once the game has run on your laptop and other real PCs.
+- **A mid-range graphics card test.** The minimum is measured (Intel Iris Xe on a Core i5-1135G7). The recommended
+  card (GTX 1660 or RTX 3050) is an estimate from benchmark scores; a run on one of them would confirm it, but the
+  store page can go up as it is.

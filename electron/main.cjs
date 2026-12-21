@@ -43,8 +43,20 @@ if (!app.requestSingleInstanceLock()) {
   run();
 }
 
+/** the graphics chips Chromium found, and which one draws the game, into the log */
+function logGpus() {
+  const vendors = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel' };
+  app.getGPUInfo('basic').then(info => {
+    const chips = (info.gpuDevice || []).map(d =>
+      `${vendors[d.vendorId] || `vendor ${Number(d.vendorId).toString(16)}`} ${d.deviceString || `device ${Number(d.deviceId).toString(16)}`}${d.active ? ' (in use)' : ''}`);
+    log(`[gpu] ${chips.join(', ') || 'none found'}${process.env.SPACEWASTERS_LOW_POWER_GPU ? ' (SPACEWASTERS_LOW_POWER_GPU set)' : ''}`);
+  }).catch(e => log(`[gpu] ${e}`));
+}
+
 function run() {
   const deck = steam.info().deck;
+  // laptops with two graphics chips: draw on the faster one (Windows otherwise often gives Chromium the built-in chip)
+  if (!process.env.SPACEWASTERS_LOW_POWER_GPU) app.commandLine.appendSwitch('force_high_performance_gpu');
   // the Steam overlay draws over Chromium's output only when the GPU work happens in the main process (Windows)
   if (steam.available() && process.platform === 'win32' && !process.env.SPACEWASTERS_NO_OVERLAY_FIX) {
     app.commandLine.appendSwitch('in-process-gpu');
@@ -106,6 +118,7 @@ function run() {
     // the game has no text boxes worth checking; this also stops Chromium downloading spelling dictionaries from Google
     session.defaultSession.setSpellCheckerEnabled(false);
     createWindow();
+    logGpus();
     // the machine going to sleep (a Steam Deck's power button, a laptop's lid) or locking: the race pauses
     for (const ev of ['suspend', 'lock-screen']) powerMonitor.on(ev, () => win?.webContents.send('app:suspend'));
   });

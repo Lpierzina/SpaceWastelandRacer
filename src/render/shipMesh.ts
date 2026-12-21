@@ -218,7 +218,7 @@ const canvasTex = (c: HTMLCanvasElement) => {
 let reach = 55;
 /** the machinery that keeps drawing at any distance (the rest stops at four times the reach) */
 const SHAPE_MATS = new Set<DMat>(['heat', 'paint', 'glass', 'lit']);
-export function setShipDetail(q: 'low' | 'medium' | 'high') { reach = q === 'low' ? 22 : q === 'medium' ? 38 : 55; }
+export function setShipDetail(q: 'low' | 'medium' | 'high' | 'ultra') { reach = q === 'low' ? 22 : q === 'medium' ? 38 : q === 'ultra' ? 90 : 55; }
 const _ca = new THREE.Vector3(), _cb = new THREE.Vector3();
 /** shows its detail only near the camera (within `mult` times the reach), allowing for the ship's scale and the camera's zoom */
 class NearDetail extends THREE.LOD {
