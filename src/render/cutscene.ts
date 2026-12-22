@@ -749,7 +749,11 @@ export class Cutscene implements CutscenePlayer {
     } else if (t < S_WING) { // 2. under the Dauntless's prow, rising along her flank: her name, her island, the wing beyond
       const k = ease((t - S_DAUNT) / (S_WING - S_DAUNT));
       lerpV(_v.set(1700, -250, 470), _w.set(240, 80, 600), k, cam.position).add(D);
-      lerpV(_v.set(820, 10, 40), _w.set(-600, 110, -10), k, look).add(D); fov = 46 - k * 6; roll = -0.07 * (1 - k);
+      // the aim sweeps from the prow through her painted name (on the bow's flank, at k 0.62 once the camera has risen
+      // clear of the flight deck's lip) to the island: a quadratic curve through the name, so the pan never jerks
+      const u = 1 - k;
+      look.set(u * u * 820 + 2 * k * u * 1592 - k * k * 600, u * u * 10 - 2 * k * u * 61 + k * k * 110, u * u * 40 + 2 * k * u * 229 - k * k * 10).add(D);
+      fov = 46 - k * 6; roll = -0.07 * (1 - k);
     } else if (t < S_SCALE) { // 3. close beside an interceptor, pulling back through the wing to the Thrask line; the turn, the volley
       const L = this.flightLeader(CAM_FLIGHT), F = this.formation(L.slot, t, true, _t), k = ease((t - S_WING) / 3.8), k2 = smooth((t - T_TURN + 0.6) / 3);
       // (the wing steams along +X with the line, the Thrask across the gap at +Z: open ahead of the leader, on the far side)
