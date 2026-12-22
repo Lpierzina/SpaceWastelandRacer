@@ -186,6 +186,7 @@ export class GameView {
   }
 
   applyOptions(opts: ViewOptions) {
+    const was = this.opts.quality;
     this.opts = opts; setShipDetail(opts.quality);
     this.basePr = Math.min(window.devicePixelRatio || 1, PIXEL_CAP[opts.quality]);
     this.autoRes.max = opts.handheld ? 1 : autoMax(this.basePr);
@@ -212,6 +213,10 @@ export class GameView {
       this.composer.addPass(new OutputPass());
     }
     this.resize();
+    // A new preset builds the loaded track's world again: how much debris it has, its rocks and the textures of its walls
+    // are the preset's. (The app keeps one Track per id, so without this the track on screen, and the next race on it,
+    // kept the world of the preset it was first built with.)
+    if (opts.quality !== was && this.track) { const t = this.track, s = this.attractS; this.track = null; this.setTrack(t); this.attractS = s; }
   }
 
   /** pixels drawn per screen pixel: the preset's, times the scale (automatic, or the setting) */

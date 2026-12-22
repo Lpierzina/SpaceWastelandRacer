@@ -97,6 +97,28 @@ export function fragmentGeometry(kind: FragmentKind, stripe: RGB = WHITE, seed =
 /** a rock-like stand-in that is not a fragment (for the fields that are part rock): the old dodecahedron, coloured */
 export function rockGeometry(): THREE.BufferGeometry { return paint(new THREE.DodecahedronGeometry(1, 0), 1); }
 
+/**
+ * A broken rock in the same unit frame as rockGeometry (every point within radius 1, the hitbox's sphere): a subdivided
+ * icosahedron with three cleavage planes sliced off it (the big flat faces where it split) and every other corner pushed
+ * in by a hash of where it is, between 0.62 and 1, so it reads as angular, fractured stone rather than the twelve even
+ * pentagons of a dodecahedron or a smooth pebble. The push depends only on a corner's position, so faces that share it
+ * stay closed. Flat-shaded, 80 faces.
+ */
+export function lumpyRockGeometry(seed = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
+  const cuts = [0, 1, 2].map(k => ({ n: new THREE.Vector3(Math.sin(seed * 12.9 + k * 4.1), Math.cos(seed * 7.3 + k * 2.7), Math.sin(seed * 3.1 + k * 5.9)).normalize(), d: 0.64 + 0.12 * ((k * 0.37 + seed * 0.61) % 1) }));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const h = Math.sin(Math.round(v.x * 1e3) * 0.0127 + Math.round(v.y * 1e3) * 0.0311 + Math.round(v.z * 1e3) * 0.0213 + seed * 1.7) * 43758.5453;
+    let r = 0.9 + (h - Math.floor(h) - 0.5) * 0.2;
+    for (const c of cuts) { const k = v.dot(c.n); if (k > c.d) r = Math.min(r, c.d / k); }
+    r = Math.min(1, Math.max(0.62, r));
+    p.setXYZ(i, v.x * r, v.y * r, v.z * r);
+  }
+  g.deleteAttribute('normal'); g.computeVertexNormals();
+  return paint(g, 1);
+}
+
 /** any geometry, flat white in the `color` attribute (to share a vertex-coloured material with the fragments) */
 export function colored(g: THREE.BufferGeometry, c: RGB | number = 1): THREE.BufferGeometry { return paint(g, c); }
 

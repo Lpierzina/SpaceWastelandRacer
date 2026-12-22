@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { panelSizes } from './surfaceDetail';
 import { FLARE, FORK, Track, type Beam, type Bulkhead, type CoverPlate, type Door, type Flare, type Fork, type Section } from '../game/track';
 import { frameQuat } from './titans';
-import { hazardTexture, windowTexture } from './textures';
+import { hazardTexture, wallVariant, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { STAR_DIR } from './sky';
 import { buildCapital, familyMaterials } from './capitalRegistry';
@@ -29,7 +30,7 @@ export interface CinderMaterials {
 export function cinderMaterials(env: THREE.Texture | null): CinderMaterials {
   const { map, emissive } = windowTexture(77, '#1a120e', true); map.repeat.set(10, 3); emissive.repeat.set(10, 3);
   const haz = hazardTexture(); haz.wrapS = haz.wrapT = THREE.RepeatWrapping; haz.repeat.set(6, 1);
-  return {
+  const out = {
     // the titan's skin: burnt black with the ember light of its burning decks showing through
     char: new THREE.MeshStandardMaterial({ color: 0x3a2a22, map, emissiveMap: emissive, emissive: 0xff7a3a, emissiveIntensity: 1.6, roughness: 0.85, metalness: 0.5, envMap: env, envMapIntensity: 0.35 }),
     iron: new THREE.MeshStandardMaterial({ color: 0x7a6a5e, emissive: 0x2a0e04, roughness: 0.55, metalness: 0.7, flatShading: true, envMap: env, envMapIntensity: 0.5 }),
@@ -43,6 +44,8 @@ export function cinderMaterials(env: THREE.Texture | null): CinderMaterials {
     far: new THREE.MeshBasicMaterial({ color: 0x2a1812, fog: false }),
     farGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color(FORGE).multiplyScalar(1.3), fog: false }),
   };
+  panelSizes([[out.char, 4], [out.iron, 2.5], [out.dark, 2.5], [out.plate, 3]]);
+  return out;
 }
 
 /** a group placed at track distance s, in the track's frame there (X right, Y up, Z back down the track) */
@@ -326,11 +329,12 @@ export function flareAlley(track: Track, sec: Section, flare: Flare, plates: Cov
  * and malfunctioning machinery that flashes. The pistons are the crusher gates (rendered by the caller).
  */
 export function moltenHeart(track: Track, sec: Section, pours: Beam[], mats: CinderMaterials, glow: THREE.Texture, rand: () => number, low: boolean,
-  flash: (p: THREE.Vector3, color: number, size: number, period: number, dur: number) => void): SetPiece {
+  flash: (p: THREE.Vector3, color: number, size: number, period: number, dur: number) => void, plating?: THREE.MeshStandardMaterial): SetPiece {
   const g = new THREE.Group(), R = track.def.radius;
-  // the reactor's walls: a dark octagon with ember cracks
+  // the reactor's walls: a dark octagon with ember cracks. `plating`: the forge's scorched plating (the fork walls',
+  // render/textures.ts plateTextures), darkened, its tears glowing like the cracks
   const step = 30, n = Math.ceil((sec.s1 - sec.s0 + 200) / step), W = 2 * (R + 30) * Math.tan(Math.PI / 8) + 2;
-  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.char, n * 8);
+  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), plating ? wallVariant(plating, 1.5, 0x5e4a3e) : mats.char, n * 8);
   let k = 0;
   for (let i = 0; i < n; i++) {
     const s = sec.s0 - 100 + i * step; frameQuat(track, s, _q);

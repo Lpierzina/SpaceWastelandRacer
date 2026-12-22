@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { panelSizes } from './surfaceDetail';
 import { Track, type Door, type Section, type Tractor } from '../game/track';
-import { frameQuat } from './titans';
-import { bannerTexture, windowTexture } from './textures';
+import { frameQuat, type WallDetail } from './titans';
+import { bannerTexture, hallMaterial, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { buildCapital, familyMaterials } from './capitalRegistry';
 
@@ -23,7 +24,7 @@ export interface CorvaneMaterials {
 }
 export function corvaneMaterials(env: THREE.Texture | null): CorvaneMaterials {
   const { map, emissive } = windowTexture(53, '#2a3448'); map.repeat.set(6, 2); emissive.repeat.set(6, 2);
-  return {
+  const out = {
     hull: new THREE.MeshStandardMaterial({ color: 0xdfe6f2, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.2, roughness: 0.5, metalness: 0.45, envMap: env, envMapIntensity: 0.6 }),
     panel: new THREE.MeshStandardMaterial({ color: 0xc8d0de, roughness: 0.45, metalness: 0.55, envMap: env, envMapIntensity: 0.7 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x2a3244, roughness: 0.5, metalness: 0.7, envMap: env, envMapIntensity: 0.5 }),
@@ -31,6 +32,9 @@ export function corvaneMaterials(env: THREE.Texture | null): CorvaneMaterials {
     pink: new THREE.MeshBasicMaterial({ color: new THREE.Color(PINK).multiplyScalar(1.4) }),
     blue: new THREE.MeshBasicMaterial({ color: new THREE.Color(NAVY_LIGHT).multiplyScalar(1.2) }),
   };
+  // (the hull and the white panels keep plates sized to the station: the spines are hundreds of metres long)
+  panelSizes([[out.dark, 2.5], [out.door, 3]]);
+  return out;
 }
 
 /** a group placed at track distance s, in the track's frame there (X right, Y up, Z back down the track) */
@@ -142,18 +146,23 @@ export function dockingSpines(track: Track, sec: Section, mats: CorvaneMaterials
  * Each door is a thick disc with its opening outlined in bright pink and the hub in the middle; it turns with the
  * race clock exactly as its collision does.
  */
-export function blastDoors(track: Track, sec: Section, doors: Door[], mats: CorvaneMaterials, glow: THREE.Texture): SetPiece {
+export function blastDoors(track: Track, sec: Section, doors: Door[], mats: CorvaneMaterials, glow: THREE.Texture, look?: WallDetail, env: THREE.Texture | null = null): SetPiece {
   const g = new THREE.Group(), R = track.def.radius;
-  // hangar walls: an octagon of panels, with frames every few steps and strip lights
+  // hangar walls: an octagon of panels, with frames every few steps and strip lights. With `look` (the race), the
+  // panels are the station's hangar deck (render/textures.ts hallTextures): white-and-navy bays, pink status lights,
+  // lamps; each panel turned so its plated face looks in, across the tube.
   const step = 26, n = Math.ceil((sec.s1 - sec.s0) / step);
-  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.hull, n * 8), W = 2 * (R + 12) * Math.tan(Math.PI / 8) + 2;
+  const wallMat = look ? hallMaterial({ seed: 53, trim: '#9fd8ff', lamp: '#e8f4ff', glow: '#0a1020', status: ['#ff6fb8', '#9fd8ff'], scorch: 4, stencil: '#ff6fb8', lampsOn: 0.95 },
+    { color: 0xd4dcea, glow: 1.0, env, plain: look.plain, hi: look.hi, bumpScale: 1.2, roughness: 0.5, metalness: 0.5 }) : mats.hull;
+  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMat, n * 8), W = 2 * (R + 12) * Math.tan(Math.PI / 8) + 2;
   let k = 0;
   for (let i = 0; i < n; i++) {
     const s = sec.s0 + i * step; frameQuat(track, s, _q);
     for (let j = 0; j < 8; j++) {
       const a = j / 8 * Math.PI * 2; track.toWorld(s, Math.cos(a) * (R + 14), Math.sin(a) * (R + 14), _p);
-      _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(Z, a));
-      wall.setMatrixAt(k++, _m.compose(_p, _q2, _s.set(4, W, step + 1)));
+      // the slab's local Y points out from the tube's centre, so its broad face (u across, v along) looks in
+      _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(Z, a - Math.PI / 2));
+      wall.setMatrixAt(k++, _m.compose(_p, _q2, _s.set(W, 4, step + 1)));
     }
     if (i % 4 === 0) { const fr = atTrack(track, s); fr.add(new THREE.Mesh(new THREE.TorusGeometry(R + 10, 3.5, 6, 8), mats.dark)); fr.children[0].rotation.z = Math.PI / 8; g.add(fr); }
   }

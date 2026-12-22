@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { panelSizes } from './surfaceDetail';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHOIR, LOCK, Track, type Barrel, type Beam, type ChoirChannel, type Interceptor, type LockGun, type Section } from '../game/track';
 import type { Race, Ship } from '../game/race';
 import { frameQuat } from './titans';
-import { windowTexture } from './textures';
+import { hallMaterial, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { blink } from './comfort';
 
@@ -24,7 +25,7 @@ export interface ChoirMaterials {
 }
 export function choirMaterials(env: THREE.Texture | null): ChoirMaterials {
   const { map, emissive } = windowTexture(83, '#1a2030'); map.repeat.set(12, 3); emissive.repeat.set(12, 3);
-  return {
+  const out = {
     // the wing's paint: 7th Fleet gunmetal, worn to bare metal at the edges
     hull: new THREE.MeshStandardMaterial({ color: 0x6a7486, roughness: 0.45, metalness: 0.8, flatShading: true, envMap: env, envMapIntensity: 0.8 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x262c38, roughness: 0.6, metalness: 0.75, envMap: env, envMapIntensity: 0.5 }),
@@ -35,6 +36,8 @@ export function choirMaterials(env: THREE.Texture | null): ChoirMaterials {
     song: new THREE.MeshBasicMaterial({ color: new THREE.Color(SONG).multiplyScalar(1.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
     far: new THREE.MeshBasicMaterial({ color: 0x141a26, fog: false }),
   };
+  panelSizes([[out.hull, 4], [out.dark, 3], [out.nave, 5], [out.trim, 1.5]]);
+  return out;
 }
 
 /** a group placed at track distance s, in the track's frame there (X right, Y up, Z back down the track) */
@@ -162,11 +165,15 @@ export function graveyard(track: Track, mats: ChoirMaterials, glow: THREE.Textur
  * discharges jumping wall to wall (solid while they arc). Outside, the hull is a wall of dark plating a kilometre long.
  */
 export function hollowCathedral(track: Track, sec: Section, columns: Barrel[], arcs: Beam[], mats: ChoirMaterials, glow: THREE.Texture, rand: () => number, low: boolean,
-  flash: (p: THREE.Vector3, color: number, size: number, period: number, dur: number) => void): SetPiece {
+  flash: (p: THREE.Vector3, color: number, size: number, period: number, dur: number) => void, hi = false): SetPiece {
   const g = new THREE.Group(), R = track.def.radius;
-  // the hull: a dodecagon of plating round the tube, with panels missing (the nebula shows through the holes)
+  // the hull: a dodecagon of plating round the tube, with panels missing (the nebula shows through the holes). Inside,
+  // a dead warship's nave (render/textures.ts hallTextures): dark bays, cold blue trim, most lamps out, a few red
+  // status lights still on, the scorch of the fight
   const step = 34, n = Math.ceil((sec.s1 - sec.s0 + 120) / step), sides = 12, W = 2 * (R + 34) * Math.tan(Math.PI / sides) + 2;
-  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.nave, n * sides);
+  const naveWall = hallMaterial({ seed: 87, trim: '#9ac8ff', lamp: '#d8ecff', glow: '#060a14', status: ['#ff4a5a', '#9ac8ff'], scorch: 26, tears: 3, ember: '#7ab4ff', stencil: '#9ac8ff', lampsOn: 0.3 },
+    { color: 0x7a8498, glow: 1.0, env: mats.nave.envMap, plain: !hi, hi, bumpScale: 1.4, roughness: 0.55, metalness: 0.6 });
+  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), naveWall, n * sides);
   let k = 0;
   for (let i = 0; i < n; i++) {
     const s = sec.s0 - 40 + i * step; frameQuat(track, s, _q);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { panelSizes } from './surfaceDetail';
 import { FORK, Track, type Fork, type Obstacle, type Route, type Section } from '../game/track';
 import { frameQuat } from './titans';
 import { hazardTexture, plateBands, plateTextures, windowTexture, type PlateStyle } from './textures';
@@ -48,7 +49,7 @@ export function thraskMaterials(env: THREE.Texture | null, walls: WallStyle = 't
   const { map, emissive } = windowTexture(61, '#3a2a1e', true); map.repeat.set(8, 2); emissive.repeat.set(8, 2);
   const plating = wallMaterials(walls, env, plain);
   const haz = hazardTexture(); haz.wrapS = haz.wrapT = THREE.RepeatWrapping; haz.repeat.set(6, 1);
-  return {
+  const out = {
     iron: new THREE.MeshStandardMaterial({ color: 0x8a7a68, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.7, metalness: 0.55, envMap: env, envMapIntensity: 0.45 }),
     wall: plating.wall, column: plating.column,
     dark: new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.6, metalness: 0.7, envMap: env, envMapIntensity: 0.4 }),
@@ -58,6 +59,8 @@ export function thraskMaterials(env: THREE.Texture | null, walls: WallStyle = 't
     green: new THREE.MeshBasicMaterial({ color: new THREE.Color(CLAN).multiplyScalar(1.3) }),
     amber: new THREE.MeshBasicMaterial({ color: new THREE.Color(AMBER).multiplyScalar(1.3) }),
   };
+  panelSizes([[out.iron, 4], [out.dark, 2.5], [out.rust, 3]]);
+  return out;
 }
 
 /** names cut into a stone: rows of short glowing strokes (the emissive map of the Hall of Names' stones) */
