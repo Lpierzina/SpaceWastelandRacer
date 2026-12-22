@@ -9,20 +9,23 @@ import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture, hazardTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { ShipKind } from '../data/racers';
 import type { CutscenePlayer } from './cutscene';
 import { comfort } from './comfort';
 
 /**
- * Circuit 05's opener, "The Inquiry", in about 38 seconds: Corvane Station over its ocean world, the 7th Fleet at
- * anchor with half its berths empty; the Admiralty Archive, its windows going dark one day at a time; Nyla's
- * Phantom alone on a pad under the finding; the white Halcyon courier loading forty humming crates at Hangar 3 and
- * slipping away; the annex door coming down, sealed for 99 years; then the honour guard's pink Phantoms thrown off
- * the launch catapult, and the race gates lighting up with Nyla in front. Captions are DOM (ui/cutsceneUi.ts).
+ * Circuit 05's opener, "The Inquiry", in about 66 seconds (shot in 38 seconds of story time, slowed so each line can be
+ * read): Corvane Station over its ocean world, the 7th Fleet at anchor with half its berths empty; the Admiralty
+ * Archive, its windows going dark one day at a time; Nyla's Phantom alone on a pad under the finding; the white Halcyon
+ * courier loading forty humming crates at Hangar 3 and slipping away; the annex door coming down, sealed for 99 years;
+ * then the honour guard's pink Phantoms thrown off the launch catapult, and the race gates lighting up with Nyla in
+ * front. Captions are DOM (ui/cutsceneUi.ts).
  */
 
 const LENGTH = CIRCUIT_SCENES.c5.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c5.beats), STORY_END = CLOCK(LENGTH);
 /** when each shot starts */
 const SHOT = { berths: 4.6, archive: 9.2, pad: 14.0, courier: 18.4, annex: 23.2, catapult: 28.0, gates: 33.6 };
 const T_LOAD = 18.8, T_LAUNCH = 21.4, T_DOOR = 24.0, T_SHUT = 25.4, T_CAT = 28.5, T_GATES = 33.8, T_RACE = 33.8;
@@ -60,6 +63,8 @@ export class CorvaneCutscene implements CutscenePlayer {
   /** the annex door slamming home (0..1 loudness) */
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(5150);
   private mats: CorvaneMaterials;
   private hub: SetPiece;
@@ -241,17 +246,18 @@ export class CorvaneCutscene implements CutscenePlayer {
     }
     else if (t < SHOT.catapult) { k = smooth((t - SHOT.annex) / (SHOT.catapult - SHOT.annex)); _v.copy(ANNEX).add(V(-50, 10, 330)).lerp(_a.copy(ANNEX).add(V(0, 0, 250)), k); _w.copy(ANNEX).add(V(0, 0, 60)); }
     else if (t < SHOT.gates) {
+      // beside the catapult's rings, panning as the honour guard's Phantoms streak past one by one
       k = smooth((t - SHOT.catapult) / (SHOT.gates - SHOT.catapult));
-      _v.set(70, CAT_Y + 46, CAT_Z0 - 190).lerp(V(40, CAT_Y + 34, CAT_Z0 - 90), k);
-      _w.set(0, CAT_Y, CAT_Z0 + 500).lerp(V(0, CAT_Y + 4, CAT_Z1), k);
+      _v.set(150, CAT_Y + 60, CAT_Z0 + 480).lerp(V(120, CAT_Y + 34, CAT_Z0 + 900), k);
+      _w.set(0, CAT_Y, CAT_Z0 + 40).lerp(V(0, CAT_Y + 4, CAT_Z1), k);
     }
-    else { k = smooth((t - SHOT.gates) / (LENGTH - SHOT.gates)); _v.set(70, CAT_Y + 30, 4900).lerp(V(92, CAT_Y + 36, 4960), k); _w.set(0, CAT_Y, 3000).lerp(V(0, CAT_Y - 4, 4300), smooth((t - SHOT.gates) / 4.2)); }
+    else { k = smooth((t - SHOT.gates) / (STORY_END - SHOT.gates)); _v.set(70, CAT_Y + 30, 4900).lerp(V(92, CAT_Y + 36, 4960), k); _w.set(0, CAT_Y, 3000).lerp(V(0, CAT_Y - 4, 4300), smooth((t - SHOT.gates) / 4.2)); }
     cam.position.copy(_v);
     cam.lookAt(_w);
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.hub.update(t, dt);
     for (const b of this.berthLights) b.sp.material.opacity = b.ph < 0 ? 0.9 : (Math.sin(t * 4 + b.ph) > 0 ? 1 : 0.15);
     // twelve days: the archive's windows go dark one by one

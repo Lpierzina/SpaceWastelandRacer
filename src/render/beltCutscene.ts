@@ -6,19 +6,22 @@ import { CORE_DIR } from './sky';
 import { bannerTexture, windowTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import { halcyonCourier, type CourierModel } from './courier';
 import type { CutscenePlayer } from './cutscene';
 import { comfort, blink, signal } from './comfort';
 
 /**
- * Circuit 04's opener, "Ring Nine", in about 36 seconds: Mining Ring 9 turning in the ash; wreck salvage riding an
- * ore line into a Thrask crusher; a dock stacked with humming fire-control core crates; a white-gold Halcyon courier
- * taking them away; the salvage exchange going up in flames with the ash storm rolling in behind it; then the race
- * gates lighting up into the ring and three racers going through. Captions are DOM (ui/cutsceneUi.ts).
+ * Circuit 04's opener, "Ring Nine", in about 64 seconds (shot in 36 seconds of story time, slowed so each line can be
+ * read): Mining Ring 9 turning in the ash; wreck salvage riding an ore line into a Thrask crusher; a dock stacked with
+ * humming fire-control core crates; a white-gold Halcyon courier taking them away; the salvage exchange going up in
+ * flames with the ash storm rolling in behind it; then the race gates lighting up into the ring and three racers going
+ * through. Captions are DOM (ui/cutsceneUi.ts).
  */
 
 const LENGTH = CIRCUIT_SCENES.c4.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it */
+const CLOCK = storyClock(CIRCUIT_SCENES.c4.beats);
 /** when each shot starts */
 const SHOT = { line: 7.6, cores: 13.9, courier: 18.6, fire: 23.4, gates: 28.2 };
 const T_LAUNCH = 19.3, T_FIRE = 24.1, T_GATES = 28.7, T_RACE = 30.2, RACE_Z = 2300, RACE_V = 380;
@@ -62,6 +65,8 @@ export class BeltCutscene implements CutscenePlayer {
   /** a crusher slamming shut (0..1 loudness) */
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(4409);
   private mats: BeltMaterials;
   private ring: SetPiece;
@@ -306,14 +311,14 @@ export class BeltCutscene implements CutscenePlayer {
     else if (t < SHOT.courier) { k = smooth((t - SHOT.cores) / (SHOT.courier - SHOT.cores)); _v.copy(EX).add(V(-150, 30, 380)).lerp(_a.copy(EX).add(V(-70, 0, 300)), k); _w.copy(EX).add(V(-6, -42, 130)).lerp(_a.copy(EX).add(V(6, -46, 132)), k); }
     else if (t < SHOT.fire) { k = (t - SHOT.courier) / (SHOT.fire - SHOT.courier); _v.copy(DOCK).add(V(-130, 34, 170)).lerp(_a.copy(DOCK).add(V(-40, 50, 230)), smooth(k)); _w.copy(this.courier.group.position).lerp(DOCK, Math.max(0, 0.5 - k)); }
     else if (t < SHOT.gates) { k = smooth((t - SHOT.fire) / (SHOT.gates - SHOT.fire)); _v.copy(EX).add(V(-470, 150, 600)).lerp(_a.copy(EX).add(V(-360, 100, 470)), k); _w.copy(EX).add(V(0, 10, 0)); }
-    else { k = smooth((t - SHOT.gates) / (LENGTH - SHOT.gates)); _v.set(96, 30, 1990).lerp(V(110, 36, 2040), k); _w.set(0, 0, 1100).lerp(V(0, -4, 0), smooth((t - SHOT.gates) / 3.5)); }
+    else { k = smooth((t - SHOT.gates) / 5.5); _v.set(300, 170, 2200).lerp(V(110, 36, 2040), k); _w.set(0, 0, 1100).lerp(V(0, -4, 0), smooth((t - SHOT.gates) / 3.5)); } // craning down to the gates as they light
     cam.position.copy(_v);
     if (this.shake > 0.01) cam.position.add(_a.set(Math.sin(t * 91) * 1.3, Math.sin(t * 77 + 1), Math.sin(t * 83 + 2)).multiplyScalar(this.shake * 14));
     cam.lookAt(_w);
   }
 
   update(dt: number, viewH: number) {
-    const t0 = this.time, t = (this.time += dt), rand = this.rand;
+    const t0 = this.st; this.time += dt; const t = (this.st = CLOCK(this.time)), rand = this.rand; dt = t - t0;
     this.ring.update(t, dt);
     for (const b of this.barges) b.g.position.x += b.v * dt;
     this.updateLine(t, dt);

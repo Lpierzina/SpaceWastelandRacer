@@ -5,20 +5,23 @@ import { Screen } from './sceneKit';
 import { PLANET_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { Pack, V, along, label, showLabel, smooth, win } from './openerKit';
 import { blink as blinkRate } from './comfort';
 
 /**
- * Circuit 03's opener, "Standing Order", in about 38 seconds. Jadeheart's orbit: the gas giant behind, the siege's
- * defence platforms still on station with no one aboard. A derelict drifts across their line and they take it apart.
- * One platform's console: the standing order, issued by Choir Node 0, never cancelled. A single note comes in from
- * the Veil Heart, and every battery's eye turns to it at once. Then the racers go through the crossfire.
- * Captions are DOM (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0; the planet is behind the start (-Z).
+ * Circuit 03's opener, "Standing Order", in about 66 seconds (shot in 38 seconds of story time, slowed so each line can
+ * be read). Jadeheart's orbit: the gas giant behind, the siege's defence platforms still on station with no one aboard.
+ * A derelict drifts across their line and they take it apart. One platform's console: the standing order, issued by
+ * Choir Node 0, never cancelled. A single note comes in from the Veil Heart, and every battery's eye turns to it at
+ * once. Then the racers go through the crossfire. Captions are DOM (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0;
+ * the planet is behind the start (-Z).
  */
 
 const LENGTH = CIRCUIT_SCENES.c3.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c3.beats), STORY_END = CLOCK(LENGTH);
 const SHOT = { orbit: 4.8, platforms: 9.4, fire: 14.0, order: 18.6, note: 23.4, race: 28.2, end: 33.8 };
 const PLATFORMS = [V(330, 70, 300), V(-350, -50, 900), V(320, -90, 1500), V(-330, 110, 2100)];
 /** the console the camera reads, on the first platform's face toward the line */
@@ -43,6 +46,8 @@ export class JadeheartCutscene implements CutscenePlayer {
   onClang: ((volume: number) => void) | null = null;
   onNote: ((sound: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(3003);
   private platforms: Platform[] = [];
   private derelict = new THREE.Group(); private derelictHit = false;
@@ -143,7 +148,7 @@ export class JadeheartCutscene implements CutscenePlayer {
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt), rand = this.rand;
+    this.time += dt; const t = CLOCK(this.time), rand = this.rand; dt = t - this.st; this.st = t;
     // the derelict drifts across the line, until the batteries see it
     const dz = 1200, dx = -900 + (t - SHOT.platforms) * 140;
     if (!this.derelictHit) { this.derelict.position.set(dx, 40, dz); this.derelict.rotation.set(t * 0.05, t * 0.11, 0.2); }
@@ -202,11 +207,11 @@ export class JadeheartCutscene implements CutscenePlayer {
       // past the first platform, close: empty, lit, turning its guns
       k = smooth((t - SHOT.orbit) / (SHOT.platforms - SHOT.orbit)); _v.set(140 + k * 40, 120 - k * 30, 80 + k * 260); _w.copy(PLATFORMS[0]);
     } else if (t < SHOT.fire) {
-      // down the line of platforms; the derelict drifting in
-      k = smooth((t - SHOT.platforms) / (SHOT.fire - SHOT.platforms)); _v.set(0, 260, -300 + k * 200); _w.set(-200 + k * 150, 0, 1300);
+      // low beside the line of platforms, rising along it; the derelict drifting in
+      k = smooth((t - SHOT.platforms) / (SHOT.fire - SHOT.platforms)); _v.set(-120 + k * 140, 110 + k * 190, -420 + k * 440); _w.set(-260 + k * 210, 0, 1300 + k * 100);
     } else if (t < SHOT.order) {
-      // the batteries take it apart
-      k = smooth((t - SHOT.fire) / (SHOT.order - SHOT.fire)); _v.set(260 - k * 60, 200, 500 + k * 100); _w.copy(this.derelict.position).lerp(V(-300, 40, 1200), 0.2);
+      // the batteries take it apart: round behind the nearest platform as they fire
+      k = smooth((t - SHOT.fire) / (SHOT.order - SHOT.fire)); _v.set(320 - k * 160, 170 + k * 60, 420 + k * 260); _w.copy(this.derelict.position).lerp(V(-300, 40, 1200), 0.2);
     } else if (t < SHOT.note) {
       // the console
       k = smooth((t - SHOT.order) / (SHOT.note - SHOT.order)); _v.copy(CONSOLE).add(V(-70 + k * 40, 12 - k * 10, -20 + k * 20)); _w.copy(CONSOLE);
@@ -218,7 +223,7 @@ export class JadeheartCutscene implements CutscenePlayer {
       k = smooth((t - SHOT.race) / (SHOT.end - SHOT.race)); _v.copy(lead).add(V(26 - k * 20, 22, -160)); _w.copy(lead).add(V(0, 12, 400));
     } else {
       // ahead of them, looking back: the pack, the batteries, the planet
-      k = smooth((t - SHOT.end) / (LENGTH - SHOT.end)); _v.set(-160 + k * 40, 60 + k * 30, 3600 - k * 100); _w.copy(lead).add(V(0, 20, -200));
+      k = smooth((t - SHOT.end) / (STORY_END - SHOT.end)); _v.set(-160 + k * 40, 60 + k * 30, 3600 - k * 100); _w.copy(lead).add(V(0, 20, -200));
     }
     cam.position.copy(_v); cam.lookAt(_w);
   }

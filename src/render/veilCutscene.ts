@@ -10,7 +10,7 @@ import { CORE_DIR } from './sky';
 import { STRIPES, fragmentGeometry } from './fragments';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES, ENDING_SCENE, HEAR_AT, HEAR_LEN } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, ENDING_SCENE, HEAR_AT, HEAR_LEN, storyClock } from '../data/circuitScenes';
 import type { FactionId } from '../data/factions';
 import { HearItScene } from './hearIt';
 import type { CutscenePlayer } from './cutscene';
@@ -25,8 +25,9 @@ import type { CutscenePlayer } from './cutscene';
  *   in, and a great pulse to end on.
  * - EndingCutscene, "Who Fired First" (after winning the final): the champion and the Court's tug fly into the Heart;
  *   Node 0's log; the volley replayed; the log going out on the open channel; K-7's note and the Heart going dark;
- *   twelve seconds somewhere else, where your own people hear it (render/hearIt.ts, "Who Hears It"); then the champion's own ship flying alone through the formation from the opening, out past the battle line and
- *   into open space.
+ *   about twenty seconds somewhere else, where your own people hear it (render/hearIt.ts, "Who Hears It"); then the
+ *   champion's own ship flying alone through the formation from the opening, out past the battle line and into open
+ *   space. Both run on story clocks (data/circuitScenes.ts `beats`), slowed so every caption can be read.
  *
  * Captions are DOM (ui/cutsceneUi.ts). `onNote` lets the app play the notes and pulses.
  */
@@ -255,8 +256,9 @@ function setUp(scene: THREE.Scene, sky: THREE.Texture) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
-/** "The First Shot": Circuit 10's opener (46 s). */
+/** "The First Shot": Circuit 10's opener (about 81 s; its shots are timed in its own 46-second story clock). */
 const OPEN = CIRCUIT_SCENES.c10.length;
+const OPEN_CLOCK = storyClock(CIRCUIT_SCENES.c10.beats), OPEN_END = OPEN_CLOCK(OPEN);
 const O = { title: 0, ago: 4.6, lines: 9.4, ring: 14.2, heart: 19.0, bridge: 23.8, pulse: 28.6, racers: 33.4, end: 39.8, great: 41.0 };
 const RACERS: { kind: ShipKind; livery?: string; off: THREE.Vector3; lag: number }[] = [
   { kind: 'phantom', off: V(0, 0, 0), lag: 0 }, { kind: 'scrap', off: V(-30, 10, 26), lag: 70 },
@@ -291,11 +293,13 @@ export class VeilHeartCutscene implements CutscenePlayer {
     this.update(0, 800);
   }
   get done() { return this.time >= OPEN; }
+  /** story time: `time` slowed by OPEN_CLOCK; the scene moves and cues on it */
+  private st = 0;
 
-  private cue(id: string, at: number, fn: () => void) { if (this.time >= at && !this.cues.has(id)) { this.cues.add(id); fn(); } }
+  private cue(id: string, at: number, fn: () => void) { if (this.st >= at && !this.cues.has(id)) { this.cues.add(id); fn(); } }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = OPEN_CLOCK(this.time); dt = t - this.st; this.st = t;
     for (const p of [2.5, 11, 20.5, 30]) this.cue(`p${p}`, p, () => this.onNote?.('pulse'));
     for (const p of [25, 26.6]) this.cue(`n${p}`, p, () => this.onNote?.('node'));
     this.cue('great', O.great, () => { this.onNote?.('great'); this.onBlast?.(0.6, true); });
@@ -353,7 +357,7 @@ export class VeilHeartCutscene implements CutscenePlayer {
       const k = (t - O.racers) / 6.4; this.racerPos(t, 0, _v);
       cam.position.set(-1700 + k * 200, 120, -560); look.copy(_v).lerp(HEART, 0.35);
     } else { // pull back: the great pulse
-      const k = smooth((t - O.end) / (OPEN - O.end)); lerpV(V(-2600, 900, -2400), V(-7200, 3600, -7600), k, cam.position); look.copy(HEART);
+      const k = smooth((t - O.end) / (OPEN_END - O.end)); lerpV(V(-2600, 900, -2400), V(-7200, 3600, -7600), k, cam.position); look.copy(HEART);
     }
     cam.up.set(0, 1, 0); cam.lookAt(look);
   }
@@ -362,8 +366,11 @@ export class VeilHeartCutscene implements CutscenePlayer {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
-/** "Who Fired First": the end of the story (56 s), with the champion's own ship. */
-const END = ENDING_SCENE.length;
+/**
+ * "Who Fired First": the end of the story, with the champion's own ship: about 111 s as it plays, its shots timed in a
+ * 56-second story clock (END_CLOCK), which holds still while your people hear the log (HEAR_AT, for HEAR_LEN).
+ */
+const END = ENDING_SCENE.length, END_CLOCK = storyClock(ENDING_SCENE.beats);
 const E = { arrive: 0, inside: 5.6, node: 10.6, wide: 20.6, channel: 25.8, k7: 30.8, dark: 33.2, alone: 35.8, close: 39.4, out: 41.4, gone: 46.8 };
 /** the champion's path out: the Coalition fighters' formation row from the opening, flown along +X, then open space */
 const ALONE_Z = -560, ALONE_Y = 60;
@@ -375,10 +382,10 @@ export class EndingCutscene implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: VeilSound) => void) | null = null;
-  /** the whole cut-scene's clock (captions run on it); `st` is the story's, which stops while your people hear it */
+  /** the whole cut-scene's clock (captions run on it); `st` is the story's (END_CLOCK), which stops while your people hear it */
   time = 0;
   private st = 0;
-  /** "Who Hears It": your people's twelve seconds, between the Heart going dark and the lone flight */
+  /** "Who Hears It": your people's twenty seconds or so, between the Heart going dark and the lone flight */
   private hear: HearItScene;
   private hearing() { return this.time >= HEAR_AT && this.time < HEAR_AT + HEAR_LEN; }
   get scene() { return this.hearing() ? this.hear.scene : this.world; }
@@ -424,7 +431,7 @@ export class EndingCutscene implements CutscenePlayer {
   update(dt: number, viewH: number) {
     const T = (this.time += dt);
     if (this.hearing()) { this.hear.update(T - HEAR_AT - this.hear.time, viewH); return; }
-    const t = (this.st = T < HEAR_AT ? T : T - HEAR_LEN);
+    const t = END_CLOCK(T); dt = t - this.st; this.st = t;
     for (const p of [1.5, 8]) this.cue(`p${p}`, p, () => this.onNote?.('pulse'));
     this.cue('node', 6.5, () => this.onNote?.('node'));
     this.cue('k7', E.k7 + 1.6, () => this.onNote?.('k7'));

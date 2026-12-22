@@ -6,19 +6,21 @@ import { brokenHalf, namedRand, hullTop, nameOnFlank } from './capitalScene';
 import { Screen } from './sceneKit';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { Pack, V, along, label, paintedName, showLabel, smooth, win } from './openerKit';
 
 /**
- * Circuit 02's opener, "Names on the Hulls", in about 38 seconds. Titan's Fall in the gold dust of the Aurum Drift: the
- * Sovereign and the Unbroken Oath, broken, their names still on their sides. Glints run along the turrets of both,
- * one after another, and close in on one of them, Turret 14: the Halcyon maintenance plate. Last serviced the night
- * before the battle. Then the racers, under the Sovereign's gun deck and away past the Oath.
- * Captions are DOM (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0.
+ * Circuit 02's opener, "Names on the Hulls", in about 67 seconds (shot in 38 seconds of story time, slowed so each line
+ * can be read). Titan's Fall in the gold dust of the Aurum Drift: the Sovereign and the Unbroken Oath, broken, their
+ * names still on their sides. Glints run along the turrets of both, one after another, and close in on one of them,
+ * Turret 14: the Halcyon maintenance plate. Last serviced the night before the battle. Then the racers, under the
+ * Sovereign's gun deck and away past the Oath. Captions are DOM (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0.
  */
 
 const LENGTH = CIRCUIT_SCENES.c2.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c2.beats), STORY_END = CLOCK(LENGTH);
 const SHOT = { drift: 4.8, names: 9.4, turrets: 14.0, plate: 18.6, last: 23.4, race: 28.2, end: 33.8 };
 const BEAM = 300, H = BEAM * 0.62;
 /** the Sovereign lies along +Z on the right of the line, the Unbroken Oath on the left and further on */
@@ -39,6 +41,8 @@ export class TitansCutscene implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(2002);
   private dust: THREE.Points;
   private glints: { sp: THREE.Sprite; at: number }[] = [];
@@ -132,7 +136,7 @@ export class TitansCutscene implements CutscenePlayer {
   get done() { return this.time >= LENGTH; }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.dust.position.set(Math.sin(t * 0.05) * 40, -t * 3, t * 6);
     for (const h of this.hulls) { h.update(t); for (const l of h.lights) l.sp.material.opacity = Math.sin(t * l.rate * 6.283 + l.ph) > 0.7 ? 0.9 : 0.05; }
     for (const g of this.glints) {
@@ -163,8 +167,8 @@ export class TitansCutscene implements CutscenePlayer {
       // across to the Unbroken Oath: hers
       k = smooth((t - SHOT.names) / (SHOT.turrets - SHOT.names)); _v.set(240 - k * 40, 30, 900 + k * 450); _w.set(OATH.x, OATH.y - 10, 1150 + k * 350);
     } else if (t < SHOT.plate) {
-      // up between them: the glints running down both hulls
-      k = smooth((t - SHOT.turrets) / (SHOT.plate - SHOT.turrets)); _v.set(-40, 420 - k * 80, -500 + k * 200); _w.set(-40, 0, 700);
+      // down between them, pushing in: the glints running down both hulls
+      k = smooth((t - SHOT.turrets) / (SHOT.plate - SHOT.turrets)); _v.set(-40, 560 - k * 300, -760 + k * 620); _w.set(-40, 20 - k * 20, 600 + k * 300);
     } else if (t < SHOT.last) {
       // in on Turret 14 and its plate
       k = smooth((t - SHOT.plate) / (SHOT.last - SHOT.plate)); _v.copy(this.plateP).add(V(-130 + k * 98, -28 + k * 30, 40 - k * 40)); _w.copy(this.plateP).add(V(0, 3 - k * 0.5, 0)); // from below the barrels
@@ -176,7 +180,7 @@ export class TitansCutscene implements CutscenePlayer {
       k = smooth((t - SHOT.race) / (SHOT.end - SHOT.race)); _v.copy(lead).add(V(-30 + k * 20, 18, -170)); _w.copy(lead).add(V(0, 20, 400));
     } else {
       // wide: out past the Oath's name into the gold
-      k = smooth((t - SHOT.end) / (LENGTH - SHOT.end)); _v.set(260 + k * 80, 120 + k * 60, 2700 + k * 300); _w.copy(lead).lerp(V(OATH.x, 0, 1500), 0.4);
+      k = smooth((t - SHOT.end) / (STORY_END - SHOT.end)); _v.set(260 + k * 80, 120 + k * 60, 2700 + k * 300); _w.copy(lead).lerp(V(OATH.x, 0, 1500), 0.4);
     }
     cam.position.copy(_v); cam.lookAt(_w);
   }

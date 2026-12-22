@@ -675,6 +675,20 @@ fighters are new, more detailed models (`render/fighters.ts`). Hull names are pa
 (`hullLettering`); `test/capitalShips.test.ts` checks that no name stands off its hull. The shot list is in the header
 of `render/cutscene.ts`.
 
+**Later, in 1.20.0:** the ten circuit cut-scenes and the championship ending were just as fast. They had about 37 to
+56 s for 5 to 11 lines, and long lines were up for 4.2 s against the 8 to 12 s they need to read. Each scene now has a
+story clock (`beats` in `data/circuitScenes.ts`, read through `storyClock`): pairs of shown time and story time that
+run the scene's own shots slower between lines. Captions and fades use the shown clock. Shots, motion, particles and
+cues use story time, so every shot keeps its framing and its moment and now plays slower under its line. Who Hears It
+has its own clock (`HEAR_BEATS`), and the ending's clock holds still while it plays. The circuit scenes now run 64 to
+82 s and the ending 111 s. The same reading rule as the opener applies, for every people's telling, and
+`test/campaign.test.ts` checks it, along with each beat and caption start. Shots that were close to still and looked
+frozen when slowed got slow moves. These are a crane over the graveyard's fleets, a push in between the titans'
+turrets, moves on Jadeheart's platforms and fire, a crane down to the Belt's gates, and a pan past Corvane's catapult.
+Thrask's wait for the tug is now a slow push in, and its slipway shot ends facing the yard's sign rather than its
+edge. Cinder's flare shot rises over the plate's shade, and its heat wave is soft light rather than a slab. The
+Choir's TWELVE YEARS LATER plate is larger and no longer sits in the camera's path.
+
 What makes the shots:
 
 - **Depth** (`render/nebulaBanks.ts`): big soft banks of gas (additive, in the nebula's magentas and violets) and dark

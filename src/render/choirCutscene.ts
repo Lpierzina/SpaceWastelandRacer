@@ -8,23 +8,25 @@ import { bannerTexture } from './textures';
 import { interceptorGeometry, EYE_AT } from './choir';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { blink } from './comfort';
 
 /**
- * Circuit 08's opener, "The First Volley", in about 46 seconds: who shot first, shown. The graveyard today, then twelve
- * years back to the morning of the talks: forty interceptors stood down beside their flagship, guns safe, pilots asleep.
- * At 06:11:00 Node 0, on the flagship's spine, wakes and sings: a ring of light sweeps the wing, and the banner says
- * what the order was and who signed it (a key, not a person). Thirty-nine targeting eyes turn red and their sight lines
- * reach out to the Thrask fleet, hailing on the open channel; one eye, CH-07's, stays blue. At 06:11:01 the thirty-nine
- * fire with nobody's hand on a stick, and CH-07 does not. The Thrask ships burn, and three seconds later the first
- * human order of the battle comes: return fire. Then now: the same thirty-nine, dark and drifting, until racers come
- * through the ranks and the eyes wake and turn toward them, Echo Drones first; one gun locks a drone and fires.
- * Captions are DOM (ui/cutsceneUi.ts).
+ * Circuit 08's opener, "The First Volley", in about 82 seconds (shot in 46 seconds of story time, slowed so each line
+ * can be read): who shot first, shown. The graveyard today, then twelve years back to the morning of the talks: forty
+ * interceptors stood down beside their flagship, guns safe, pilots asleep. At 06:11:00 Node 0, on the flagship's spine,
+ * wakes and sings: a ring of light sweeps the wing, and the banner says what the order was and who signed it (a key,
+ * not a person). Thirty-nine targeting eyes turn red and their sight lines reach out to the Thrask fleet, hailing on
+ * the open channel; one eye, CH-07's, stays blue. At 06:11:01 the thirty-nine fire with nobody's hand on a stick, and
+ * CH-07 does not. The Thrask ships burn, and three seconds later the first human order of the battle comes: return
+ * fire. Then now: the same thirty-nine, dark and drifting, until racers come through the ranks and the eyes wake and
+ * turn toward them, Echo Drones first; one gun locks a drone and fires. Captions are DOM (ui/cutsceneUi.ts).
  */
 
 const LENGTH = CIRCUIT_SCENES.c8.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c8.beats), STORY_END = CLOCK(LENGTH);
 const SHOT = { then: 4.6, node: 9.4, turn: 14.2, volley: 18.8, reply: 23.6, now: 28.2, race: 33.0, end: 40.4 };
 /** the moment of the volley, in scene time */
 const FIRE_AT = SHOT.volley + 0.6;
@@ -61,6 +63,8 @@ export class ChoirCutscene implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(8011);
   private sparks: Particles; private bolts: Bolts; private replyBolts: Bolts; private shot: Bolts; private blasts: Blasts;
   private hull: THREE.MeshStandardMaterial; private wing: THREE.InstancedMesh; private units: Unit[] = [];
@@ -159,7 +163,7 @@ export class ChoirCutscene implements CutscenePlayer {
   }
 
   get done() { return this.time >= LENGTH; }
-  private get then() { return this.time >= SHOT.then && this.time < SHOT.now; }
+  private get then() { return this.st >= SHOT.then && this.st < SHOT.now; }
 
   /** the camera, shot by shot */
   private shoot(t: number) {
@@ -206,12 +210,12 @@ export class ChoirCutscene implements CutscenePlayer {
       const side = smooth((u - 2.4) / 1.6);
       _v.copy(lead).add(V(-40 - side * 110, 30 + side * 10, -150 + side * 40)); _w.copy(lead).add(V(side * 40, 0, 200));
     }
-    else { k = smooth((t - SHOT.end) / (LENGTH - SHOT.end)); const lead = this.racers[0].group.position; _v.copy(lead).add(V(30, 70 + k * 120, -260 - k * 400)); _w.copy(lead).add(V(0, 60, 1200)); }
+    else { k = smooth((t - SHOT.end) / (STORY_END - SHOT.end)); const lead = this.racers[0].group.position; _v.copy(lead).add(V(30, 70 + k * 120, -260 - k * 400)); _w.copy(lead).add(V(0, 60, 1200)); }
     cam.position.copy(_v); cam.lookAt(_w);
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.place(t);
     this.updateSong(t);
     this.updateVolley(t, dt);
@@ -365,9 +369,9 @@ export class ChoirCutscene implements CutscenePlayer {
     put('fire', V(-60, 110, 300), window1(t, FIRE_AT, SHOT.volley + 2.9));
     put('refused', this.units[K7].home.clone().add(V(0, 24, -20)), window1(t, SHOT.volley + 3.1, SHOT.reply));
     put('human', THRASK[0].clone().add(V(0, 900, 700)), window1(t, SHOT.reply + 0.6, SHOT.now));
-    put('now', V(-140, 30, -540), window1(t, SHOT.now + 0.4, SHOT.race - 0.6));
+    put('now', V(-40, 50, -150), window1(t, SHOT.now + 0.4, SHOT.race - 0.6)); // ahead of the camera's push, not in its path
     for (const id of ['refused']) L[id].scale.setScalar(0.12);
-    L.safe.scale.setScalar(0.16); L.hands.scale.setScalar(0.5); L.fire.scale.setScalar(0.5); L.now.scale.setScalar(0.24);
+    L.safe.scale.setScalar(0.16); L.hands.scale.setScalar(0.5); L.fire.scale.setScalar(0.5); L.now.scale.setScalar(0.45);
     L.human.scale.setScalar(2.6); L.order.scale.setScalar(1.2); L.signed.scale.setScalar(1.2);
   }
 

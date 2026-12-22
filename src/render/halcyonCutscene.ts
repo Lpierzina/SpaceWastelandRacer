@@ -8,21 +8,24 @@ import { YARD_SUN } from './sky';
 import { familyMaterials } from './capitalRegistry';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { blink, signal } from './comfort';
 
 /**
- * Circuit 09's opener, "The Launch", in about 46 seconds. The yard over its ocean world; an assembly line of warships
- * creeping along their docks; crates of batch-7 fire-control cores loaded onto two tugs that split for the two fleets.
- * Then the race: under a crane's swinging engine, past a welding arm, through a test engine's exhaust, into a
- * construction tunnel, and out beside the warship they have raced alongside all lap as it starts its launch: engines
- * lighting, gantries swinging clear, warning lights, the clamps closing the corridor under its hull. The final
- * checkpoint is under the bow. The leaders accelerate through as the corridor shuts; the last ship is shut out; the
- * warship lifts away into open space. Captions are DOM (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0.
+ * Circuit 09's opener, "The Launch", in about 80 seconds (shot in 46 seconds of story time, slowed so each line can be
+ * read). The yard over its ocean world; an assembly line of warships creeping along their docks; crates of batch-7
+ * fire-control cores loaded onto two tugs that split for the two fleets. Then the race: under a crane's swinging
+ * engine, past a welding arm, through a test engine's exhaust, into a construction tunnel, and out beside the warship
+ * they have raced alongside all lap as it starts its launch: engines lighting, gantries swinging clear, warning lights,
+ * the clamps closing the corridor under its hull. The final checkpoint is under the bow. The leaders accelerate through
+ * as the corridor shuts; the last ship is shut out; the warship lifts away into open space. Captions are DOM
+ * (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0.
  */
 
 const LENGTH = CIRCUIT_SCENES.c9.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c9.beats), STORY_END = CLOCK(LENGTH);
 const SHOT = { lines: 4.8, batch: 9.6, works: 14.4, tunnel: 19.2, launch: 24.0, corridor: 28.8, beat: 33.6, lift: 35.6, end: 40.0 };
 /** the launch: warning and ignition, clamps closing, shut, lift */
 const L = { warn: 24.4, retract: 24.8, close0: 26.0, close1: 34.4, lift: 35.0 };
@@ -57,6 +60,8 @@ export class HalcyonCutscene implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(9011);
   private sparks: Particles; private blasts: Blasts;
   private line: THREE.Group[] = []; private tugs: THREE.Group[] = [];
@@ -220,14 +225,14 @@ export class HalcyonCutscene implements CutscenePlayer {
     }
     else {
       // wide: the racers streaming out below, the warship lifting into open space
-      k = smooth((t - SHOT.lift) / (LENGTH - SHOT.lift));
+      k = smooth((t - SHOT.lift) / (STORY_END - SHOT.lift));
       _v.set(1400 + k * 400, -260 + k * 100, CHECK_Z + 1800 + k * 1200); _w.copy(this.ship.position).lerp(lead, 0.3);
     }
     cam.position.copy(_v); cam.lookAt(_w);
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.updateYard(t, dt);
     this.updateWorks(t, dt);
     this.updateLaunch(t, dt);
