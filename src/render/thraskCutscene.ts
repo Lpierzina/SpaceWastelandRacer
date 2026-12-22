@@ -8,21 +8,23 @@ import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { comfort } from './comfort';
 
 /**
- * Circuit 06's opener, "Heavy Iron", in about 42 seconds: Grokk's world and where it sat in the war. Thrask Minor
- * from high up, its air thick enough to crush a hull; the Clan Marr yards, haulers on the slipways under welding
- * light; a grey convoy of drafted haulers leaving for a Hegemony warship; a young Grokk alone in his green tug,
- * guns flashing far off; three days of towing lifeboats out of the wreck (blue ones and red ones on the same line);
- * the Hall of Names, the admiral's statue and the inquiry's finding; the Halcyon courier loading crates into a
- * Hegemony hull under a sealed appendix; then the locals racing through the clan's green gates, shoving each other.
- * Captions are DOM (ui/cutsceneUi.ts).
+ * Circuit 06's opener, "Heavy Iron", in about 77 seconds (shot in 42 seconds of story time, slowed so each line can be
+ * read): Grokk's world and where it sat in the war. Thrask Minor from high up, its air thick enough to crush a hull;
+ * the Clan Marr yards, haulers on the slipways under welding light; a grey convoy of drafted haulers leaving for a
+ * Hegemony warship; a young Grokk alone in his green tug, guns flashing far off; three days of towing lifeboats out of
+ * the wreck (blue ones and red ones on the same line); the Hall of Names, the admiral's statue and the inquiry's
+ * finding; the Halcyon courier loading crates into a Hegemony hull under a sealed appendix; then the locals racing
+ * through the clan's green gates, shoving each other. Captions are DOM (ui/cutsceneUi.ts).
  */
 
 const LENGTH = CIRCUIT_SCENES.c6.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c6.beats), STORY_END = CLOCK(LENGTH);
 /** when each shot starts */
 const SHOT = { yards: 4.6, slip: 9.2, muster: 13.8, wait: 18.4, tow: 23.0, hall: 27.6, broker: 32.2, race: 37.0 };
 const T_CONVOY = 14.2, T_GATES = 37.2;
@@ -63,6 +65,8 @@ export class ThraskCutscene implements CutscenePlayer {
   /** two haulers trading paint (0..1 loudness) */
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(6310);
   private mats: ThraskMaterials;
   private sparks: Particles;
@@ -248,13 +252,14 @@ export class ThraskCutscene implements CutscenePlayer {
     const cam = this.camera;
     let k: number;
     if (t < SHOT.yards) { k = smooth(t / SHOT.yards); _v.set(-500, 2600, 3600).lerp(V(-300, 1500, 2300), k); _w.set(0, -900 + k * 700, 0); }
-    else if (t < SHOT.slip) { k = smooth((t - SHOT.yards) / (SHOT.slip - SHOT.yards)); _v.set(-1500, 420, 1100).lerp(V(1300, 360, 1000), k); _w.set(_v.x * 0.6, -40, 0); }
+    else if (t < SHOT.slip) { k = smooth((t - SHOT.yards) / (SHOT.slip - SHOT.yards)); _v.set(-1500, 420, 1100).lerp(V(900, 380, 1000), k); _w.set(_v.x * 0.6, -40, 0); }
     else if (t < SHOT.muster) {
       k = smooth((t - SHOT.slip) / (SHOT.muster - SHOT.slip));
-      _v.set(140, 40, 520).lerp(V(120, 90, 330), k); _w.set(0, 0, 0).lerp(V(0, 220, 320), smooth((k - 0.5) * 2));
+      // easing back from the hull on the slip, then tilting up to the yard's sign from in front of it (it faces +Z)
+      _v.set(140, 40, 520).lerp(V(150, 70, 780), k); _w.set(0, 0, 0).lerp(V(0, 210, 380), smooth((k - 0.5) * 2));
     }
     else if (t < SHOT.wait) { k = smooth((t - SHOT.muster) / (SHOT.wait - SHOT.muster)); _v.copy(MUSTER).add(V(1100, 160, 2100)).lerp(_a.copy(MUSTER).add(V(700, 60, 1300)), k); _w.copy(this.convoy[0].model.group.position).lerp(MUSTER, 0.45); }
-    else if (t < SHOT.tow) { k = smooth((t - SHOT.wait) / (SHOT.tow - SHOT.wait)); _v.copy(WAIT).add(V(-130, 50, 190)).lerp(_a.copy(WAIT).add(V(-60, 30, 120)), k); _w.copy(WAIT).add(V(150, 20, -800)); }
+    else if (t < SHOT.tow) { k = smooth((t - SHOT.wait) / (SHOT.tow - SHOT.wait)); _v.copy(WAIT).add(V(-280, 100, 400)).lerp(_a.copy(WAIT).add(V(-60, 30, 120)), k); _w.copy(WAIT).add(V(150, 20, -800)); } // a slow push in on the tug, alone
     else if (t < SHOT.hall) {
       k = smooth((t - SHOT.tow) / (SHOT.hall - SHOT.tow));
       const lead = this.tug.group.position;
@@ -262,13 +267,13 @@ export class ThraskCutscene implements CutscenePlayer {
     }
     else if (t < SHOT.broker) { k = smooth((t - SHOT.hall) / (SHOT.broker - SHOT.hall)); _v.copy(HALL).add(V(-160, 150, 640)).lerp(_a.copy(HALL).add(V(50, 120, 420)), k); _w.copy(HALL).add(V(0, 170 + k * 70, -160)); }
     else if (t < SHOT.race) { k = smooth((t - SHOT.broker) / (SHOT.race - SHOT.broker)); _v.copy(BROKER).add(V(-500, -60, 1000)).lerp(_a.copy(BROKER).add(V(-260, -20, 820)), k); _w.copy(BROKER).add(V(0, -80, 200)); }
-    else { k = smooth((t - SHOT.race) / (LENGTH - SHOT.race)); _v.set(RX + 90, RY + 40, 2150).lerp(V(RX + 110, RY + 46, 2230), k); _w.set(RX, RY, 1100).lerp(V(RX, RY - 4, 2000), smooth((t - SHOT.race) / 4.2)); }
+    else { k = smooth((t - SHOT.race) / (STORY_END - SHOT.race)); _v.set(RX + 90, RY + 40, 2150).lerp(V(RX + 110, RY + 46, 2230), k); _w.set(RX, RY, 1100).lerp(V(RX, RY - 4, 2000), smooth((t - SHOT.race) / 4.2)); }
     cam.position.copy(_v);
     cam.lookAt(_w);
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.updateYards(t);
     for (const s of [this.warship, this.broker]) for (const l of s.lights) l.sp.material.opacity = Math.sin(t * l.rate * 3 + l.ph) > 0 ? 1 : 0.2;
     this.updateConvoy(t);

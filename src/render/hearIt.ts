@@ -3,14 +3,14 @@ import { interceptorGeometry, EYE_AT } from './choir';
 import { Particles } from './battle';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { HEAR_LEN } from '../data/circuitScenes';
+import { HEAR_BEATS, HEAR_LEN, storyClock } from '../data/circuitScenes';
 import type { FactionId } from '../data/factions';
 import type { CutscenePlayer } from './cutscene';
 import { NYLA, animateFace, character, crewLook, pose, rigOf, type Look } from './characters';
 import { Cues, SCREEN_LEVEL, Screen, V, block, lerpV, room, smooth, sprite, starfield, std } from './sceneKit';
 
 /**
- * "Who Hears It": twelve seconds inside the ending (data/circuitScenes.ts HEAR_AT), between the Heart going dark and
+ * "Who Hears It": about twenty seconds inside the ending (data/circuitScenes.ts HEAR_AT), between the Heart going dark and
  * the lone flight. The champion's log has gone out on the open channel; this is where your own people hear it.
  *
  * - Belt: Ring 9's union hall, the log on the big screen, nobody saying a word; Pip pins Vex's union card under it.
@@ -18,10 +18,12 @@ import { Cues, SCREEN_LEVEL, Screen, V, block, lerpV, room, smooth, sprite, star
  * - Thrask: the Hall of Names; a mason cuts Appendix 4, and under it, G. MARR. CALLED.
  * - Choir (and anyone without a people): drifting interceptors, red-eyed for twelve years, turning blue one by one.
  *
- * Its captions are the ending's lines 7 and 8 (each people's `ending` in data/factions.ts), at local 0.2 and 6.2.
+ * Its captions are the ending's lines 7 and 8 (each people's `ending` in data/factions.ts). Its shots are timed in a
+ * twelve-second story clock (HEAR_BEATS: the second line at 6.2), slowed so both lines can be read.
  */
 
-const B = 6.2; // the second line: the payoff
+const B = 6.2; // the second line: the payoff (story time)
+const CLOCK = storyClock(HEAR_BEATS);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 const K = 2.5, BIG = new THREE.Vector3(K, K, K);
 
@@ -37,6 +39,8 @@ export class HearItScene implements CutscenePlayer {
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK */
+  private st = 0;
   private v: Vignette;
   private cues = new Cues();
 
@@ -47,7 +51,7 @@ export class HearItScene implements CutscenePlayer {
   }
   get done() { return this.time >= this.length; }
   update(dt: number, _viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.v.update(t, dt);
     const look = _w, cam = this.camera;
     cam.near = this.v.shot(t, cam, look); cam.updateProjectionMatrix();

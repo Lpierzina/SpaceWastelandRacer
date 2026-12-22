@@ -3,6 +3,7 @@ import { Bolts, Particles } from './battle';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
+import { storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { Cues, V, additive, smooth, sprite, starfield, textSprite, win } from './sceneKit';
 import { speechSpans, talking } from '../data/speech';
@@ -16,6 +17,8 @@ import { speechSpans, talking } from '../data/speech';
  */
 
 const S = SEAT_SCENES.choir, SPEECH = speechSpans(S.captions);
+/** the scene's own clock (`beats` in data/storyScenes.ts): the shots, cues and effects below are timed in it */
+const CLOCK = storyClock(S.beats ?? []);
 const T = { minds: 5.0, note: 9.8, sig: 14.6, answer: 19.4, hold: 24.2, call: 29.0, card: 32.4 };
 const N = 40, R = 300, K7 = 6, YOU = 26;
 const SAFE = 0x7cc4ff, RED = 0xff2a3a, BLUE = 0x3ff0ff, WHITE = 0xf2f8ff;
@@ -30,6 +33,8 @@ export class ChoirSeat implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time (see CLOCK) */
+  private st = 0;
   private rand = rng(4011);
   private cues = new Cues();
   private minds: Mind[] = [];
@@ -90,7 +95,8 @@ export class ChoirSeat implements CutscenePlayer {
   get done() { return this.time >= this.length; }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt), rand = this.rand;
+    // faces, mouths and breathing live on the shown clock; everything else on the story clock
+    const shown = (this.time += dt), t = CLOCK(shown), rand = this.rand; dt = t - this.st; this.st = t;
     this.cues.run(t, 'note', T.note, () => this.onNote?.('node'));
     this.cues.run(t, 'k7', T.hold + 0.4, () => this.onNote?.('k7'));
     this.cues.run(t, 'k7b', T.call + 1.6, () => this.onNote?.('k7'));
@@ -122,7 +128,7 @@ export class ChoirSeat implements CutscenePlayer {
       const col = k7 ? BLUE : red ? RED : SAFE;
       m.glow.material.color.setHex(col); (m.core.material as THREE.MeshBasicMaterial).color.setHex(col);
       const pulse = k7 ? 1 + 0.3 * Math.sin(t * 6) * win(t, T.hold, this.length) + 0.4 * win(t, T.call, T.card, 0.3, 0.6) * (Math.sin(t * 17) > 0 ? 1 : 0.6)
-        + 0.35 * talking(SPEECH, 'k7', t) * Math.abs(Math.sin(t * 11.3) * Math.sin(t * 6.7 + 0.8)) : 1; // and with each word CH-07 says
+        + 0.35 * talking(SPEECH, 'k7', shown) * Math.abs(Math.sin(shown * 11.3) * Math.sin(shown * 6.7 + 0.8)) : 1; // and with each word CH-07 says
       m.glow.scale.setScalar((red ? 54 : 40) * pulse * (0.9 + 0.1 * Math.sin(t * 2.2 + i)));
       m.glow.material.opacity = t > T.card ? (k7 ? 0.9 : 0.35) : 0.75;
       m.core.rotation.set(t + i, t * 0.7, 0);

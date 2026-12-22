@@ -33,9 +33,9 @@ const race = (name, track, racer, seed, from, dur, o = {}) => ({ name, kind: 'ra
 const SIDE = { x: -13, y: 2.5, z: 3, lx: 0, ly: 0.5, lz: -4, fov: 50 };    // alongside, off the port side, looking across
 export const SEGMENTS = [
   // the opening, the Battle of Lyra's Veil (captions off: the trailer has its own words)
-  { name: 'opA', kind: 'scene', play: 'intro', faction: 'coalition', from: 0.3, dur: 8.3, warm: 0 },  // the nebula, the Dauntless, the wing (cut before the volley)
-  { name: 'opB', kind: 'scene', play: 'intro', faction: 'coalition', from: 12.6, dur: 11.8, warm: 0 }, // it all erupts, Nyla ejects, the torpedo, the break
-  { name: 'opC', kind: 'scene', play: 'intro', faction: 'coalition', from: 28.7, dur: 5.2, warm: 0 },  // the same wreck today, the racers diving for it
+  { name: 'opA', kind: 'scene', play: 'intro', faction: 'coalition', from: 0.8, dur: 17.8, warm: 0 }, // the nebula, the Dauntless, the wing (cut before the volley at 21.2 s)
+  { name: 'opB', kind: 'scene', play: 'intro', faction: 'coalition', from: 30.0, dur: 18.6, warm: 0 }, // it all erupts, Nyla ejects, the torpedo, the break
+  { name: 'opC', kind: 'scene', play: 'intro', faction: 'coalition', from: 62.0, dur: 5.0, warm: 0 },  // the same wreck today, the racers diving for it
   // the mentors in their own rooms (their first debrief; its wide opening shot ends 0.4 s in; captions off)
   { name: 'mBelt', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'belt', from: 3.9, dur: 2.4, warm: 0 },
   { name: 'mCoal', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'coalition', from: 3.9, dur: 2.4, warm: 0 },
@@ -133,15 +133,15 @@ export function edit() {
   const S = (shot, from, dur, o = {}) => ({ shot, from, dur, ...o }), C = (card, dur, o = {}) => ({ card, dur, ...o });
   const open = [
     S('opA', 0.0, 4.7, { fadeIn: 1.2, text: 'w_ago', textAt: [0.9, 4.5] }),          // the nebula, both fleets small
-    S('opA', 4.7, 2.3, { text: 'w_talk', textAt: [0.15, 2.3] }),                      // along the Dauntless
-    S('opA', 7.0, 1.3),                                                                 // among the wing, the Thrask line across the gap
+    S('opA', 10.7, 2.3, { text: 'w_talk', textAt: [0.15, 2.3] }),                     // up the Dauntless's flank, past her name
+    S('opA', 16.4, 1.3),                                                                // among the wing, the Thrask line across the gap
     C('c_nobody', 2.2, { fadeIn: 0.15, fadeOut: 0.15 }),
     S('opB', 0.0, 1.4, { flash: 0.3 }),                                                 // it all erupts
-    S('opB', 3.2, 2.7),                                                                 // STARBREAK-2: Nyla is hit, ejects, her pod
-    S('opB', 7.2, 1.6),                                                                 // the torpedo
-    S('opB', 8.8, 3.0, { fadeOut: 0.7 }),                                               // the Dauntless breaks
+    S('opB', 6.6, 2.7),                                                                 // STARBREAK-2: Nyla is hit, ejects, her pod
+    S('opB', 13.0, 1.6),                                                                // the torpedo
+    S('opB', 15.4, 3.0, { fadeOut: 0.7 }),                                              // the Dauntless breaks
     C('c_later', 1.6, { fadeIn: 0.3, fadeOut: 0.3 }),
-    S('opC', 0.1, 2 * BAR + 1.0, { text: 'w_owns', textAt: [1.0, 2 * BAR + 0.9] }),   // today (the scene's own fade from black): the racers dive for the wreck
+    S('opC', 0.0, 2 * BAR + 1.0, { fadeIn: 0.6, text: 'w_owns', textAt: [1.0, 2 * BAR + 0.9] }), // today: the racers dive past for the wreck
   ];
   const title = [C('c_title', 2 * BAR)];
   const montage = [

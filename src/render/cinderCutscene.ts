@@ -8,21 +8,24 @@ import { buildShip, type ShipModel } from './shipMesh';
 import { bannerTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import { STAR_DIR } from './sky';
 import type { CutscenePlayer } from './cutscene';
 
 /**
- * Circuit 07's opener, "Long Hooks", in about 45 seconds. The forge from afar: the titan Cinder Crown burning in front
- * of the star, the scrappers' truss ring arcing round it. Twelve years back: tugs dragging the titan, lights out, toward
- * the corona, a white Halcyon courier alongside and the contract stamped PAID IN FULL. Now: the hull glowing, crews
- * cutting it up, an engine bell and plating floating off to a Scrap Comet as pay. A flare sweeping down the alley while
- * a Scrapper hides behind an armour plate. Then the Scrappers racing, and the pass: Vex's Comet harpoons the gold
- * Halcyon works ship ahead, reels in on the glowing cable, swings out and lets go, slingshotting past. The pack goes
- * through the forge rings toward the star. Captions are DOM (ui/cutsceneUi.ts).
+ * Circuit 07's opener, "Long Hooks", in about 79 seconds (shot in 45 seconds of story time, slowed so each line can be
+ * read). The forge from afar: the titan Cinder Crown burning in front of the star, the scrappers' truss ring arcing
+ * round it. Twelve years back: tugs dragging the titan, lights out, toward the corona, a white Halcyon courier
+ * alongside and the contract stamped PAID IN FULL. Now: the hull glowing, crews cutting it up, an engine bell and
+ * plating floating off to a Scrap Comet as pay. A flare sweeping down the alley while a Scrapper hides behind an armour
+ * plate. Then the Scrappers racing, and the pass: Vex's Comet harpoons the gold Halcyon works ship ahead, reels in on
+ * the glowing cable, swings out and lets go, slingshotting past. The pack goes through the forge rings toward the star.
+ * Captions are DOM (ui/cutsceneUi.ts).
  */
 
 const LENGTH = CIRCUIT_SCENES.c7.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c7.beats), STORY_END = CLOCK(LENGTH);
 /** when each shot starts */
 const SHOT = { tow: 4.6, contract: 9.2, burn: 13.8, pay: 18.4, flare: 23.0, hooks: 27.6, pass: 32.6, rings: 39.2 };
 const TITAN = new THREE.Vector3(0, 0, 0);
@@ -62,6 +65,8 @@ export class CinderCutscene implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(7310);
   private sparks: Particles;
   private wreck: BuiltCapital; private salvager: BuiltCapital; private fires: { sp: THREE.Sprite; ph: number }[] = []; private torches: THREE.Vector3[] = [];
@@ -128,8 +133,9 @@ export class CinderCutscene implements CutscenePlayer {
     for (let z = -650; z <= 650; z += 130) { const l = glowSprite(glow, 0xffa040, 36, 1); l.position.set(-12, 110, z); this.plate.add(l); this.alleyLights.push(l); }
     this.hider = buildShip('scrap', glow, env, '#a08070'); this.hider.group.scale.setScalar(5); this.plate.add(this.hider.group);
     this.hider.group.position.set(-70, 0, 200); // tucked in on the shade side (-X)
-    this.wave = new THREE.Mesh(new THREE.PlaneGeometry(1600, 900), new THREE.MeshBasicMaterial({ color: 0xffe8b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    this.waveCore = new THREE.Mesh(new THREE.BoxGeometry(1400, 800, 300), new THREE.MeshBasicMaterial({ color: 0xff9a40, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    // soft-edged light (the glow texture on every face), not a slab: the shot now lingers on it as it passes
+    this.wave = new THREE.Mesh(new THREE.PlaneGeometry(1600, 900), new THREE.MeshBasicMaterial({ color: 0xffe8b0, map: glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.waveCore = new THREE.Mesh(new THREE.BoxGeometry(1400, 800, 300), new THREE.MeshBasicMaterial({ color: 0xff9a40, map: glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.wave.position.set(820, 0, 0); this.waveCore.position.set(740, 0, 150); // on the sun side of the plate (+X)
     const waveG = new THREE.Group(); waveG.add(this.wave, this.waveCore); this.plate.add(waveG); waveG.userData.isWave = true; this.waveG = waveG;
 
@@ -202,7 +208,7 @@ export class CinderCutscene implements CutscenePlayer {
     }
     else if (t < SHOT.pay) { k = smooth((t - SHOT.burn) / (SHOT.pay - SHOT.burn)); _v.set(-1700, 420, 1300).lerp(V(900, 360, 1200), k); _w.set(-200 + k * 300, 0, 0); }
     else if (t < SHOT.flare) { k = smooth((t - SHOT.pay) / (SHOT.flare - SHOT.pay)); _v.set(-420, 700, 1260).lerp(V(-220, 660, 1180), k); _w.set(-60 + k * 100, 540, 640); }
-    else if (t < SHOT.hooks) { k = smooth((t - SHOT.flare) / (SHOT.hooks - SHOT.flare)); _v.copy(FLARE).add(V(-150, 250, -420 + k * 100)); _w.copy(FLARE).add(V(120, 0, 500)); }
+    else if (t < SHOT.hooks) { k = smooth((t - SHOT.flare) / (SHOT.hooks - SHOT.flare)); _v.copy(FLARE).add(V(-150 - k * 90, 250 + k * 110, -420 + k * 40)); _w.copy(FLARE).add(V(120 - k * 60, -k * 40, 500)); } // rising over the plate's shade as the wave goes by
     else if (t < SHOT.pass) {
       // the Scrappers from in front, coming at the camera, the star behind the camera lighting them
       k = smooth((t - SHOT.hooks) / (SHOT.pass - SHOT.hooks));
@@ -216,13 +222,13 @@ export class CinderCutscene implements CutscenePlayer {
       const mid = _a.copy(lead).lerp(this.pack[1].group.position, 0.5);
       _v.copy(mid).add(V(-30 - swing * 70, 24 + swing * 8, 150 - swing * 20)); _w.copy(mid).add(V(0, 2, -60));
     }
-    else { k = smooth((t - SHOT.rings) / (LENGTH - SHOT.rings)); const lead = this.pack[0].group.position; _v.copy(lead).add(V(40 - k * 30, 60 + k * 30, 380 + k * 300)); _w.copy(lead).add(V(0, 0, -900)); }
+    else { k = smooth((t - SHOT.rings) / (STORY_END - SHOT.rings)); const lead = this.pack[0].group.position; _v.copy(lead).add(V(40 - k * 30, 60 + k * 30, 380 + k * 300)); _w.copy(lead).add(V(0, 0, -900)); }
     cam.position.copy(_v);
     cam.lookAt(_w);
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     this.updateTitan(t);
     this.updateTow(t);
     this.updatePay(t);
@@ -300,7 +306,7 @@ export class CinderCutscene implements CutscenePlayer {
     const u = t - SHOT.flare, warn = u < 1.4, sweep = (u - 1.4) / 2.0;
     for (const l of this.alleyLights) { l.material.color.setHex(warn ? 0xffb020 : 0xff3020); l.material.opacity = Math.sin(t * (warn ? 12 + u * 14 : 20)) > 0 ? 1 : 0.2; }
     const live = sweep > 0 && sweep < 1.3;
-    (this.wave.material as THREE.MeshBasicMaterial).opacity = live ? 0.55 : 0; (this.waveCore.material as THREE.MeshBasicMaterial).opacity = live ? 0.35 : 0;
+    (this.wave.material as THREE.MeshBasicMaterial).opacity = live ? 0.85 : 0; (this.waveCore.material as THREE.MeshBasicMaterial).opacity = live ? 0.5 : 0;
     this.waveG.position.z = 900 - sweep * 1800;
     if (live && this.rand() < 0.6) this.sparks.emit(_w.copy(this.plate.position).add(V(10, (this.rand() - 0.5) * 200, this.waveG.position.z)), 14, SPARK, t, 0.5);
     if (live && !this.waveG.userData.boomed) { this.waveG.userData.boomed = true; this.onBlast?.(0.25, false); }

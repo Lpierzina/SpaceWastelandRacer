@@ -5,19 +5,22 @@ import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegis
 import { brokenHalf, flankOver } from './capitalScene';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { CIRCUIT_SCENES } from '../data/circuitScenes';
+import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { Pack, V, along, gates, label, paintedName, showLabel, smooth, updateGates, win, type Gate } from './openerKit';
 
 /**
- * Circuit 01's opener, "The Claim", in about 36 seconds. The Veil Graveyard twelve years on: the CSV Dauntless's two
- * halves, dark, in the nebula, debris turning round them. Far off, both fleets with their backs to it. The Veil Court's
- * tug, the Patience, its gold beacon turning. Two salvage scows reach the same wreck at the same moment, and the Court
- * lights a line of race gates from the tug into the Dauntless's broken end. The racers go, and the breach swallows them.
- * Captions are DOM (ui/cutsceneUi.ts). Racing runs +Z along x = y = 0.
+ * Circuit 01's opener, "The Claim", in about 65 seconds (shot in 36 seconds of story time, slowed so each line can be
+ * read). The Veil Graveyard twelve years on: the CSV Dauntless's two halves, dark, in the nebula, debris turning round
+ * them. Far off, both fleets with their backs to it. The Veil Court's tug, the Patience, its gold beacon turning. Two
+ * salvage scows reach the same wreck at the same moment, and the Court lights a line of race gates from the tug into
+ * the Dauntless's broken end. The racers go, and the breach swallows them. Captions are DOM (ui/cutsceneUi.ts). Racing
+ * runs +Z along x = y = 0.
  */
 
 const LENGTH = CIRCUIT_SCENES.c1.length;
+/** the scene's own clock (see `beats` in data/circuitScenes.ts): the shots below are timed in it, to STORY_END */
+const CLOCK = storyClock(CIRCUIT_SCENES.c1.beats), STORY_END = CLOCK(LENGTH);
 const SHOT = { hulk: 4.8, fleets: 9.4, tug: 14.0, ruling: 18.6, launch: 23.4, chase: 28.2, into: 32.9 };
 /** the stern half lies along +Z from its broken end at BREACH; the bow half beyond it, turned away */
 const BREACH = 2700, HULL_LEN = 1400, BEAM = 300, TUG = V(230, 60, 520);
@@ -38,6 +41,8 @@ export class GraveyardCutscene implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   time = 0;
+  /** story time: `time` slowed by CLOCK; everything in the scene moves on it */
+  private st = 0;
   private rand = rng(1001);
   private stern: THREE.Group; private bow: THREE.Group;
   private debris: { m: THREE.Mesh; spin: THREE.Vector3; v: THREE.Vector3 }[] = [];
@@ -146,7 +151,7 @@ export class GraveyardCutscene implements CutscenePlayer {
   get done() { return this.time >= LENGTH; }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt);
+    this.time += dt; const t = CLOCK(this.time); dt = t - this.st; this.st = t;
     for (const d of this.debris) { d.m.rotation.x += d.spin.x * dt; d.m.rotation.y += d.spin.y * dt; d.m.rotation.z += d.spin.z * dt; d.m.position.addScaledVector(d.v, dt); }
     this.stern.rotation.z = 0.06 + Math.sin(t * 0.05) * 0.01;
     this.bow.rotation.y = Math.PI / 2 + 0.5 + t * 0.004;
@@ -197,8 +202,9 @@ export class GraveyardCutscene implements CutscenePlayer {
       // along her flank, close: the name, the cold burns
       k = smooth((t - SHOT.hulk) / (SHOT.fleets - SHOT.hulk)); _v.set(BEAM / 2 + 520, 60 - k * 30, BREACH + 100 + k * 600); _w.set(BEAM / 2, -10, BREACH + 650 + k * 400);
     } else if (t < SHOT.tug) {
-      // from over the wreck, out to the two fleets turning away
-      k = smooth((t - SHOT.fleets) / (SHOT.tug - SHOT.fleets)); _v.set(0, 380 + k * 120, BREACH + 400); _w.set(0, 200, 9000 + k * 400);
+      // low along her broken flank, then craning up over the hull: the two fleets beyond it, turning away
+      k = smooth((t - SHOT.fleets) / (SHOT.tug - SHOT.fleets)); _v.set(-430 + k * 400, 110 + k * 480, BREACH + 220 + k * 420);
+      _w.set(-120 + k * 120, 40 + k * 180, BREACH + 2600 + k * 6600);
     } else if (t < SHOT.ruling) {
       // round the tug
       k = smooth((t - SHOT.tug) / (SHOT.ruling - SHOT.tug)); const a = -0.6 + k * 1.3;
@@ -214,7 +220,7 @@ export class GraveyardCutscene implements CutscenePlayer {
       k = smooth((t - SHOT.chase) / (SHOT.into - SHOT.chase)); _v.copy(lead).add(V(-20 + k * 20, 26 - k * 8, -150)); _w.copy(lead).add(V(0, 10, 400));
     } else {
       // wide: the last of them into the dark
-      k = smooth((t - SHOT.into) / (LENGTH - SHOT.into)); _v.set(620 - k * 120, 180 + k * 60, BREACH - 900 - k * 200); _w.set(0, 0, BREACH);
+      k = smooth((t - SHOT.into) / (STORY_END - SHOT.into)); _v.set(620 - k * 120, 180 + k * 60, BREACH - 900 - k * 200); _w.set(0, 0, BREACH);
     }
     cam.position.copy(_v); cam.lookAt(_w);
   }

@@ -244,7 +244,11 @@ export function windowRowTexture(seed: number, colors: string[]): THREE.Texture 
   return t;
 }
 
-/** a painted name or marking on a hull, facing +Z or -Z; `yaw` turns it to follow a tapering flank (mirrored on -Z) */
+/**
+ * A painted name or marking on a hull, facing +Z or -Z; `yaw` turns it to follow a tapering flank (mirrored on -Z).
+ * It is paint, lit and fogged with the plating under it: an unlit name glowed in the hull's shadow and read as a sign
+ * hanging off the ship. A faint glow of its own keeps it legible on the dark side.
+ */
 export function hullLettering(text: string, color: string, len: number, h: number, x: number, y: number, z: number, side: 1 | -1, yaw = 0): THREE.Mesh {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 1024, 128); ctx.fillStyle = color;
@@ -254,7 +258,10 @@ export function hullLettering(text: string, color: string, len: number, h: numbe
   do { ctx.font = `800 ${size}px system-ui, sans-serif`; size -= 4; } while (size > 40 && ctx.measureText(text).width > 960);
   ctx.fillText(text, 512, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, opacity: 0.9 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshStandardMaterial({
+    map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.14, roughness: 0.62, metalness: 0.15,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, opacity: 0.92,
+  }));
   m.position.set(x, y, z); m.rotation.y = side < 0 ? Math.PI - yaw : yaw; m.userData.noGreeble = true; m.userData.noDetail = true;
   return m;
 }

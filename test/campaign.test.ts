@@ -141,4 +141,50 @@ describe('opening cut-scene captions', async () => {
     }
     expect(CUTSCENE_CAPTIONS[CUTSCENE_CAPTIONS.length - 1].t1).toBeLessThanOrEqual(CUTSCENE_LENGTH);
   });
+  it('stay up long enough to read, however each people tells them (13 characters a second, plus a second)', async () => {
+    const { FACTIONS, captionsFor } = await import('../src/data/factions');
+    for (const f of [null, ...FACTIONS.map(x => x.id)]) for (const c of captionsFor(f)) {
+      expect(c.t1 - c.t0, `${f ?? 'default'}: ${c.text}`).toBeGreaterThanOrEqual(Math.min(c.big ? 3.5 : 99, 1 + c.text.length / 13));
+    }
+  });
+});
+
+describe('circuit cut-scenes and the ending', async () => {
+  const { FACTIONS, sceneCaptionsFor, endingCaptionsFor } = await import('../src/data/factions');
+  const { CIRCUIT_SCENES, ENDING_SCENE, HEAR_AT, HEAR_LEN, HEAR_BEATS, storyClock } = await import('../src/data/circuitScenes');
+  const scenes = [...Object.values(CIRCUIT_SCENES).map(s => ({ s, told: (f: string | null) => sceneCaptionsFor(s.circuit, f as never) })),
+    { s: ENDING_SCENE, told: (f: string | null) => endingCaptionsFor(f as never) }];
+  const reads = (text: string, big?: boolean) => Math.min(big ? 3.5 : 99, 1 + text.length / 13);
+
+  it('keep every line up long enough to read, however each people tells it (13 characters a second, plus a second)', () => {
+    for (const { s, told } of scenes) for (const f of [null, ...FACTIONS.map(x => x.id)]) for (const c of told(f)) {
+      expect(c.t1 - c.t0, `${s.title}, ${f ?? 'default'}: ${c.text}`).toBeGreaterThanOrEqual(reads(c.text, c.big));
+    }
+  });
+  it('run their shots on a story clock that only goes forward and ends with the scene', () => {
+    for (const { s } of scenes) {
+      const b = s.beats;
+      expect(b.at(-1)![0], s.title).toBe(s.length);
+      for (let i = 0; i < b.length; i++) {
+        const [t, st] = b[i], [t0, st0] = i ? b[i - 1] : [0, 0];
+        expect(t, `${s.title} beat ${i}`).toBeGreaterThan(t0); expect(st, `${s.title} beat ${i}`).toBeGreaterThanOrEqual(st0);
+        // slowed, never sped up: a story second takes at least a second to show
+        expect(st - st0, `${s.title} beat ${i}`).toBeLessThanOrEqual(t - t0 + 1e-9);
+      }
+      // each line arrives with its shot: on a beat, or a moment after one (Who Hears It's lines: on its own clock, below)
+      for (const c of s.captions.slice(1)) if (s !== ENDING_SCENE || c.t0 <= HEAR_AT || c.t0 >= HEAR_AT + HEAR_LEN) expect(b.some(([t]) => c.t0 >= t - 1e-9 && c.t0 - t <= 0.31), `${s.title}: ${c.text}`).toBe(true);
+    }
+  });
+  it('hold the ending still while your people hear the log, and keep Who Hears It\'s second line on its cut', () => {
+    const clock = storyClock(ENDING_SCENE.beats);
+    expect(clock(HEAR_AT)).toBeCloseTo(clock(HEAR_AT + HEAR_LEN), 9);
+    expect(clock(HEAR_AT - 1)).toBeLessThan(clock(HEAR_AT));
+    expect(clock(HEAR_AT + HEAR_LEN + 1)).toBeGreaterThan(clock(HEAR_AT + HEAR_LEN));
+    expect(HEAR_BEATS.at(-1)![0]).toBe(HEAR_LEN);
+    expect(storyClock(HEAR_BEATS)(ENDING_SCENE.captions[8].t0 - HEAR_AT)).toBeCloseTo(6.2, 6);
+  });
+  it('story clock: linear between beats, still between equal story times, full speed past the last', () => {
+    const c = storyClock([[2, 1], [4, 1], [6, 3]]);
+    expect(c(0)).toBe(0); expect(c(1)).toBeCloseTo(0.5); expect(c(3)).toBe(1); expect(c(5)).toBeCloseTo(2); expect(c(8)).toBeCloseTo(5);
+  });
 });

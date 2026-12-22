@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ambience } from '../core/audio';
 import { Blasts, Bolts, FACTIONS, Particles } from './battle';
 import { buildCapital, buildFlagBridgePiece, familyMaterials, type BuiltCapital, type FlagBridge } from './capitalRegistry';
 import { battleLines } from './capitalScene';
-import { EYE_AT, interceptorGeometry } from './choir';
+import { EYE_AT } from './choir';
+import { thraskFighter, wingFighter } from './fighters';
 import { STRIPES, fragmentGeometry, type FragmentKind } from './fragments';
 import { NebulaBanks, nebulaTextures } from './nebulaBanks';
 import { buildShip, type ShipModel } from './shipMesh';
@@ -15,17 +15,23 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 
 /**
- * The campaign opener: the Battle of Lyra's Veil, twelve years ago, in about 36 seconds, shot by shot.
- *  1. 0-5 s     the nebula in depth, both fleets small across the gap
- *  2. 5-7.3     tracking the Coalition line: the Dauntless, her blue-white engines, her interceptor wing in its flights
- *  3. 7.3-9.6   from among the wing: the Thrask line across the gap, amber and broad; the wing turns as one, then fires
- *  4. 9.6-12.6  scale: a flight skims the Dauntless's deck past her hangars and island; a blast at the island's base
+ * The campaign opener: the Battle of Lyra's Veil, twelve years ago, in about 74 seconds, shot by shot. The shots are
+ * long and the camera moves slowly, so each line of the story can be read while the scene it tells plays out.
+ *  1. 0-7.2     the nebula: looking up into the gas, the camera tilts down and drifts in on both fleets across the gap
+ *  2. 7.2-16    under the Dauntless's prow and up along her flank: her name, her island, the wing's flights beyond
+ *  3. 16-23.2   from close beside an interceptor, pulling back through the wing: the Thrask line across the gap, amber
+ *               and broad; the wing turns as one, then fires
+ *  4. 23.2-29.6 scale: a flight skims the Dauntless's deck past her hangars and island; a blast at the island's base
  *               tears the flag bridge off, and it drifts away
- *  5. 12.6-14   wide between the lines as it all erupts
- *  6. 14-19.7   STARBREAK-2: Nyla Vos is hit and ejects; K-7 cannot
- *  7. 19.7-25.2 the Thrask torpedo, then the Dauntless breaks in two
- *  8. 25.2-28.6 close on the bow half's broken end: fires, fragments, guttering engines
- *  9. 28.6-36.5 a dip to black, and the same wreck today: cold, claimed, the salvage racers diving for it
+ *  5. 29.6-32.8 wide between the lines as it all erupts, the camera circling slowly
+ *  6. 32.8-42.2 STARBREAK-2: alongside Nyla Vos, then behind her; she is hit and ejects; the camera stays with the pod
+ *               as the interceptor, K-7 still aboard, tumbles away below
+ *  7. 42.2-51.6 the Thrask torpedo, then wide as the Dauntless breaks in two
+ *  8. 51.6-59.2 close on the bow half's broken end: fires, fragments, guttering engines
+ *  9. 59.2-74.2 a dip to black, and the same wreck today: cold, claim beacons blinking; the salvage racers dive past
+ *               for it, a chase along her flank, and a slow pull away
+ * The battle's own motion (the lines' drift, the dogfight's, the halves parting) runs on `battleClock`: the original
+ * 36-second pacing it was laid out on, stretched to the longer shots.
  * The ships come from the capital-ship registry (battleLines lays both lines out from the same seed that Circuit 10 and
  * the ending lay their dead fleets out from). Captions and the letterbox are DOM (see ui/cutsceneUi.ts); this class
  * owns the 3D scene and camera.
@@ -35,7 +41,14 @@ export { CUTSCENE_CAPTIONS, CUTSCENE_LENGTH, type Caption } from '../data/cutsce
 import { CUTSCENE_LENGTH } from '../data/cutsceneScript';
 import { comfort } from './comfort';
 
-const T_VOLLEY = 8.8, T_HIT = 16.3, T_EJECT = 17.0, T_BREAK = 22.2;
+/** where each shot starts (see the list above) */
+const S_DAUNT = 7.2, S_WING = 16.0, S_SCALE = 23.2, S_ERUPT = 29.6, S_NYLA = 32.8, S_BOW = 51.6;
+/** the wing turns onto the Thrask line together, then every interceptor fires at once */
+const T_TURN = 19.6, T_VOLLEY = 21.2;
+/** STARBREAK-2 is hit, then the pod fires; she flies into shot from NYLA_T0 */
+const T_HIT = 37.4, T_EJECT = 38.2, NYLA_T0 = 32.0;
+/** the Dauntless breaks in two */
+const T_BREAK = 46.2;
 
 /** a shock front seen face on: clear inside, a bright soft band near the rim, gone at the edge */
 function softRing(): THREE.Texture {
@@ -46,21 +59,31 @@ function softRing(): THREE.Texture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 /** the Thrask torpedo (the bomb) launches here and detonates against the Dauntless at T_BREAK */
-const T_TORP = 19.7;
-/** the camera rides with the torpedo until here (narration is silent from 19.4 s to 22.6 s), then cuts wide for the hit */
-const T_TORP_SHOT = 21.4;
-/** the interceptor wing turns onto the Thrask line, every flight at the same instant */
-const T_TURN = 7.6;
+const T_TORP = 42.2;
+/** the camera rides with the torpedo until here (the narration is silent while it flies), then cuts wide for the hit */
+const T_TORP_SHOT = 45.2;
 /** the flag bridge is torn off the Dauntless's island: the war's first minute (what did it is not shown) */
-const T_TEAR = 10.9;
-/** the cut to the present day, under a dip to black */
-const T_NOW = 28.6;
+const T_TEAR = 25.4;
+/** the cut to the present day, under a dip to black; today's chase along her flank, and the pull away */
+const T_NOW = 59.2, N_CHASE = 65.2, N_WIDE = 69.0;
+/**
+ * The battle's clock: the original 36-second cut's time at this scene's time `t`. The fleets' drift, the dogfight's,
+ * the wing's advance and the halves parting were laid out on it; on the longer shots they keep the same places at
+ * every beat (the volley, the bridge, the hit, the torpedo, the break, today), only slower between them.
+ */
+const BEATS: [number, number][] = [[0, 0], [T_TURN, 7.6], [T_VOLLEY, 8.8], [T_TEAR, 10.9], [T_HIT, 16.3], [T_TORP, 19.7], [T_BREAK, 22.2], [T_NOW, 28.6]];
+export function battleClock(t: number) {
+  for (let i = 1; i < BEATS.length; i++) if (t <= BEATS[i][0]) { const [a, oa] = BEATS[i - 1], [b, ob] = BEATS[i]; return oa + (t - a) * (ob - oa) / (b - a); }
+  const [a, oa] = BEATS[BEATS.length - 1]; return oa + (t - a);
+}
 /** the flag bridge's seat on the island, in the Dauntless's own space (see capitalCoalition: the island's top) */
 const ISLAND = new THREE.Vector3(-440, 189.4, -120.6);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const _r = new THREE.Quaternion(), _r2 = new THREE.Quaternion();
 const _s = new THREE.Vector3(), _e = new THREE.Euler(), _t = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+/** a slow camera move's ease: gentler at both ends than `smooth` */
+const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return 0.5 - 0.5 * Math.cos(Math.PI * k); };
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3) => out.copy(a).lerp(b, k);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -131,6 +154,8 @@ export class Cutscene implements CutscenePlayer {
   private blasts: Blasts; private smoke: Particles; private fire: Particles;
   private crafts: Craft[] = [];
   private craftMeshes: THREE.InstancedMesh[];
+  /** the fighters' lit details (navigation lights, engine throats, the Thrask visor), on the same instances */
+  private craftGlows: THREE.InstancedMesh[];
   /** engine glows per faction, and the wing's cyan targeting eyes */
   private engines: THREE.Points[]; private eyes: THREE.Points;
   private bow: THREE.Group; private stern: THREE.Group; private dauntless = new THREE.Group();
@@ -222,13 +247,14 @@ export class Cutscene implements CutscenePlayer {
     this.scene.add(this.nuke.light);
     // fighters: the interceptor wing in its flights in front of the Coalition line; the Thrask fighters in front of theirs
     this.buildCrafts(low);
-    const wingGeo = interceptorGeometry().rotateY(Math.PI).scale(0.5, 0.5, 0.5); // nose to +Z, about 17 long
+    // (painted in vertex colours: hull, panels, markings, glass and gunmetal; their lights on a second, additive mesh)
+    const fighters = [wingFighter(), thraskFighter()];
     const counts = [0, 1].map(f => this.crafts.filter(c => c.faction === f).length);
-    this.craftMeshes = [wingGeo, thraskFighterGeometry()].map((g, f) => {
-      const F = FACTIONS[f];
-      const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: F.hull, emissive: F.accent, emissiveIntensity: f ? 0.22 : 0.14, metalness: 0.6, roughness: 0.42, flatShading: true }), counts[f]);
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; this.scene.add(m); return m;
-    });
+    const instanced = (g: THREE.BufferGeometry, mat: THREE.Material, n: number) => {
+      const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; this.scene.add(m); return m;
+    };
+    this.craftMeshes = fighters.map((g, f) => instanced(g.body, new THREE.MeshStandardMaterial({ vertexColors: true, emissive: FACTIONS[f].accent, emissiveIntensity: 0.05, metalness: 0.4, roughness: 0.56, flatShading: true }), counts[f]));
+    this.craftGlows = fighters.map((g, f) => instanced(g.glow, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), counts[f]));
     const points = (n: number, color: number, size: number) => {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glow, color, size, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -290,7 +316,7 @@ export class Cutscene implements CutscenePlayer {
   get done() { return this.time >= CUTSCENE_LENGTH; }
 
   /** the dip to black round the cut to the present day (the narration's next line reads over it, as a title card) */
-  dip(t: number) { return t < 28.05 ? 0 : t < T_NOW ? smooth((t - 28.05) / 0.4) : 1 - smooth((t - T_NOW - 0.2) / 0.6); }
+  dip(t: number) { const d0 = T_NOW - 0.55; return t < d0 ? 0 : t < T_NOW ? smooth((t - d0) / 0.4) : 1 - smooth((t - T_NOW - 0.2) / 0.8); }
 
   /** the interceptor wing in thirteen flights of three, and the Thrask fighters */
   private buildCrafts(low: boolean) {
@@ -303,7 +329,7 @@ export class Cutscene implements CutscenePlayer {
     WING_ROWS.forEach((row, r) => row.forEach((x, j) => {
       const lead = this.crafts.length, slot = V(x - 300, 120 + r * 30 + (j % 2) * 18, -640 + r * 200);
       const c = craft(0, slot);
-      if (flight === SCALE_FLIGHT) c.path = { from: V(-1700, 205, -800), dir: V(1400, -55, -160).normalize(), speed: 620, t0: 9.6 };
+      if (flight === SCALE_FLIGHT) c.path = { from: V(-1700, 205, -800), dir: V(1400, -55, -160).normalize(), speed: 620, t0: S_SCALE };
       this.crafts.push(c);
       for (const s of [-1, 1]) this.crafts.push(craft(0, slot.clone(), lead, V(s * 26, -4, -30)));
       flight++;
@@ -315,7 +341,14 @@ export class Cutscene implements CutscenePlayer {
   }
 
   /** Battle intensity over time: silent standoff, the volley, all-out battle, then dying away. */
-  private intensity(t: number) { return this.now || t < T_VOLLEY ? 0 : t < T_VOLLEY + 1.2 ? 0.3 : t < 26 ? 1 : Math.max(0, 1 - (t - 26) / 3); }
+  private intensity(t: number) { const end = T_BREAK + 3.8; return this.now || t < T_VOLLEY ? 0 : t < T_VOLLEY + 1.2 ? 0.3 : t < end ? 1 : Math.max(0, 1 - (t - end) / 3); }
+
+  /** a formation slot's place at `t`: steaming with the line, the wing closing on the Thrask once it has turned */
+  private formation(slot: THREE.Vector3, t: number, wing: boolean, out: THREE.Vector3) {
+    const bt = battleClock(t);
+    out.copy(slot); out.x += bt * 40; if (wing) out.z += 60 * Math.max(0, bt - 7.9);
+    return out;
+  }
 
   private hullPoint(c: Capital, out: THREE.Vector3) {
     return out.set((this.rand() - 0.5) * c.len * 0.8, (this.rand() - 0.5) * c.len * 0.06, (this.rand() - 0.5) * c.len * 0.1).applyMatrix4(c.group.matrixWorld);
@@ -341,12 +374,12 @@ export class Cutscene implements CutscenePlayer {
 
   update(dt: number, viewH: number) {
     const t0 = this.time, t = (this.time += dt), rand = this.rand, heat = this.intensity(t);
-    if (!this.wreck && t >= 28.46) this.buildToday();
+    if (!this.wreck && t >= T_NOW - 0.14) this.buildToday();
     if (!this.now && t >= T_NOW) this.goNow();
     if (this.now) { this.updateNow(t, dt); this.banks.update(this.camera); return; }
-    // both battle lines drift along +X; once the guns fall silent they limp away for home
-    const leave = t > 25 ? Math.min(1, (t - 25) / 3) * 260 : 0;
-    for (const c of this.caps) { if (c.group !== this.dauntless && c.group !== this.bridge.group) c.group.position.x += dt * (12 + leave); c.group.updateMatrixWorld(); }
+    // both battle lines drift along +X; once the guns fall silent they limp away for home (on the battle's clock)
+    const bt = battleClock(t), bdt = bt - battleClock(t0), leave = bt > 25 ? Math.min(1, (bt - 25) / 3) * 260 : 0;
+    for (const c of this.caps) { if (c.group !== this.dauntless && c.group !== this.bridge.group) c.group.position.x += bdt * (12 + leave); c.group.updateMatrixWorld(); }
     // running lights blink
     for (const c of this.caps) for (const l of c.lights) l.sp.material.opacity = Math.sin(t * l.rate * 6.283 + l.ph) > 0.55 ? 1 : 0.1;
     for (const h of this.hulls) h.update(t);
@@ -390,7 +423,7 @@ export class Cutscene implements CutscenePlayer {
       this.throwPieces(seam, this.perLook * 4, [60, 220], [14, 46]);
     }
     if (this.broke) {
-      const k = t - T_BREAK;
+      const k = bt - battleClock(T_BREAK); // the halves part on the battle's clock: today finds them where they came to rest
       this.bow.position.x = k * 55 + k * k * 4; this.bow.position.y = -k * 8; this.bow.rotation.z = k * 0.05; this.bow.rotation.x = k * 0.02;
       this.stern.position.x = -(k * 40 + k * k * 3); this.stern.position.y = k * 5; this.stern.rotation.z = k * 0.04; this.stern.rotation.x = -k * 0.015;
       this.dauntless.updateMatrixWorld(true);
@@ -590,8 +623,9 @@ export class Cutscene implements CutscenePlayer {
     N.bubble.position.copy(N.ring.position).add(_a); N.core.position.copy(N.ring.position).addScaledVector(_a, 0.6);
     N.bubble.material.opacity = 0.5 * Math.pow(fade(1 - k / 1.8), 1.8);
     N.bubble.material.color.setRGB(1, 0.92 - k * 0.2, 0.8 - k * 0.32);
-    N.ring.scale.setScalar(80 + 4600 * (1 - Math.exp(-k * 1.05)));
-    (N.ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * fade(1 - k / 3.4);
+    const rr = 80 + 4600 * (1 - Math.exp(-k * 1.05)); N.ring.scale.setScalar(rr);
+    // gone before its band can sweep through the lens (seen edge on, close, it is a flat slab across the shot)
+    (N.ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * fade(1 - k / 3.4) * fade((toCam - rr) / (0.3 * toCam));
     N.wave.quaternion.copy(this.camera.quaternion);
     N.wave.scale.setScalar(50 + 2800 * (1 - Math.exp(-k * 1.7)));
     (N.wave.material as THREE.MeshBasicMaterial).opacity = 0.5 * Math.pow(fade(1 - k / 1.4), 1.4);
@@ -604,7 +638,7 @@ export class Cutscene implements CutscenePlayer {
    * leader on its own loops, its wingmen holding station on it; one flight skims the Dauntless's deck instead.
    */
   private updateCrafts(t: number, t0: number, dt: number, heat: number) {
-    const rand = this.rand, mix = smooth((t - T_VOLLEY - 0.4) / 2.2), turn = smooth((t - T_TURN) / 0.9);
+    const rand = this.rand, mix = smooth((t - T_VOLLEY - 0.4) / 2.2), turn = smooth((t - T_TURN) / 1.3), bt = battleClock(t);
     const counts = [0, 0], eye = this.eyes.geometry.attributes.position as THREE.BufferAttribute;
     const eng = this.engines.map(p => p.geometry.attributes.position as THREE.BufferAttribute);
     const thraskFoes = this.crafts.filter(o => o.faction === 1), wingFoes = this.crafts.filter(o => o.faction === 0);
@@ -616,11 +650,11 @@ export class Cutscene implements CutscenePlayer {
       } else {
         // formation: drifting with the line, the wing swinging onto the Thrask line together
         const wing = f.faction === 0, onPath = !!f.path && t >= f.path.t0;
-        _v.copy(f.slot); _v.x += t * 40; if (wing) _v.z += 60 * Math.max(0, t - T_TURN - 0.3);
+        this.formation(f.slot, t, wing, _v);
         const pre = _r.setFromAxisAngle(UP, Math.PI / 2 - (wing ? turn * 1.2 : 0));
         if (onPath) f.pos.copy(f.path!.from).addScaledVector(f.path!.dir, f.path!.speed * (t - f.path!.t0));
         else {
-          _w.set(f.c.x + t * 60 + Math.sin(f.w.x * t + f.ph.x) * f.r.x, f.c.y + Math.sin(f.w.y * t + f.ph.y) * f.r.y, f.c.z + Math.cos(f.w.z * t + f.ph.z) * f.r.z);
+          _w.set(f.c.x + bt * 60 + Math.sin(f.w.x * t + f.ph.x) * f.r.x, f.c.y + Math.sin(f.w.y * t + f.ph.y) * f.r.y, f.c.z + Math.cos(f.w.z * t + f.ph.z) * f.r.z);
           f.pos.copy(_v).lerp(_w, mix);
         }
         // heading: the formation's until the break, then along the flight path, banking into its turns
@@ -646,23 +680,23 @@ export class Cutscene implements CutscenePlayer {
         this.small[f.faction].fire(f.pos.clone(), o.pos.clone().add(_a.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(60)), 1800, 22, 1, 1.4);
       }
       const n = counts[f.faction]++;
-      this.craftMeshes[f.faction].setMatrixAt(n, _m.compose(f.pos, f.q, _s.set(1, 1, 1)));
+      this.craftMeshes[f.faction].setMatrixAt(n, _m.compose(f.pos, f.q, _s.set(1, 1, 1))); this.craftGlows[f.faction].setMatrixAt(n, _m);
       if (f.faction === 0) {
         _v.set(0, 0, -9).applyQuaternion(f.q).add(f.pos); eng[0].setXYZ(n, _v.x, _v.y, _v.z);
         _v.set(-EYE_AT.x, EYE_AT.y, -EYE_AT.z).multiplyScalar(0.5).applyQuaternion(f.q).add(f.pos); eye.setXYZ(n, _v.x, _v.y, _v.z);
-      } else for (const s of [-1, 1]) { _v.set(s * 7, 0, -9).applyQuaternion(f.q).add(f.pos); eng[1].setXYZ(n * 2 + (s > 0 ? 1 : 0), _v.x, _v.y, _v.z); }
+      } else for (const s of [-1, 1]) { _v.set(s * 7, 0, -10.6).applyQuaternion(f.q).add(f.pos); eng[1].setXYZ(n * 2 + (s > 0 ? 1 : 0), _v.x, _v.y, _v.z); }
     }
-    for (const m of this.craftMeshes) m.instanceMatrix.needsUpdate = true;
+    for (const m of [...this.craftMeshes, ...this.craftGlows]) m.instanceMatrix.needsUpdate = true;
     for (const a of [...eng, eye]) a.needsUpdate = true;
   }
 
   /** STARBREAK-2: weaving through fire, hit, the canopy blows and the pod goes up; the interceptor tumbles away. */
   private updateNyla(t: number, dt: number) {
     const g = this.nyla.group, rand = this.rand;
-    g.visible = t > 13 && t < 21;
+    g.visible = t > NYLA_T0 && t < T_TORP + 1.2;
     if (!g.visible) return;
-    const u = Math.min(t, T_EJECT) - 13;
-    this.nylaPos.set(-900 + u * 140, 380 + Math.sin(u * 1.7) * 6, -300 + Math.sin(u * 1.1) * 10);
+    const u = Math.min(t, T_EJECT) - NYLA_T0;
+    this.nylaPos.set(-1180 + u * 140, 380 + Math.sin(u * 1.7) * 6, -300 + Math.sin(u * 1.1) * 10);
     if (t > T_EJECT) { const k = t - T_EJECT; this.nylaPos.x += k * 120; this.nylaPos.y -= k * k * 6; this.nylaPos.z += k * 18; }
     g.position.copy(this.nylaPos);
     // nose along +X (the model's nose is -Z), banking through the weave; a tumble after the hit
@@ -704,46 +738,66 @@ export class Cutscene implements CutscenePlayer {
     return this.crafts[0];
   }
 
-  /** Shot list: each shot eases the camera between two poses. */
+  /** Shot list: each shot eases the camera slowly between poses (see the list at the top). */
   private updateCamera(t: number, dt: number) {
-    const cam = this.camera, look = _a;
-    let fov = 50;
-    if (t < 5) { // 1. the nebula in depth: both fleets small across the gap, banks of gas drifting past
-      const k = smooth(t / 5); lerpV(V(-5200, 1700, -7000), V(-4300, 1250, -6000), k, cam.position); look.set(200 + k * 200, 0, -200); fov = 42;
-    } else if (t < 7.3) { // 2. tracking along the Dauntless: engines, markings, the wing's flights sliding past in the foreground
-      const k = smooth((t - 5) / 2.3), x = 1550 - k * 750; cam.position.set(x, 130, -360); look.set(x - 820, -30, -1050); fov = 44;
-    } else if (t < 9.6) { // 3. among the wing: the Thrask line across the gap; the flights turn as one, then the volley
-      const L = this.flightLeader(CAM_FLIGHT), k = (t - 7.3) / 2.3;
-      _v.copy(L.slot); _v.x += t * 40; _v.z += 60 * Math.max(0, t - T_TURN - 0.3);
-      cam.position.set(_v.x - 40 - k * 30, _v.y + 22, _v.z - 200);
+    const cam = this.camera, look = _a, D = this.dauntless.position;
+    let fov = 50, roll = 0;
+    if (t < S_DAUNT) { // 1. looking up into the gas; the camera tilts down and drifts in on both fleets across the gap
+      const k = ease(t / S_DAUNT), tilt = smooth((t - 0.6) / 4.4);
+      lerpV(_v.set(-6300, 2250, -8100), _w.set(-4250, 1180, -5800), k, cam.position);
+      look.set(150 + k * 250, 2900 * (1 - tilt) - 40, -300); fov = 40 + k * 3; roll = 0.05 * (1 - k);
+    } else if (t < S_WING) { // 2. under the Dauntless's prow, rising along her flank: her name, her island, the wing beyond
+      const k = ease((t - S_DAUNT) / (S_WING - S_DAUNT));
+      lerpV(_v.set(1700, -250, 470), _w.set(240, 80, 600), k, cam.position).add(D);
+      // the aim sweeps from the prow through her painted name (on the bow's flank, at k 0.62 once the camera has risen
+      // clear of the flight deck's lip) to the island: a quadratic curve through the name, so the pan never jerks
+      const u = 1 - k;
+      look.set(u * u * 820 + 2 * k * u * 1592 - k * k * 600, u * u * 10 - 2 * k * u * 61 + k * k * 110, u * u * 40 + 2 * k * u * 229 - k * k * 10).add(D);
+      fov = 46 - k * 6; roll = -0.07 * (1 - k);
+    } else if (t < S_SCALE) { // 3. close beside an interceptor, pulling back through the wing to the Thrask line; the turn, the volley
+      const L = this.flightLeader(CAM_FLIGHT), F = this.formation(L.slot, t, true, _t), k = ease((t - S_WING) / 3.8), k2 = smooth((t - T_TURN + 0.6) / 3);
+      // (the wing steams along +X with the line, the Thrask across the gap at +Z: open ahead of the leader, on the far side)
+      lerpV(_v.set(30, 6, -30), _w.set(-115, 38, -235), k, cam.position).add(F);
       const oath = this.caps.find(c => c.faction === 1 && c.len === 1500)!.group.position;
-      look.set(oath.x * 0.6 + _v.x * 0.4, oath.y * 0.5 + 40, oath.z); fov = 34;
-    } else if (t < 12.6) { // 4. scale: a flight skims the deck past the hangars; the island, and the flag bridge torn away
-      const k = smooth((t - 9.6) / 3);
-      lerpV(V(-1450, 250, -760), V(-1150, 215, -740), k, cam.position);
+      _w.set(oath.x * 0.6 + F.x * 0.4, oath.y * 0.5 + 40, oath.z);
+      // turn the aim from the fighter to the flagship (blending the two points would swing it off a fighter this close)
+      _v.copy(F).add(_s.set(4, 0, 6)).sub(cam.position).normalize(); _w.sub(cam.position).normalize();
+      look.copy(_v.lerp(_w, Math.min(1, k * 0.85 + k2 * 0.15)).normalize()).multiplyScalar(400).add(cam.position); fov = 42 - k * 8; roll = 0.1 * k2 * (1 - k2); // a touch of bank as the wing turns
+    } else if (t < S_ERUPT) { // 4. scale: a flight skims the deck past the hangars; the island, and the flag bridge torn away
+      const k = ease((t - S_SCALE) / (S_ERUPT - S_SCALE));
+      lerpV(_v.set(-1520, 235, -800), _w.set(-1230, 330, -700), k, cam.position);
       this.stern.localToWorld(look.copy(ISLAND).add(_v.set(0, 70, 0)));
-      if (this.torn) look.lerp(this.bridge.group.position, smooth((t - T_TEAR) / 1.2) * 0.55);
-      fov = 40;
-    } else if (t < 14) { // 5. wide between the lines as it all erupts
-      const k = (t - 12.6) / 1.4, a = -2.35 + k * 0.35; cam.position.set(Math.cos(a) * 2300, 470 - k * 60, Math.sin(a) * 650); look.set(0, 0, -100);
-    } else if (t < T_TORP) { // 6. STARBREAK-2: chase her, then stay with the pod as the interceptor tumbles away with K-7
-      const u = Math.min(t, T_EJECT) - 13;
-      cam.position.set(-900 + u * 140 - 34, 380 + 9, -300 - 20);
-      if (t > T_EJECT) { const k = smooth((t - T_EJECT) / 1.4); _w.copy(this.podPos).add(_v.set(-10, 4, -19)); cam.position.lerp(_w, k); }
-      const k = smooth((t - T_EJECT) / 1.0);
-      look.copy(this.nylaPos).add(_v.set(20, 0, 0)).lerp(this.podPos, t > T_EJECT ? k * 0.75 : 0); fov = 58;
+      if (this.torn) look.lerp(this.bridge.group.position, smooth((t - T_TEAR) / 2) * 0.6);
+      fov = 40 + k * 5;
+    } else if (t < S_NYLA) { // 5. wide between the lines as it all erupts, circling slowly
+      const k = ease((t - S_ERUPT) / (S_NYLA - S_ERUPT)), a = -2.5 + k * 0.55;
+      cam.position.set(Math.cos(a) * 2600, 640 - k * 100, Math.sin(a) * 900); look.set(0, 0, -100); fov = 52;
+    } else if (t < T_TORP) { // 6. STARBREAK-2: alongside her, round behind her; the hit; then the pod, and K-7 tumbling away below
+      const N = this.nylaPos;
+      if (t < T_EJECT) {
+        const k = ease((t - S_NYLA) / (T_HIT - 0.6 - S_NYLA));
+        lerpV(_v.set(22, 9, -58), _w.set(-34, 9, -20), k, cam.position).add(N);
+        look.copy(N).add(_v.set(20 * k, 0, 0)); fov = 46 + k * 12;
+      } else {
+        const k = smooth((t - T_EJECT) / 1.6), k2 = ease((t - T_EJECT - 1.2) / (T_TORP - T_EJECT - 1.2));
+        const chase = _w.copy(N).add(_v.set(-34, 9, -20));
+        cam.position.copy(chase).lerp(_v.copy(this.podPos).add(_t.set(-16, 10, -26)), k).lerp(_v.copy(this.podPos).add(_t.set(-70, 44, -170)), k2);
+        look.copy(N).add(_v.set(20, 0, 0)).lerp(this.podPos, smooth((t - T_EJECT) / 1.0) * 0.8).lerp(_v.copy(this.podPos).lerp(N, 0.5), k2);
+        fov = 58 - k2 * 10;
+      }
     } else if (t < T_TORP_SHOT) { // 7. the bomb: alongside the Thrask torpedo as it leaves the Oath's bow and turns for the Dauntless
       this.torpCamAt(this.torp.pos, this.torpDir, smooth((t - T_TORP) / (T_TORP_SHOT - T_TORP)), cam.position);
       look.copy(this.torp.pos).addScaledVector(this.torpDir, 0.15 * this.torpedo.length); fov = 46;
-    } else if (t < 25.2) { // the Dauntless breaks
-      const k = smooth((t - T_TORP_SHOT) / 3.8); lerpV(V(-1450, 600, -3200), V(-850, 380, -2900), k, cam.position); look.set(0, -60, -1050); fov = 48;
+    } else if (t < S_BOW) { // the Dauntless breaks: wide, pushing in slowly as the halves part
+      const k = ease((t - T_TORP_SHOT) / (S_BOW - T_TORP_SHOT));
+      lerpV(_v.set(-1600, 660, -3350), _w.set(-820, 360, -2860), k, cam.position); look.set(0, -60, -1050); fov = 48 - k * 3;
     } else { // 8. close on the bow half's broken end as the halves drift apart
-      const k = smooth((t - 25.2) / 3.4);
+      const k = ease((t - S_BOW) / (T_NOW - S_BOW));
       this.bow.localToWorld(_w.set(0, 0, 0));
-      cam.position.copy(_w).add(_v.set(-300 + k * 60, 150 - k * 20, 470 - k * 40)); look.copy(_w).add(_v.set(90, -10, 0)); fov = 46;
+      cam.position.copy(_w).add(_v.set(-360 + k * 120, 180 - k * 50, 540 - k * 130)); look.copy(_w).add(_v.set(90, -10, 0)); fov = 46;
     }
     this.wobble(t, dt);
-    cam.up.set(0, 1, 0); cam.lookAt(look);
+    cam.up.set(0, 1, 0); cam.lookAt(look); if (roll) cam.rotateZ(roll);
     cam.fov = fov; cam.updateProjectionMatrix();
   }
 
@@ -765,7 +819,7 @@ export class Cutscene implements CutscenePlayer {
     if (!this.wreck) this.buildToday();
     this.now = true;
     for (const c of this.caps) c.group.visible = false;
-    for (const o of [...this.craftMeshes, ...this.engines, this.eyes, ...this.bolts.map(b => b.mesh), ...this.small.map(b => b.mesh), this.blasts.group,
+    for (const o of [...this.craftMeshes, ...this.craftGlows, ...this.engines, this.eyes, ...this.bolts.map(b => b.mesh), ...this.small.map(b => b.mesh), this.blasts.group,
       this.smoke.points, this.fire.points, this.flak.points, this.nuke.core, this.nuke.bubble, this.nuke.ring, this.nuke.wave, this.torpedo.group, this.nyla.group, this.pod.group]) o.visible = false;
     this.nuke.light.intensity = 0;
     this.dauntless.updateMatrixWorld(true);
@@ -785,8 +839,10 @@ export class Cutscene implements CutscenePlayer {
     this.racers.forEach((r, j) => {
       const sgn = j % 2 ? -1 : 1;
       r.pts = [N.a.clone().addScaledVector(back, 170 + j * 50).addScaledVector(side, sgn * (24 + j * 12)).addScaledVector(UP, -16 + j * 6),
-        gap.clone().add(_w.set(0, j * 10, sgn * 25)), B(140, 176, 190 + j * 25), B(950, 182, 212 + j * 20), B(1750, 330, 320 + j * 30)];
-      r.t0 = T_NOW + 0.3 + j * 0.42; r.speed = 330 - j * 12;
+        gap.clone().add(_w.set(0, j * 10, sgn * 25)), B(140, 176, 190 + j * 25), B(950, 182, 212 + j * 20), B(1750, 330, 320 + j * 30),
+        B(2700, 470, 430 + j * 30), B(4400, 720, 580 + j * 40)];
+      // the wreck alone for a few seconds first (the narration reads over it), then they come past the camera
+      r.t0 = T_NOW + 3.4 + j * 0.42; r.speed = 330 - j * 12;
     });
   }
 
@@ -811,15 +867,18 @@ export class Cutscene implements CutscenePlayer {
     }
     const cam = this.camera, N = this.nowCam, lead = this.racers[0];
     let fov = 50;
-    if (t < 31.2) { // they come in past the camera and dive for the gap between the halves
-      const k = smooth((t - T_NOW) / 2.6); cam.position.copy(N.a).lerp(N.look, k * 0.06); cam.lookAt(N.look); fov = 52;
-    } else if (t < 33.6) { // chasing the leader along the bow half's torn flank: first ship to the wreck owns it
+    if (t < N_CHASE) { // the wreck alone, cold, its claim beacons blinking; then the racers come past the camera and dive for the gap
+      const k = ease((t - T_NOW) / (N_CHASE - T_NOW)), back = _v.copy(N.a).sub(N.look).normalize();
+      _s.crossVectors(back, UP).normalize();
+      cam.position.copy(N.a).addScaledVector(back, 150 * (1 - k)).addScaledVector(UP, 60 * (1 - k)).addScaledVector(_s, -40 * (1 - k)).lerp(N.look, k * 0.05);
+      cam.lookAt(N.look); fov = 48 + k * 4;
+    } else if (t < N_WIDE) { // chasing the leader along the bow half's torn flank: first ship to the wreck owns it
       _s.crossVectors(lead.dir, UP).normalize();
       N.chase.copy(lead.pos).addScaledVector(lead.dir, -46).addScaledVector(UP, 15).addScaledVector(_s, 10);
       N.chaseLook.copy(lead.pos).addScaledVector(lead.dir, 80).addScaledVector(UP, -6);
       cam.position.copy(N.chase); cam.lookAt(N.chaseLook); fov = 58;
     } else { // pull away wide: the whole wreck in the nebula, the racers' streaks on it
-      const k = smooth((t - 33.6) / 2.9), wide = _w.copy(this.dauntless.position).add(_v.set(-700, 950, 2500));
+      const k = ease((t - N_WIDE) / (CUTSCENE_LENGTH - N_WIDE)), wide = _w.copy(this.dauntless.position).add(_v.set(-700, 950, 2500));
       cam.position.copy(N.chase).lerp(wide, k);
       cam.lookAt(_t.copy(N.chaseLook).lerp(_v.copy(this.dauntless.position).add(_s.set(250, -40, 0)), k)); fov = 58 - k * 12;
     }
@@ -830,24 +889,6 @@ export class Cutscene implements CutscenePlayer {
 
   /** Free the scene (the shared glow sprite, sky, environment map and nebula clouds belong to the page and are kept). */
   dispose() { disposeTree(this.scene, [this.glow, this.scene.background as THREE.Texture, this.env, ...nebulaTextures()]); }
-}
-
-/**
- * A Thrask fighter: broad and armoured where the interceptors are knife-edged. A flat diamond hull, two engine pods
- * out on the wing roots with fins over them, a hump of a cockpit. Nose along +Z, about 20 long and 19 across.
- */
-function thraskFighterGeometry() {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, x: number, y: number, z: number) => { g.translate(x, y, z); parts.push(g.index ? g.toNonIndexed() : g); };
-  const hull = new THREE.CylinderGeometry(1.2, 8.5, 19, 4, 1); hull.rotateX(Math.PI / 2); hull.scale(1, 0.32, 1); add(hull, 0, 0, 0);
-  for (const s of [-1, 1]) {
-    add(new THREE.BoxGeometry(3, 2.6, 9), s * 7, 0, -4);
-    add(new THREE.BoxGeometry(0.5, 3.4, 4), s * 7, 2.6, -6);
-  }
-  add(new THREE.BoxGeometry(3, 1.8, 5), 0, 1.2, 1);
-  for (const p of parts) p.deleteAttribute('uv');
-  const g = mergeGeometries(parts)!; parts.forEach(p => p.dispose()); g.computeVertexNormals();
-  return g;
 }
 
 const SMOKE = new THREE.Color(0.4, 0.38, 0.4), FIRE = new THREE.Color(1, 0.55, 0.22);

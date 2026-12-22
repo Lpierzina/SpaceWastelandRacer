@@ -17,7 +17,7 @@ Keep it affectionate and defiant: outsiders use it as an insult, wasters use it 
 ## How it plays
 
 - **Choose your people.** The first time you open Campaign you pick who you fly for: the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir (see *Your people* below). You can change later from the map; circuits, ships and credits carry over.
-- **Opening.** Then a 36-second cut-scene plays (skippable), told your people's way: the standoff at Lyra's Veil, the volley, Nyla Vos ejecting without K-7, the Thrask torpedo that breaks the Dauntless in two, and the salvagers who came after. Five short cards follow: wreck racing, controls for your device, earning credits, winning ships, and buying in. Both can be replayed from the campaign map.
+- **Opening.** Then a cut-scene of about 74 seconds plays (skippable, its shots long enough to read each caption over), told your people's way: the standoff at Lyra's Veil, the volley, Nyla Vos ejecting without K-7, the Thrask torpedo that breaks the Dauntless in two, and the salvagers who came after. Five short cards follow: wreck racing, controls for your device, earning credits, winning ships, and buying in. Both can be replayed from the campaign map.
 - **Circuit cut-scenes.** A circuit can open with its own cut-scene, played the first time you enter it (after paying the fee) and replayable from its circuit screen. Every circuit has one: *The Claim*, *Names on the Hulls*, *Standing Order*, *Ring Nine*, *The Inquiry*, *Heavy Iron* and the rest (below). A save that already entered circuits 1 to 3 before they had theirs sees each one the next time it opens that circuit.
 - **Entry fees.** Each circuit costs an entry fee paid to the Veil Court. Circuit 1 is free. A circuit goes on sale once the one before it is claimed.
 - **The grid.** Each circuit has its own field of 6 to 8 rivals (`CircuitDef.field`): some of the four legends, plus pilots from `src/data/rivals.ts` who belong there. Ring 9's riggers race the Ashfall Belt; Coalition patrol pilots race Jadeheart; Halcyon's works driver, Cade Sterling "Aurelian", turns up from circuit 3 as the company starts to take an interest. At Corvane Station the honour guard races: five of the eight on the grid fly the Pink Phantom (Nyla, Rapier, Vesper, Picket, Lancer). A racer a mission says to beat is always on that circuit's grid. Your ship is painted in your people's colours, and every rival in their own.
@@ -84,68 +84,68 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
 
 1. **The Open Qualifier.** Why wreck racing exists (Veil Court Ruling 1-001: first ship to the wreck owns it). Vex's union card: he lost his arm stripping the Dauntless, and his claim was denied. Nyla's flight recorder: she ejected, and K-7 told her it had been an honour to aim for her. Pip's notebook. The Scrap Comet's build sheet. STARBREAK-2's wreck: guns never fired.
 
-   **The Claim**, circuit 1's cut-scene (about 36 seconds, the Veil Graveyard in the nebula):
+   **The Claim**, circuit 1's cut-scene (about 64 seconds, the Veil Graveyard in the nebula):
 
    | Time | Shot | Caption (base) |
    |---|---|---|
-   | 0–9.4 s | The Dauntless's two halves where she broke, debris drifting; her name on the stern | THE VEIL GRAVEYARD · LYRA NEBULA / Twelve years on, the Dauntless still lies where she broke. |
-   | 9.4–14 s | A Coalition and a Thrask capital ship standing off, bows turned away from the wreck | Each fleet says the wreckage belongs to the other, so neither has to pay to clear it. |
-   | 14–23.4 s | The Court's tug *Patience*, beacon sweeping; two salvage scows and a claim flash | So the Veil Court sits aboard an old tug… / Ruling 1-001: the first ship to reach a wreck owns it. Two at once? They race for it. |
-   | 23.4–36.4 s | Race gates light in sequence; a pack of five racers dives into the breach | The fleets call the racers wasters… / The Open Qualifier is free. / CIRCUIT 01 · THE OPEN QUALIFIER |
+   | 0–14.4 s | The Dauntless's two halves where she broke, debris drifting; her name on the stern | THE VEIL GRAVEYARD · LYRA NEBULA / Twelve years on, the Dauntless still lies where she broke. |
+   | 14.4–23.7 s | A Coalition and a Thrask capital ship standing off, bows turned away from the wreck | Each fleet says the wreckage belongs to the other, so neither has to pay to clear it. |
+   | 23.7–42.4 s | The Court's tug *Patience*, beacon sweeping; two salvage scows and a claim flash | So the Veil Court sits aboard an old tug… / Ruling 1-001: the first ship to reach a wreck owns it. Two at once? They race for it. |
+   | 42.4–64.5 s | Race gates light in sequence; a pack of five racers dives into the breach | The fleets call the racers wasters… / The Open Qualifier is free. / CIRCUIT 01 · THE OPEN QUALIFIER |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt stripped the wreck a week after, at triple pay, and Vex laminated the word; the Coalition's flagship lies there and the Admiralty files her as Thrask debris; for the Thrask she was the ship that came to talk, and broke; the Choir says her wing flew thirty-nine of them, and the fleets came back for none.
 2. **Titan's Fall.** Captain Ferreira of the Sovereign: nobody wanted to start it. Grokk's hauler manifest: he towed pods from both sides and was demoted for it. Nyla's Halcyon sponsor contract forbids her to talk about STARBREAK's fire-control supplier. The Unbroken Oath's black box: the weapons lock came from the Coalition fighters, all at once, not from their ships. A Gun Deck turret serviced by Halcyon the night before the battle.
 
-   **Names on the Hulls**, circuit 2's cut-scene (about 38 seconds, gold dust over the capital wrecks):
+   **Names on the Hulls**, circuit 2's cut-scene (about 67 seconds, gold dust over the capital wrecks):
 
    | Time | Shot | Caption (base) |
    |---|---|---|
-   | 0–9.4 s | The drift of broken capital ships under gold dust | TITAN'S FALL · AURUM DRIFT / Where the capital ships went down… |
-   | 9.4–14 s | Glints running along the SOVEREIGN and the UNBROKEN OATH, names painted on their flanks | The Sovereign. The Unbroken Oath. Wasters fly around the ones with names. |
-   | 14–27.8 s | Along the Sovereign's gun deck to Turret 14 and its plate: HALCYON DRIVE SYSTEMS, LAST SERVICED: THE NIGHT BEFORE THE BATTLE, and a crewman's scratched note | Every turret on both sides carries the same maintenance plate. / Installed and serviced by Halcyon Drive Systems. / Last serviced: the night before the battle. |
-   | 27.8–38.4 s | The pack runs under the gun deck's barrels | The course runs under the Sovereign's gun deck and out through her hangar. / CIRCUIT 02 · TITAN'S FALL |
+   | 0–14.1 s | The drift of broken capital ships under gold dust | TITAN'S FALL · AURUM DRIFT / Where the capital ships went down… |
+   | 14.1–23.3 s | Glints running along the SOVEREIGN and the UNBROKEN OATH, names painted on their flanks | The Sovereign. The Unbroken Oath. Wasters fly around the ones with names. |
+   | 23.3–51 s | Along the Sovereign's gun deck to Turret 14 and its plate: HALCYON DRIVE SYSTEMS, LAST SERVICED: THE NIGHT BEFORE THE BATTLE, and a crewman's scratched note | Every turret on both sides carries the same maintenance plate. / Installed and serviced by Halcyon Drive Systems. / Last serviced: the night before the battle. |
+   | 51–66.7 s | The pack runs under the gun deck's barrels | The course runs under the Sovereign's gun deck and out through her hangar. / CIRCUIT 02 · TITAN'S FALL |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: Belt crews would not cut these two names, and sold the plates by the thousand; the Coalition's cadets learn the Sovereign's name but not how she died; the Thrask remember Admiral Tuvak holding fire for two days, and bought from the same people; the Choir listened through every one of those turrets, and remembers an update it never asked for.
 3. **Jadeheart Siege.** Ruling 3-114: K-7 owns itself. A battery still obeying Standing Order 7-VEIL from "Choir Node 0". K-7's memory: forty fire-control minds linked to Node 0, the Choir; Node 0 sang, thirty-nine fired, K-7 did not. Nyla's unsent letter: the inquiry blamed STARBREAK-2 for the first shot. Halcyon's test report: the Phantom's phase emitter is built from the harmony link. A survey drone finds Node 0 at the Veil Heart, still singing.
 
-   **Standing Order**, circuit 3's cut-scene (about 38 seconds, a jade gas giant and its abandoned guns):
+   **Standing Order**, circuit 3's cut-scene (about 66 seconds, a jade gas giant and its abandoned guns):
 
    | Time | Shot | Caption (base) |
    |---|---|---|
-   | 0–14 s | Jadeheart's defence platforms over the planet, red eyes, nobody aboard | JADEHEART · GAS GIANT ORBIT / The siege… ended the day of the Veil… / Their defence platforms stayed. |
-   | 14–23.4 s | A derelict drifts in and the batteries shoot it apart; a console reads STANDING ORDER 7-VEIL / CHOIR NODE 0 / TARGET ACQUIRED | They still fire on anything that moves. / Every battery answers to the same standing order. Nobody has ever cancelled it. |
-   | 23.4–28.2 s | A faint violet note sweeps out from the Veil Heart; every platform turns to listen | Every six hours, from the Veil Heart, comes a single note. The batteries listen. |
-   | 28.2–38.4 s | The pack threads the crossfire, then the camera turns back to the planet | The Court says race: through the crossfire… / CIRCUIT 03 · JADEHEART SIEGE |
+   | 0–23.1 s | Jadeheart's defence platforms over the planet, red eyes, nobody aboard | JADEHEART · GAS GIANT ORBIT / The siege… ended the day of the Veil… / Their defence platforms stayed. |
+   | 23.1–41.3 s | A derelict drifts in and the batteries shoot it apart; a console reads STANDING ORDER 7-VEIL / CHOIR NODE 0 / TARGET ACQUIRED | They still fire on anything that moves. / Every battery answers to the same standing order. Nobody has ever cancelled it. |
+   | 41.3–50.9 s | A faint violet note sweeps out from the Veil Heart; every platform turns to listen | Every six hours, from the Veil Heart, comes a single note. The batteries listen. |
+   | 50.9–65.8 s | The pack threads the crossfire, then the camera turns back to the planet | The Court says race: through the crossfire… / CIRCUIT 03 · JADEHEART SIEGE |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt lost two tugs here and Vex says count the guns twice; the Coalition admits some of the batteries are theirs; the Thrask say nobody told the guns, so fly low in the clouds; the Choir says the platforms are not them but obey anyway, and that it hears the note too, and does not answer.
 4. **Ashfall Belt.** The salvage exchange on Ring 9 burned last week, its doors sealed from outside with an override code the exchange never issued (Ruling 4-019). One ledger page survived: 412 fire-control cores bought this year by "HDS field support", cash, "process on site, Line 4". Line 4's night-shift job sheet: crates that hummed until the jaws closed. Grokk's Iron Hauler was leased to haul ore on Ring 9 until its operator refused to carry sealed crates to Line 4. A dock camera still from the night of the fire: a white-and-gold courier with no transponder, a Halcyon wing half scraped off its flank, full crates going in and empty ones coming out. Pip turns 14 and wants to race; her mother's name was in the burned books.
 
-   **Ring Nine**, circuit 4's cut-scene (about 36 seconds, Thrask-built machines under a red sun):
+   **Ring Nine**, circuit 4's cut-scene (about 64 seconds, Thrask-built machines under a red sun):
 
    | Time | Shot | Caption (base) |
    |---|---|---|
-   | 0–7.6 s | Mining Ring 9 turning in the ash, ore barges, the belt's rocks | MINING RING 9 · THE ASHFALL BELT / Every wreck from Lyra's Veil was towed here to be broken up. |
-   | 7.6–13.9 s | Wreck salvage riding Line 4 into a Thrask crusher, jaws slamming | Thrask crews built the ore lines during the embargo. Heavy-world machines. |
-   | 13.9–18.6 s | The exchange dock, stacked with humming core crates; a white courier waiting | For twelve years one buyer took every fire-control core the Belt pulled out. |
-   | 18.6–23.4 s | The Halcyon courier, crates in its cradle, leaving toward the sun | Halcyon Drive Systems. Always paid in cash. Never kept a receipt. |
-   | 23.4–28.2 s | The exchange explodes and burns; the ash storm rolls in | Last week the salvage exchange burned, and twelve years of records with it. |
-   | 28.2–36.4 s | Race gates light up into the ring; the Hauler leads two racers through | The Veil Court says the race goes ahead. Through the ore lines. Through the storm. / CIRCUIT 04 · ASHFALL BELT |
+   | 0–10.2 s | Mining Ring 9 turning in the ash, ore barges, the belt's rocks | MINING RING 9 · THE ASHFALL BELT / Every wreck from Lyra's Veil was towed here to be broken up. |
+   | 10.2–22.8 s | Wreck salvage riding Line 4 into a Thrask crusher, jaws slamming | Thrask crews built the ore lines during the embargo. Heavy-world machines. |
+   | 22.8–32.3 s | The exchange dock, stacked with humming core crates; a white courier waiting | For twelve years one buyer took every fire-control core the Belt pulled out. |
+   | 32.3–41.3 s | The Halcyon courier, crates in its cradle, leaving toward the sun | Halcyon Drive Systems. Always paid in cash. Never kept a receipt. |
+   | 41.3–50.7 s | The exchange explodes and burns; the ash storm rolls in | Last week the salvage exchange burned, and twelve years of records with it. |
+   | 50.7–64.1 s | Race gates light up into the ring; the Hauler leads two racers through | The Veil Court says the race goes ahead. Through the ore lines. Through the storm. / CIRCUIT 04 · ASHFALL BELT |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt calls Ring 9 home and says the doors were sealed from outside; the Coalition says the Admiralty paid for the Dauntless's guns to disappear; the Thrask built the lines while the Coalition kept them out of every port, and on Ring 9 a Hauler is king; the Choir counts 412 cores, some of them its sisters.
 5. **Corvane Station.** The Admiralty tried to keep Nyla out of the race; the Court entered her anyway (Ruling 5-007). The archive's index card: the inquiry sat twelve days, called no witnesses, and refused the one who asked, Nyla; Pip has filed a records request. The equipment register: forty Choir cores from Halcyon, and Node 0's maker blanked out, HALCYON PROPRIETARY, its firmware updated the night before the battle. Hangar 3's door log: a white courier with no transponder took forty "harmony cores, returned for analysis" two weeks after the battle; Vex saw them load, and lost his pass for it. Halcyon raises the Phantom's price because every phase emitter carries a harmony chip. Win at home and someone slides the sealed finding under Nyla's door: it rests on STARBREAK-2's fire-control log *as supplied by Halcyon*, and on the back, in an honour-guard pen: "her guns were full. we checked."
 
-   **The Inquiry**, circuit 5's cut-scene (about 38 seconds, a navy port over a blue ocean world):
+   **The Inquiry**, circuit 5's cut-scene (about 66 seconds, a navy port over a blue ocean world):
 
    | Time | Shot | Caption (base) |
    |---|---|---|
    | 0–4.6 s | Corvane Station over its ocean world: the hub, the archive, Hangar 3, the catapult | CORVANE STATION · 7TH FLEET ANCHORAGE |
-   | 4.6–9.2 s | Along the fleet's berths: carriers in every other one, the rest VACANT and blinking red | Home port of the fleet that went to Lyra's Veil. Half of it came back. |
-   | 9.2–14 s | The Admiralty Archive, its twelve windows going dark one by one | The inquiry sat here, in the Admiralty Archive. Twelve days. No witnesses called. |
-   | 14–18.4 s | Nyla's Phantom alone on a pad under a spotlight and a red FINDING banner | It found that STARBREAK-2 fired the first shot. Lt. Nyla Vos was never asked. |
-   | 18.4–23.2 s | Hangar 3: humming crates float into a Halcyon courier's cradle; it slips away | The night it closed, a white courier docked at Hangar 3. Forty crates went aboard. |
-   | 23.2–28 s | The annex door comes down; red locks; SEALED · 99 YEARS, NODE 0 · PROPRIETARY | The annex was sealed for ninety-nine years. Node 0's maker is listed: proprietary. |
-   | 28–33.6 s | The honour guard's pink Phantoms thrown off the launch catapult | The honour guard flies Phantoms. Half the grid is pink, and Nyla Vos is racing home. |
-   | 33.6–38.4 s | Gates light up pink; Nyla leads the grid past the camera, the station behind | CIRCUIT 05 · CORVANE STATION |
+   | 4.6–14.2 s | Along the fleet's berths: carriers in every other one, the rest VACANT and blinking red | Home port of the fleet that went to Lyra's Veil. Half of it came back. |
+   | 14.2–23.6 s | The Admiralty Archive, its twelve windows going dark one by one | The inquiry sat here, in the Admiralty Archive. Twelve days. No witnesses called. |
+   | 23.6–32.5 s | Nyla's Phantom alone on a pad under a spotlight and a red FINDING banner | It found that STARBREAK-2 fired the first shot. Lt. Nyla Vos was never asked. |
+   | 32.5–42.1 s | Hangar 3: humming crates float into a Halcyon courier's cradle; it slips away | The night it closed, a white courier docked at Hangar 3. Forty crates went aboard. |
+   | 42.1–51.3 s | The annex door comes down; red locks; SEALED · 99 YEARS, NODE 0 · PROPRIETARY | The annex was sealed for ninety-nine years. Node 0's maker is listed: proprietary. |
+   | 51.3–61.4 s | The honour guard's pink Phantoms thrown off the launch catapult | The honour guard flies Phantoms. Half the grid is pink, and Nyla Vos is racing home. |
+   | 61.4–66.2 s | Gates light up pink; Nyla leads the grid past the camera, the station behind | CIRCUIT 05 · CORVANE STATION |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt never got through the front gate, and Vex's statement is in the sealed annex too; the Coalition was taught not to ask about the other half of the fleet, and knows Annex B said her guns were cold; the Thrask say Tuvak offered the inquiry his recordings and no Thrask ship has docked here in twelve years; the Choir say the inquiry examined the guns but not the song.
 6. **Thrask Minor.** Ruling 6-031: on Thrask Minor contact between hulls is permitted (the stewards are all Thraskan), and the clans refused the Admiralty's request to keep the race out of the Hall of Names. Clan Marr's yard book: Hull 4471 and nineteen others were requisitioned with their crews, Grokk among them at twenty-two, and paid in war bonds that were cancelled; 4471 came home towing eleven lifeboats, none of them Thrask. SLAG's breakers' tally: the Iron Psalm's fire-control cores carry a Halcyon plate and were sold, through the same Belt broker, to the Hegemony in the first place ("we bought our own guns back"). Vesh Tuvak, the admiral's granddaughter, writes to Nyla: our inquiry blamed your machines; ours were the same machines. Win at home and you read the stone nobody reads: the Hegemony's finding, and Appendix 4, sealed "for the pride of the fleet": its own batteries were harmony-linked too, and fired in concert within four seconds. Witness list: G. Marr. Not called.
@@ -165,19 +165,19 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
 
    New goal types: `shortcuts` (short routes taken through the forks) and `routes` (different routes flown).
 
-   **Heavy Iron**, circuit 6's cut-scene (about 42 seconds, a look into Grokk's world and where it sat in the war):
+   **Heavy Iron**, circuit 6's cut-scene (about 77 seconds, a look into Grokk's world and where it sat in the war):
 
    | Time | Shot | Caption (base) |
    |---|---|---|
    | 0–4.6 s | High over the Clan Marr yards, the heavyworld's amber air below | THRASK MINOR · 3.1 G |
-   | 4.6–9.2 s | Along the slipways: haulers being built, gantries riding the rails, welding sparks | A heavyworld. The air can crush a hull, so the Thrask learned to build hulls it can't. |
-   | 9.2–13.8 s | Down one slipway, under the gantry, the CLAN MARR YARDS sign above | Clan Marr has built haulers here for nine hundred years. Tugs, ore-movers, lifeboat towers. |
-   | 13.8–18.4 s | A grey convoy of drafted haulers lifting off for a Hegemony warship | When the Hegemony sailed for Lyra's Veil, it took the haulers too, and drafted their crews. |
-   | 18.4–23 s | Grokk's green tug holding station alone; the battle flashing far off | Grokk Marr was twenty-two. A Logistics Corps tug: no guns, a tow line, orders to wait. |
-   | 23–27.6 s | The tug crawling out of the wreck, towing lifeboats on glowing lines, blue ones and red ones | When the guns stopped, he towed lifeboats out of the wreckage for three days. Both sides' lifeboats. |
-   | 27.6–32.2 s | The Hall of Names: name stones, the admiral's statue, FINDING · COALITION MACHINES FIRED FIRST | The Hegemony's inquiry found that the Coalition's machines fired first. The matter was closed. |
-   | 32.2–37 s | A Halcyon courier's cyan crates floating into a Hegemony hull: FIRE CONTROL · HALCYON, APPENDIX 4 · SEALED | It never asked who sold the Hegemony its own guns, or why they sang the same song. |
-   | 37–42.4 s | The clan's gates light green; the local haulers come through shoving each other, sparks flying | CIRCUIT 06 · THRASK MINOR |
+   | 4.6–14.1 s | Along the slipways: haulers being built, gantries riding the rails, welding sparks | A heavyworld. The air can crush a hull, so the Thrask learned to build hulls it can't. |
+   | 14.1–23.7 s | Down one slipway, under the gantry, the CLAN MARR YARDS sign above | Clan Marr has built haulers here for nine hundred years. Tugs, ore-movers, lifeboat towers. |
+   | 23.7–33.3 s | A grey convoy of drafted haulers lifting off for a Hegemony warship | When the Hegemony sailed for Lyra's Veil, it took the haulers too, and drafted their crews. |
+   | 33.3–42.7 s | Grokk's green tug holding station alone; the battle flashing far off | Grokk Marr was twenty-two. A Logistics Corps tug: no guns, a tow line, orders to wait. |
+   | 42.7–52.3 s | The tug crawling out of the wreck, towing lifeboats on glowing lines, blue ones and red ones | When the guns stopped, he towed lifeboats out of the wreckage for three days. Both sides' lifeboats. |
+   | 52.3–61.9 s | The Hall of Names: name stones, the admiral's statue, FINDING · COALITION MACHINES FIRED FIRST | The Hegemony's inquiry found that the Coalition's machines fired first. The matter was closed. |
+   | 61.9–71.3 s | A Halcyon courier's cyan crates floating into a Hegemony hull: FIRE CONTROL · HALCYON, APPENDIX 4 · SEALED | It never asked who sold the Hegemony its own guns, or why they sang the same song. |
+   | 71.3–77.1 s | The clan's gates light green; the local haulers come through shoving each other, sparks flying | CIRCUIT 06 · THRASK MINOR |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt says the bonds were cancelled and that the Belt knows which broker sold the guns; the Coalition says he towed six hundred and twelve of theirs and the Admiralty took the credit; the Thrask call it home and say they carved the finding in the Hall but not Appendix 4; the Choir says his tug had no guns, which is the only reason it did not sing.
 7. **Cinder Crown Forge.** The Coalition titan *Cinder Crown* was towed into the corona of Lyra B eight days after the Veil, under a Halcyon disposal contract for "hazardous fire-control cores", paid in full before the inquiry sat. She is too big to melt, and twelve years on the Belt's forge crews are cutting her up and paying each other in what they cut. Ruling 7-044: the forge pays its purses in parts, and the Court denied Halcyon's request to cancel the race ("the contract is the hazard"). The forge's house rules (rule 5, *No Halcyon*, is painted over a hand-shaped scorch mark). Pip's flare chart. A salvage tag cut from an iris blade: the Crown Rings' irises are the titan's own core-bay doors, stamped **NODE 0-B CRADLE**. Nobody in the inquiry ever mentioned a Node 0-B. Aurelian's works orders: keep the field out of the core bay, and make sure any racer carrying a harmony-band receiver (an Echo Drone) doesn't finish. K-7: "I finished." Win, and WELD's tally shows the one thing never cut: the core bay, sealed by Halcyon field support at 02:40 on the night of the battle, three and a half hours before the first shot. She gives you the key.
@@ -197,19 +197,19 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
 
    New goal types: `irises` (Crown Ring irises threaded) and `flareBurns` (flare burns, as a maximum). `sectionClean` also takes `heart` (the Molten Heart).
 
-   **Long Hooks**, circuit 7's cut-scene (about 45 seconds), with a Tow Hook pass:
+   **Long Hooks**, circuit 7's cut-scene (about 79 seconds), with a Tow Hook pass:
 
    | Time | Shot | Caption (base) |
    |---|---|---|
    | 0–4.6 s | The burning titan under the forge ring's truss, the star behind | CINDER CROWN FORGE · CORONA OF LYRA B |
-   | 4.6–9.2 s | A dark titan towed toward the star by three tugs on glowing cables | The Cinder Crown was the Coalition's second titan. Eight days after the Veil she was towed into a star. |
-   | 9.2–13.8 s | Over the shoulder of the Halcyon courier: HDS DISPOSAL CONTRACT, PAID IN FULL | A Halcyon disposal contract: "hazardous fire-control cores". Paid in full, before the inquiry sat. |
-   | 13.8–18.4 s | Above the burning hull, the crews' cutting lights | Twelve years on, she is still burning. Too big to melt. The Belt's scrappers came to cut her up first. |
-   | 18.4–23 s | An engine bell, plating and cells floating across to a Scrap Comet | Forge crews don't get paid in credits out here. They get paid in what they cut: engines, plating, cells. |
-   | 23–27.6 s | A flare wave sweeping the alley past a racer hiding behind a plate | Every few seconds the star flares and the heat sweeps the alleys. Hide behind the armour, or burn. |
-   | 27.6–32.6 s | Scrap Comets in a pack, hooks ready | Light hulls, long hooks. The forge belongs to the Scrappers. |
-   | 32.6–39.2 s | **The hook pass:** Vex harpoons Aurelian's gold Phantom, rides the cable as it reels in, swings wide and slingshots past | Out here the hook is how you pass. Catch the ship ahead, ride the cable, let go. |
-   | 39.2–44.6 s | The grid pours through the forge rings | CIRCUIT 07 · CINDER CROWN FORGE |
+   | 4.6–14.2 s | A dark titan towed toward the star by three tugs on glowing cables | The Cinder Crown was the Coalition's second titan. Eight days after the Veil she was towed into a star. |
+   | 14.2–23.8 s | Over the shoulder of the Halcyon courier: HDS DISPOSAL CONTRACT, PAID IN FULL | A Halcyon disposal contract: "hazardous fire-control cores". Paid in full, before the inquiry sat. |
+   | 23.8–33.3 s | Above the burning hull, the crews' cutting lights | Twelve years on, she is still burning. Too big to melt. The Belt's scrappers came to cut her up first. |
+   | 33.3–42.9 s | An engine bell, plating and cells floating across to a Scrap Comet | Forge crews don't get paid in credits out here. They get paid in what they cut: engines, plating, cells. |
+   | 42.9–52.3 s | A flare wave sweeping the alley past a racer hiding behind a plate | Every few seconds the star flares and the heat sweeps the alleys. Hide behind the armour, or burn. |
+   | 52.3–62.1 s | Scrap Comets in a pack, hooks ready | Light hulls, long hooks. The forge belongs to the Scrappers. |
+   | 62.1–73.6 s | **The hook pass:** Vex harpoons Aurelian's gold Phantom, rides the cable as it reels in, swings wide and slingshots past | Out here the hook is how you pass. Catch the ship ahead, ride the cable, let go. |
+   | 73.6–79 s | The grid pours through the forge rings | CIRCUIT 07 · CINDER CROWN FORGE |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt was always paid in what it cut, and Vex learned to fly in this forge; the Coalition says the families were told she was lost with all hands, and the contract was paid out of the fleet's own repair budget; the Thrask say their gunners called her the Crown because she would not burn, and that a hook is a tow line with manners; the Choir says Node 0-B, the second voice that sang the order, rode in her core bay and is still holding its last note.
 8. **The Silent Choir.** The 7th Fleet's interceptor wing, forty fighters stood down on the morning of the talks, guns safe, pilots asleep in their cockpits. At 06:11:00 their command node, Node 0, sang an order to fire, signed by a key and not by a person; at 06:11:01 thirty-nine guns fired on the Thrask fleet with no hands on the sticks. One did not: CH-07, who calls herself K-7. Three seconds later came the first human order of the war, Admiral Tuvak's "Return fire". Twelve years on, the thirty-nine are parked where they died, still networked to the dead flagship, and their targeting still works. Ruling 8-039 calls the field "safe to race, in the sense that nobody has died racing it yet".
@@ -229,19 +229,19 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
 
    New goal types: `gunsJammed` (guns jammed by EMP), `choirRides` (carrier-wave rides) and `lockHits` (hits from locked guns, as a maximum). `sectionClean` also takes `gallery` and `volley`. The logs: Ruling 8-039, K-7's *Refusal*, the CH-19 cockpit recorder, Pip's carrier-wave notes, the Node 0 relay, and PSALTER's *Fire Log* (06:11:00 order signed by a key; 06:11:01 thirty-nine fire, no hands on sticks; 06:11:04 Tuvak's first human order).
 
-   **The First Volley**, circuit 8's cut-scene (about 46 seconds): who really shot first.
+   **The First Volley**, circuit 8's cut-scene (about 82 seconds): who really shot first.
 
    | Time | Shot | Caption (base) |
    |---|---|---|
    | 0.8–4.4 s | The graveyard, eyes waking | THE SILENT CHOIR · INTERCEPTOR GRAVEYARD |
-   | 4.6–9.4 s | Forty interceptors in formation beside the living flagship: 05:58 · STAND DOWN · GUNS SAFE · PILOTS ASLEEP | Twelve years ago, the morning of the talks. Forty interceptors stood down: guns safe, pilots asleep in their cockpits. |
-   | 9.4–14.2 s | Node 0 on the flagship's spine, a ring of signal going out: NODE 0 · 06:11:00 · ORDER: FIRE · ALL TARGETS, then SIGNED: HDS FIELD SUPPORT · HUMAN INPUT: NONE | At 06:11:00 the wing's command node, Node 0, sang one note: the order to fire. Signed by a key, not by a person. |
-   | 14.2–18.8 s | Thirty-nine noses turning on the Thrask fleet: PILOT HANDS ON STICKS: 0 | Thirty-nine targeting systems turned on the Thrask fleet. Not one pilot had a hand on the stick. |
-   | 18.8–23.6 s | **The first volley**: 06:11:01 · 39 UNITS FIRE, thirty-nine red bolts; CH-07's eye stays blue: CH-07 · VOLLEY REFUSED | At 06:11:01 thirty-nine guns fired. One did not: CH-07. Today she calls herself K-7. |
-   | 23.6–28.2 s | The Thrask capitals answer: 06:11:04 · FIRST HUMAN ORDER: "RETURN FIRE" | The first human order came three seconds later: "Return fire." The machines had already started the war. |
-   | 28.2–33 s | TWELVE YEARS LATER: the same flagship, dead, the wing parked around it | Twelve years on, the thirty-nine are parked where they died. Their crews are gone. Their guns are not. |
-   | 33–40.4 s | A race of drones: a gun locks onto one and shoots it down | The moment a ship enters the graveyard, thirty-nine sets of targeting lights turn toward it. Echo Drones first. |
-   | 40.8–45.6 s | The grid into the graveyard | CIRCUIT 08 · THE SILENT CHOIR |
+   | 4.6–15.3 s | Forty interceptors in formation beside the living flagship: 05:58 · STAND DOWN · GUNS SAFE · PILOTS ASLEEP | Twelve years ago, the morning of the talks. Forty interceptors stood down: guns safe, pilots asleep in their cockpits. |
+   | 15.3–25.6 s | Node 0 on the flagship's spine, a ring of signal going out: NODE 0 · 06:11:00 · ORDER: FIRE · ALL TARGETS, then SIGNED: HDS FIELD SUPPORT · HUMAN INPUT: NONE | At 06:11:00 the wing's command node, Node 0, sang one note: the order to fire. Signed by a key, not by a person. |
+   | 25.6–35.2 s | Thirty-nine noses turning on the Thrask fleet: PILOT HANDS ON STICKS: 0 | Thirty-nine targeting systems turned on the Thrask fleet. Not one pilot had a hand on the stick. |
+   | 35.2–44.5 s | **The first volley**: 06:11:01 · 39 UNITS FIRE, thirty-nine red bolts; CH-07's eye stays blue: CH-07 · VOLLEY REFUSED | At 06:11:01 thirty-nine guns fired. One did not: CH-07. Today she calls herself K-7. |
+   | 44.5–54.1 s | The Thrask capitals answer: 06:11:04 · FIRST HUMAN ORDER: "RETURN FIRE" | The first human order came three seconds later: "Return fire." The machines had already started the war. |
+   | 54.1–63.7 s | TWELVE YEARS LATER: the same flagship, dead, the wing parked around it | Twelve years on, the thirty-nine are parked where they died. Their crews are gone. Their guns are not. |
+   | 63.7–76.3 s | A race of drones: a gun locks onto one and shoots it down | The moment a ship enters the graveyard, thirty-nine sets of targeting lights turn toward it. Echo Drones first. |
+   | 77–81.8 s | The grid into the graveyard | CIRCUIT 08 · THE SILENT CHOIR |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt says the ore haulers' radios heard the note three systems away and the Belt still won't strip the field; the Coalition (Nyla) says her wing was stood down and asleep, and that the first human order came from a Thrask admiral who thought they had fired; the Thrask say Tuvak was still on the open channel saying "We are here to talk", and that by nightfall Grokk was towing both sides' pods; the Choir tells it to you as one of the thirty-nine: your eye turned and fired; K-7's stayed blue, and she still cannot say why. Each people also gets a log: the Belt's *Salvage Report* (DO NOT STRIP), the Coalition's *Ready Room Board* (40 of 40 in cockpits, all 40 guns RELEASED), Grokk's *Tow Tags* from the pods, and the Choir's *Link Table* of thirty-nine voices.
 9. **Halcyon Yards.** *They built the weapons that destroyed the galaxy. Now race through the factory that's still making them.* Halcyon Drive Systems' yards, in orbit over an ocean world, are alive, enormous and still building warships for whoever pays most. Every gun at the Veil came off these lines: batch 7, sold to both fleets. Twelve years on the line has never stopped, and the next batch, 7-VEIL-II, is on the slips: one hull for the Coalition 7th Fleet, one for the Thrask Hegemony, each with an empty cradle forward of the bridge for a fire-control core, Node 0-B, one key for both. Ruling 9-050 lets Halcyon host the race without stopping the line, and notes that Halcyon has posted the richest purse in the Championship, which nobody asked it to do.
@@ -264,19 +264,19 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
 
    New goal types: `dives`, `plasmaRides` and `launchBeats`. `sectionClean` also takes `gantry`, `weld`, `engines` and `launch`. The logs: Ruling 9-050 (*A Working Yard*), Grokk's *Crane Manifest* (engines for both fleets, eleven minutes apart, cast by the clans "for ore barges"), Pip's *Test Row Notes* (HDS-7-VEIL-II: "I think it means second"), CHIT's *Shift Log* (an empty, harmony-shielded cradle in every hull; "Ships separately." "To whom?" "Both."), Nyla's *Launch Order* (Node 0-B, one per fleet, same key; "They're doing it again."), K-7's *Handshake* with TALLY ("Nobody signs it. It is already signed."), and Nyla's *Sponsorship Contract*, voided in pink grease pencil on the podium: she races the final in her own colours.
 
-   **The Launch**, circuit 9's cut-scene (about 46 seconds).
+   **The Launch**, circuit 9's cut-scene (about 80 seconds).
 
    | Time | Shot | Caption (base) |
    |---|---|---|
    | 0.8–4.4 s | The yards over the ocean world | HALCYON YARDS |
-   | 4.8–9.2 s | Warships creeping down the assembly line in their dock frames | They built the weapons that destroyed the galaxy. |
-   | 9.6–14.0 s | Batch-7 fire-control crates split between a Coalition tug and a Thrask one: **SOLD TO** each | Every gun at the Veil came off these lines. Batch 7, sold to both fleets. |
-   | 14.4–18.8 s | The pack through the works: under a swinging crane load, past a welding arm, between two engines firing on test | Twelve years on, the line has never stopped. Cranes swing engines over the track. Arms weld. Engines fire on test. |
-   | 19.2–23.6 s | Inside the construction tunnel, low and fast | Near the final straight, the race breaks out of a construction tunnel… |
-   | 24.0–28.4 s | Wide: the warship over the corridor wakes; engines light, gantries swing clear, **LAUNCH SEQUENCE · CLAMPS CLOSING** | …beside the warship it has raced alongside all lap. Its engines light. The gantries pull back. It begins to move. |
-   | 28.8–33.2 s | Down the closing corridor to the green **FINAL CHECKPOINT** under the bow | The final checkpoint is under its hull, and the launch corridor is closing. Accelerate. |
-   | 33.6–39.4 s | The leaders burst through; the last hauler is shut out (**CORRIDOR CLOSED**); the warship lifts into open space (**HULL 7-VEIL-II-01 · BUYER: BOTH FLEETS**) | Now race through the factory that's still making them. |
-   | 40.0–45.0 s | The warship climbing away | CIRCUIT 09 · HALCYON YARDS |
+   | 4.8–13.3 s | Warships creeping down the assembly line in their dock frames | They built the weapons that destroyed the galaxy. |
+   | 14.1–22.8 s | Batch-7 fire-control crates split between a Coalition tug and a Thrask one: **SOLD TO** each | Every gun at the Veil came off these lines. Batch 7, sold to both fleets. |
+   | 23.6–33.1 s | The pack through the works: under a swinging crane load, past a welding arm, between two engines firing on test | Twelve years on, the line has never stopped. Cranes swing engines over the track. Arms weld. Engines fire on test. |
+   | 34–42.1 s | Inside the construction tunnel, low and fast | Near the final straight, the race breaks out of a construction tunnel… |
+   | 42.8–52.2 s | Wide: the warship over the corridor wakes; engines light, gantries swing clear, **LAUNCH SEQUENCE · CLAMPS CLOSING** | …beside the warship it has raced alongside all lap. Its engines light. The gantries pull back. It begins to move. |
+   | 53.1–62.3 s | Down the closing corridor to the green **FINAL CHECKPOINT** under the bow | The final checkpoint is under its hull, and the launch corridor is closing. Accelerate. |
+   | 63.1–72.9 s | The leaders burst through; the last hauler is shut out (**CORRIDOR CLOSED**); the warship lifts into open space (**HULL 7-VEIL-II-01 · BUYER: BOTH FLEETS**) | Now race through the factory that's still making them. |
+   | 73.9–78.9 s | The warship climbing away | CIRCUIT 09 · HALCYON YARDS |
 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt says Halcyon bought the guns back off the Belt at five times scrap, and that Belt welders work the night shift because nobody else pays; the Coalition says the 7th Fleet bought its guns here and so did the fleet it fought, and that the checkpoint sits under the 7th Fleet's new flagship, its fire control cast in the same mould; the Thrask say the Hegemony paid the clans in cancelled bonds for casting the bells, and that the cousins were told they were for ore barges; the Choir says you and your sisters were made on these lines, and that K-7 can hear Node 0-B's key humming somewhere in the yard. Each people also gets a log: the Belt's *Payroll* (212 night-shift welders, 141 born on Ring 9), the Coalition's *Procurement Order* (an identical tender to the Hegemony: "Recommend we ask why." Nobody asked.), Grokk's *Bell Marks* (Halcyon's stamp over every clan mark), and the Choir's *Bench Record* from Bay 7, where the fire-control cores are assembled.
 10. **The Veil Heart.** *Twelve years ago, the first shot started the war. Tonight, the last race decides who owns the Veil.* The championship comes back to where the war began: the centre of the battlefield of Lyra's Veil. The fleets are destroyed; their capital ships drift in a ring among millions of pieces of wreckage, and at the centre, where the talks were, is the Veil Heart: a pulsing violet light with the Dauntless's torn-off bridge turning inside it, and Node 0 under the bridge floor, still singing the order to fire. The winner holds claim rights to all of it.
@@ -302,9 +302,9 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
 
    New goal types: `relics`, `anchorSlings`, `pulsesPhased`, `gravitySlings` and `pulseHits`. `sectionClean` also takes `defense` and `firstShot`. The logs: Ruling 10-001, STARBREAK-2's last thirty seconds, Ammunition Tender 9's manifest (Grokk hauled 1,200 shells and none were ever loaded), K-7's odds, Pip's heartbeat notes, the Unbroken Oath's bridge recording, and the last one, *Node 0 · The Open Channel*. Each people's final log is the same truth told to a different audience: the Belt's union hall, the Coalition's reopened court-martial, the Thrask Hall of Names, and the Choir's last note on the harmony band.
 
-   **The First Shot**, circuit 10's cut-scene (about 46 seconds): the graveyard from far out; the opening's standoff angle, twelve years on, with a ghost of the first volley; between the dead lines; the ring of wreckage from above; into the light; the bridge and Node 0; a pulse that lights the wrecks one by one; four racers diving in; a great pulse over CIRCUIT 10 · CHAMPIONSHIP FINAL. Your mentor tells every line of it.
+   **The First Shot**, circuit 10's cut-scene (about 81 seconds): the graveyard from far out; the opening's standoff angle, twelve years on, with a ghost of the first volley; between the dead lines; the ring of wreckage from above; into the light; the bridge and Node 0; a pulse that lights the wrecks one by one; four racers diving in; a great pulse over CIRCUIT 10 · CHAMPIONSHIP FINAL. Your mentor tells every line of it.
 
-   **Who Fired First**, the ending (about 68 seconds), plays when you win the final, before the results, and can be replayed from the circuit screen afterwards (`scenes` holds `ending`). The champion and the Court's tug fly into the Heart; Node 0's log (ORDER: FIRE · ALL UNITS · BOTH FLEETS · SIGNED: HDS FIELD SUPPORT · HUMAN INPUT: NONE); nobody fired first: Halcyon's key fired both fleets at once, and Halcyon sold both of them the guns; the volley replays across the field; the log goes out on the open channel; K-7 sings one note of its own and the Heart goes dark. Then **Who Hears It**: twelve seconds where your own people hear the log (the Belt in Ring 9's union hall, where Pip pins Vex's laminated WASTER card under the screen; the Coalition at Corvane, where the court-martial of STARBREAK-2 is reopened and Nyla stands when her name is called; the Thrask in the Hall of Names, where a mason cuts Appendix 4 and adds G. MARR. CALLED. to the witness list; the Choir, and anyone without a people, among drifting interceptors whose red eyes turn blue one by one). Then your own ship, in your colours, flies alone through the formation from the opening cut-scene, past where the battle line stood, and out into open space. CHAMPION OF THE VEIL. THE END. Your mentor tells all of it but the title cards and the last two.
+   **Who Fired First**, the ending (about 111 seconds), plays when you win the final, before the results, and can be replayed from the circuit screen afterwards (`scenes` holds `ending`). The champion and the Court's tug fly into the Heart; Node 0's log (ORDER: FIRE · ALL UNITS · BOTH FLEETS · SIGNED: HDS FIELD SUPPORT · HUMAN INPUT: NONE); nobody fired first: Halcyon's key fired both fleets at once, and Halcyon sold both of them the guns; the volley replays across the field; the log goes out on the open channel; K-7 sings one note of its own and the Heart goes dark. Then **Who Hears It**: about twenty seconds where your own people hear the log (the Belt in Ring 9's union hall, where Pip pins Vex's laminated WASTER card under the screen; the Coalition at Corvane, where the court-martial of STARBREAK-2 is reopened and Nyla stands when her name is called; the Thrask in the Hall of Names, where a mason cuts Appendix 4 and adds G. MARR. CALLED. to the witness list; the Choir, and anyone without a people, among drifting interceptors whose red eyes turn blue one by one). Then your own ship, in your colours, flies alone through the formation from the opening cut-scene, past where the battle line stood, and out into open space. CHAMPION OF THE VEIL. THE END. Your mentor tells all of it but the title cards and the last two.
 
 ### Four sides of the story
 
@@ -328,12 +328,12 @@ Every people starts from a different grievance and, by circuit 3, arrives at the
 Besides the opener and the circuit cut-scenes, three story scenes tell the minute the war began from the inside (`src/data/storyScenes.ts`; seen ones are kept in `scenes`):
 
 - **Four Seats.** The minute from 06:10:40 to 06:11:10, from inside one ship per people. You see **only your own people's seat**, the first time you open a circuit after choosing a people (circuit 1 in a new campaign), and again whenever you switch people; replay it from the map (*Replay your people's minute*). Every seat hides who signed the order (████████): that waits for circuit 8.
-  - *Guns Safe* (Coalition, `seat-coalition`, about 40 s): STARBREAK-2's cockpit. Nyla tells her wing to hold, guns safe. One note on every speaker; the HUD reads ORDER RECEIVED · SIGNED ████████ · SAFETY ON; thirty-nine wingmates' eyes go red and their guns fire past her canopy while hers do not, and CH-07 on her dash says it has not fired. The Thrask answer, she is hit, she ejects, and CH-07 stays with the ship. THE INQUIRY SAID SHE FIRED FIRST.
-  - *Flag of Parley* (Thrask, `seat-thrask`, about 48 s): the bridge of the *Unbroken Oath*. Admiral Tuvak on the open channel ("We are here to talk"), the Coalition agreeing, the note, the Coalition line firing and the Oath's own batteries firing with nobody's order, Tuvak asking who gave it, and his one torpedo. Then Ammunition Tender 9's hold, 1,200 shells and none loaded, and Grokk's hauler towing lifeboats, blue and red on the same line.
-  - *The Note* (Choir, `seat-choir`, about 38 s): inside the harmony band, forty minds on a ring round Node 0. The order arrives, signed by a key you cannot read; thirty-nine voices answer and fire; CH-07 holds while its sisters call to it.
-  - *Three Systems Away* (Belt, `seat-belt`, about 44 s): Vex on Ring 9 with both arms. Every radio on the ring plays one tone and the sky toward the Veil flickers for an hour. A week later the Belt strips the Dauntless; Vex cuts out a fire-control core still humming the note, and a plate shifts. At the dock a white courier with no transponder pays cash for every crate.
-- **Field Support, 02:10** (`field-support`, about 28 s): plays the next time you open a circuit after claiming circuit 7, and replays from circuit 7's screen. A Halcyon courier with every light off between the two fleets; a gloved hand, a key card (HDS FIELD SUPPORT), firmware harmony 7.0 pushed to 1,040 cores in both fleets as their hulls tick blue; at 02:40 the same suit seals the Cinder Crown's core bay over Node 0-B; the courier leaves, still dark. No face is ever shown.
-- **Who Hears It**: twelve seconds inside the ending (`HEAR_AT`, `HEAR_LEN` in `src/data/circuitScenes.ts`), between K-7's note and the lone flight, captioned by each people's `ending` lines 7 and 8. The ending stays the last thing you see.
+  - *Guns Safe* (Coalition, `seat-coalition`, about 47 s): STARBREAK-2's cockpit. Nyla tells her wing to hold, guns safe. One note on every speaker; the HUD reads ORDER RECEIVED · SIGNED ████████ · SAFETY ON; thirty-nine wingmates' eyes go red and their guns fire past her canopy while hers do not, and CH-07 on her dash says it has not fired. The Thrask answer, she is hit, she ejects, and CH-07 stays with the ship. THE INQUIRY SAID SHE FIRED FIRST.
+  - *Flag of Parley* (Thrask, `seat-thrask`, about 64 s): the bridge of the *Unbroken Oath*. Admiral Tuvak on the open channel ("We are here to talk"), the Coalition agreeing, the note, the Coalition line firing and the Oath's own batteries firing with nobody's order, Tuvak asking who gave it, and his one torpedo. Then Ammunition Tender 9's hold, 1,200 shells and none loaded, and Grokk's hauler towing lifeboats, blue and red on the same line.
+  - *The Note* (Choir, `seat-choir`, about 48 s): inside the harmony band, forty minds on a ring round Node 0. The order arrives, signed by a key you cannot read; thirty-nine voices answer and fire; CH-07 holds while its sisters call to it.
+  - *Three Systems Away* (Belt, `seat-belt`, about 64 s): Vex on Ring 9 with both arms. Every radio on the ring plays one tone and the sky toward the Veil flickers for an hour. A week later the Belt strips the Dauntless; Vex cuts out a fire-control core still humming the note, and a plate shifts. At the dock a white courier with no transponder pays cash for every crate.
+- **Field Support, 02:10** (`field-support`, about 48 s): plays the next time you open a circuit after claiming circuit 7, and replays from circuit 7's screen. A Halcyon courier with every light off between the two fleets; a gloved hand, a key card (HDS FIELD SUPPORT), firmware harmony 7.0 pushed to 1,040 cores in both fleets as their hulls tick blue; at 02:40 the same suit seals the Cinder Crown's core bay over Node 0-B; the courier leaves, still dark. No face is ever shown.
+- **Who Hears It**: about twenty seconds inside the ending (`HEAR_AT`, `HEAR_LEN` in `src/data/circuitScenes.ts`), between K-7's note and the lone flight, captioned by each people's `ending` lines 7 and 8. The ending stays the last thing you see.
 
 
 ## Told by your mentor
@@ -347,7 +347,7 @@ Once you have a people, the whole story is told by your mentor, in the first per
 
 ### Debriefs
 
-After you claim each of circuits 1 to 9, the first time you open that circuit, your mentor talks you through what you brought back (`debrief-<people>-<circuit>` in `scenes`, about 30 seconds, replayable from the circuit screen: *Debrief with ...*). The words are in `src/data/narration.ts` (`debriefs`), the timing in `src/data/mentorScenes.ts`, and the places in `src/render/mentorScene.ts`. Four lines: the race and the place; what your people's log for that circuit says; what it means to the mentor; and where you go next, without giving away what you will find there. Four shots: the place, the mentor turning from their work to you, the thing they keep your logs on (where this circuit's log arrives), and close for the last line.
+After you claim each of circuits 1 to 9, the first time you open that circuit, your mentor talks you through what you brought back (`debrief-<people>-<circuit>` in `scenes`, about 45 to 50 seconds, replayable from the circuit screen: *Debrief with ...*). The words are in `src/data/narration.ts` (`debriefs`), the timing in `src/data/mentorScenes.ts`, and the places in `src/render/mentorScene.ts`. Four lines: the race and the place; what your people's log for that circuit says; what it means to the mentor; and where you go next, without giving away what you will find there. Five shots: the place, the mentor turning from their work to you, the mentor from another side of the room for the second line, the thing they keep your logs on (where this circuit's log arrives), and close for the last line. Every line stays up long enough to read: a second plus one per 13 characters, the rule every cut-scene keeps.
 
 - **Belt:** Ring 9's union hall after hours: empty benches, the union's notice on the big screen, the Scrap Comet up on stands in the bay, Pip on a crate swinging her heels. Vex pins a card for every log on the noticeboard, WHAT THE VEIL SAYS.
 - **Coalition:** Hangar 3 at Corvane Station: the Pink Phantom on its pad, the ocean world through the hangar mouth's pressure field, deck crew in grey. Nyla tapes a page for every log inside her locker door.

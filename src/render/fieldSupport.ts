@@ -6,9 +6,10 @@ import { rng } from '../core/rng';
 import { namedRand } from './capitalScene';
 import { disposeTree } from './dispose';
 import { FIELD_SUPPORT } from '../data/storyScenes';
+import { storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { EVA, character } from './characters';
-import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './sceneKit';
+import { Cues, PropKit, Screen, V, additive, block, greebles, lampMats, lerpV, seams, smooth, sprite, std } from './sceneKit';
 
 /**
  * "Field Support, 02:10": Halcyon at work four hours before the talks (plays once circuit 7 is claimed). A white
@@ -19,6 +20,8 @@ import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './
  */
 
 const S = FIELD_SUPPORT;
+/** the scene's own clock (`beats` in data/storyScenes.ts): the shots, cues and effects below are timed in it */
+const CLOCK = storyClock(S.beats ?? []);
 const T = { near: 5.0, card: 9.8, ticks: 12.6, crown: 14.6, bay: 16.4, leave: 19.4, logo: 24.2 };
 /** the Coalition line on +Z, the Hegemony's on -Z, the courier between them; the close-up sets far off on their own */
 const COAL_Z = 3600, THRASK_Z = -3600;
@@ -36,6 +39,8 @@ export class FieldSupportScene implements CutscenePlayer {
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time (see CLOCK) */
+  private st = 0;
   private rand = rng(2100);
   private cues = new Cues();
   private courier: CourierModel; private hatch: THREE.Sprite;
@@ -121,6 +126,29 @@ export class FieldSupportScene implements CutscenePlayer {
     this.stamp = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), additive(0xff5040, 0)); (this.stamp.material as THREE.MeshBasicMaterial).map = bannerTexture('SEALED 02:40 · HDS', '#ff6a50'); this.stamp.position.set(0, 0, 0.8); bay.add(this.stamp);
     this.suit = character(EVA(0xd8d0c2, 0xffb050), { scale: 2.2 });
     this.suit.position.set(13, -5, 2.4); this.suit.rotation.y = -Math.PI / 2 - 0.5; bay.add(this.suit);
+    // the hull round the bay: plate seams and blisters, hazard stripes round the opening; inside, the cradle's arms and
+    // clamps, cables from the core to the back wall, pipes down the walls, lamps in the corners; the service panel the
+    // suit is at (its own seed: the scene's stream is untouched)
+    {
+      const dr = rng(2101), kit = new PropKit(), dk = std(0x3a404c, 0.6, 0.8), yel = std(0xd8a020, 0.6, 0.3), blk = std(0x14161a, 0.8, 0.3);
+      const [violet, amber, red] = lampMats(0xe0c8ff, 0xffb050, 0xff3030), hole: [number, number, number, number] = [-8.6, -6.6, 8.6, 6.6];
+      seams(kit, dk, 76, 48, 0, 0, 0.7, 4, 0.14, [hole]);
+      greebles(kit, [hull, dk, trim], dr, 150, 74, 46, 0, 0, 0.7, 1.3, [hole, [-5.6, 6.5, 5.6, 8.3], [10, -9, 14.5, 1]]);
+      for (let i = 0; i < 18; i++) { // hazard stripes round the opening
+        const u = -8.5 + i; kit.box(i % 2 ? blk : yel, 1, 0.5, 0.1, u + 0.5, 6.35, 0.75); kit.box(i % 2 ? yel : blk, 1, 0.5, 0.1, u + 0.5, -6.35, 0.75);
+      }
+      for (let i = 0; i < 12; i++) for (const s of [-1, 1]) kit.box((i + (s > 0 ? 1 : 0)) % 2 ? blk : yel, 0.5, 1, 0.1, s * 8.35, -5.5 + i, 0.75);
+      for (const x of [-2.4, 2.4]) for (const z of [-4.6, -2.6]) { // the cradle's arms, clamped to the core
+        kit.run(trim, V(x, -1.9, z), V(x * 0.3, -0.4, -3.6 + (z + 3.6) * 0.35), 0.28); kit.box(blk, 0.5, 0.4, 0.5, x * 0.3, -0.4, -3.6 + (z + 3.6) * 0.35);
+      }
+      for (let i = 0; i < 6; i++) kit.run(blk, V(-1.2 + i * 0.5, 0.8, -3.6), V(-5 + i * 2, 2 + dr() * 3, -5.7), 0.16, 6); // cables to the back wall
+      for (const s of [-1, 1]) { for (const z of [-5, -3.2, -1.4]) kit.run(dk, V(s * 7.6, -5.7, z), V(s * 7.6, 5.7, z), 0.4, 8); }
+      greebles(kit, [dk, inner, trim], dr, 40, 15, 11, 0, 0, -5.75, 0.6, [[-2.5, -2.5, 2.5, 1.5]]);
+      for (const x of [-7.4, 7.4]) for (const y of [-5.4, 5.4]) kit.box(violet, 0.5, 0.3, 0.12, x, y, -5.7);
+      kit.box(dk, 3.2, 4, 0.5, 12.2, -3.8, 0.95); kit.box(blk, 2.6, 1.4, 0.1, 12.2, -3, 1.25); // the service panel
+      for (let i = 0; i < 8; i++) kit.box(i < 2 ? red : amber, 0.22, 0.14, 0.06, 11.3 + (i % 4) * 0.6, -4.6 - Math.floor(i / 4) * 0.5, 1.22);
+      bay.add(kit.build());
+    }
     const lamp = sprite(glow, 0xfff0d0, 2.2, 0.8); lamp.position.set(12.4, -0.6, 3); bay.add(lamp); // the suit's helmet lamp, the only light it shows
     bay.position.copy(BAY); scene.add(bay); bay.updateMatrixWorld(true);
     this.update(0, 800);
@@ -148,7 +176,7 @@ export class FieldSupportScene implements CutscenePlayer {
   }
 
   update(dt: number, _viewH: number) {
-    const t = (this.time += dt);
+    const t = CLOCK((this.time += dt)); dt = t - this.st; this.st = t;
     this.cues.run(t, 'slot', T.card + 1.3, () => this.onClang?.(0.25));
     this.cues.run(t, 'seal', T.bay + 1.9, () => this.onClang?.(0.8));
     // the courier: still, dark, then sliding away along the gap between the fleets

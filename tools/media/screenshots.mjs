@@ -68,8 +68,8 @@ if (want('09-garage')) {
 }
 if (want('10-opening')) {
   const page = await open(browser, A.port, W, H);
-  // the opening at 7.5 s (the fleet in line, before the first volley); the scene's own clock is held there
-  await page.evaluate(() => { app.playIntro(() => {}); const cs = app.cutscene; const up = cs.update.bind(cs); cs.update = () => {}; while (cs.time < 7.5) up(1 / 30, 1080); });
+  // the opening at 19 s (among the wing, the Thrask line across the gap, before the first volley); the scene's own clock is held there
+  await page.evaluate(() => { app.playIntro(() => {}); const cs = app.cutscene; const up = cs.update.bind(cs); cs.update = () => {}; while (cs.time < 19) up(1 / 30, 1080); });
   await frames(page, 4);
   await done(page, '10-opening');
 }

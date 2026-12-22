@@ -9,9 +9,10 @@ import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
+import { storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { EVA, VEX, animateCharacter, character } from './characters';
-import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
+import { Cues, PropKit, Screen, V, block, greebles, lampMats, lerpV, seams, smooth, sprite, std } from './sceneKit';
 import { comfort, blink } from './comfort';
 
 /**
@@ -23,6 +24,8 @@ import { comfort, blink } from './comfort';
  */
 
 const S = SEAT_SCENES.belt;
+/** the scene's own clock (`beats` in data/storyScenes.ts): the shots, cues and effects below are timed in it */
+const CLOCK = storyClock(S.beats ?? []);
 const T = { vex: 5.0, note: 9.8, sky: 14.6, week: 19.4, core: 24.2, plate: 29.0, dock: 33.8, card: 38.6 };
 /** Vex's ore hauler, holding off the ring; the Dauntless's halves, a week later, somewhere else entirely */
 const CAB = V(260, -120, 760), DAUNT = V(30000, 0, 0), SITE = V(30000 + 300, 200, 160), DOCK = V(-520, -260, 320);
@@ -39,6 +42,8 @@ export class BeltSeat implements CutscenePlayer {
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time (see CLOCK) */
+  private st = 0;
   private rand = rng(9013);
   private cues = new Cues();
   private ring: SetPiece; private barges: { g: THREE.Group; v: number }[] = []; private hauler: BuiltCapital;
@@ -77,6 +82,28 @@ export class BeltSeat implements CutscenePlayer {
     cab.add(block(3.2, 0.6, 0.15, steel, 0, 0.3, -1.5)); cab.add(block(3.2, 0.25, 0.15, steel, 0, 2.3, -1.5));
     for (const x of [-0.8, 0.8]) cab.add(block(0.1, 1.6, 0.15, steel, x, 1.4, -1.5));
     cab.add(block(2.6, 0.6, 0.5, steel, 0, 0.8, -1.1));
+    // the cab's insides: switch banks and gauges on the dash, an overhead panel, pipes and a fire bottle down the walls,
+    // the ore manifests clipped up, a charm hanging off the window frame (its own seed: the scene's stream is untouched)
+    {
+      const dr = rng(9014), kit = new PropKit(), rust = std(0x6a3a22, 0.8, 0.4), black = std(0x141210, 0.85, 0.3), paper = std(0xd8cfb8, 0.95, 0);
+      const [amber, green, red] = lampMats(0xffb040, 0x8aff7a, 0xff4030);
+      greebles(kit, [steel, black, rust], dr, 26, 2.5, 0.5, 0, 0.8, -0.85, 0.09, [[0.25, 0.55, 1.15, 1.1]]); // the dash's face (the radio sits right)
+      for (let i = 0; i < 7; i++) for (let r = 0; r < 2; r++) { // switches across the dash top, a lamp over each
+        const x = -1.15 + i * 0.16, z = -1.25 + r * 0.14;
+        kit.box(steel, 0.03, 0.05, 0.03, x, 1.13, z, -0.4); kit.box([amber, green, red][(i + r * 2) % 3], 0.04, 0.01, 0.03, x, 1.105, z - 0.06);
+      }
+      for (const x of [-0.9, -0.55]) { kit.cyl(black, 0.09, 0.09, 0.03, 14, x, 1.12, -1.0); kit.cyl(amber, 0.075, 0.075, 0.035, 14, x, 1.12, -1.0); }
+      kit.box(steel, 1.6, 0.12, 0.7, 0, 2.27, -0.9); for (let i = 0; i < 9; i++) kit.box(black, 0.06, 0.05, 0.06, -0.64 + i * 0.16, 2.2, -0.75); // overhead panel
+      for (const s of [-1, 1]) {
+        for (const y of [1.9, 2.05]) kit.run(rust, V(s * 1.48, y, -1.4), V(s * 1.48, y, 1.4), 0.07, 8);
+        for (let i = 0; i < 4; i++) kit.box(i % 2 ? black : steel, 0.06, 0.5 + dr() * 0.4, 0.4 + dr() * 0.3, s * 1.5, 0.6 + dr() * 0.9, -1 + i * 0.6);
+        kit.run(rust, V(s * 1.46, 0.1, 1.2), V(s * 1.46, 2.3, 1.2), 0.08, 8);
+      }
+      kit.cyl(red, 0.09, 0.09, 0.5, 10, -1.42, 0.45, 0.9); kit.box(black, 0.07, 0.07, 0.12, -1.42, 0.76, 0.9); // fire bottle
+      for (let i = 0; i < 3; i++) kit.box(paper, 0.02, 0.28, 0.21, 1.5, 1.45 - i * 0.04, -0.7 + i * 0.25, (dr() - 0.5) * 0.2); // manifests
+      kit.run(black, V(-0.8, 2.3, -1.45), V(-0.8, 2.05, -1.42), 0.01); kit.box(amber, 0.06, 0.08, 0.02, -0.8, 2.0, -1.42); // the charm
+      cab.add(kit.build());
+    }
     this.vex = character(VEX, { seated: true }); this.vex.position.set(-0.3, 0, -0.1); cab.add(this.vex);
     this.radio = new Screen(0.7, 0.32, '#120802', 384); this.radio.mesh.position.set(0.7, 1.18, -0.95); this.radio.mesh.rotation.x = -0.5; cab.add(this.radio.mesh);
     this.radioGlow = sprite(glow, 0xffb050, 0.4, 0.6); this.radioGlow.position.set(0.7, 1.22, -0.9); cab.add(this.radioGlow);
@@ -101,14 +128,39 @@ export class BeltSeat implements CutscenePlayer {
       this.crews.push({ m, p, light });
     }
     // the work site on the hull: Vex in his suit, the core, the plate above him
-    const hullPlate = std(0x4a4646, 0.7, 0.6);
+    const hullPlate = std(0x8a8c8e, 0.6, 0.6); // the Dauntless's own grey, so the site reads as her hull
     this.site.add(block(30, 1, 24, hullPlate, 0, -0.5, 0));
+    // the hull here: plate seams, patches and blisters, a scorch, a rib laid bare round the cut, the cut's edge still
+    // orange, conduits and cables torn through, debris, Vex's tool bag, sled and tether (its own seed: the scene's
+    // stream is untouched)
+    {
+      const dr = rng(9015), deck = new PropKit(), seam = std(0x3a3a3c, 0.8, 0.5), patch = std(0x6e6c6a, 0.6, 0.65), scorch = std(0x161414, 0.95, 0.2);
+      const out: [number, number, number, number][] = [[-2.4, -1.4, 2.4, 3.4], [-2, -1.2, -0.4, 0.4]]; // the cut, Vex (deck x, -z)
+      seams(deck, seam, 30, 24, 0, 0, 0, 2.4, 0.07, out);
+      greebles(deck, [patch, seam, hullPlate], dr, 90, 28, 22, 0, 0, 0, 0.9, [...out, [-6, -5, 6, 7]]);
+      greebles(deck, [patch, seam, scorch], dr, 70, 11, 11, 0, 1, 0, 0.32, out);
+      deck.box(scorch, 5.4, 4.2, 0.012, 0.3, 0.9, 0.006); deck.box(scorch, 3.4, 2.4, 0.014, 1.6, 1.8, 0.007, 0, 0, 0.5);
+      const d = deck.build(); d.rotation.x = -Math.PI / 2; this.site.add(d); // deck +Z is up, deck y is -z
+      const kit = new PropKit(), rib = std(0x3a3430, 0.7, 0.6), cut = std(0xff7a20, 0.6, 0.2, 0xff5010), cable = std(0x1e1c1a, 0.9, 0.2);
+      for (const x of [-1.4, 1.4]) kit.box(rib, 0.3, 0.22, 4.4, x, 0.46, -1); // ribs bared across the hole
+      for (const z of [-2.9, 0.9]) kit.box(rib, 4.4, 0.22, 0.3, 0, 0.46, z);
+      kit.box(cut, 0.08, 0.06, 4.0, 2.02, 0.43, -1); kit.box(cut, 2.2, 0.06, 0.08, 0.9, 0.43, 0.98); // the fresh edge
+      for (let i = 0; i < 5; i++) { const z = -2.6 + i * 0.4; kit.run(cable, V(-1.9, 0.38, z), V(-0.9 + dr() * 0.5, -0.2, z + (dr() - 0.5) * 0.6), 0.07, 6); }
+      for (const z of [-3.6, -4.2]) kit.run(cable, V(-14, 0.12, z), V(14, 0.12, z), 0.22, 8); // conduits along the hull
+      for (let i = 0; i < 26; i++) { const a = dr() * Math.PI * 2, r = 2.6 + dr() * 6; kit.box(dr() < 0.5 ? patch : rib, 0.1 + dr() * 0.5, 0.05 + dr() * 0.12, 0.1 + dr() * 0.4, Math.cos(a) * r, 0.05, -1 + Math.sin(a) * r, dr() * 0.4, dr() * 3, dr() * 0.4); }
+      kit.box(std(0xe0701e, 0.7, 0.3), 0.7, 0.35, 0.4, -2.4, 0.18, 1.3, 0, 0.4, 0); // tool bag
+      kit.box(rib, 1.6, 0.16, 1.0, 1.3, 0.12, 1.6, 0, -0.3, 0); for (const s of [-1, 1]) kit.box(std(0xc8a040, 0.5, 0.7), 0.1, 0.3, 0.9, 1.3 + s * 0.7, 0.3, 1.6, 0, -0.3, 0); // the sled, clamps up
+      kit.box(rib, 0.25, 0.4, 0.25, -3.6, 0.2, 0.8); kit.run(std(0xffd040, 0.6, 0.2), V(-3.6, 0.4, 0.8), V(-1.35, 0.95, 0.35), 0.03, 5); // tether to its anchor
+      this.site.add(kit.build());
+    }
     this.site.add(block(4, 1.2, 4, std(0x1a1a1c, 0.9, 0.3), 0, -0.2, -1)); // the hole cut in the hull
     this.worker = character(EVA(0xd8d0c2, 0xe0701e)); this.worker.position.set(-1.2, 0, 0.4); this.worker.rotation.y = -0.9; this.site.add(this.worker); // Vex, suited up
     this.core = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 1.1), new THREE.MeshStandardMaterial({ color: 0x2e3034, roughness: 0.4, metalness: 0.85, emissive: 0x0a3a40 })); this.core.position.set(0, 0.3, -1); this.site.add(this.core);
     this.coreGlow = sprite(glow, 0x3ff0ff, 1.6, 0.8); this.coreGlow.position.set(0, 0.5, -1); this.site.add(this.coreGlow);
     this.torch = sprite(glow, 0xfff0c0, 0.6, 0); this.torch.position.set(-0.6, 0.6, -0.6); this.site.add(this.torch);
-    this.plate = block(7, 0.4, 5, hullPlate); this.plate.geometry.translate(0, 0, 2.5); this.plate.position.set(-1, 4.6, -3.5); this.plate.rotation.x = -1.1; this.site.add(this.plate);
+    this.plate = block(7, 0.4, 5, hullPlate); this.plate.geometry.translate(0, 0, 2.5);
+    for (const x of [-2.6, 0, 2.6]) this.plate.add(block(0.2, 0.36, 5, std(0x3a3430, 0.7, 0.6), x, -0.38, 2.5)); // its ribs, underneath
+    for (const z of [1, 2.5, 4]) this.plate.add(block(7, 0.28, 0.18, std(0x3a3430, 0.7, 0.6), 0, -0.34, z)); this.plate.position.set(-1, 4.6, -3.5); this.plate.rotation.x = -1.1; this.site.add(this.plate);
     this.site.position.set(SITE.x, hullTop(bow, SITE.x, SITE.z, SITE.y) + 1, SITE.z); this.site.scale.setScalar(2); scene.add(this.site); this.site.updateMatrixWorld(true); // on her back
 
     // the dock: Halcyon's courier, no transponder, crates going aboard
@@ -131,7 +183,8 @@ export class BeltSeat implements CutscenePlayer {
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt), rand = this.rand;
+    // faces, mouths and breathing live on the shown clock; everything else on the story clock
+    const shown = (this.time += dt), t = CLOCK(shown), rand = this.rand; dt = t - this.st; this.st = t;
     this.cues.run(t, 'note', T.note, () => this.onNote?.('node'));
     this.cues.run(t, 'plate', T.plate + 1.2, () => { this.onClang?.(1); this.onBlast?.(0.4, true); this.shake = 1; });
     this.cues.run(t, 'hum', T.core + 1.2, () => this.onNote?.('node'));
@@ -143,7 +196,7 @@ export class BeltSeat implements CutscenePlayer {
     const tone = t > T.note && t < T.week ? 1 : 0;
     this.radioGlow.scale.setScalar(0.22 + tone * (0.14 + 0.08 * Math.sin(t * 40))); this.radioGlow.material.color.setHex(tone ? 0xffffff : 0xffb050);
     this.vex.rotation.y = tone ? -0.6 * smooth((t - T.note) / 0.6) : 0;
-    animateCharacter(this.vex, t, { hands: 0, look: tone ? [0.5, 0.05] : undefined });
+    animateCharacter(this.vex, shown, { hands: 0, look: tone ? [0.5, 0.05] : undefined });
     this.cabLight.color.setHex(tone ? 0xffd8c0 : 0xffa060);
     // the far sky flickers toward the Veil, for an hour
     for (const f of this.flashes) {

@@ -57,7 +57,9 @@ describe('debriefs: your mentor, in their own place, after each claim', () => {
           if (i) { expect(x.t0).toBeGreaterThan(d!.captions[i - 1].t1); expect(x.t1 - x.t0).toBeCloseTo(lineSeconds(x.text), 1); expect((x.t1 - x.t0) * 24).toBeGreaterThanOrEqual(Math.min(x.text.length, 160)); }
         });
         expect(d!.length).toBeGreaterThan(d!.captions.at(-1)!.t1);
-        expect(d!.length).toBeLessThan(40);
+        expect(d!.length).toBeLessThan(60);
+        // and the reading rule every cut-scene keeps: a second, plus one per 13 characters
+        for (const x of d!.captions) expect(x.t1 - x.t0, x.text).toBeGreaterThanOrEqual(Math.min(x.big ? 3.4 : 99, 1 + x.text.length / 13));
       }
     }
     expect(debriefFor('belt', 'c11')).toBeUndefined();
