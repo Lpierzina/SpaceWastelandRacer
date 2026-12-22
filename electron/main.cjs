@@ -3,13 +3,14 @@ const { app, BrowserWindow, ipcMain, shell, Menu, session, powerMonitor } = requ
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
-const { createSteam, newerSave, appIdFrom } = require('./steam.cjs');
+const { createSteam, newerSave, appIdFrom, GHOST_FILE } = require('./steam.cjs');
 const { STEAM_APP_ID } = require('./steamAppId.cjs');
 
 // One fixed folder for the save and the log, whatever the build is called (Steam Cloud and the README point at it):
 // Windows %APPDATA%\SpaceWasters, Linux and Steam Deck ~/.config/SpaceWasters.
 app.setPath('userData', path.join(app.getPath('appData'), 'SpaceWasters'));
 const savePath = () => path.join(app.getPath('userData'), 'save.json');
+const ghostPath = () => path.join(app.getPath('userData'), GHOST_FILE);
 const logPath = () => path.join(app.getPath('userData'), 'logs', 'main.log');
 
 /** a line in logs/main.log (started afresh when it passes 1 MB), and on the console */
@@ -105,6 +106,20 @@ function run() {
     const tmp = savePath() + '.tmp';
     await fsp.writeFile(tmp, data, 'utf8'); await fsp.rename(tmp, savePath());
     steam.cloudWrite(data);
+  });
+  // the best-lap ghosts: a file of their own beside the save, and in Steam Cloud; both copies go to the game, which
+  // keeps the fastest ghost for each track and speed (src/game/ghost.ts)
+  ipcMain.handle('ghosts:read', async () => {
+    let local = null;
+    try { local = await fsp.readFile(ghostPath(), 'utf8'); } catch { /* none yet */ }
+    return [local, steam.cloudRead(GHOST_FILE)?.data ?? null];
+  });
+  ipcMain.handle('ghosts:write', async (_e, data) => {
+    if (typeof data !== 'string' || data.length > 3_000_000) return;
+    await fsp.mkdir(path.dirname(ghostPath()), { recursive: true });
+    const tmp = ghostPath() + '.tmp';
+    await fsp.writeFile(tmp, data, 'utf8'); await fsp.rename(tmp, ghostPath());
+    steam.cloudWrite(data, GHOST_FILE);
   });
   ipcMain.on('app:quit', () => app.quit());
   ipcMain.on('app:fullscreen', (_e, on) => win?.setFullScreen(!!on));

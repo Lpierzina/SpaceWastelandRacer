@@ -1,5 +1,7 @@
 /** Platform abstraction: the game never talks to browser storage, Electron or Steam directly. */
 export interface SaveStore { load(): Promise<string | null>; save(data: string): Promise<void> }
+/** the best-lap ghosts, kept apart from the save: load() gives every copy there is (this device's, Steam Cloud's) */
+export interface GhostStore { load(): Promise<(string | null)[]>; save(data: string): Promise<void> }
 export interface Achievements { unlock(id: string): void; isUnlocked(id: string): boolean }
 export interface PlatformInfo {
   kind: 'web' | 'desktop'; canQuit: boolean; quit(): void; setFullscreen(on: boolean): void;
@@ -27,7 +29,7 @@ export interface SteamHooks {
    *  and Big Picture) */
   showKeyboard(r: { x: number; y: number; w: number; h: number }): boolean;
 }
-export interface Platform { save: SaveStore; achievements: Achievements; info: PlatformInfo; steam: SteamHooks | null }
+export interface Platform { save: SaveStore; ghosts: GhostStore; achievements: Achievements; info: PlatformInfo; steam: SteamHooks | null }
 
 export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   FIRST_FINISH: { name: 'Wreck Racer', text: 'Finish your first race.' },

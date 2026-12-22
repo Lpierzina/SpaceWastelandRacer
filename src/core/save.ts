@@ -40,7 +40,14 @@ export interface Settings {
   colourSignals: boolean;
   /** every text in the menus and the HUD, scaled: 1, 1.15 or 1.3 */
   textScale: number;
+  /** the see-through ghost of your best lap: in Time Trials ('trial'), in every Quick Race too ('all'), or never.
+   *  Never in the campaign or online. Laps are recorded either way */
+  ghost: GhostSetting;
 }
+
+export type GhostSetting = 'off' | 'trial' | 'all';
+export const GHOST_SETTINGS: readonly { value: GhostSetting; label: string }[] = [
+  { value: 'off', label: 'OFF' }, { value: 'trial', label: 'TIME TRIALS' }, { value: 'all', label: 'ALL QUICK RACES' }];
 
 /** the text sizes, smallest first */
 export const TEXT_SCALES = [{ value: 1, label: 'STANDARD' }, { value: 1.15, label: 'LARGE' }, { value: 1.3, label: 'LARGEST' }] as const;
@@ -93,6 +100,8 @@ export interface SaveData {
   bestRaces: Record<string, number>;
   lastRacer: string;
   lastTrack: string;
+  /** Quick Race: a race against the grid, or a Time Trial (you and your ghost); the one picked last */
+  quickMode: 'race' | 'trial';
   stats: { races: number; wins: number; podiums: number; debrisHits: number };
   settings: Settings;
   /** one-time cards already shown ('howto': the How to play card before the first race) */
@@ -107,7 +116,7 @@ export const defaultSettings = (): Settings => ({
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
   raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true,
-  bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1,
+  bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial',
 });
 
 export const defaultSave = (): SaveData => ({
@@ -157,6 +166,7 @@ export const defaultSave = (): SaveData => ({
   bestRaces: {},
   lastRacer: 'vex',
   lastTrack: 'track01',
+  quickMode: 'race',
   stats: { races: 0, wins: 0, podiums: 0, debrisHits: 0 },
   settings: defaultSettings(),
   tips: [],
@@ -229,6 +239,9 @@ export function migrate(raw: unknown): SaveData {
   out.settings.reduceFlashing = out.settings.reduceFlashing === true;
   out.settings.colourSignals = out.settings.colourSignals === true;
   if (!TEXT_SCALES.some(x => x.value === out.settings.textScale)) out.settings.textScale = 1;
+  // saves from before ghosts show them in Time Trials
+  if (!GHOST_SETTINGS.some(x => x.value === out.settings.ghost)) out.settings.ghost = 'trial';
+  if (out.quickMode !== 'trial') out.quickMode = 'race';
   // graphics: an unknown preset is medium; the scale in 10 % steps from 50 to 100 %; saves from before automatic
   // resolution get it if they never moved the scale off 100 %, and keep the scale they chose if they did
   if (!QUALITIES.includes(out.settings.quality)) out.settings.quality = 'medium';

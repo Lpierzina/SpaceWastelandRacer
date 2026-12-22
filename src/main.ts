@@ -24,12 +24,13 @@ import { SHIPS } from './data/ships';
 import { GameView, INTRO, INTRO_LEN, type ScreenPos } from './render/view';
 import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
-import { Hud } from './ui/hud';
+import { Hud, fmtTime } from './ui/hud';
+import { GhostBook, GhostSession, ghostGap, ghostKey, ghostPose, type GhostPose } from './game/ghost';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { PadKeyboard, type KeyboardOpts } from './ui/padKeyboard';
 import { showGpuError, webglAvailable } from './ui/gpuError';
-import { Screens, type AppApi, type ResultData } from './ui/screens';
+import { Screens, type AppApi, type ResultData, type TrialResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
 import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip } from './game/campaign';
 import { captionsFor, endingCaptionsFor, factionById, sceneCaptionsFor } from './data/factions';
@@ -130,6 +131,13 @@ class App implements AppApi {
   private fps = 60;
   /** a lighter preset to suggest when a race runs slow and AUTO can do no more, and the preset it is counting for */
   private advice = new PresetAdvice(); private adviceFor: Quality | null = null;
+  /** every best-lap ghost (a file of its own, not in the save), this race's recording, and whether its ghost is shown */
+  private ghosts = new GhostBook(); private ghostRun: GhostSession | null = null; private ghostShown = false;
+  private ghostKeyNow = ''; private ghostAtStart: number | null = null; private gp: GhostPose = { p: 0, x: 0, y: 0, yaw: 0, pitch: 0, turn: 0 };
+  /** this race is a Time Trial: you alone, against your ghost */
+  private trial = false;
+  /** laps the player had finished at the last sim step (for the lap-against-the-ghost toast) */
+  private lapsSeen = 0;
   private tiltWarned = false;
   private beamOn = new Set<number>(); private lastBoom = 0;
 
@@ -155,8 +163,9 @@ class App implements AppApi {
 
   async boot() {
     const loading = h('div', 'loading', 'LOADING THE VEIL…'); this.ui.append(loading);
-    const raw = await this.platform.save.load();
+    const [raw, ghostCopies] = await Promise.all([this.platform.save.load(), this.platform.ghosts.load().catch(() => [] as (string | null)[])]);
     this.save = deserialize(raw);
+    this.ghosts = new GhostBook(ghostCopies);
     // first launch on a phone or tablet: start on the light graphics preset
     if (raw === null && this.input.lastDevice === 'touch') {
       this.save.settings.quality = 'low';
@@ -191,7 +200,7 @@ class App implements AppApi {
     addEventListener('resize', () => this.view.resize());
     // pause when the window loses focus (also covers the Steam overlay)
     addEventListener('blur', () => { if (this.mode === 'race') this.pause(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'race') this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.mode === 'race') this.pause(); this.saveGhosts(); } });
     this.platform.steam?.onOverlay(open => { if (open && this.mode === 'race') this.pause(); });
     // the machine going to sleep (a Steam Deck's power button) or locking: the desktop build says so
     this.platform.info.onSuspend?.(() => { if (this.mode === 'race') this.pause(); });
@@ -245,6 +254,12 @@ class App implements AppApi {
 
   // ---------------------------------------------------------------- AppApi
   persist() { void this.platform.save.save(serialize(this.save)); }
+  /** the ghost file, written when a ghost was beaten (at the end of a race, on leaving it, when the window is hidden) */
+  private saveGhosts() { if (this.ghosts.dirty) { this.ghosts.dirty = false; void this.platform.ghosts.save(this.ghosts.serialize()); } }
+  /** the ghost's lap time on a track at the race speed in Settings (Infinity: none yet) */
+  ghostTime(trackId: string) { return this.ghosts.peek(ghostKey(trackId, this.save.settings.raceSpeed || 1)); }
+  /** Reset progress: the ghosts go too */
+  clearGhosts() { this.ghosts.clear(); this.saveGhosts(); }
   replaceSave(save: SaveData) {
     this.save = save; this.persist(); this.applySettings();
     this.useTrack(save.lastTrack);
@@ -340,13 +355,29 @@ class App implements AppApi {
     // AI rivals on the grid first, player starts at the back
     // difficulty (Settings): rivals fly a little slower and sloppier on Easy, faster and cleaner on Hard
     const diff = this.save.settings.difficulty;
-    const rivals = gridFor(this.track.def.id, me.id).map(r => rivalAt(r, diff));
+    // a Time Trial (Quick Race): nobody else on the grid, you start in the middle of the front row
+    this.trial = !this.mission && this.save.quickMode === 'trial';
+    const rivals = this.trial ? [] : gridFor(this.track.def.id, me.id).map(r => rivalAt(r, diff));
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
-    race.addShip(me, paced(shipStats(me, this.save)), true).assist = this.save.settings.steeringAssist;
+    const mine = race.addShip(me, paced(shipStats(me, this.save)), true);
+    mine.assist = this.save.settings.steeringAssist;
+    if (this.trial) mine.x = 0;
     this.beginRace(race);
+    // the ghost: every Quick Race and Time Trial lap is recorded (one ghost per track and race speed); it flies with you
+    // in Time Trials, or in every Quick Race too (Settings › Ghost); never in the campaign
+    this.saveGhosts();
+    this.ghostRun = null; this.ghostShown = false; this.ghostAtStart = null; this.lapsSeen = 0;
+    if (!this.mission) {
+      this.ghostKeyNow = ghostKey(this.track.def.id, pace);
+      const best = this.ghosts.get(this.ghostKeyNow, this.track.length), g = this.save.settings.ghost;
+      this.ghostRun = new GhostSession(best, { racer: me.id, ship: me.ship, color: me.color }, this.track.length);
+      this.ghostShown = g === 'all' || (g === 'trial' && this.trial);
+      this.ghostAtStart = best?.time ?? null;
+      if (this.ghostShown && best) this.view.setGhost(best.ship);
+    }
     if (intro && this.save.settings.raceIntro) {
       const m = this.mission;
-      this.intro = new RaceIntro({ track: this.track.def, laps: race.laps, racers: race.ships.length, me,
+      this.intro = new RaceIntro({ track: this.track.def, laps: race.laps, racers: race.ships.length, me, trial: this.trial,
         mission: m, circuit: m ? circuitById(m.circuit) : null, goals: m ? goalTexts(m) : undefined }, this.showcase, () => this.skipIntro());
       this.introT = 0; this.hud.el.style.display = 'none'; this.ui.append(this.intro.el);
     }
@@ -370,7 +401,8 @@ class App implements AppApi {
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);
     this.hud.setShips(race.ships);
-    this.hud.baseCredits = this.save.credits; this.hud.online = race.net;
+    this.hud.baseCredits = this.save.credits; this.hud.online = race.net; this.hud.trial = this.trial && !race.net;
+    this.hud.ghostState = 'off'; this.hud.ghostGap = this.hud.ghostProg = null;
     this.ui.querySelector('.hud')?.remove();
     this.hud.el.style.display = '';
     this.ui.prepend(this.hud.el);
@@ -389,7 +421,7 @@ class App implements AppApi {
     const me = this.mp.me;
     if (!m.grid.includes(me)) return;
     if (this.mode === 'cutscene') this.endCutscene();
-    this.mission = null;
+    this.mission = null; this.trial = false; this.ghostRun = null; this.ghostShown = false;
     clearTimeout(this.previewTimer);
     this.useTrack(m.track);
     this.audio.unlock(); this.resetRaceAudio();
@@ -628,7 +660,7 @@ class App implements AppApi {
     this.csUi.hide(); this.mode = 'menu';
     const next = this.afterCutscene; this.afterCutscene = null; next?.();
   }
-  quitToMenu() { if (this.mpRace) { this.mp.leave(); this.mpRace = null; } this.mpMenu = false; screen.orientation?.unlock?.(); this.resetRaceAudio(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
+  quitToMenu() { this.saveGhosts(); this.ghostRun = null; this.view.setGhost(null); if (this.mpRace) { this.mp.leave(); this.mpRace = null; } this.mpMenu = false; screen.orientation?.unlock?.(); this.resetRaceAudio(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
 
   private pause() {
     if (this.mode !== 'race') return;
@@ -733,6 +765,7 @@ class App implements AppApi {
         for (const p of this.pilots) this.controls[p.ship.id] = p.update(race, SIM_DT);
         this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.playerControls : idleControls();
         race.step(SIM_DT, this.controls);
+        if (this.ghostRun && !mr) this.stepGhost(race, player);
         this.handleEvents(race.drainEvents(), race);
       }
       if (mr && race.phase !== 'done') this.mpSend(player);
@@ -743,6 +776,7 @@ class App implements AppApi {
       }
       this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
       if (this.mode === 'race') { this.beamSounds(race, player); this.heartSounds(race, player); }
+      if (!mr) this.placeGhost(race, player, intro ? 1 : this.acc / SIM_DT);
       this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
       this.intro?.update(this.introT, dt);
       this.hud.update(race, player, dt);
@@ -799,6 +833,58 @@ class App implements AppApi {
     const label = RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL';
     return Promise.all([total ? steam.submitTime(names.race, total, details) : null, lap ? steam.submitTime(names.lap, lap, details) : null])
       .then(([a, b]) => standingText(label, a, b), () => '');
+  }
+
+  // ---------------------------------------------------------------- ghosts and Time Trials
+  /** after a sim step: record the lap; a lap that beats the ghost becomes the ghost (and says so when it is shown) */
+  private stepGhost(race: Race, player: Ship) {
+    const run = this.ghostRun!, was = run.best?.time ?? null;
+    const fresh = run.step(race, player);
+    if (fresh) this.ghosts.offer(this.ghostKeyNow, fresh);
+    const laps = player.lapTimes.length;
+    if (laps === this.lapsSeen) return;
+    this.lapsSeen = laps;
+    if (!this.ghostShown) return;
+    const lt = player.lapTimes[laps - 1];
+    if (was !== null) {
+      const d = lt - was;
+      this.hud.toast(`LAP ${fmtTime(lt)}  ${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}${fresh ? ' · NEW GHOST' : ' ON THE GHOST'}`, d < 0 ? '#7dffb0' : '#ff9aa6');
+    } else if (fresh) this.hud.toast(`LAP ${fmtTime(lt)} · GHOST SAVED`, '#a8ecff');
+    if (fresh && !player.finished) this.view.setGhost(fresh.ship);
+  }
+
+  /** a toast's credits, '' in a Time Trial (which pays nothing) */
+  private pay(n: number) { return this.trial ? '' : `  +${n}₡`; }
+
+  /** where the ghost is this frame (between the last two sim steps, as the ships are drawn), and its gap for the HUD */
+  private placeGhost(race: Race, player: Ship, alpha: number) {
+    const best = this.ghostShown ? this.ghostRun?.best ?? null : null;
+    let pose: GhostPose | null = null;
+    if (best && race.phase === 'racing' && !player.finished && ghostPose(best, Math.max(0, race.time - (1 - alpha) * SIM_DT - player.lapStart), this.gp)) pose = this.gp;
+    const base = player.lap * race.track.length;
+    this.view.setGhostPose(pose, base);
+    this.hud.ghostState = !this.ghostShown ? 'off' : best ? 'on' : this.trial ? 'none' : 'off';
+    this.hud.ghostGap = ghostGap(best, race, player);
+    this.hud.ghostProg = pose ? base + pose.p : null;
+  }
+
+  /** a Time Trial's end: your laps against the ghost; no prize, no accomplishments; the best lap still counts */
+  private finishTrial(race: Race, player: Ship) {
+    const id = race.track.def.id, laps = [...player.lapTimes];
+    const bestLap = laps.length ? Math.min(...laps) : Infinity;
+    const newBestLap = bestLap < (this.save.bestLaps[id] ?? Infinity);
+    if (newBestLap) { this.save.bestLaps = { ...this.save.bestLaps, [id]: bestLap }; this.persist(); }
+    const run = this.ghostRun, speed = this.save.settings.raceSpeed || 1;
+    const data: TrialResultData = {
+      track: race.track.def.name, laps, total: player.finished ? player.totalTime : race.time, bestLap, newBestLap,
+      before: this.ghostAtStart, ghost: run?.best?.time ?? null, beaten: run?.beaten ?? 0, shown: this.ghostShown,
+      speed: RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL', hits: player.hits,
+      steam: this.postTimes(race, player),
+    };
+    setTimeout(() => {
+      if (this.race !== race) return;
+      this.hud.el.style.display = 'none'; this.screens.trialResults(data);
+    }, 2400);
   }
 
   /** Crossfire: a zap whenever a beam just ahead of the player fires */
@@ -861,7 +947,7 @@ class App implements AppApi {
           if (!e.ship.isPlayer) break;
           this.audio.nearMiss(e.combo);
           this.buzz(0.08, 0.35 + 0.1 * Math.min(6, e.combo), 70 + 12 * e.combo); // a crisp tick on the light motor, stronger up the combo
-          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}  +${e.credits}₡${e.kick > 1 ? '  ▲ SPEED' : ''}`, '#7dffb0');
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? '  ▲ SPEED' : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(`${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
@@ -876,12 +962,12 @@ class App implements AppApi {
         case 'wall': if (e.ship.isPlayer) { this.audio.wall(); this.buzz(0.3, 0.15, 90); } break;
         case 'shipBump': if (e.a.isPlayer || e.b.isPlayer) this.buzz(0.4, 0.25, 110); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
-        case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE  +${e.credits}₡`, '#9ffcff'); } break;
+        case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE${this.pay(e.credits)}`, '#9ffcff'); } break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;
           if (e.pickup.kind === 'salvage') this.audio.pickup();
-          else if (e.pickup.kind === 'relic') { this.audio.relic(); this.hud.toast(`CHAMPIONSHIP RELIC ${e.ship.relics}  +${e.value}₡`, '#d6a8ff'); }
+          else if (e.pickup.kind === 'relic') { this.audio.relic(); this.hud.toast(`CHAMPIONSHIP RELIC ${e.ship.relics}${this.pay(e.value)}`, '#d6a8ff'); }
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
           else {
             this.audio.blackBox();
@@ -915,10 +1001,10 @@ class App implements AppApi {
         case 'gunsJammed': if (e.ship.isPlayer) { this.audio.jammed(); this.hud.toast(`${e.count} GUN${e.count === 1 ? '' : 'S'} JAMMED · THE CHOIR GOES QUIET`, '#8ae6ff'); } break;
         case 'choirHit': if (e.ship.isPlayer) { this.audio.hit(0.5); this.buzz(0.6, 0.4, 260); this.hud.toast('CAUGHT BY THE PULSE', '#7cc4ff'); } break;
         case 'choirRide': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.15, 0.6, 160); this.hud.toast('CARRIER WAVE ▲  RODE THE CHOIR', '#bfe6ff'); } break;
-        case 'dive': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.12, 0.5, 120); this.hud.toast(`DIVE ▲  +${e.credits}₡`, '#5ad8ff'); } break;
-        case 'plasmaRide': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.15, 0.6, 160); this.hud.toast(`EXHAUST RIDE ▲  +${e.credits}₡`, '#8ae8ff'); } break;
+        case 'dive': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.12, 0.5, 120); this.hud.toast(`DIVE ▲${this.pay(e.credits)}`, '#5ad8ff'); } break;
+        case 'plasmaRide': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.15, 0.6, 160); this.hud.toast(`EXHAUST RIDE ▲${this.pay(e.credits)}`, '#8ae8ff'); } break;
         case 'plasmaBurn': if (e.ship.isPlayer) { this.audio.hit(0.6); this.buzz(0.8, 0.4, 380); this.hud.toast('PLASMA BURN', '#ffb040'); } break;
-        case 'launchBeat': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.3, 0.8, 260); this.hud.toast(`BEAT THE LAUNCH ▲  +${e.credits}₡`, '#6aff9a'); } break;
+        case 'launchBeat': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.3, 0.8, 260); this.hud.toast(`BEAT THE LAUNCH ▲${this.pay(e.credits)}`, '#6aff9a'); } break;
         case 'launchCrush': if (e.ship.isPlayer) { this.audio.hit(1); this.buzz(1, 0.6, 420); this.hud.toast('CAUGHT IN THE CLAMPS', '#ff4030'); } break;
         case 'iris': if (e.ship.isPlayer) { this.audio.boostPad(); this.buzz(0.15, 0.6, 160); this.hud.toast('INNER RING ▲  THROUGH THE IRIS', '#7dffb0'); } break;
         case 'flareBurn': if (e.ship.isPlayer) { this.audio.hit(0.4); this.buzz(0.7, 0.3, 380); this.hud.toast(e.ship.racer.ship === 'scrap' ? 'FLARE BURN · SCRAP PLATING HOLDS' : 'FLARE BURN', '#ff8a3a'); } break;
@@ -955,6 +1041,8 @@ class App implements AppApi {
   private finishRace(race: Race) {
     this.mode = 'results'; this.touch.release();
     const player = race.ships.find(s => s.isPlayer)!;
+    this.saveGhosts();
+    if (this.trial) { this.finishTrial(race, player); return; }
     const place = race.placeOf(player);
     const prize = prizeFor(place, race.track.def.purse);
     const finishBonus = player.finished ? race.track.def.finishBonus ?? 0 : 0;

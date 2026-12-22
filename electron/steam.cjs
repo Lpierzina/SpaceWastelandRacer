@@ -24,6 +24,8 @@ function appIdFrom(env, configured) {
 }
 
 const CLOUD_FILE = 'save.json';
+/** your best-lap ghosts, one file beside the save (the game merges it with this computer's copy: src/game/ghost.ts) */
+const GHOST_FILE = 'ghosts.json';
 const BOARD = /^[a-z0-9_]{1,128}$/;
 const TOKEN = /^#[A-Za-z0-9_]{1,64}$/;
 
@@ -113,19 +115,19 @@ function createSteam({ appId, sdkDirs, release, log = console.log, load = () => 
       if (!sdk) return false;
       try { return sdk.cloud.isCloudEnabledForAccount() && sdk.cloud.isCloudEnabledForApp(); } catch { return false; }
     },
-    /** the save in Steam Cloud and when it was written ({ data, time } with time in ms), or null */
-    cloudRead() {
+    /** a file in Steam Cloud (the save, or the ghosts: GHOST_FILE) and when it was written ({ data, time } with time in ms), or null */
+    cloudRead(file = CLOUD_FILE) {
       if (!self.cloudOn()) return null;
       try {
-        if (!sdk.cloud.fileExists(CLOUD_FILE)) return null;
-        const r = sdk.cloud.fileRead(CLOUD_FILE);
+        if (!sdk.cloud.fileExists(file)) return null;
+        const r = sdk.cloud.fileRead(file);
         if (!r?.success || !r.data) return null;
-        return { data: r.data.toString('utf8'), time: (sdk.cloud.getFileTimestamp(CLOUD_FILE) || 0) * 1000 };
-      } catch (e) { log(`[steam] cloud read failed: ${e && e.message}`); return null; }
+        return { data: r.data.toString('utf8'), time: (sdk.cloud.getFileTimestamp(file) || 0) * 1000 };
+      } catch (e) { log(`[steam] cloud read of ${file} failed: ${e && e.message}`); return null; }
     },
-    cloudWrite(data) {
+    cloudWrite(data, file = CLOUD_FILE) {
       if (!self.cloudOn()) return false;
-      try { return sdk.cloud.fileWrite(CLOUD_FILE, Buffer.from(data, 'utf8')); } catch (e) { log(`[steam] cloud write failed: ${e && e.message}`); return false; }
+      try { return sdk.cloud.fileWrite(file, Buffer.from(data, 'utf8')); } catch (e) { log(`[steam] cloud write of ${file} failed: ${e && e.message}`); return false; }
     },
 
     /**
@@ -163,4 +165,4 @@ function newerSave(local, cloud) {
   return cloud.time > local.time ? cloud.data : local.data;
 }
 
-module.exports = { createSteam, newerSave, appIdFrom, libFile, CLOUD_FILE };
+module.exports = { createSteam, newerSave, appIdFrom, libFile, CLOUD_FILE, GHOST_FILE };

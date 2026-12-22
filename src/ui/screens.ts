@@ -9,7 +9,7 @@ import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
-import { RACE_SPEEDS, QUALITIES, type Quality, type SaveData } from '../core/save';
+import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, type Quality, type SaveData } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
@@ -77,6 +77,20 @@ export interface AppApi {
   presetAdvice(): { from: Quality; to: Quality; fps: number } | null;
   /** take the suggested preset, or keep this one (never suggested again for it) */
   answerPreset(take: boolean): void;
+  /** the lap time of your ghost on a track at the race speed in Settings (Infinity: none yet) */
+  ghostTime(trackId: string): number;
+  /** Reset progress: every ghost goes too */
+  clearGhosts(): void;
+}
+
+/** a Time Trial's end (main.ts finishTrial) */
+export interface TrialResultData {
+  track: string; laps: number[]; total: number; bestLap: number; newBestLap: boolean;
+  /** the ghost's lap time when the trial started, and now (null: none); laps that beat it; whether it flew with you */
+  before: number | null; ghost: number | null; beaten: number; shown: boolean;
+  /** the race speed (each speed has its own ghost and leaderboards) */
+  speed: string; hits: number;
+  steam?: Promise<string>;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -141,7 +155,7 @@ export class Screens {
     const menu = h('div', 'menu');
     const items: Item[] = [
       button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${DEMO ? ` · the demo runs to ${DEMO_CIRCUITS}` : ''}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
-      button('Quick Race', DEMO ? `${DEMO_TRACKS.length} of ${TRACKS.length} tracks in the demo · any racer` : `${TRACKS.length} tracks · any racer`, () => this.trackSelect()),
+      button('Quick Race', `${DEMO ? `${DEMO_TRACKS.length} of ${TRACKS.length} tracks in the demo` : `${TRACKS.length} tracks`} · any racer · race the grid or a Time Trial`, () => this.quickRace()),
       button('Multiplayer', `Race other pilots online · up to 8 a room${DEMO ? ` · all ${TRACKS.length} tracks` : ''}`, () => this.mp.open()),
       button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
@@ -168,20 +182,37 @@ export class Screens {
     this.app.menu.show({ el, items, focus, prompts: ['confirm'] });
   }
 
+  /** Quick Race: against the grid, or a Time Trial (you and the ghost of your best lap) */
+  quickRace() {
+    const el = h('div', 'screen solid'); el.append(h('h2', '', 'QUICK RACE'));
+    const pick = (m: 'race' | 'trial') => { this.save.quickMode = m; this.app.persist(); this.trackSelect(); };
+    const g = this.save.settings.ghost;
+    const items: Item[] = [
+      button('Race', `Rivals on the grid · prize money, salvage and accomplishments${g === 'all' ? ' · your ghost flies too' : ''}`, () => pick('race')),
+      button('Time Trial', `Just you on the track${g === 'off' ? ' (the ghost is off in Settings)' : ', against the see-through ghost of your best lap'} · no prize money`, () => pick('trial')),
+      button('Back', '', () => this.title(DEMO ? 2 : 1)),
+    ];
+    const menu = h('div', 'menu'); items.forEach(i => menu.append(i.el));
+    const speed = RACE_SPEEDS.find(r => Math.abs(r.value - this.save.settings.raceSpeed) < 0.01)?.label ?? 'STANDARD';
+    el.append(menu, h('div', 'tag', `One ghost per track and race speed (now ${speed}, in Settings) · every Quick Race and Time Trial lap can set it`));
+    this.app.menu.show({ el, items, focus: this.save.quickMode === 'trial' ? 1 : 0, onBack: () => this.title(DEMO ? 2 : 1), prompts: ['confirm', 'back'] });
+  }
+
   trackSelect(at?: number) {
-    const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR TRACK'));
+    const trial = this.save.quickMode === 'trial';
+    const el = h('div', 'screen'); el.append(h('h2', '', trial ? 'TIME TRIAL · CHOOSE YOUR TRACK' : 'CHOOSE YOUR TRACK'));
     const wrap = h('div', 'cards tracks');
     const items: Item[] = TRACKS.map((t, ti) => {
       const open = quickRaceOpen(t.id);
       const c = h('div', `card tcard${open ? '' : ' full'}`); c.style.setProperty('--c', THEME_COLORS[t.theme]);
-      const best = this.save.bestLaps[t.id];
+      const best = this.save.bestLaps[t.id], ghost = trial ? this.app.ghostTime(t.id) : Infinity;
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
         <div class="perk">${t.blurb}</div>${t.everyAbility ? '<div class="perk ab">⚡ <b>Every ability</b> charges twice per lap here</div>' : t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
-        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span><span>★ ${done}/${ms.length}</span></div>
+        <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span>${trial ? `<span>GHOST ${Number.isFinite(ghost) ? fmtTime(ghost) : '--:--.--'}</span>` : `<span>★ ${done}/${ms.length}</span>`}</div>
         ${open ? '' : '<div class="fullflag">FULL GAME<span>Race it online in the demo</span></div>'}`;
       wrap.append(c);
       if (!open) return { el: c, twoTap: true, onConfirm: () => this.extra.fullGame(() => this.trackSelect(ti)) };
@@ -189,7 +220,7 @@ export class Screens {
     });
     el.append(wrap);
     const focus = at ?? Math.max(0, TRACKS.findIndex(t => t.id === this.save.lastTrack));
-    this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.title(), prompts: ['select', 'back'] });
+    this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.quickRace(), prompts: ['select', 'back'] });
   }
 
   /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets two charges a lap. */
@@ -208,7 +239,7 @@ export class Screens {
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
-    el.append(wrap, h('div', 'tag', 'Garage upgrades apply to every ship'));
+    el.append(wrap, h('div', 'tag', this.save.quickMode === 'trial' ? 'Time Trial · garage upgrades apply to every ship' : 'Garage upgrades apply to every ship'));
     const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
     this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'],
       onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
@@ -311,15 +342,18 @@ export class Screens {
       tog('Vibration', 'vibration', 11),
       tog('Race intros', 'raceIntro', 12),
     ];
+    const gi = () => Math.max(0, GHOST_SETTINGS.findIndex(g => g.value === s.ghost));
+    const stepGhost = (d: number) => { s.ghost = GHOST_SETTINGS[(gi() + d + GHOST_SETTINGS.length) % GHOST_SETTINGS.length].value; apply(13); };
+    items.push(row('Ghost', GHOST_SETTINGS[gi()].label, () => stepGhost(-1), () => stepGhost(1)));
     const di = () => Math.max(0, DIFFICULTIES.findIndex(d => d.id === s.difficulty));
-    const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(13); };
+    const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(14); };
     items.push(row('AI difficulty', DIFFICULTIES[di()].label, () => stepDiff(-1), () => stepDiff(1)));
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(14));
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(15));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(15); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(15); }));
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(16); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(16); }));
     }
     const here = items.length;
     items.push(button('Controls', 'Change the keys and buttons; every touch control', () => this.extra.controls(() => this.settings(onBack, here))));
@@ -330,7 +364,7 @@ export class Screens {
     const adv = this.app.presetAdvice();
     if (adv) el.append(box, h('div', 'tag gfxhint', `This race ran at about ${adv.fps} fps on ${adv.from.toUpperCase()}, more than AUTO resolution can make up: ${adv.to.toUpperCase()} or lighter will run smoother`));
     else el.append(box);
-    el.append(h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike`));
+    el.append(h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
@@ -352,6 +386,31 @@ export class Screens {
     );
     items.forEach(i => menu.append(i.el)); el.append(menu);
     this.app.menu.show({ el, items, onBack: () => this.app.resume() });
+  }
+
+  /** a Time Trial's end: every lap, the best one, and the ghost */
+  trialResults(r: TrialResultData) {
+    const best = Math.min(...r.laps);
+    const el = h('div', 'screen'); el.append(h('h2', '', r.beaten ? 'NEW GHOST' : 'TIME TRIAL'));
+    const t = h('table', 'res trial');
+    t.innerHTML = r.laps.map((lt, i) => `<tr class="${lt === best ? 'me' : ''}"><td>LAP ${i + 1}</td><td></td><td>${lt === best ? 'BEST LAP' : ''}</td><td class="n">${fmtTime(lt)}</td></tr>`).join('')
+      + `<tr class="tot"><td>TOTAL</td><td></td><td>${r.track} · ${r.speed}</td><td class="n">${fmtTime(r.total)}</td></tr>`;
+    const panel = h('div', 'panel earn');
+    const vs = r.before === null ? '' : ` <span class="dim">(${best - r.before < 0 ? '−' : '+'}${Math.abs(best - r.before).toFixed(2)} on the ghost you started with)</span>`;
+    const ghostLine = r.beaten
+      ? `Ghost: <b>${fmtTime(r.ghost!)}</b> NEW${vs}${r.shown ? '' : ' <span class="dim">· the ghost is off in Settings, but it was saved</span>'}`
+      : r.ghost !== null ? `Ghost to beat: <b>${fmtTime(r.ghost)}</b>${vs}` : 'No ghost yet: finish a lap to set one';
+    panel.innerHTML = `${ghostLine}<br>Best lap: ${fmtTime(best)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
+      <span class="dim">Time Trials pay no prize money and count for no accomplishments. Your ghost is kept for this track at ${r.speed} race speed.</span>`;
+    const menu = h('div', 'menu menu-row');
+    const items = [button('Go again', '', () => this.app.restart()), button('Change track', '', () => { this.app.quitToMenu(); this.trackSelect(); }), button('Main menu', '', () => this.app.quitToMenu())];
+    items.forEach(i => menu.append(i.el));
+    el.append(t, panel, menu);
+    if (r.steam) {
+      const lb = h('div', 'steamlb', 'Posting your times to the Steam leaderboards…'); panel.append(lb);
+      void r.steam.then(text => { if (text) lb.innerHTML = text; else lb.remove(); });
+    }
+    this.app.menu.show({ el, items, horizontal: true, prompts: ['confirm'] });
   }
 
   results(r: ResultData) {

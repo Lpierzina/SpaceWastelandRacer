@@ -5,6 +5,7 @@ import type { ScreenPos } from '../render/view';
 import { h } from './menu';
 import { buttonName, keyName, type Bindings } from '../core/bindings';
 import { Vector3 } from 'three';
+import { signal } from '../render/comfort';
 
 /** HUD distances: world units to metres (matches the speed readout) */
 const M = 4;
@@ -66,6 +67,12 @@ export class Hud {
   baseCredits = 0;
   /** online races pay nothing: the credits line shows ONLINE instead */
   online = false;
+  /** a Time Trial: no place, no standings, no pay */
+  trial = false;
+  /** the ghost of your best lap (main.ts sets these every frame): 'on' when it flies with you, 'none' in a Time Trial
+   *  with no ghost yet, 'off' otherwise; the gap to it in seconds (+ behind); where it is along the track */
+  ghostState: 'on' | 'none' | 'off' = 'off'; ghostGap: number | null = null; ghostProg: number | null = null;
+  private ghostLine = h('div', 'line ghostgap');
   private boostMeter!: HTMLElement; private emptyTimer = 0;
   /** the keys and buttons named on the boost meter and the ability line (setBindings) */
   private boostKeys = h('em', 'bk k-key', 'SHIFT · L-CLICK'); private boostPad = h('em', 'bk k-pad', 'A · RT');
@@ -88,7 +95,7 @@ export class Hud {
   private beat = h('div', 'line beat'); private tx = h('div', 'transmission'); private txTimers: number[] = [];
 
   constructor() {
-    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.stand);
+    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.ghostLine, this.stand);
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
@@ -326,7 +333,7 @@ export class Hud {
     if (showCombo) { this.comboText.textContent = `COMBO ×${player.combo}  +${FLIGHT.nearMissCredits * Math.min(FLIGHT.maxCombo, player.combo + 1)}₡ next`; this.comboBar.style.width = `${left * 100}%`; }
     this.acc += dt; if (this.acc < 0.05) return; this.acc = 0;
     const place = race.placeOf(player);
-    this.pos.innerHTML = `${ord(place)}<small> / ${race.ships.length}</small>`;
+    this.pos.innerHTML = this.trial ? 'TIME<small> TRIAL</small>' : `${ord(place)}<small> / ${race.ships.length}</small>`;
     const final = player.lap === race.laps - 1 && !player.finished && race.phase !== 'countdown';
     this.lap.textContent = final ? `FINAL LAP  ${race.laps} / ${race.laps}` : `LAP  ${Math.min(player.lap + 1, race.laps)} / ${race.laps}`;
     this.lap.classList.toggle('gold', final);
@@ -335,7 +342,8 @@ export class Hud {
     this.time.textContent = `TIME ${fmtTime(race.time)}`;
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
-    this.cr.textContent = this.online ? 'ONLINE RACE' : `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
+    this.cr.textContent = this.online ? 'ONLINE RACE' : this.trial ? 'TIME TRIAL · NO PRIZE' : `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
+    this.updateGhost(race, player);
     this.boost.style.width = `${player.boost * 100}%`;
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
     this.boostMeter.classList.toggle('on', player.boosting);
@@ -469,8 +477,22 @@ export class Hud {
     this.ability.style.setProperty('--c', r.color);
   }
 
+  /** the gap to your ghost at this point of the lap: −0.42 ahead of it, +0.42 behind (the sign says it, not only the colour) */
+  private updateGhost(race: Race, player: Ship) {
+    const g = this.ghostGap, el = this.ghostLine;
+    if (this.ghostState === 'none' && !player.finished) { el.textContent = race.phase === 'countdown' ? 'NO GHOST YET · SET A LAP' : 'NO GHOST YET'; el.style.color = ''; el.style.display = ''; return; }
+    if (this.ghostState !== 'on' || player.finished || race.phase === 'countdown') { el.style.display = 'none'; return; }
+    el.style.display = '';
+    if (g === null || race.time - player.lapStart < 0.5) { el.textContent = 'GHOST'; el.style.color = ''; return; }
+    if (Math.abs(g) < 0.005) { el.textContent = 'GHOST   0.00'; el.style.color = ''; return; } // level with it
+    el.textContent = `GHOST  ${g < 0 ? '−' : '+'}${Math.abs(g).toFixed(2)}`;
+    el.style.color = `#${(g < 0 ? signal('go', 0x5dff9a) : signal('stop', 0xff6a7a)).toString(16).padStart(6, '0')}`;
+  }
+
   /** Live standings: place, name and time gap to you (from the distance between you and your current pace). */
   private updateStandings(race: Race, player: Ship) {
+    this.stand.style.display = this.trial ? 'none' : '';
+    if (this.trial) return;
     this.paceV += (Math.max(150, player.v) - this.paceV) * 0.1;
     // a big grid on a small screen: the top two, then you and whoever is either side of you
     const n = race.order.length, me = race.order.indexOf(player);
@@ -515,6 +537,11 @@ export class Hud {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(fx + 1 + i * 3, fy - 16 + j * 3, 3, 3); }
     c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1; c.strokeRect(fx + 1, fy - 16, 12, 9);
     c.font = `bold ${this.mapFont(13)}px monospace`; c.textBaseline = 'middle';
+    // your ghost: a hollow ring (drawn under the ships)
+    if (this.ghostState === 'on' && this.ghostProg !== null) {
+      tr.pointAt(this.ghostProg, p); const [a, b] = this.mp(p.x, p.z);
+      c.strokeStyle = 'rgba(190,245,255,.95)'; c.lineWidth = 2.5; c.setLineDash([3, 2]); c.beginPath(); c.arc(a, b, 6, 0, 7); c.stroke(); c.setLineDash([]);
+    }
     for (const sh of [...race.ships].sort((a, b) => (a === player ? 1 : 0) - (b === player ? 1 : 0))) { // player drawn on top
       tr.pointAt(sh.progress, p); const [a, b] = this.mp(p.x, p.z);
       c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 7 : 5, 0, 7); c.fill();

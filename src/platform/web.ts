@@ -1,4 +1,4 @@
-import type { Achievements, Platform, PlatformInfo, SaveStore } from './types';
+import type { Achievements, GhostStore, Platform, PlatformInfo, SaveStore } from './types';
 
 // Storage keys keep the game's old name (SpaceWaste Racer) so existing saves still load.
 const KEY = 'spacewaste-racer/save';
@@ -6,6 +6,13 @@ const KEY = 'spacewaste-racer/save';
 export class LocalSaveStore implements SaveStore {
   async load() { try { return localStorage.getItem(KEY); } catch { return null; } }
   async save(data: string) { try { localStorage.setItem(KEY, data); } catch { /* storage full or blocked */ } }
+}
+
+/** the best-lap ghosts: a key of their own, so the save stays small */
+export class LocalGhostStore implements GhostStore {
+  constructor(private key = 'spacewaste-racer/ghosts') {}
+  async load() { try { return [localStorage.getItem(this.key)]; } catch { return []; } }
+  async save(data: string) { try { localStorage.setItem(this.key, data); } catch { /* storage full or blocked: the ghosts stay in memory */ } }
 }
 
 /** Browser stand-in for Steam achievements: remembered locally, announced through a callback. */
@@ -29,5 +36,5 @@ export function webPlatform(onUnlock: (id: string) => void): Platform {
     kind: 'web', canQuit: false, steam: false, deck: false, playerName: '', quit() { /* browsers cannot quit */ },
     setFullscreen(on) { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.(); },
   };
-  return { save: new LocalSaveStore(), achievements: new LocalAchievements(onUnlock), info, steam: null };
+  return { save: new LocalSaveStore(), ghosts: new LocalGhostStore(), achievements: new LocalAchievements(onUnlock), info, steam: null };
 }
