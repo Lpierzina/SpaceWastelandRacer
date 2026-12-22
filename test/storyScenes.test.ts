@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD_SUPPORT, SEAT_SCENES, seatFor, type StoryScene } from '../src/data/storyScenes';
-import { ENDING_SCENE, HEAR_AT, HEAR_LEN } from '../src/data/circuitScenes';
+import { FIELD_SUPPORT, SEAT_SCENES, fieldCaptionsFor, seatFor, type StoryScene } from '../src/data/storyScenes';
+import { ENDING_SCENE, HEAR_AT, HEAR_LEN, storyClock } from '../src/data/circuitScenes';
 import { FACTIONS, FACTION_LOGS, endingCaptionsFor } from '../src/data/factions';
 import { LOGS } from '../src/data/campaign';
 import { NARRATION } from '../src/data/narration';
@@ -61,6 +61,28 @@ describe('story scenes: Four Seats, Field Support, Who Hears It', () => {
     const gaps = texts.filter(t => /02:40/.test(t) && /hours? before the first shot/.test(t));
     expect(gaps.map(t => t.split(':')[0]).sort()).toEqual(['coal-crown-manifest', 'forge-boss-tally']);
     for (const t of gaps) expect(t).toMatch(/three and a half hours before the first shot/);
+  });
+
+  it('keep every line up long enough to read (13 characters a second, plus a second), however your mentor tells it', () => {
+    const reads = (text: string, big?: boolean) => Math.min(big ? 3.5 : 99, 1 + text.length / 13);
+    const told = [...Object.values(SEAT_SCENES).map(s => ({ s, caps: s.captions })),
+      ...[null, ...FACTIONS.map(f => f.id)].map(f => ({ s: FIELD_SUPPORT, caps: fieldCaptionsFor(f) }))];
+    for (const { s, caps } of told) for (const c of caps) expect(c.t1 - c.t0, `${s.id}: ${c.text}`).toBeGreaterThanOrEqual(reads(c.text, c.big));
+  });
+
+  it('run their shots on a story clock: slowed, never sped up, ending with the scene, each line on its beat', () => {
+    for (const s of [...Object.values(SEAT_SCENES), FIELD_SUPPORT]) {
+      const b = s.beats!;
+      expect(b.at(-1)![0], s.id).toBe(s.length);
+      for (let i = 0; i < b.length; i++) {
+        const [t, st] = b[i], [t0, st0] = i ? b[i - 1] : [0, 0];
+        expect(t, `${s.id} beat ${i}`).toBeGreaterThan(t0); expect(st, `${s.id} beat ${i}`).toBeGreaterThan(st0);
+        expect(st - st0, `${s.id} beat ${i}`).toBeLessThanOrEqual(t - t0 + 1e-9);
+      }
+      // a line that moved starts on its beat, so its shot cuts with it
+      const clock = storyClock(b);
+      for (const c of s.captions.slice(1)) if (Math.abs(clock(c.t0) - c.t0) > 1e-9) expect(b.some(([t]) => Math.abs(t - c.t0) < 1e-9), `${s.id}: ${c.text}`).toBe(true);
+    }
   });
 
   it('Who Hears It sits inside the ending, after K-7\'s note and before the lone flight; the ending is still last', () => {

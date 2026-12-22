@@ -6,10 +6,11 @@ import { buildShip, type ShipModel } from './shipMesh';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
+import { storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { GROKK, TUVAK, animateCharacter, animateFace, character, crewLook } from './characters';
 import { speechSpans, talking } from '../data/speech';
-import { Cues, Screen, V, block, lerpV, smooth, sprite, std } from './sceneKit';
+import { Cues, PropKit, Screen, V, block, greebles, lampMats, lerpV, smooth, sprite, std } from './sceneKit';
 import { comfort } from './comfort';
 
 /**
@@ -21,6 +22,8 @@ import { comfort } from './comfort';
  */
 
 const S = SEAT_SCENES.thrask, SPEECH = speechSpans(S.captions);
+/** the scene's own clock (`beats` in data/storyScenes.ts): the shots, cues and effects below are timed in it */
+const CLOCK = storyClock(S.beats ?? []);
 const T = { talk: 5.0, agreed: 10.0, note: 14.6, fire: 19.2, who: 24.0, ret: 28.8, tender: 33.4, tow: 38.4, card: 43.0 };
 /** where the Coalition line sits, seen through the bridge window (-Z) */
 const COAL = [V(-1500, 120, -7000), V(1300, 300, -8200), V(-200, -280, -9600)];
@@ -38,6 +41,8 @@ export class ThraskSeat implements CutscenePlayer {
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time (see CLOCK) */
+  private st = 0;
   private rand = rng(7120);
   private cues = new Cues();
   private bridge = new THREE.Group(); private tuvak: THREE.Group; private crew: THREE.Group[] = [];
@@ -71,6 +76,47 @@ export class ThraskSeat implements CutscenePlayer {
       c.add(block(2.2, 1.0, 0.8, iron, 0, 0.5, 0));
       const sc = new Screen(1.6, 0.6, '#140604', 384); sc.mesh.position.set(0, 1.25, 0.1); sc.mesh.rotation.x = -0.45; sc.mesh.rotation.y = Math.PI; c.add(sc.mesh); this.screens.push(sc);
       const p = character(crewLook('thrask', rand), { seated: true }); p.position.set(0, 0, 0.9); c.add(p); this.crew.push(p);
+    }
+    // the walls: iron ribs, a brass band, pipes under the ceiling beams, the clans' banners, the hatch aft, wall consoles
+    // and lockers, the plates between them worked with junction boxes and vents (its own seed: the scene's stream is
+    // untouched)
+    {
+      const dr = rng(5131), red = std(0x7a1c14, 0.85, 0.1), soot = std(0x1c100e, 0.85, 0.3), cloth = std(0x4a120e, 0.9, 0.05);
+      const [ember, amber, green] = lampMats(0xff5030, 0xffb040, 0x8aff9a);
+      const top = new PropKit();
+      for (const z of [-4.5, -2.5, 1.5, 3.5]) top.box(iron, 18, 0.35, 0.3, 0, 4.82, z);
+      b.add(top.build());
+      // a wall, its face down local +Z: `len` long, a hatch in the middle or not, banners at `flags`
+      const wall = (len: number, hatch: boolean, flags: number[], px: number, pz: number, ry: number) => {
+        const kit = new PropKit(), out: [number, number, number, number][] = [];
+        if (hatch) {
+          kit.box(iron, 2.8, 0.35, 0.3, 0, 3.5, 0.15); for (const s of [-1, 1]) kit.box(iron, 0.35, 3.5, 0.3, s * 1.22, 1.75, 0.15);
+          kit.box(soot, 2.1, 3.3, 0.08, 0, 1.65, 0.04); kit.add(brass, new THREE.TorusGeometry(0.32, 0.05, 6, 16), 0, 1.7, 0.14); for (const r of [0, Math.PI / 2]) kit.box(brass, 0.62, 0.05, 0.04, 0, 1.7, 0.14, 0, 0, r); kit.box(iron, 0.12, 0.12, 0.08, 0, 1.7, 0.12); // the hatch wheel
+          for (const y of [0.6, 2.8]) kit.box(iron, 2.1, 0.12, 0.1, 0, y, 0.1);
+          kit.box(ember, 0.9, 0.16, 0.04, 0, 3.86, 0.12); out.push([-1.5, 0, 1.5, 4.1]);
+        }
+        for (let x = -len / 2 + 1; x < len / 2; x += 2) if (!hatch || Math.abs(x) > 1.6) kit.box(iron, 0.32, 5, 0.32, x, 2.5, 0.16);
+        for (const y of [1.25, 3.95]) kit.box(brass, len, 0.1, 0.08, 0, y, 0.05);
+        for (const [y, z] of [[4.55, 0.32], [4.3, 0.5]]) kit.run(iron, V(-len / 2, y, z), V(len / 2, y, z), 0.16, 8);
+        for (const x of flags) {
+          kit.box(brass, 1.5, 0.07, 0.07, x, 4.42, 0.42);
+          kit.box(red, 1.15, 2.7, 0.04, x, 3.05, 0.42); kit.box(cloth, 1.15, 0.14, 0.045, x, 1.75, 0.43);
+          kit.box(brass, 0.55, 0.55, 0.03, x, 3.25, 0.45, 0, 0, Math.PI / 4); kit.box(soot, 0.3, 0.3, 0.035, x, 3.25, 0.47, 0, 0, Math.PI / 4);
+          out.push([x - 0.7, 1.6, x + 0.7, 4.5]);
+        }
+        // wall consoles and lockers along the deck, lamps along their tops
+        for (let x = -len / 2 + 2; x < len / 2 - 1; x += 4) if (!hatch || Math.abs(x) > 2.2) {
+          const lk = dr() < 0.5;
+          kit.box(lk ? soot : iron, 1.5, lk ? 1.9 : 1.0, 0.5, x, lk ? 0.95 : 0.5, 0.27);
+          if (!lk) for (let i = 0; i < 6; i++) kit.box([ember, amber, green][Math.floor(dr() * 3)], 0.08, 0.05, 0.03, x - 0.5 + i * 0.2, 0.86, 0.53);
+          else for (const dx of [-0.37, 0.37]) kit.box(iron, 0.7, 1.8, 0.03, x + dx, 0.95, 0.53);
+          out.push([x - 0.8, 0, x + 0.8, lk ? 1.95 : 1.05]);
+        }
+        greebles(kit, [iron, soot, brass], dr, Math.round(len * 3.5), len - 0.6, 3.6, 0, 2.5, 0, 0.32, out);
+        const g = kit.build(); g.position.set(px, 0, pz); g.rotation.y = ry; b.add(g);
+      };
+      wall(18, true, [-6.1, -3.1, 3.1, 6.1], 0, 5.85, Math.PI);
+      for (const s of [-1, 1]) wall(12, false, [s * 3], s * 8.85, 0, -s * Math.PI / 2);
     }
     this.main = new Screen(5, 1.2, '#100404'); this.main.mesh.position.set(0, 4.0, -5.7); b.add(this.main.mesh);
     this.tuvak = character(TUVAK); this.tuvak.position.set(0, 0.3, 0.6); b.add(this.tuvak);
@@ -156,7 +202,8 @@ export class ThraskSeat implements CutscenePlayer {
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt), rand = this.rand;
+    // faces, mouths and breathing live on the shown clock; everything else on the story clock
+    const shown = (this.time += dt), t = CLOCK(shown), rand = this.rand; dt = t - this.st; this.st = t;
     this.cues.run(t, 'note', T.note, () => this.onNote?.('node'));
     this.cues.run(t, 'torp', T.ret + 1.4, () => this.onBlast?.(0.6, false));
     this.cues.run(t, 'boom', T.ret + 4.0, () => this.onBlast?.(0.9, true));
@@ -196,7 +243,7 @@ export class ThraskSeat implements CutscenePlayer {
     this.holdLight.intensity = 6 + (Math.sin(t * 7) * Math.sin(t * 2.3) > 0.3 ? 30 : 0);
     this.grokk.rotation.y = Math.PI * 0.85 + Math.sin(t * 0.7) * 0.1;
     // faces: the Admiral as he speaks, everyone blinking
-    animateCharacter(this.tuvak, t, { talk: talking(SPEECH, 'tuvak', t) }); animateCharacter(this.grokk, t, { hands: 0 });
+    animateCharacter(this.tuvak, shown, { talk: talking(SPEECH, 'tuvak', shown) }); animateCharacter(this.grokk, shown, { hands: 0 });
     for (const c of this.crew) animateFace(c, t);
     // the tow
     const u = t - T.tow;

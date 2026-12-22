@@ -133,3 +133,37 @@ export class PropKit {
     return g;
   }
 }
+
+/**
+ * Surface detail on a w × h patch of a face that looks down +Z, centred on (x, y) at depth z: the panels, vents, junction
+ * boxes and switch blocks that make a wall, a dash or a hull read as built. Each piece is about `size` across and
+ * stands off the face by a fraction of that. Build the kit into a group and turn it to face another way.
+ * `keepOut` leaves rectangles [x0, y0, x1, y1] bare (a window, a door, a screen).
+ */
+export function greebles(kit: PropKit, mats: THREE.Material[], rand: () => number, n: number, w: number, h: number, x = 0, y = 0, z = 0, size = 0.1,
+  keepOut: [number, number, number, number][] = []) {
+  for (let i = 0, tries = 0; i < n && tries < n * 6; tries++) {
+    const a = size * (0.4 + rand() * 1.3), b = size * (0.3 + rand() * 1.0), d = size * (0.08 + rand() * 0.3);
+    const px = x + (rand() - 0.5) * (w - a), py = y + (rand() - 0.5) * (h - b), mat = mats[Math.floor(rand() * mats.length)];
+    if (keepOut.some(([x0, y0, x1, y1]) => px + a / 2 > x0 && px - a / 2 < x1 && py + b / 2 > y0 && py - b / 2 < y1)) continue;
+    kit.box(mat, a, b, d, px, py, z + d / 2); i++;
+  }
+  return kit;
+}
+
+/** panel seams over a w × h face looking down +Z at depth z: thin strips every `step`, bare inside `keepOut` */
+export function seams(kit: PropKit, mat: THREE.Material, w: number, h: number, x: number, y: number, z: number, step: number, t: number,
+  keepOut: [number, number, number, number][] = []) {
+  const bare = (x0: number, y0: number, x1: number, y1: number) => keepOut.some(([a, b, c, d]) => x1 > a && x0 < c && y1 > b && y0 < d);
+  // strips cut into short runs, so a keep-out only drops the runs it covers
+  for (let v = y - h / 2 + step; v < y + h / 2 - 1e-6; v += step) for (let u = x - w / 2; u < x + w / 2 - 1e-6; u += step) {
+    if (!bare(u, v - t, u + step, v + t)) kit.box(mat, step, t, t, u + step / 2, v, z + t / 2);
+  }
+  for (let u = x - w / 2 + step; u < x + w / 2 - 1e-6; u += step) for (let v = y - h / 2; v < y + h / 2 - 1e-6; v += step) {
+    if (!bare(u - t, v, u + t, v + step)) kit.box(mat, t, step, t, u, v + step / 2, z + t / 2);
+  }
+  return kit;
+}
+
+/** lamps for a panel: small unlit squares in a few colours (a MeshBasicMaterial each, so a scene can blink them) */
+export const lampMats = (...colors: number[]) => colors.map(c => new THREE.MeshBasicMaterial({ color: c }));

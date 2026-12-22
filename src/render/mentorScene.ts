@@ -7,14 +7,15 @@ import type { ShipKind } from '../data/racers';
 import type { Caption } from '../data/cutsceneScript';
 import type { CutscenePlayer } from './cutscene';
 import { GROKK, K7, NYLA, VEX, animateCharacter, character, crewLook, look, rigOf } from './characters';
-import { Cues, SCREEN_LEVEL, Screen, V, additive, block, lerpV, room, smooth, sprite, starfield, std, win } from './sceneKit';
+import { Cues, PropKit, SCREEN_LEVEL, Screen, V, additive, block, greebles, lerpV, room, seams, smooth, sprite, starfield, std, win } from './sceneKit';
 import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade, lampsFor, type Lamps } from './mentorRooms';
 import { comfort } from './comfort';
 
 /**
  * The debrief: after you claim circuits 1 to 9, your mentor talks you through what you brought back, in their own place
- * (data/mentorScenes.ts has the words). Four shots: the place, the mentor, the thing they keep your logs on, and a close
- * one for the look ahead.
+ * (data/mentorScenes.ts has the words). Five shots: the place, the mentor (the first line), the mentor in their place from
+ * another side, still talking to you (the second), the thing they keep your logs on (the third), and a close one for the
+ * look ahead (the fourth).
  *
  * - Belt: Ring 9's union hall after hours. Vex pins every log on the noticeboard; the Scrap Comet is in the bay; Pip on a crate.
  * - Coalition: Hangar 3, Corvane Station. Nyla beside her Pink Phantom, the ocean world in the hangar mouth; she tapes every
@@ -34,7 +35,8 @@ interface Place {
   mentor: THREE.Group;
   /** what the mentor is looking at while busy */
   busy: THREE.Vector3;
-  shots: [Shot, Shot, Shot, Shot];
+  /** the place, the mentor, the mentor from another side, the logs, close */
+  shots: [Shot, Shot, Shot, Shot, Shot];
   /** others in the place whose faces live */
   others: THREE.Group[];
   update(t: number, dt: number): void;
@@ -60,7 +62,7 @@ export class MentorScene implements CutscenePlayer {
   time = 0;
   private p: Place;
   private cues = new Cues();
-  /** shot starts: the place, the mentor (lines 1 and 2), the logs (line 3), close (line 4) */
+  /** shot starts: the place, the mentor (line 1), the other side (line 2), the logs (line 3), close (line 4) */
   private cuts: number[];
   private lines: Caption[];
   private yaw: [number, number];
@@ -70,7 +72,7 @@ export class MentorScene implements CutscenePlayer {
     this.length = length;
     this.lines = caps.filter(c => !c.big);
     const at = (i: number, d: number) => (this.lines[i]?.t0 ?? d) - 0.25;
-    this.cuts = [0, at(0, 4.4), at(2, 16), at(3, 22)];
+    this.cuts = [0, at(0, 4.4), at(1, 10), at(2, 16), at(3, 22)];
     const f = FACTIONS.find(x => x.id === faction)!;
     const titles = Array.from({ length: circuit }, (_, i) => f.circuits[`c${i + 1}`]?.log.title ?? '');
     const ctx: Ctx = { scene: this.scene, glow, sky, env, rand: rng(9000 + circuit * 17), low: quality === 'low', lamps: lampsFor(quality), n: circuit, titles, ms: this };
@@ -90,21 +92,22 @@ export class MentorScene implements CutscenePlayer {
 
   update(dt: number, _viewH: number) {
     const t = (this.time += dt), p = this.p, cam = this.camera;
-    this.cues.run(t, 'reveal', this.cuts[2] + 1.0, () => p.reveal());
+    this.cues.run(t, 'reveal', this.cuts[3] + 1.0, () => p.reveal());
     p.update(t, dt);
     // the mentor: busy, then turned to you
     const talk = this.talk(t), turn = smooth((t - this.cuts[1] + 1.4) / 1.3);
     p.mentor.rotation.y = lerpA(this.yaw[0], this.yaw[1], turn);
     for (const o of p.others) animateCharacter(o, t + 7, { body: 0 }); // (their scenes pose them: the face alone)
     // the shot
-    const i = t < this.cuts[1] ? 0 : t < this.cuts[2] ? 1 : t < this.cuts[3] ? 2 : 3;
-    const s = p.shots[i], end = i < 3 ? this.cuts[i + 1] : this.length;
+    let i = 0; while (i < 4 && t >= this.cuts[i + 1]) i++;
+    const s = p.shots[i], end = i < 4 ? this.cuts[i + 1] : this.length;
     lerpV(s.a, s.b, smooth((t - this.cuts[i]) / Math.max(0.5, end - this.cuts[i])), cam.position);
     rigOf(p.mentor).head.getWorldPosition(_v);
     if (typeof s.look === 'number') _w.set(_v.x, _v.y + 0.06 - s.look, _v.z); else _w.copy(s.look);
     cam.near = 0.05; cam.updateProjectionMatrix(); cam.up.set(0, 1, 0); cam.lookAt(_w);
     // the mentor breathes, talks with their hands in their own manner, and looks at what they're doing, then at you
-    animateCharacter(p.mentor, t, { talk, gaze: t < this.cuts[1] - 1.4 || i === 2 ? p.busy : cam.position });
+    // (from the other side, still at you: where the camera stood for the first line)
+    animateCharacter(p.mentor, t, { talk, gaze: t < this.cuts[1] - 1.4 || i === 3 ? p.busy : i === 2 ? p.shots[1].b : cam.position });
   }
   dispose() { disposeTree(this.scene, [this.glow, this.env]); }
 }
@@ -160,6 +163,30 @@ function unionHall({ scene, glow, env, rand, low, lamps, n, titles, ms }: Ctx): 
   const head = new Screen(3.2, 0.36, '#e8dcc0', 512); head.lines([{ text: 'WHAT THE VEIL SAYS · BROUGHT IN', size: 34, color: '#7a1a10', align: 'center', weight: 900 }]);
   (head.mesh.material as THREE.MeshBasicMaterial).color.setScalar(0.55); head.mesh.position.set(-1.6, 3.25, -8.84); head.mesh.rotation.z = -0.02; g.add(head.mesh);
   const lamp = new THREE.SpotLight(0xffd8a0, 40, 7, 0.6, 0.5, 1.3); lamp.position.set(-1.6, 5.2, -6.2); lamp.target.position.set(-1.6, 2, -8.9); g.add(lamp, lamp.target);
+  // the board's frame and the old notices pinned under the logs (rosters, claim forms, a wanted hull); round it on the
+  // wall: the union's posters, a fuse box, a clock, a pipe run (their own seed: the place's stream is untouched)
+  {
+    const dr = rng(4401), kit = new PropKit(), frame = std(0x3a2416, 0.9, 0.2), ink = std(0x2a2018, 1, 0), pipe = std(0x5a4a3a, 0.6, 0.6);
+    const papers = [0xc8bc9c, 0xb0a888, 0xd8c8a0, 0x9a8a70].map(c => std(c, 1, 0)), heads = [std(0x8a2a18, 0.9, 0.1), std(0x2a4a6a, 0.9, 0.1)];
+    for (const s of [-1, 1]) { kit.box(frame, 4.64, 0.12, 0.1, -1.6, 2.15 + s * 1.46, -8.85); kit.box(frame, 0.12, 3.04, 0.1, -1.6 + s * 2.26, 2.15, -8.85); }
+    for (let i = 0; i < 34; i++) {
+      const w = 0.26 + dr() * 0.4, h = 0.3 + dr() * 0.42, x = -1.6 + (dr() - 0.5) * 3.9, y = 2.1 + (dr() - 0.5) * 2.2, r = (dr() - 0.5) * 0.24, z = -8.857 + i * 0.0003;
+      kit.box(papers[Math.floor(dr() * 4)], w, h, 0.004, x, y, z, 0, 0, r);
+      const off = (d: number) => [x - Math.sin(r) * d, y + Math.cos(r) * d] as const; // a point up the paper's own middle
+      if (dr() < 0.4) { const [hx, hy] = off(h * 0.36); kit.box(heads[Math.floor(dr() * 2)], w * 0.86, h * 0.12, 0.005, hx, hy, z, 0, 0, r); }
+      for (let l = 0; l < 3; l++) { const [lx, ly] = off(h * (0.14 - l * 0.14)); kit.box(ink, w * 0.7, 0.012, 0.005, lx, ly, z, 0, 0, r); }
+      const [px, py] = off(h * 0.44); kit.box(heads[i % 2], 0.03, 0.03, 0.02, px, py, z + 0.006);
+    }
+    for (const [x, c] of [[-5.0, 0], [-6.2, 1]] as const) { // posters
+      kit.box(papers[2], 0.9, 1.3, 0.01, x, 2.5, -8.94); kit.box(heads[c], 0.8, 0.3, 0.012, x, 2.95, -8.94);
+      for (let l = 0; l < 5; l++) kit.box(ink, 0.6 - (l % 2) * 0.2, 0.04, 0.012, x, 2.55 - l * 0.13, -8.94);
+    }
+    kit.box(std(0x4a4a44, 0.6, 0.6), 0.6, 0.8, 0.22, 1.6, 2.2, -8.88); kit.run(pipe, V(1.6, 2.6, -8.9), V(1.6, 4.4, -8.9), 0.06, 6); // fuse box
+    kit.cyl(frame, 0.32, 0.32, 0.08, 20, 1.6, 4.0, -8.94, Math.PI / 2); kit.cyl(papers[0], 0.27, 0.27, 0.09, 20, 1.6, 4.0, -8.94, Math.PI / 2); // the clock
+    kit.box(ink, 0.03, 0.2, 0.02, 1.6, 4.07, -8.88); kit.box(ink, 0.15, 0.03, 0.02, 1.66, 4.0, -8.88, 0, 0, 0.3);
+    for (const y of [4.5, 4.7]) kit.run(pipe, V(-8.9, y, -8.84), V(8.9, y, -8.84), 0.12, 8);
+    g.add(kit.build());
+  }
   const cards: THREE.Object3D[] = [];
   titles.forEach((title, i) => {
     const c = logCard(1.05, 0.62, i + 1, title, i % 2 ? '#efe4c8' : '#e4d6b2', '#2a1a10', '#b02010');
@@ -186,6 +213,7 @@ function unionHall({ scene, glow, env, rand, low, lamps, n, titles, ms }: Ctx): 
     shots: [
       { a: V(5.4, 3.4, 7.4), b: V(3.4, 2.5, 4.4), look: V(-0.4, 1.7, -4.6) },
       { a: V(-0.1, 1.62, 0.15), b: V(-0.3, 1.6, -0.3), look: 0.3 },
+      { a: V(2.05, 1.45, 0.05), b: V(1.75, 1.42, -0.3), look: V(0.05, 1.4, -2.5) }, // Vex and Pip from the bay side, the hall's back wall beyond
       { a: V(-0.8, 2.2, -3.5), b: V(-1.2, 2.15, -4.0), look: V(-1.6, 2.1, -8.9) },
       { a: V(0.05, 1.7, -1.1), b: V(0.15, 1.7, -1.4), look: 0.1 },
     ],
@@ -238,9 +266,33 @@ function hangar3({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx
   if (!low) for (let i = 0; i < 2; i++) { const c = character(crewLook('coalition', rand, 0x4a5262)); c.position.set(-7 + i * 1.3, 0, -8.6 + i * 0.4); c.rotation.y = 0.6 + i * 0.5; g.add(c); crew.push(c); }
   // her locker, door open: a page for every log you bring back, taped inside
   const lx = -4.4, lz = -3.6;
-  g.add(block(1.0, 2.2, 0.62, std(0x5a6474, 0.45, 0.7), lx, 1.1, lz));
+  // the lockers either side of hers, vents and handles and name cards; hers a shell, open on a shelf, her helmet, a
+  // flight suit on its hook and her boots; a bench before them (their own seed: the place's stream is untouched)
+  {
+    const kit = new PropKit(), steel = std(0x5a6474, 0.45, 0.7), dark = std(0x161a22, 0.8, 0.3), white = std(0xe4e6ee, 0.5, 0.2), pink = std(0xff4fb0, 0.5, 0.3);
+    for (const dx of [-3.06, -2.04, -1.02, 1.02]) {
+      const x = lx + dx; kit.box(steel, 0.98, 2.2, 0.62, x, 1.1, lz);
+      for (let v = 0; v < 4; v++) for (const y of [1.86, 0.24]) kit.box(dark, 0.6, 0.025, 0.01, x, y + v * 0.06, lz + 0.315);
+      kit.box(dark, 0.04, 0.24, 0.05, x + 0.37, 1.1, lz + 0.33); kit.box(white, 0.3, 0.08, 0.006, x, 1.56, lz + 0.313);
+      kit.box(dark, 0.015, 2.2, 0.01, x - 0.49, 1.1, lz + 0.312); // the gap between doors
+    }
+    kit.box(steel, 1.0, 2.2, 0.03, lx, 1.1, lz - 0.295); for (const s of [-1, 1]) kit.box(steel, 0.03, 2.2, 0.62, lx + s * 0.485, 1.1, lz);
+    kit.box(steel, 1.0, 0.04, 0.62, lx, 2.18, lz); kit.box(steel, 1.0, 0.08, 0.62, lx, 0.04, lz);
+    kit.box(dark, 0.94, 2.1, 0.01, lx, 1.1, lz - 0.275); kit.box(steel, 0.94, 0.03, 0.56, lx, 1.72, lz); // its back, the shelf
+    kit.add(white, new THREE.SphereGeometry(0.15, 14, 10), lx - 0.12, 1.89, lz); kit.box(dark, 0.22, 0.09, 0.04, lx - 0.12, 1.9, lz + 0.13); kit.box(pink, 0.03, 0.2, 0.3, lx - 0.12, 1.97, lz, 0.3);
+    kit.box(steel, 0.04, 0.04, 0.2, lx + 0.12, 1.6, lz - 0.17); kit.box(white, 0.44, 0.9, 0.12, lx + 0.12, 1.12, lz - 0.08); kit.box(pink, 0.44, 0.06, 0.125, lx + 0.12, 1.32, lz - 0.08); // the suit
+    for (const x of [-0.2, -0.02]) kit.box(dark, 0.14, 0.22, 0.28, lx + x, 0.19, lz + 0.05); // boots
+    kit.box(steel, 2.6, 0.06, 0.4, lx - 1.3, 0.45, lz + 1.55); for (const x of [-2.4, -0.2]) kit.box(dark, 0.06, 0.42, 0.32, lx + x, 0.21, lz + 1.55);
+    g.add(kit.build());
+  }
   const door = new THREE.Group(); door.position.set(lx - 0.5, 0, lz + 0.31); door.rotation.y = -1.75; g.add(door); // hinged on its left edge, swung out
   door.add(block(0.98, 2.12, 0.04, std(0x6a7484, 0.45, 0.7), 0.49, 1.1, 0));
+  { // the door's inside: a rim, and its vents
+    const kit = new PropKit(), rim = std(0x5a6474, 0.45, 0.7), dark = std(0x161a22, 0.8, 0.3);
+    for (const s of [-1, 1]) { kit.box(rim, 0.98, 0.05, 0.03, 0.49, 1.1 + s * 1.035, -0.03); kit.box(rim, 0.05, 2.12, 0.03, 0.49 + s * 0.465, 1.1, -0.03); }
+    for (let v = 0; v < 4; v++) for (const y of [1.98, 0.14]) kit.box(dark, 0.6, 0.025, 0.01, 0.49, y + v * 0.045, -0.024);
+    door.add(kit.build());
+  }
   const inside = new THREE.Group(); inside.position.set(0.49, 1.1, -0.025); inside.rotation.y = Math.PI; door.add(inside);
   const pages: THREE.Object3D[] = [];
   titles.forEach((title, i) => {
@@ -260,6 +312,7 @@ function hangar3({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx
     shots: [
       { a: V(6.4, 4.2, 6.4), b: V(4.6, 3.0, 4.0), look: V(-0.2, 1.8, -6) },
       { a: V(-3.3, 1.68, -1.4), b: V(-3.55, 1.68, -1.75), look: 0.3 },
+      { a: V(-0.7, 1.55, -0.2), b: V(-0.95, 1.5, -0.65), look: 0.28 }, // her profile against the hangar mouth
       { a: V(-2.45, 1.24, -2.05), b: V(-2.6, 1.2, -2.38), look: V(-4.99, 1.14, -2.81) },
       { a: V(-2.6, 1.76, -2.3), b: V(-2.75, 1.76, -2.45), look: 0.1 },
     ],
@@ -286,6 +339,21 @@ function yards({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx):
   for (let i = -5; i <= 5; i++) g.add(block(0.7, 4.6, 1.2, std(0x3a3028, 0.8, 0.6), i * 4, 2.3, -10.6));
   const sigil = new Screen(3, 3, '#3a3028', 256);
   sigil.lines([{ text: 'MARR', size: 70, color: '#e0b020', align: 'center', weight: 900 }, { text: 'HAULERS', size: 34, color: '#c8a050', align: 'center' }, { text: 'SINCE THE IRON WAR', size: 20, color: '#a08050', align: 'center' }], '#e0b020');
+  // the wall worked: plate seams, rivet rows, welded patches, rust runs, a pipe along its top, and the family's own old
+  // chain of tags, rusted blank, past the end of yours (their own seed: the place's stream is untouched)
+  {
+    const dr = rng(4403), kit = new PropKit(), seam = std(0x2a221c, 0.9, 0.4), rivet = std(0x6a5a4a, 0.6, 0.7), rust = std(0x6a3018, 0.95, 0.2);
+    const patches = [std(0x54463a, 0.8, 0.6), std(0x3e342c, 0.85, 0.5), std(0x5a4030, 0.9, 0.4)], sig: [number, number, number, number] = [4.7, 0.9, 7.3, 3.7];
+    seams(kit, seam, 40, 4.2, 0, 2.1, -10.6, 1.4, 0.05, [sig]);
+    for (const y of [0.35, 3.9]) for (let x = -19.8; x < 20; x += 0.3) if (x < sig[0] || x > sig[2]) kit.box(rivet, 0.05, 0.05, 0.04, x, y, -10.58);
+    greebles(kit, patches, dr, 70, 39, 3.6, 0, 2.1, -10.6, 0.55, [sig]);
+    for (let i = 0; i < 26; i++) { const x = (dr() - 0.5) * 38, h = 0.6 + dr() * 1.8; if (x > sig[0] - 0.2 && x < sig[2] + 0.2) continue; kit.box(rust, 0.05 + dr() * 0.1, h, 0.012, x, 3.9 - h / 2, -10.59); }
+    kit.run(rivet, V(-20, 4.0, -10.35), V(20, 4.0, -10.35), 0.22, 8);
+    const old = (u: number) => V(0.6 + 3.4 * u, 3.4 - 0.35 * 4 * u * (1 - u), -9.95);
+    for (let i = 0; i <= 18; i++) { const p = old(i / 18); kit.add(rust, new THREE.TorusGeometry(0.05, 0.016, 4, 8), p.x, p.y, p.z, 0, i % 2 ? Math.PI / 2 : 0); }
+    for (let i = 1; i < 7; i++) { const p = old(i / 7); kit.box(rust, 0.4, 0.5, 0.02, p.x, p.y - 0.35, p.z + 0.03, 0, 0, (dr() - 0.5) * 0.2); }
+    g.add(kit.build());
+  }
   sigil.mesh.position.set(6, 2.3, -10.58); sigil.mesh.scale.setScalar(0.8); g.add(sigil.mesh);
   // the chain: a catenary between two hooks, a tag on each link-drop
   const cx0 = -7.6, cx1 = -0.4, cy = 3.3, cz = -9.92, sag = 0.6;
@@ -330,6 +398,7 @@ function yards({ scene, glow, sky, env, rand, low, lamps, n, titles, ms }: Ctx):
     shots: [
       { a: V(7.6, 5.0, 9.4), b: V(5.0, 3.6, 6.4), look: V(0, 2.2, -6) },
       { a: V(-2.9, 2.0, -1.2), b: V(-3.1, 2.0, -1.5), look: 0.35 },
+      { a: V(-1.75, 0.9, -0.3), b: V(-1.6, 0.98, -0.65), look: 0.1 }, // low, the cranes over him
       { a: tagAt.clone().add(V(1.1, 0.15, 3.6)), b: tagAt.clone().add(V(0.7, 0.1, 3.1)), look: tagAt },
       { a: V(-2.1, 2.15, -1.9), b: V(-2.2, 2.12, -2.1), look: 0.12 },
     ],
@@ -388,6 +457,7 @@ function band({ scene, glow, sky, env, rand, n, titles, ms }: Ctx): Place {
     shots: [
       { a: V(6, 7.5, 18), b: V(4, 4.4, 12), look: V(0, 1.2, -2) },
       { a: V(0.7, 1.66, 2.9), b: V(0.45, 1.66, 2.3), look: 0.3 },
+      { a: V(2.3, 0.95, 1.5), b: V(1.95, 1.05, 1.1), look: 0.25 }, // low, the forty behind
       { a: V(1.4, 1.9, 2.6), b: V(1.0, 1.95, 2.0), look: nAt },
       { a: V(0.3, 1.7, 1.3), b: V(0.22, 1.7, 0.95), look: 0.1 },
     ],

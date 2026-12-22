@@ -5,10 +5,12 @@ import { interceptorGeometry, EYE_AT } from './choir';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { SEAT_SCENES } from '../data/storyScenes';
+import { storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
 import { NYLA, animateCharacter, character, restPose, rigOf } from './characters';
 import { speechSpans, talking } from '../data/speech';
-import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './sceneKit';
+import { Cues, PropKit, Screen, V, additive, block, greebles, lampMats, lerpV, smooth, sprite, std } from './sceneKit';
+import { comfort } from './comfort';
 
 /**
  * Four Seats, the Coalition's: "Guns Safe". The minute the war began, from STARBREAK-2's cockpit. Nyla tells her wing
@@ -19,6 +21,8 @@ import { Cues, Screen, V, additive, block, lerpV, smooth, sprite, std } from './
  */
 
 const S = SEAT_SCENES.coalition, SPEECH = speechSpans(S.captions);
+/** the scene's own clock (`beats` in data/storyScenes.ts): the shots, cues and effects below are timed in it */
+const CLOCK = storyClock(S.beats ?? []);
 const T = { note: 10.2, k7: 14.8, volley: 19.6, reply: 22.6, hit: 24.6, eject: 29.4, empty: 34.4 };
 const EYE_SAFE = 0x7cc4ff, EYE_RED = 0xff2a3a, EYE_BLUE = 0x3ff0ff;
 /** the interior is built at human scale and fitted into the canopy */
@@ -37,12 +41,16 @@ export class CoalitionSeat implements CutscenePlayer {
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
   time = 0;
+  /** story time (see CLOCK) */
+  private st = 0;
   private rand = rng(6110);
   private cues = new Cues();
   private hull: THREE.Mesh; private wing: THREE.InstancedMesh; private mates: Wingmate[] = [];
   private cab = new THREE.Group(); private pilot: THREE.Group; private hud: Screen; private side: Screen;
   private k7Eye: THREE.Sprite; private k7Ring: THREE.Mesh; private cabLight: THREE.PointLight; private alarm: THREE.PointLight;
   private noteRing: THREE.Mesh;
+  /** the warning lamps on the consoles: dark until the order comes, then blinking red */
+  private warn: THREE.MeshBasicMaterial;
   private bolts: Bolts; private reply: Bolts; private blasts: Blasts; private sparks: Particles;
   private canopy: THREE.Mesh; private pod = new THREE.Group(); private podFlame: THREE.Sprite;
   private shake = 0; private hudState = '';
@@ -89,6 +97,35 @@ export class CoalitionSeat implements CutscenePlayer {
     this.side = new Screen(0.34, 0.24, '#020a0c', 256); this.side.mesh.position.set(0.4, 0.99, -0.72); this.side.mesh.rotation.set(-0.5, -0.25, 0); cab.add(this.side.mesh);
     this.k7Eye = sprite(glow, EYE_BLUE, 0.14, 0.95); this.k7Eye.position.set(0.64, 1.04, -0.66); cab.add(this.k7Eye);
     this.k7Ring = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.065, 32), additive(EYE_BLUE, 0.9)); this.k7Ring.position.set(0.64, 1.04, -0.69); this.k7Ring.rotation.set(-0.5, -0.25, 0); cab.add(this.k7Ring);
+    // the cockpit's furniture: the tub's sides up to the sill, side consoles with their toggles and lamps, the throttle,
+    // a glare shield over the screens, dials, pedals, the yellow ejection handle and the seat's pads and rails (its own seed: the
+    // scene's stream is untouched)
+    {
+      const dr = rng(6111), kit = new PropKit(), panel = std(0x262c36, 0.6, 0.6), black = std(0x101216, 0.8, 0.3), metal = std(0x5a6474, 0.4, 0.8);
+      const [blue, green, amber, warn] = lampMats(0x5fd0ff, 0x7dffb0, 0xffb040, 0x301014); this.warn = warn;
+      for (const s of [-1, 1]) {
+        kit.box(dark, 0.05, 0.62, 1.9, s * 0.8, 0.52, -0.15);
+        kit.box(panel, 0.26, 0.14, 0.9, s * 0.6, 0.6, -0.2); kit.box(black, 0.27, 0.02, 0.92, s * 0.6, 0.67, -0.2);
+        for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+          const x = s * (0.51 + c * 0.075), z = -0.55 + r * 0.17;
+          kit.box(metal, 0.014, 0.035, 0.014, x, 0.695, z, s * 0.3);
+          kit.box([blue, green, amber, warn][(r + c) % 4], 0.022, 0.006, 0.022, x, 0.683, z + 0.05);
+        }
+      }
+      greebles(kit, [panel, black, metal], dr, 34, 1.4, 0.42, 0, 0.72, -0.7, 0.07, [[-0.75, 0.5, -0.5, 0.95], [0.5, 0.5, 0.75, 0.95], [-0.55, 0.8, 0.75, 1]]); // clear of the dials and screens
+      for (const x of [-0.62, 0.62]) for (const y of [0.82, 0.62]) { kit.cyl(black, 0.05, 0.05, 0.02, 12, x, y, -0.69, Math.PI / 2); kit.cyl(green, 0.04, 0.04, 0.004, 12, x, y, -0.678, Math.PI / 2); }
+      kit.box(black, 1.38, 0.035, 0.28, 0, 1.2, -0.86, 0.12); kit.box(metal, 1.38, 0.02, 0.02, 0, 1.19, -0.72); // glare shield
+      kit.box(metal, 0.08, 0.04, 0.22, -0.52, 0.69, -0.12); kit.run(metal, V(-0.52, 0.7, -0.12), V(-0.5, 0.86, -0.06), 0.03); kit.box(black, 0.06, 0.07, 0.11, -0.5, 0.88, -0.05); // throttle
+      kit.box(black, 0.06, 0.1, 0.07, 0, 0.82, -0.35); kit.box(warn, 0.022, 0.012, 0.022, 0, 0.875, -0.36); // the stick's grip and trigger
+      kit.box(black, 1.5, 0.03, 1.8, 0, 0.21, -0.2); for (const s of [-1, 1]) kit.box(metal, 0.12, 0.04, 0.2, s * 0.16, 0.3, -0.85, -0.5); // floor, pedals
+      const yellow = std(0xe0b020, 0.5, 0.4);
+      kit.add(yellow, new THREE.TorusGeometry(0.07, 0.013, 6, 16), 0, 0.42, -0.27, 0.3);
+      // the seat back's face: padded panels, and the ejection rails up its sides, striped
+      const pad = std(0x4a5262, 0.85, 0.2);
+      for (let r = 0; r < 3; r++) for (const x of [-0.17, 0.17]) kit.box(pad, 0.3, 0.3, 0.05, x, 0.55 + r * 0.32, 0.325);
+      for (const x of [-0.37, 0.37]) for (let i = 0; i < 9; i++) kit.box(i % 2 ? black : yellow, 0.05, 0.14, 0.07, x, 0.18 + i * 0.14, 0.33);
+      cab.add(kit.build());
+    }
     this.cabLight = new THREE.PointLight(0x8fd8ff, 0.8, 4, 1.4); this.cabLight.position.set(0, 1.1, -0.6); cab.add(this.cabLight);
     this.alarm = new THREE.PointLight(0xff2030, 0, 5, 1.2); this.alarm.position.set(0, 1.6, 0.2); cab.add(this.alarm);
     this.canopy = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.25, envMap: env, depthWrite: false }));
@@ -119,12 +156,14 @@ export class CoalitionSeat implements CutscenePlayer {
   }
 
   update(dt: number, viewH: number) {
-    const t = (this.time += dt), rand = this.rand;
+    // faces, mouths and breathing live on the shown clock; everything else on the story clock
+    const shown = (this.time += dt), t = CLOCK(shown), rand = this.rand; dt = t - this.st; this.st = t;
     this.cues.run(t, 'note', T.note, () => this.onNote?.('node'));
     this.cues.run(t, 'k7', T.k7 + 2.4, () => this.onNote?.('k7'));
     this.cues.run(t, 'hit', T.hit, () => { this.onBlast?.(1, true); this.shake = 1; this.blasts.boom(V(-14, 2, -2), 40); });
     this.cues.run(t, 'eject', T.eject + 0.6, () => this.onBlast?.(0.5, false));
     this.setHud(t < T.note ? 'calm' : t < T.volley ? 'order' : t < T.hit ? 'volley' : 'hit');
+    this.warn.color.setHex(t < T.note ? 0x301014 : comfort.calm || Math.sin(shown * 9) > 0 ? 0xff3040 : 0x401014);
 
     // Node 0's note: a ring of light out from the flagship, across the wing
     const nk = (t - T.note) / 2.2;
@@ -159,9 +198,9 @@ export class CoalitionSeat implements CutscenePlayer {
     this.alarm.intensity = t > T.hit ? (Math.sin(t * 12) > 0 ? 2.4 : 0.3) : 0;
     this.cabLight.color.setHex(t > T.note ? 0xffb0c0 : 0x8fd8ff);
     // K-7's eye: steady blue, flaring with each word it says (and bright, alone, at the end); Nyla's face as she talks
-    const speak = talking(SPEECH, 'k7', t), words = 0.55 + 0.45 * Math.abs(Math.sin(t * 11.3) * Math.sin(t * 6.7 + 0.8));
+    const speak = talking(SPEECH, 'k7', shown), words = 0.55 + 0.45 * Math.abs(Math.sin(shown * 11.3) * Math.sin(shown * 6.7 + 0.8));
     this.k7Eye.scale.setScalar(0.14 + 0.06 * Math.max(speak * words, t > T.empty ? 0.8 : 0));
-    animateCharacter(this.pilot, t, { talk: talking(SPEECH, 'nyla', t), hands: 0 });
+    animateCharacter(this.pilot, shown, { talk: talking(SPEECH, 'nyla', shown), hands: 0 });
     // eject: the canopy off, the seat away, the cockpit empty
     const ej = t - T.eject - 0.6;
     this.pilot.visible = ej < 0;

@@ -23,8 +23,11 @@ export const MENTOR_PLACES: Record<FactionId, { place: string; title: string }> 
 export const DEBRIEF_LAST = 9;
 export const debriefId = (f: FactionId, circuit: string) => `debrief-${f}-${circuit}`;
 
-/** how long a line stays up: long enough to read it at an easy pace */
-export const lineSeconds = (text: string) => Math.min(7.2, Math.max(4.2, 1.6 + text.length / 17));
+/**
+ * How long a line stays up: long enough to read it at an easy pace, by the rule every cut-scene keeps (a second plus
+ * one per 13 characters; data/storyScenes.ts), and a fifth of a second over, rounded up to a tenth.
+ */
+export const lineSeconds = (text: string) => Math.max(4.2, Math.ceil((1.2 + text.length / 13) * 10 - 1e-6) / 10);
 
 /** The debrief your people's mentor gives after `circuit` is claimed; undefined when there is none. */
 export function debriefFor(f: FactionId, circuit: string): StoryScene | undefined {
@@ -32,6 +35,6 @@ export function debriefFor(f: FactionId, circuit: string): StoryScene | undefine
   if (!lines || !c) return undefined;
   const captions: Caption[] = [{ t0: 0.8, t1: 4.2, text: `${MENTOR_PLACES[f].title} · AFTER ${c.name.toUpperCase()}`, big: true }];
   let t = 4.6;
-  for (const text of lines) { const d = lineSeconds(text); captions.push({ t0: t, t1: +(t + d).toFixed(2), text }); t = +(t + d + 0.35).toFixed(2); }
-  return { id: debriefId(f, circuit), title: `${MENTOR_PLACES[f].place}, after ${c.name}`, length: +(t + 0.9).toFixed(2), captions };
+  for (const text of lines) { const d = lineSeconds(text); captions.push({ t0: t, t1: +(t + d).toFixed(2), text }); t = +(t + d + 0.45).toFixed(2); }
+  return { id: debriefId(f, circuit), title: `${MENTOR_PLACES[f].place}, after ${c.name}`, length: +(t + 1.2).toFixed(2), captions };
 }

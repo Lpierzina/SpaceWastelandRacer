@@ -689,6 +689,37 @@ Thrask's wait for the tug is now a slow push in, and its slipway shot ends facin
 edge. Cinder's flare shot rises over the plate's shade, and its heat wave is soft light rather than a slab. The
 Choir's TWELVE YEARS LATER plate is larger and no longer sits in the camera's path.
 
+**Later, in 1.21.0:** the rest of the story moved at the old pace too. Lines in the Four Seats were up for 2.9 to
+4.6 s against 3.5 to 8.6 s needed, Field Support's for 4.4 s against up to 9.3 s, and every debrief ran 35.7 s with
+its longest line 3.6 s short. The Seats and Field Support now run on story clocks of their own (`beats` on each
+`StoryScene` in `data/storyScenes.ts`), as the circuit scenes do. Faces, mouths and breathing stay on the shown
+clock, since speech is timed to the captions, and everything else runs in story time. Coalition now runs 47 s,
+Thrask 64 s, Choir 48 s, Belt 64 s and Field Support 48 s. Field Support is sized to the longest way any people
+tells it. Debrief lines are timed by the same reading rule (`lineSeconds` in `data/mentorScenes.ts`), so a debrief
+now runs 45 to 50 s. The debriefs also have a fifth shot, so the mentor's two lines are no longer one 20-second shot:
+the second line is seen from another side of the room, with the mentor still talking to you. `test/storyScenes.test.ts`
+and `test/mentorScenes.test.ts` check the reading rule for every telling, and that the clocks only slow a scene and
+end with it.
+
+The sets got the detail they lacked, built with `PropKit` and two new helpers in `render/sceneKit.ts`: `greebles`
+(panels, vents and boxes over a face) and `seams` (plate seams). Each set uses its own random seed, so nothing else in a
+scene changes. What was added:
+
+- **STARBREAK-2's cockpit:** side consoles with toggles and lamps, a throttle, a glare shield, dials and a worked
+  dash face, pedals, the ejection handle, and pads and striped rails on the seat. The warning lamps blink red once
+  the order comes.
+- **The *Unbroken Oath*'s bridge:** iron ribs, a brass band, pipes and ceiling beams, the clans' banners, a hatch
+  aft, and wall consoles and lockers.
+- **Vex's cab:** switch banks, gauges, an overhead panel, pipes, a fire bottle, clipped manifests and a charm.
+- **The work site on the Dauntless:** it is now plated in the Dauntless's own grey, so it reads as her hull and not
+  a brown slab on it. It has plate seams, patches and a scorch, ribs bared across the cut, the cut's edge still
+  orange, torn cables, conduits, debris, a tool bag, a sled and a tether. The falling plate has ribs underneath.
+- **Node 0-B's bay:** hull seams and plating, hazard stripes round the opening, the cradle's arms and clamps, cables,
+  pipes, corner lamps, and the service panel the suit stands at.
+- **The debrief walls:** Vex's noticeboard has old notices under the logs, with posters, a clock, a fuse box and
+  pipes round it. Nyla's locker stands in a row, open on her helmet, flight suit and boots, with a bench in front.
+  The Marr yard wall has seams, rivets, patches, rust runs, a pipe, and the family's own older chain of tags.
+
 What makes the shots:
 
 - **Depth** (`render/nebulaBanks.ts`): big soft banks of gas (additive, in the nebula's magentas and violets) and dark
