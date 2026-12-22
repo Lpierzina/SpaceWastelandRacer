@@ -59,12 +59,12 @@ export const PLATE_BANDS = 4;
  * line, so the bands can follow one another in any order. Staggered panels in slightly different greys (the
  * material's colour tints them), dark seams with rivets, scorch, rows of window lights along the decks, a lit trim
  * near both long edges and, if asked, torn patches with ember edges. The emissive map gives the panels a faint light
- * of their own; the bump map raises the panels and sinks the seams, so they catch the light.
+ * of their own; the bump map raises the panels and sinks the seams, so they catch the light. `hi`: twice the resolution.
  */
-export function plateTextures(st: PlateStyle): { map: THREE.Texture; emissive: THREE.Texture; bump: THREE.Texture } {
+export function plateTextures(st: PlateStyle, hi = false): { map: THREE.Texture; emissive: THREE.Texture; bump: THREE.Texture } {
   let s = st.seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const W = 512, H = 128 * PLATE_BANDS;
-  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')!] as const; };
+  const W = 512, H = 128 * PLATE_BANDS, k = hi ? 2 : 1;
+  const mk = () => { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, 0, 0); return [c, x] as const; };
   const [a, ax] = mk(), [e, ex] = mk(), [b, bx] = mk();
   ax.fillStyle = '#9a9a9a'; ax.fillRect(0, 0, W, H); ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H); bx.fillStyle = '#808080'; bx.fillRect(0, 0, W, H);
   const wrapped = (f: (dy: number) => void) => { for (const dy of [-H, 0, H]) f(dy); };
@@ -170,6 +170,181 @@ export function plateBands(m: THREE.MeshStandardMaterial): THREE.MeshStandardMat
   };
   m.customProgramCacheKey = () => 'plateBands';
   return m;
+}
+
+/** How a ship's or station's inside walls look (see hallTextures). */
+export interface HallStyle {
+  seed: number;
+  /** the light strips down both edges of each wall */
+  trim: string;
+  /** the ceiling lamps, one per segment */
+  lamp: string;
+  /** a faint light of the panels' own, so they show in the dark: the brightest panel's colour */
+  glow: string;
+  /** small status lights along the strips and beside the hatches */
+  status: string[];
+  /** scorch marks per tile */
+  scorch: number;
+  /** torn, burnt-through patches per tile, with ember edges (a wreck), and their colour */
+  tears?: number; ember?: string;
+  /** the colour of the deck marking painted by each frame */
+  stencil?: string;
+  /** share of the lamps that still work (a wreck: some are dead) */
+  lampsOn?: number;
+}
+
+/**
+ * The inside walls of a ship, a hangar or a station hall, for a slab whose width (u) runs across it and whose length runs
+ * along v (as plateTextures, and banded the same way: one tile is PLATE_BANDS wall segments long and each segment shows
+ * one band, see plateBands). Each band is one bay between two bulkhead frames: a heavy frame across the wall at every
+ * segment line with gusset knees at both edges; inset wall panels in slightly different tones with bevelled edges;
+ * conduit runs along the length with their clamps; vent grilles; a hatch in a hazard-striped frame with a status light;
+ * a painted deck marking by the frame; a ceiling lamp; lit strips down both edges; and, for a wreck, scorch, dead lamps
+ * and torn patches. `hi`: draw at twice the resolution (High and Ultra), for walls the camera passes a few metres from.
+ */
+export function hallTextures(st: HallStyle, hi = false): { map: THREE.Texture; emissive: THREE.Texture; bump: THREE.Texture } {
+  let s = st.seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const W = 512, B = 128, H = B * PLATE_BANDS, k = hi ? 2 : 1;
+  const mk = () => { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, 0, 0); return [c, x] as const; };
+  const [a, ax] = mk(), [e, ex] = mk(), [b, bx] = mk();
+  ax.fillStyle = '#8a8a8e'; ax.fillRect(0, 0, W, H); ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H); bx.fillStyle = '#808080'; bx.fillRect(0, 0, W, H);
+  // bays across the wall: two gutters at the edges (the light strips run there), six bays of panels between
+  const edges = [0, 0.07, 0.2, 0.355, 0.5, 0.645, 0.8, 0.93, 1].map(u => Math.round(u * W));
+  for (let i = 1; i < edges.length - 2; i++) {
+    const x0 = edges[i] + 2, x1 = edges[i + 1] - 2, n = 2 * PLATE_BANDS, len = H / n;
+    for (let j = 0; j < n; j++) {
+      const y0 = j * len + 7, y1 = (j + 1) * len - 7; if (y1 - y0 < 8) continue;
+      const g = 112 + Math.round(r() * 80), bump = 168 + Math.round(r() * 30);
+      ax.fillStyle = `rgb(${g},${g},${g + 3})`; ax.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ax.fillStyle = 'rgba(255,255,255,0.22)'; ax.fillRect(x0, y0, x1 - x0, 1.5); ax.fillRect(x0, y0, 1.5, y1 - y0); // bevel catching the light
+      ax.fillStyle = 'rgba(0,0,0,0.45)'; ax.fillRect(x0, y1 - 1.5, x1 - x0, 1.5); ax.fillRect(x1 - 1.5, y0, 1.5, y1 - y0);
+      ex.globalAlpha = (g - 100) / 140; ex.fillStyle = st.glow; ex.fillRect(x0, y0, x1 - x0, y1 - y0); ex.globalAlpha = 1;
+      bx.fillStyle = `rgb(${bump},${bump},${bump})`; bx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      // corner fasteners
+      for (const [fx, fy] of [[x0 + 3, y0 + 3], [x1 - 5, y0 + 3], [x0 + 3, y1 - 5], [x1 - 5, y1 - 5]]) { ax.fillStyle = 'rgba(220,220,225,0.6)'; ax.fillRect(fx, fy, 2, 2); bx.fillStyle = '#fff'; bx.fillRect(fx, fy, 2, 2); }
+    }
+  }
+  // the gutters: dark channels with the light strips, and status lights now and then
+  for (const [x0, x1, u] of [[0, edges[1], 0.035], [edges[7], W, 0.965]] as const) {
+    ax.fillStyle = '#26262c'; ax.fillRect(x0, 0, x1 - x0, H); bx.fillStyle = '#404040'; bx.fillRect(x0, 0, x1 - x0, H);
+    const x = Math.round(u * W) - 2;
+    ax.fillStyle = st.trim; ax.fillRect(x, 0, 4, H); ex.fillStyle = st.trim; ex.fillRect(x, 0, 4, H);
+    for (let y = 20; y < H; y += 32) if (r() < 0.5) { const c = st.status[Math.floor(r() * st.status.length)]; const sx = x + (u < 0.5 ? 10 : -10); ex.fillStyle = c; ex.fillRect(sx, y, 3, 3); ax.fillStyle = c; ax.fillRect(sx, y, 3, 3); }
+  }
+  // conduits along the length: a pair on one side, one on the other, each a rounded pipe with clamps
+  for (const u of [0.103, 0.127, 0.885]) {
+    const x = Math.round(u * W), wpx = 7;
+    const ga = ax.createLinearGradient(x, 0, x + wpx, 0); ga.addColorStop(0, '#2a2a30'); ga.addColorStop(0.45, '#b8b8bc'); ga.addColorStop(1, '#202024');
+    ax.fillStyle = ga; ax.fillRect(x, 0, wpx, H);
+    const gb = bx.createLinearGradient(x, 0, x + wpx, 0); gb.addColorStop(0, '#606060'); gb.addColorStop(0.5, '#ffffff'); gb.addColorStop(1, '#606060');
+    bx.fillStyle = gb; bx.fillRect(x, 0, wpx, H); ex.fillStyle = '#000'; ex.fillRect(x, 0, wpx, H);
+    for (let y = 10; y < H; y += 32) { ax.fillStyle = '#18181c'; ax.fillRect(x - 2, y, wpx + 4, 3); bx.fillStyle = '#f0f0f0'; bx.fillRect(x - 2, y, wpx + 4, 3); }
+  }
+  // per bay (band): a vent grille or two, a hatch in a hazard frame with its status light, a lamp, the deck code
+  for (let k2 = 0; k2 < PLATE_BANDS; k2++) {
+    const y0 = k2 * B;
+    for (let v = 0; v < 1 + Math.round(r()); v++) {
+      const gx = edges[2 + Math.floor(r() * 4)] + 8 + r() * 30, gy = y0 + 18 + r() * 80;
+      ax.fillStyle = '#141418'; ax.fillRect(gx, gy, 34, 18); bx.fillStyle = '#202020'; bx.fillRect(gx, gy, 34, 18); ex.fillStyle = '#000'; ex.fillRect(gx, gy, 34, 18);
+      for (let sl = 0; sl < 6; sl++) { ax.fillStyle = '#5a5a60'; ax.fillRect(gx + 2, gy + 2 + sl * 2.7, 30, 1.2); bx.fillStyle = '#a0a0a0'; bx.fillRect(gx + 2, gy + 2 + sl * 2.7, 30, 1.2); }
+    }
+    // the hatch
+    const bay = 2 + Math.floor(r() * 4), hx = edges[bay] + (edges[bay + 1] - edges[bay] - 40) / 2, hy = y0 + 30 + r() * 30;
+    const hz = ax.createPattern((() => { const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d')!; x.fillStyle = '#1a1712'; x.fillRect(0, 0, 12, 12); x.fillStyle = '#d8a020'; x.beginPath(); x.moveTo(0, 0); x.lineTo(6, 0); x.lineTo(0, 6); x.fill(); x.beginPath(); x.moveTo(12, 0); x.lineTo(12, 6); x.lineTo(6, 12); x.lineTo(0, 12); x.fill(); return c; })(), 'repeat')!;
+    ax.fillStyle = hz; ax.fillRect(hx, hy, 40, 52);
+    ax.fillStyle = '#3a3a40'; ax.fillRect(hx + 4, hy + 4, 32, 44); ax.fillStyle = 'rgba(255,255,255,0.2)'; ax.fillRect(hx + 4, hy + 4, 32, 1.5);
+    ax.fillStyle = '#202024'; ax.fillRect(hx + 18, hy + 6, 4, 40); // the split between the doors
+    bx.fillStyle = '#e8e8e8'; bx.fillRect(hx, hy, 40, 52); bx.fillStyle = '#909090'; bx.fillRect(hx + 4, hy + 4, 32, 44); bx.fillStyle = '#303030'; bx.fillRect(hx + 18, hy + 6, 4, 40);
+    ex.fillStyle = '#000'; ex.fillRect(hx, hy, 40, 52);
+    const sc = st.status[Math.floor(r() * st.status.length)]; ex.fillStyle = sc; ex.fillRect(hx + 44, hy + 6, 4, 4); ax.fillStyle = sc; ax.fillRect(hx + 44, hy + 6, 4, 4);
+    // the ceiling lamp: a lit panel across the middle bays, with a soft spill
+    if (r() < (st.lampsOn ?? 1)) {
+      const lx = edges[3] + 6, lw = edges[5] - edges[3] - 12, ly = y0 + 96;
+      const spill = ex.createRadialGradient(lx + lw / 2, ly + 4, 0, lx + lw / 2, ly + 4, lw * 0.7); spill.addColorStop(0, st.lamp + '55'); spill.addColorStop(1, st.lamp + '00');
+      ex.fillStyle = spill; ex.fillRect(lx - lw * 0.2, ly - lw * 0.5, lw * 1.4, lw);
+      ex.fillStyle = st.lamp; ex.fillRect(lx, ly, lw, 8); ax.fillStyle = st.lamp; ax.fillRect(lx, ly, lw, 8);
+    } else { ax.fillStyle = '#2a2a2e'; ax.fillRect(edges[3] + 6, y0 + 96, edges[5] - edges[3] - 12, 8); }
+    if (st.stencil) {
+      // a painted deck marking by the frame: a block and a run of bars (no letters: the far wall shows this mirrored)
+      ax.fillStyle = st.stencil; ax.globalAlpha = 0.5;
+      const mx = edges[1] + 30, my = y0 + 14, bars = 2 + Math.floor(r() * 4);
+      ax.fillRect(mx, my, 16, 16);
+      for (let q = 0; q < bars; q++) ax.fillRect(mx + 22 + q * 7, my + 3, 4, 10);
+      ax.globalAlpha = 1;
+    }
+  }
+  // scorch, and torn patches with ember rims (wrecks)
+  for (let i = 0; i < st.scorch; i++) {
+    const x = r() * W, y = r() * H, rad = 12 + r() * 40;
+    for (const dy of [-H, 0, H]) for (const [cx, c] of [[ax, 'rgba(8,6,10,0.78)'], [ex, 'rgba(0,0,0,0.8)']] as const) {
+      const g = cx.createRadialGradient(x, y + dy, 0, x, y + dy, rad); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)');
+      cx.fillStyle = g; cx.fillRect(x - rad, y + dy - rad, rad * 2, rad * 2);
+    }
+  }
+  // torn patches: a jagged hole with soot round it and only a few edges still glowing, so it reads as damage, not a decal
+  for (let i = 0; i < (st.tears ?? 0); i++) {
+    const cx = (0.25 + r() * 0.5) * W, cy = 24 + r() * (H - 48), rx = 7 + r() * 9, ry = 5 + r() * 6, pts: [number, number][] = [];
+    for (let q = 0; q < 13; q++) { const t = (q / 13) * Math.PI * 2, j = 0.5 + r() * 0.65; pts.push([Math.cos(t) * rx * j, Math.sin(t) * ry * j]); }
+    for (const [cx2, c] of [[ax, 'rgba(6,4,8,0.85)'], [ex, 'rgba(0,0,0,0.9)']] as const) {
+      const g = cx2.createRadialGradient(cx, cy, 0, cx, cy, rx * 2.4); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)');
+      cx2.fillStyle = g; cx2.fillRect(cx - rx * 2.4, cy - rx * 2.4, rx * 4.8, rx * 4.8);
+    }
+    const pa = new Path2D(); pts.forEach(([px, py], q) => q ? pa.lineTo(cx + px, cy + py) : pa.moveTo(cx + px, cy + py)); pa.closePath();
+    ax.fillStyle = '#060508'; ax.fill(pa); bx.fillStyle = '#000'; bx.fill(pa); ex.fillStyle = '#000'; ex.fill(pa);
+    ex.strokeStyle = st.ember ?? '#c85a20'; ex.lineWidth = 0.9; ex.globalAlpha = 0.7;
+    for (let q = 0; q < pts.length; q++) if (r() < 0.45) { const [x0, y0] = pts[q], [x1, y1] = pts[(q + 1) % pts.length]; ex.beginPath(); ex.moveTo(cx + x0, cy + y0); ex.lineTo(cx + x1, cy + y1); ex.stroke(); }
+    ex.globalAlpha = 1;
+  }
+  // bulkhead frames across the full width at every segment line, standing proud, with gusset knees at both edges
+  for (let k2 = 0; k2 <= PLATE_BANDS; k2++) {
+    const y = k2 * B;
+    ax.fillStyle = '#1c1c22'; ax.fillRect(0, y - 6, W, 12); ax.fillStyle = 'rgba(215,215,225,0.55)'; ax.fillRect(0, y - 6, W, 1.5); ax.fillRect(0, y + 4.5, W, 1);
+    bx.fillStyle = '#f4f4f4'; bx.fillRect(0, y - 5, W, 10); ex.fillStyle = '#000'; ex.fillRect(0, y - 6, W, 12);
+    for (const [x, dir] of [[edges[1], 1], [edges[7], -1]] as const) for (const sy of [-1, 1]) {
+      const pa = new Path2D(); pa.moveTo(x, y); pa.lineTo(x + dir * 26, y); pa.lineTo(x, y + sy * 26); pa.closePath();
+      ax.fillStyle = '#2c2c32'; ax.fill(pa); bx.fillStyle = '#d8d8d8'; bx.fill(pa); ex.fillStyle = '#000'; ex.fill(pa);
+    }
+  }
+  const map = new THREE.CanvasTexture(a), em = new THREE.CanvasTexture(e), bump = new THREE.CanvasTexture(b);
+  for (const t of [map, em]) t.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, em, bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(1, 1 / PLATE_BANDS); }
+  return { map, emissive: em, bump };
+}
+
+/** what a plated or hall wall's material needs besides its look: its colour, how bright its own light is, the scene's
+ * reflections, `plain` (Low: no bump map) and `hi` (High and Ultra: textures at twice the resolution) */
+export interface WallLook {
+  color: THREE.ColorRepresentation; glow: number; env: THREE.Texture | null; plain?: boolean; hi?: boolean; bumpScale?: number; roughness?: number; metalness?: number;
+  /** how many times the tile repeats across the wall (a wall much wider than 90 m keeps its plates the usual size) */
+  across?: number;
+}
+
+function wallMaterial(t: { map: THREE.Texture; emissive: THREE.Texture; bump: THREE.Texture }, o: WallLook) {
+  if (o.plain) t.bump.dispose();
+  for (const x of [t.map, t.emissive, t.bump]) x.repeat.x = o.across ?? 1;
+  const m = plateBands(new THREE.MeshStandardMaterial({ color: o.color, map: t.map, emissiveMap: t.emissive, emissive: 0xffffff, emissiveIntensity: o.glow,
+    bumpMap: o.plain ? null : t.bump, bumpScale: o.bumpScale ?? 1.3, roughness: o.roughness ?? 0.58, metalness: o.metalness ?? 0.55, envMap: o.env, envMapIntensity: 0.45 }));
+  m.userData.noDetail = true; // (its own panels: no procedural plating on top)
+  return m;
+}
+/** A banded material of hull plating (plateTextures) for instanced wall slabs: u across the wall, v along it. */
+export function plateMaterial(st: PlateStyle, o: WallLook) { return wallMaterial(plateTextures(st, o.hi), o); }
+/** A banded material of inside walls (hallTextures) for instanced wall slabs: u across the wall, v along it. */
+export function hallMaterial(st: HallStyle, o: WallLook) { return wallMaterial(hallTextures(st, o.hi), o); }
+
+/**
+ * The same plated or hall wall (plateMaterial, hallMaterial, plateBands) for a slab of another width: its maps cloned
+ * (they share the images, so nothing is uploaded twice) and repeated `across` times over the slab's width, so a wall
+ * three times as wide keeps its plates the usual size. `color`: a new tint.
+ */
+export function wallVariant(m: THREE.MeshStandardMaterial, across: number, color?: THREE.ColorRepresentation) {
+  const v = m.clone();
+  for (const k of ['map', 'emissiveMap', 'bumpMap'] as const) {
+    const t = m[k]; if (!t) continue;
+    const c = t.clone(); c.repeat.x = t.repeat.x * across; v[k] = c;
+  }
+  if (color !== undefined) v.color.set(color);
+  return plateBands(v);
 }
 
 export function checkerTexture(): THREE.Texture {

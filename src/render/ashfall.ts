@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { panelSizes, rockDetail } from './surfaceDetail';
 import { fitOutside } from './clearance';
 import { Track, type Belt, type Crusher, type Section } from '../game/track';
-import { frameQuat } from './titans';
-import { bannerTexture, hazardTexture, windowTexture } from './textures';
+import { frameQuat, type WallDetail } from './titans';
+import { bannerTexture, hallMaterial, hazardTexture, plateMaterial, windowTexture } from './textures';
 import { comfort, blink, signal } from './comfort';
 
 /*
@@ -13,6 +14,7 @@ import { comfort, blink, signal } from './comfort';
 
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
 const Z = new THREE.Vector3(0, 0, 1);
+const _q3 = new THREE.Quaternion(), _qz90 = new THREE.Quaternion().setFromAxisAngle(Z, Math.PI / 2);
 
 /** Per-frame animation of a set piece: `time` is race time (so hazards line up with the simulation). */
 export type Animator = (time: number, dt: number) => void;
@@ -32,17 +34,25 @@ const points = (pos: number[], color: number, size: number, glow: THREE.Texture,
 };
 
 /** Steel, rust and hazard paint for the mining machinery. */
-export interface BeltMaterials { steel: THREE.MeshStandardMaterial; rust: THREE.MeshStandardMaterial; hazard: THREE.MeshStandardMaterial; hull: THREE.MeshStandardMaterial; ore: THREE.MeshStandardMaterial }
-export function beltMaterials(env: THREE.Texture | null): BeltMaterials {
+export interface BeltMaterials {
+  steel: THREE.MeshStandardMaterial; rust: THREE.MeshStandardMaterial; hazard: THREE.MeshStandardMaterial; hull: THREE.MeshStandardMaterial; ore: THREE.MeshStandardMaterial;
+  /** the preset's say in the gallery walls' textures (render/titans.ts WallDetail) */
+  look: WallDetail; env: THREE.Texture | null;
+}
+export function beltMaterials(env: THREE.Texture | null, look: WallDetail = { plain: false, hi: false }): BeltMaterials {
   const haz = hazardTexture(); haz.repeat.set(4, 1);
   const { map, emissive } = windowTexture(93, '#2c241e', true); map.repeat.set(8, 2); emissive.repeat.set(8, 2);
-  return {
+  const out = {
     steel: new THREE.MeshStandardMaterial({ color: 0x5a5650, roughness: 0.5, metalness: 0.75, envMap: env, envMapIntensity: 0.6 }),
     rust: new THREE.MeshStandardMaterial({ color: 0x6a4630, roughness: 0.8, metalness: 0.45, flatShading: true, envMap: env, envMapIntensity: 0.35 }),
     hazard: new THREE.MeshStandardMaterial({ map: haz, emissiveMap: haz, emissive: 0x2a1a00, roughness: 0.6, metalness: 0.4 }),
     hull: new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.65, metalness: 0.5, envMap: env, envMapIntensity: 0.4 }),
     ore: new THREE.MeshStandardMaterial({ color: 0x7a5636, roughness: 0.9, metalness: 0.2, flatShading: true }),
+    look, env,
   };
+  // plates sized for the machinery you fly past, not for the whole ring
+  panelSizes([[out.steel, 2.2], [out.rust, 3], [out.hull, 5]]);
+  return out;
 }
 
 /** A conveyor belt surface: dark rubber with cleats, heaped with ore lumps. Repeats along v. */
@@ -56,19 +66,6 @@ export function beltTexture(): THREE.CanvasTexture {
     x.beginPath(); x.arc(6 + r() * 52, r() * 128, 2 + r() * 5, 0, 7); x.fill();
   }
   x.fillStyle = '#ffb040'; x.fillRect(0, 0, 3, 128); x.fillRect(61, 0, 3, 128); // glowing edge strips
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
-
-/** Riveted steel wall panels with rust streaks (the conveyor gallery's walls). */
-function panelTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d')!;
-  x.fillStyle = '#4a4036'; x.fillRect(0, 0, 128, 128);
-  let seed = 11; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-    x.fillStyle = `rgb(${66 + r() * 22},${56 + r() * 16},${46 + r() * 12})`; x.fillRect(i * 32 + 2, j * 64 + 2, 28, 60);
-    x.fillStyle = 'rgba(120,70,30,.35)'; x.fillRect(i * 32 + 4 + r() * 20, j * 64 + 6, 3 + r() * 4, 20 + r() * 36);
-    x.fillStyle = '#2a241e'; for (const [u, v] of [[4, 4], [26, 4], [4, 58], [26, 58]]) x.fillRect(i * 32 + u, j * 64 + v, 2, 2);
-  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
@@ -94,19 +91,23 @@ function ribbon(track: Track, s0: number, s1: number, step: number, edge: (s: nu
  */
 export function oreLine(track: Track, sec: Section, belts: (Belt & { s: number })[], mats: BeltMaterials, glow: THREE.Texture, rand: () => number): SetPiece {
   const g = new THREE.Group(), R = track.def.radius, step = 22, n = Math.ceil((sec.s1 - sec.s0) / step), W = R * 2 + 16;
-  // gallery walls and the heavy structure around them
-  const panels = panelTexture(); panels.repeat.set(4, 1);
-  const wallMat = new THREE.MeshStandardMaterial({ map: panels, roughness: 0.75, metalness: 0.5, color: 0xb8a898 });
+  // gallery walls (render/textures.ts hallTextures): a working mine's tunnel - rust-brown panels, sodium lamps, amber
+  // hazard hatches, soot - and the heavy rusted structure around them. Every wall is the same slab turned about the
+  // track (the side walls a quarter turn), so all four show the same face.
+  const wallMat = hallMaterial({ seed: 93, trim: '#ffa040', lamp: '#ffc070', glow: '#140c06', status: ['#ffb040', '#ff5a2a', '#60ff90'], scorch: 26, stencil: '#ffc040', lampsOn: 0.85 },
+    { color: 0xc0a890, glow: 1.2, env: mats.env, plain: mats.look.plain, hi: mats.look.hi, bumpScale: 1.5, roughness: 0.7, metalness: 0.45 });
   const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMat, n * 4);
-  const outer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.rust, (n + 4) * 4);
+  const outerMat = plateMaterial({ seed: 97, windows: 0.04, winColors: ['#ffb060'], trim: '#ffa040', scorch: 40, glow: '#120a04', tears: 2, ember: '#ff7a2a' },
+    { color: 0x9a7a62, glow: 1.0, env: mats.env, plain: mats.look.plain, across: 2, roughness: 0.75, metalness: 0.45 });
+  const outer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), outerMat, (n + 4) * 4);
   let k = 0, o = 0;
   for (let i = -2; i < n + 2; i++) {
-    const s = sec.s0 + i * step; frameQuat(track, s, _q);
-    if (i >= 0 && i < n) for (const [x, y, sx, sy] of [[0, R + 8, W, 4], [0, -R - 8, W, 4], [R + 8, 0, 4, W], [-R - 8, 0, 4, W]]) {
-      track.toWorld(s, x, y, _p); wall.setMatrixAt(k++, _m.compose(_p, _q, _s.set(sx, sy, step + 1)));
+    const s = sec.s0 + i * step; frameQuat(track, s, _q); _q3.copy(_q).multiply(_qz90);
+    if (i >= 0 && i < n) for (const [x, y, side] of [[0, R + 8, 0], [0, -R - 8, 0], [R + 8, 0, 1], [-R - 8, 0, 1]]) {
+      track.toWorld(s, x, y, _p); wall.setMatrixAt(k++, _m.compose(_p, side ? _q3 : _q, _s.set(W, 4, step + 1)));
     }
-    if (rand() < 0.85) for (const [x, y, sx, sy] of [[0, R + 40, W + 120, 56], [0, -R - 34, W + 90, 44], [R + 52, 0, 80, W + 40], [-R - 52, 0, 80, W + 40]]) {
-      track.toWorld(s, x, y, _p); outer.setMatrixAt(o++, _m.compose(_p, _q, _s.set(sx * (0.8 + rand() * 0.3), sy * (0.8 + rand() * 0.4), step + 1)));
+    if (rand() < 0.85) for (const [x, y, w, h, side] of [[0, R + 40, W + 120, 56, 0], [0, -R - 34, W + 90, 44, 0], [R + 52, 0, W + 40, 80, 1], [-R - 52, 0, W + 40, 80, 1]]) {
+      track.toWorld(s, x, y, _p); outer.setMatrixAt(o++, _m.compose(_p, side ? _q3 : _q, _s.set(w * (0.8 + rand() * 0.3), h * (0.8 + rand() * 0.4), step + 1)));
     }
   }
   wall.count = k; outer.count = o; g.add(wall, outer);
@@ -335,9 +336,11 @@ export function lumpyRock(): THREE.BufferGeometry {
 export const rockMaterial = (env: THREE.Texture | null) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.05, flatShading: true, envMap: env, envMapIntensity: 0.25 });
 
 /** Big rocks of the belt around the course: lumpy, ash-dusted, some with a mining rig's lights on them. */
-export function beltRocks(track: Track, count: number, glow: THREE.Texture, rand: () => number, env: THREE.Texture | null): THREE.Group {
+export function beltRocks(track: Track, count: number, glow: THREE.Texture, rand: () => number, env: THREE.Texture | null, detailed = false): THREE.Group {
   const g = new THREE.Group(), R = track.def.radius;
-  const mesh = new THREE.InstancedMesh(lumpyRock(), rockMaterial(env), count);
+  // detailed (not Low): cratered, mottled, layered stone (render/surfaceDetail.ts rockDetail), craters a few metres to tens
+  const mat = rockMaterial(env); if (detailed) rockDetail(mat, 16, 1, 1.1);
+  const mesh = new THREE.InstancedMesh(lumpyRock(), mat, count);
   const col = new THREE.Color(), rock = ROCK_COLORS;
   const rigs: number[] = [];
   for (let i = 0; i < count; i++) {

@@ -3,7 +3,7 @@ import { Track, type Obstacle, type Beam } from '../game/track';
 import { Race, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
-import { bannerTexture, checkerTexture, flagTexture, windowTexture } from './textures';
+import { bannerTexture, checkerTexture, flagTexture, hallMaterial, windowTexture, type HallStyle } from './textures';
 import { THEMES, type ThemePalette } from './themes';
 import { distantTitan, gunDeck, hangar, splitTitan, wreckMaterials } from './titans';
 import { disposeTree } from './dispose';
@@ -19,11 +19,14 @@ import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, mol
 import { assemblyCanyon, constructionTunnel, engineRow, gantryGauntlet, halcyonMaterials, halcyonYards, launchCorridor, weldingStorm, type HalcyonMaterials } from './halcyon';
 import { battleLine, firstShotStraight, heartOrbit, pulseCorridor, veilBattlefield, veilMaterials, veilState, wreckLine, type VeilMaterials, type VeilState } from './veilHeart';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry, rockGeometry } from './fragments';
+import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry, lumpyRockGeometry, rockGeometry } from './fragments';
+import { detailObject, rockDetail } from './surfaceDetail';
 import { comfort, flicker } from './comfort';
 
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
+/** a quarter turn about the track (Z): a slab's X across becomes Y across */
+const _qz90 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 /** the loose debris round the track is split into this many stretches of the lap, each culled on its own */
 export const DEBRIS_CHUNKS = 12;
 
@@ -80,6 +83,8 @@ export class World {
   /** the race and the player this frame, for set pieces that react to them (the Choir's guns watch you) */
   private view: { race: Race | null; player: Ship | null } = { race: null, player: null };
   private low = false;
+  /** High and Ultra: walls the camera passes close to are drawn at twice the texture resolution */
+  private hi = false;
   /** a crusher's jaws just slammed shut (for sound and camera shake) */
   onSlam: ((c: Crusher, distance: number) => void) | null = null;
   private slamFrom = { s: 0 };
@@ -93,8 +98,11 @@ export class World {
 
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
     this.pal = THEMES[track.def.theme]; this.env = env;
-    const plain = quality === 'low'; // the fork walls' plating goes without its bump map on Low
-    if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
+    // The textured walls (fork walls, tunnels, set pieces): High and Ultra draw them at twice the texture resolution and
+    // with a bump map; Low and Medium (the default) go without the bump map, which costs them most of the walls' time.
+    this.low = quality === 'low'; this.hi = quality === 'high' || quality === 'ultra';
+    const plain = !this.hi;
+    if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env, { plain, hi: this.hi });
     if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
     if (track.def.theme === 'thrask') this.thr = thraskMaterials(env, 'thrask', plain);
     if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env, 'cinder', plain); }
@@ -105,7 +113,6 @@ export class World {
       this.vei = veilMaterials(env); this.thr = thraskMaterials(env, 'veil', plain);
       (this.thr.dark as THREE.MeshStandardMaterial).color.setHex(0x2c2a38);
     }
-    this.low = quality === 'low';
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
     this.buildBendBoards();
@@ -248,8 +255,15 @@ export class World {
 
   private buildObstacles(env: THREE.Texture | null, rand: () => number) {
     const tr = this.track;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.45, vertexColors: true });
-    this.readableDebris(mat); this.outlineMat = this.makeOutlineMaterial();
+    // Rock wears rock (craters, strata, mottling), hull pieces wear plating, both laid out in each piece's own frame so
+    // the surface turns with a tumbling piece; Low keeps the plain faces and the old twelve-sided rock.
+    const mk = () => new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.3, flatShading: true, envMap: env, envMapIntensity: 0.45, vertexColors: true });
+    const rockMat = mk(), hullMat = mk();
+    if (!this.low) { rockMat.metalness = 0.06; rockMat.roughness = 0.9; rockMat.envMapIntensity = 0.25; } // stone: no metal sheen at the edges
+    // (a broken rock has many faces near edge-on at its outline: a sharper rim keeps the glow on the outline itself)
+    if (this.low) this.readableDebris(rockMat); else this.readableDebris(rockMat, 7, 0.32);
+    this.readableDebris(hullMat); this.outlineMat = this.makeOutlineMaterial();
+    if (!this.low) { rockDetail(rockMat, 2.6); detailObject(hullMat, 1.1); }
     // On the battlefields loose chunks are pieces of hull (a length of armoured section, a bent stack of plates) and
     // plates are torn plating with its ribs; the mining rings and yards keep their rock. Which look a piece wears comes
     // from a hash of its id, so the stream below draws exactly as it always has. The hitbox is the obstacle's sphere,
@@ -261,7 +275,7 @@ export class World {
       if (o.kind === 'plate') return share > 0 ? 'plate' : 'box';
       return o.kind;
     };
-    const geoFor = (l: Look): THREE.BufferGeometry => l === 'rock' ? rockGeometry() : l === 'section' || l === 'slab' ? fragmentGeometry(l, STRIPES.plain, 5, 'field')
+    const geoFor = (l: Look): THREE.BufferGeometry => l === 'rock' ? (this.low ? rockGeometry() : lumpyRockGeometry(1)) : l === 'section' || l === 'slab' ? fragmentGeometry(l, STRIPES.plain, 5, 'field')
       : l === 'plate' ? fitBox(fragmentGeometry('plate', STRIPES.plain, 1, 'field'), 1, 1, 1) : l === 'box' ? colored(new THREE.BoxGeometry(1, 1, 1))
       : l === 'girder' ? girderGeometry() : colored(oreBucketGeometry());
     const byLook = new Map<Look, Obstacle[]>();
@@ -270,7 +284,7 @@ export class World {
     for (const [l, list] of byLook) {
       const geo = geoFor(l), danger = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1); danger.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aDanger', danger);
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      const mesh = new THREE.InstancedMesh(geo, l === 'rock' ? rockMat : hullMat, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       meshes.set(l, { mesh, danger, n: 0 });
     }
@@ -330,7 +344,7 @@ export class World {
    * Make race debris easy to read: a glowing rim in the track's rim-light colour outlines every piece against the
    * sky, fog washes it out less than the scenery, and pieces in the player's path pulse hot orange (aDanger).
    */
-  private readableDebris(mat: THREE.MeshStandardMaterial) {
+  private readableDebris(mat: THREE.MeshStandardMaterial, rimPow = 3, rimAmt = 0.4) {
     const rim = new THREE.Color(this.pal.rim).lerp(new THREE.Color(0xffffff), 0.25), pulse = this.dangerPulse;
     mat.onBeforeCompile = sh => {
       sh.uniforms.rimColor = { value: rim }; sh.uniforms.dangerColor = { value: new THREE.Color(DANGER_COLOR) }; sh.uniforms.dangerPulse = pulse;
@@ -340,8 +354,8 @@ export class World {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 rimColor;\nuniform vec3 dangerColor;\nuniform float dangerPulse;\nvarying float vDanger;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float rimK = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
-          totalEmissiveRadiance += rimColor * rimK * 0.4 + dangerColor * vDanger * (0.3 + 0.8 * rimK) * dangerPulse;`)
+          float rimK = pow(1.0 - abs(dot(normalize(vViewPosition), nonPerturbedNormal)), ${rimPow.toFixed(1)}); // (the face's own normal: no rim from surface bumps)
+          totalEmissiveRadiance += rimColor * rimK * ${rimAmt.toFixed(2)} + dangerColor * vDanger * (0.3 + 0.8 * rimK) * dangerPulse;`)
         .replace('#include <fog_fragment>', `#ifdef USE_FOG
           #ifdef FOG_EXP2
             float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * 0.42 );
@@ -389,12 +403,14 @@ export class World {
 
   private buildDecor(quality: Quality, env: THREE.Texture | null, rand: () => number) {
     const tr = this.track, R = tr.def.radius, n = Math.round((quality === 'low' ? 900 : quality === 'medium' ? 2200 : quality === 'ultra' ? 6500 : 4000) * (this.hal || this.vei ? 0.5 : 1));
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3, vertexColors: true });
+    const mk = () => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.25, flatShading: true, envMap: env, envMapIntensity: 0.3, vertexColors: true });
+    const rockMat = mk(), hullMat = mk();
+    if (quality !== 'low') { rockMat.metalness = 0.06; rockMat.roughness = 0.92; rockMat.envMapIntensity = 0.2; rockDetail(rockMat, 3.6); detailObject(hullMat, 1.6); }
     // (Halcyon Yards has no rock: what drifts round a working yard is offcuts and cargo.) On the battlefields most of the
     // loose stuff is hull: lengths of section, bent plate stacks and rib frames among the rock, and the plates are torn
     // plating with their ribs. Each piece takes the same draws from the stream as before, whatever it looks like.
     const share = HULL_SHARE[tr.def.theme] ?? 0, nFrag = Math.round(n * share);
-    const looks: THREE.BufferGeometry[] = [this.hal ? colored(new THREE.BoxGeometry(1.4, 0.8, 1)) : rockGeometry()];
+    const looks: THREE.BufferGeometry[] = [this.hal ? colored(new THREE.BoxGeometry(1.4, 0.8, 1)) : quality === 'low' ? rockGeometry() : lumpyRockGeometry(2)];
     if (nFrag) looks.push(fragmentGeometry('section', STRIPES.plain, 2, 'field'), fragmentGeometry('slab', STRIPES.plain, 3, 'field'), fragmentGeometry('frame', STRIPES.plain, 4, 'field'));
     const counts = looks.map((_, k) => k === 0 ? n - nFrag : Math.floor(nFrag / 3) + (k <= nFrag % 3 ? 1 : 0));
     const plateGeo = share > 0 ? fitBox(fragmentGeometry('plate', STRIPES.plain, 6, 'field'), 1, 0.2, 0.7) : colored(new THREE.BoxGeometry(1, 0.2, 0.7));
@@ -428,7 +444,7 @@ export class World {
     for (let ch = 0; ch < DEBRIS_CHUNKS; ch++) for (let k = 0; k < geos.length; k++) {
       const list = pieces.filter(p => p.look === k && Math.min(DEBRIS_CHUNKS - 1, Math.floor(p.s / L * DEBRIS_CHUNKS)) === ch);
       if (!list.length) continue;
-      const mesh = new THREE.InstancedMesh(geos[k], mat, list.length);
+      const mesh = new THREE.InstancedMesh(geos[k], k === 0 && !this.hal ? rockMat : hullMat, list.length);
       list.forEach((p, i) => { mesh.setMatrixAt(i, p.m); mesh.setColorAt(i, p.c); });
       mesh.computeBoundingSphere(); mesh.name = 'debris';
       this.group.add(mesh);
@@ -439,6 +455,25 @@ export class World {
     const { map, emissive } = windowTexture(seed);
     map.repeat.set(...repeat); emissive.repeat.set(...repeat);
     return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.7, metalness: 0.4 });
+  }
+
+  /**
+   * The inside walls of a tunnel through a ship or a station (render/textures.ts hallTextures), banded so neighbouring
+   * segments differ (plateBands), lit faintly from within, bump-mapped above Low. The Dauntless twelve years dead (half
+   * her lamps out, scorched and torn), her bridge darker and lit violet, the frigate being shot apart around you (lamps
+   * still on, fresh scorch), the Admiralty archive clean and white, lit pink.
+   */
+  private halls = new Map<string, THREE.MeshStandardMaterial>();
+  private hallMaterial(kind: 'dauntless' | 'bridge' | 'frigate' | 'archive') {
+    const had = this.halls.get(kind); if (had) return had; // every tunnel of a kind shares one set of textures
+    const H: Record<typeof kind, { color: number; glow: number; hall: HallStyle }> = {
+      dauntless: { color: 0x8e94a4, glow: 1.25, hall: { seed: 11, trim: '#ffa040', lamp: '#ffd8a0', glow: '#160f08', status: ['#ff5a3a', '#ffb040'], scorch: 22, tears: 3, ember: '#ff7a2a', stencil: '#e8d8a0', lampsOn: 0.45 } },
+      bridge: { color: 0x7c7a94, glow: 1.2, hall: { seed: 17, trim: '#c890ff', lamp: '#e0c8ff', glow: '#140e1e', status: ['#ff5a6a', '#c890ff'], scorch: 30, tears: 4, ember: '#d8743a', stencil: '#d8c8f0', lampsOn: 0.3 } },
+      frigate: { color: 0xb8c4c8, glow: 1.2, hall: { seed: 23, trim: '#9affd0', lamp: '#eafff6', glow: '#0e1612', status: ['#ff4a3a', '#9affd0'], scorch: 10, tears: 2, ember: '#ff8a3a', stencil: '#f0f0e0', lampsOn: 0.9 } },
+      archive: { color: 0xe4e8f2, glow: 1.0, hall: { seed: 29, trim: '#ff82d6', lamp: '#ffe8f6', glow: '#1a1420', status: ['#ff82d6', '#7fb8ff'], scorch: 0, stencil: '#ff82d6', lampsOn: 1 } },
+    };
+    const h = H[kind], m = hallMaterial(h.hall, { color: h.color, glow: h.glow, env: this.env, plain: !this.hi, hi: this.hi, bumpScale: 1.4, roughness: 0.6, metalness: 0.5 });
+    this.halls.set(kind, m); return m;
   }
 
   private buildWrecks(rand: () => number, quality: Quality) {
@@ -483,7 +518,7 @@ export class World {
     const ash = this.beltMats;
     if (ash) {
       // the Ashfall Belt: its rocks, Mining Ring 9 (the track threads it), and wrecks being cut up for scrap
-      this.group.add(beltRocks(tr, 70, this.glowTex, rand, this.env));
+      this.group.add(beltRocks(tr, 70, this.glowTex, rand, this.env, !this.low));
       if (tr.def.station) {
         const st = ring9(tr, tr.def.station.at / tr.def.points.length * tr.length, ash, this.glowTex, rand);
         this.group.add(st.group); this.animators.push(st.update);
@@ -547,12 +582,12 @@ export class World {
     const tr = this.track, R = tr.def.radius;
     for (const sec of tr.sections) {
       if (sec.kind === 'gunDeck') {
-        this.group.add(gunDeck(tr, sec, tr.barrels.filter(b => b.s >= sec.s0 && b.s <= sec.s1), wreckMaterials(61, this.env), this.glowTex, rand));
+        this.group.add(gunDeck(tr, sec, tr.barrels.filter(b => b.s >= sec.s0 && b.s <= sec.s1), wreckMaterials(61, this.env), this.glowTex, rand, { plain: !this.hi, hi: this.hi }));
         continue;
       }
       const corv = this.corv;
       if (corv) {
-        if (sec.kind === 'doors') { this.addPiece(blastDoors(tr, sec, tr.doors.filter(d => d.s >= sec.s0 && d.s <= sec.s1), corv, this.glowTex)); continue; }
+        if (sec.kind === 'doors') { this.addPiece(blastDoors(tr, sec, tr.doors.filter(d => d.s >= sec.s0 && d.s <= sec.s1), corv, this.glowTex, { plain: !this.hi, hi: this.hi }, this.env)); continue; }
         if (sec.kind === 'tractor') { this.addPiece(tractorField(tr, sec, tr.tractors.filter(t => t.s >= sec.s0 && t.s <= sec.s1), corv, this.glowTex)); continue; }
         if (sec.kind === 'shards' && sec.theme === 'spines') this.group.add(dockingSpines(tr, sec, corv, this.glowTex, rand));
         if (sec.kind === 'ionRail' && sec.theme === 'catapult') { this.addPiece(catapult(tr, sec, corv, this.glowTex)); continue; }
@@ -561,7 +596,7 @@ export class World {
       if (cho) {
         const inSec = <T extends { s: number }>(xs: T[]) => xs.filter(x => x.s >= sec.s0 && x.s <= sec.s1);
         if (sec.kind === 'cathedral') {
-          this.addPiece(hollowCathedral(tr, sec, inSec(tr.barrels), inSec(tr.beams), cho, this.glowTex, rand, this.low, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
+          this.addPiece(hollowCathedral(tr, sec, inSec(tr.barrels), inSec(tr.beams), cho, this.glowTex, rand, this.low, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand), this.hi));
           continue;
         }
         const ch = sec.kind === 'choir' ? tr.choirs.find(c => Math.abs(c.s0 - sec.s0) < 1) : undefined;
@@ -581,9 +616,9 @@ export class World {
         if (sec.kind === 'gantry') { this.addPiece(gantryGauntlet(tr, sec, inSec(tr.gantries), hal, this.glowTex, this.low)); continue; }
         if (sec.kind === 'weld') { this.addPiece(weldingStorm(tr, sec, inSec(tr.welds), hal, this.glowTex, rand, this.low)); continue; }
         if (sec.kind === 'engines') { this.addPiece(engineRow(tr, sec, inSec(tr.engines), hal, this.glowTex, this.low)); continue; }
-        if (sec.kind === 'tunnel' && sec.theme === 'yardTunnel') { this.addPiece(constructionTunnel(tr, sec, hal, this.glowTex, rand, this.low)); continue; }
+        if (sec.kind === 'tunnel' && sec.theme === 'yardTunnel') { this.addPiece(constructionTunnel(tr, sec, hal, this.glowTex, rand, this.low, this.thr?.wall)); continue; }
         const launch = sec.kind === 'launch' ? tr.launches.find(l => Math.abs(l.s0 - sec.s0) < 1) : undefined;
-        if (launch) { this.addPiece(launchCorridor(tr, launch, hal, this.glowTex, rand, this.low)); continue; }
+        if (launch) { this.addPiece(launchCorridor(tr, launch, hal, this.glowTex, rand, this.low, this.thr?.wall)); continue; }
       }
       const vei = this.vei;
       if (vei) {
@@ -608,8 +643,8 @@ export class World {
         const flare = sec.kind === 'flare' ? tr.flares.find(f => Math.abs(f.s0 - sec.s0) < 1) : undefined;
         if (flare) { this.addPiece(flareAlley(tr, sec, flare, tr.plates.filter(p => p.s0 >= sec.s0 && p.s0 <= sec.s1), cin, this.glowTex, this.low)); continue; }
         if (sec.kind === 'heart') {
-          this.addPiece(moltenHeart(tr, sec, inSec(tr.beams), cin, this.glowTex, rand, this.low, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
-          const cg = crusherGates(tr, inSec(tr.crushers), this.beltMats ?? (this.beltMats = beltMaterials(this.env)), this.glowTex);
+          this.addPiece(moltenHeart(tr, sec, inSec(tr.beams), cin, this.glowTex, rand, this.low, (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand), this.thr?.wall));
+          const cg = crusherGates(tr, inSec(tr.crushers), this.beltMats ?? (this.beltMats = beltMaterials(this.env, { plain: !this.hi, hi: this.hi })), this.glowTex);
           cg.onSlam = c => this.onSlam?.(c, Math.abs(tr.delta(this.slamFrom.s, c.s)));
           this.addPiece(cg); continue;
         }
@@ -621,8 +656,8 @@ export class World {
         if (fork) { this.addPiece(forkPiece(tr, fork, tr.obstacles.filter(o => o.stone), thr, this.glowTex, this.low)); continue; }
         if (sec.kind === 'ionRail' && sec.theme === 'towRail') this.addPiece(towRail(tr, sec, thr, this.glowTex, rand));
       }
-      if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand)); continue; }
-      const ash = this.beltMats ?? (this.beltMats = beltMaterials(this.env));
+      if (sec.kind === 'tunnel' && sec.theme === 'hangar') { this.group.add(hangar(tr, sec, wreckMaterials(71, this.env), this.glowTex, rand, { plain: !this.hi, hi: this.hi })); continue; }
+      const ash = this.beltMats ?? (this.beltMats = beltMaterials(this.env, { plain: !this.hi, hi: this.hi }));
       if (sec.kind === 'tunnel' && sec.theme === 'conveyor') { this.addPiece(oreLine(tr, sec, tr.conveyors.filter(b => b.s >= sec.s0 && b.s <= sec.s1), ash, this.glowTex, rand)); continue; }
       if (sec.kind === 'crusher') {
         const cg = crusherGates(tr, tr.crushers.filter(c => c.s >= sec.s0 && c.s <= sec.s1), ash, this.glowTex);
@@ -641,17 +676,20 @@ export class World {
         const step = 22, n = Math.ceil((sec.s1 - sec.s0) / step), frigate = sec.theme === 'frigate';
         const archive = sec.theme === 'archive' && this.corv; // Corvane: the Admiralty archive, white halls lit pink
         const mat = archive ? this.corv!.hull : frigate ? this.frigateMaterial() : this.hullMaterial(5, [3, 1]);
-        const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * 4);
+        // the walls are the ship's (or the archive's) inside: bulkhead frames, panels, conduits, hatches and lamps
+        const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.hallMaterial(archive ? 'archive' : frigate ? 'frigate' : sec.theme === 'bridge' ? 'bridge' : 'dauntless'), n * 4);
         const W = R * 2 + 16;
         let k = 0;
         for (let i = 0; i < n; i++) {
           const s = sec.s0 + i * step; frameQuat(tr, s, _q);
-          for (const [x, y, sx, sy] of [[0, R + 8, W, 4], [0, -R - 8, W, 4], [R + 8, 0, 4, W], [-R - 8, 0, 4, W]]) {
+          for (const [x, y, side] of [[0, R + 8, 0], [0, -R - 8, 0], [R + 8, 0, 1], [-R - 8, 0, 1]]) {
             tr.toWorld(s, x, y, _p);
             // the frigate is being shot apart: some hull panels are blown out, burning at the edges, open to the battle
             const breach = frigate && i > 1 && i < n - 2 && rand() < 0.16;
-            _s.set(sx, sy, step + 1); if (breach) _s.setScalar(0.0001);
-            wall.setMatrixAt(k++, _m.compose(_p, _q, _s));
+            // every wall is the same slab turned about the track (the side walls a quarter turn), so each shows the
+            // same face of its box and the plating runs across the wall and down its length the same way on all four
+            _s.set(W, 4, step + 1); if (breach) _s.setScalar(0.0001);
+            wall.setMatrixAt(k++, _m.compose(_p, side ? _q2.copy(_q).multiply(_qz90) : _q, _s));
             if (breach) for (let f = 0; f < 2; f++) {
               const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: rand() < 0.5 ? 0xff6a20 : 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 }));
               tr.toWorld(s + (f ? step / 2 : -step / 2), x * 1.05 + (x ? 0 : (rand() - 0.5) * W * 0.8), y * 1.05 + (y ? 0 : (rand() - 0.5) * W * 0.8), fire.position);

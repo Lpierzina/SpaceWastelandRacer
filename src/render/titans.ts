@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { panelSizes } from './surfaceDetail';
 import { STRIPES, fragmentGeometry } from './fragments';
 import { clearProxy, pushClear, pushClearShortest } from './clearance';
 import { brokenHalf, namedRand } from './capitalScene';
 import type { Quality } from '../core/save';
 import type { Track, Section, TitanPlacement, Barrel } from '../game/track';
-import { hazardTexture, windowTexture } from './textures';
+import { hallMaterial, hazardTexture, plateMaterial, windowTexture } from './textures';
 
 /*
  * Colossal wrecks for Titan's Fall. Everything here is set dressing outside the racing tube, with one exception:
@@ -14,6 +15,9 @@ import { hazardTexture, windowTexture } from './textures';
 
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
 const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _q2 = new THREE.Quaternion(), _qz90 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+/** the preset's say in a wall's textures: `plain` (Low: no bump maps), `hi` (High, Ultra: twice the resolution) */
+export interface WallDetail { plain: boolean; hi: boolean }
 
 /** Rotation whose local X/Y/Z follow the track's right/up/backward vectors at s. */
 export function frameQuat(track: Track, s: number, out: THREE.Quaternion) {
@@ -26,12 +30,14 @@ export interface WreckMaterials { hull: THREE.MeshStandardMaterial; plate: THREE
 export function wreckMaterials(seed: number, env: THREE.Texture | null): WreckMaterials {
   const { map, emissive } = windowTexture(seed, '#24262c', true);
   map.repeat.set(10, 3); emissive.repeat.set(10, 3);
-  return {
+  const out = {
     hull: new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.4, roughness: 0.62, metalness: 0.55, envMap: env, envMapIntensity: 0.45 }),
     plate: new THREE.MeshStandardMaterial({ color: 0x55565c, roughness: 0.5, metalness: 0.7, flatShading: true, envMap: env, envMapIntensity: 0.6 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x2b2c31, roughness: 0.45, metalness: 0.8, envMap: env, envMapIntensity: 0.7 }),
     burn: new THREE.MeshBasicMaterial({ color: 0xff7a2a }),
   };
+  panelSizes([[out.hull, 5], [out.plate, 2.5], [out.dark, 2]]);
+  return out;
 }
 
 const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
@@ -110,16 +116,20 @@ export function distantTitan(track: Track, t: TitanPlacement, glow: THREE.Textur
  * Gun Deck: a battleship's flank runs alongside the track (outside of the turn) and its cannon barrels
  * lie across the tube. Barrels are drawn from the same data the collision uses.
  */
-export function gunDeck(track: Track, sec: Section, barrels: Barrel[], mats: WreckMaterials, glow: THREE.Texture, rand: () => number): THREE.Group {
+export function gunDeck(track: Track, sec: Section, barrels: Barrel[], mats: WreckMaterials, glow: THREE.Texture, rand: () => number, look: WallDetail = { plain: false, hi: false }): THREE.Group {
   const g = new THREE.Group(), R = track.def.radius, mid = (sec.s0 + sec.s1) / 2, side = -track.innerSign(mid);
   const inner = R + 28, thick = 120, H = 170, step = 24;
   const n = Math.ceil((sec.s1 - sec.s0 + 240) / step);
-  const hull = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.hull, n * 2);
+  // the battleship's side, plated (render/textures.ts plateTextures): scorched and holed, a few cabins still lit, the
+  // amber deck lights along it; each slab a quarter turn about the track so its plated face looks across the tube
+  const plating = plateMaterial({ seed: 41, windows: 0.08, winColors: ['#ffb070', '#ff6a5a'], trim: '#ffb040', scorch: 30, glow: '#1a1208', tears: 3, ember: '#ff7a2a' },
+    { color: 0x8a8e98, glow: 1.2, env: mats.hull.envMap, plain: look.plain, hi: look.hi, across: 2 });
+  const hull = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), plating, n * 2);
   let k = 0;
   for (let i = 0; i < n; i++) {
-    const s = sec.s0 - 120 + i * step; frameQuat(track, s, _q);
-    track.toWorld(s, side * (inner + thick / 2), 0, _p); hull.setMatrixAt(k++, _m.compose(_p, _q, _s.set(thick, H, step + 1)));
-    track.toWorld(s, side * (inner + thick * 0.62), H / 2 + 12, _p); hull.setMatrixAt(k++, _m.compose(_p, _q, _s.set(thick * 0.7, 24, step + 1)));
+    const s = sec.s0 - 120 + i * step; frameQuat(track, s, _q); _q2.copy(_q).multiply(_qz90);
+    track.toWorld(s, side * (inner + thick / 2), 0, _p); hull.setMatrixAt(k++, _m.compose(_p, _q2, _s.set(H, thick, step + 1)));
+    track.toWorld(s, side * (inner + thick * 0.62), H / 2 + 12, _p); hull.setMatrixAt(k++, _m.compose(_p, _q2, _s.set(24, thick * 0.7, step + 1)));
   }
   g.add(hull);
   // hazard-striped deck edge
@@ -159,27 +169,32 @@ export function gunDeck(track: Track, sec: Section, barrels: Barrel[], mats: Wre
 }
 
 /** Hangar Bay: the tunnel section becomes a carrier's flight deck, seen from inside and out. */
-export function hangar(track: Track, sec: Section, mats: WreckMaterials, glow: THREE.Texture, rand: () => number): THREE.Group {
+export function hangar(track: Track, sec: Section, mats: WreckMaterials, glow: THREE.Texture, rand: () => number, look: WallDetail = { plain: false, hi: false }): THREE.Group {
   const g = new THREE.Group(), R = track.def.radius, step = 22, n = Math.ceil((sec.s1 - sec.s0) / step);
-  // inner walls (same footprint as the classic tunnel)
-  const { map, emissive } = windowTexture(77, '#1d1f24', true); map.repeat.set(3, 1); emissive.repeat.set(3, 1);
-  const wallMat = new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.7, metalness: 0.5 });
+  // inner walls (same footprint as the classic tunnel): the carrier's hangar deck, twelve years dark (render/textures.ts
+  // hallTextures) - bulkhead frames, panels, conduits, hatches, the runway blue down the edges, a few lamps still on.
+  // Every wall is the same slab turned about the track (the side walls a quarter turn), so all four show the same face.
+  const wallMat = hallMaterial({ seed: 31, trim: '#5ab4ff', lamp: '#fff0d0', glow: '#0c1016', status: ['#ff5a3a', '#5ab4ff'], scorch: 14, tears: 2, ember: '#ff7a2a', stencil: '#e0d090', lampsOn: 0.6 },
+    { color: 0x9aa0ac, glow: 1.15, env: mats.hull.envMap, plain: look.plain, hi: look.hi });
   const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMat, n * 4);
   const W = R * 2 + 16; let k = 0;
   for (let i = 0; i < n; i++) {
-    const s = sec.s0 + i * step; frameQuat(track, s, _q);
-    for (const [x, y, sx, sy] of [[0, R + 8, W, 4], [0, -R - 8, W, 4], [R + 8, 0, 4, W], [-R - 8, 0, 4, W]]) {
-      track.toWorld(s, x, y, _p); wall.setMatrixAt(k++, _m.compose(_p, _q, _s.set(sx, sy, step + 1)));
+    const s = sec.s0 + i * step; frameQuat(track, s, _q); _q2.copy(_q).multiply(_qz90);
+    for (const [x, y, side] of [[0, R + 8, 0], [0, -R - 8, 0], [R + 8, 0, 1], [-R - 8, 0, 1]]) {
+      track.toWorld(s, x, y, _p); wall.setMatrixAt(k++, _m.compose(_p, side ? _q2 : _q, _s.set(W, 4, step + 1)));
     }
   }
   g.add(wall);
-  // carrier body outside the walls: slabs above, below and to the sides, overhanging both bay mouths
-  const outer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.hull, (n + 6) * 4);
+  // carrier body outside the walls: slabs above, below and to the sides, overhanging both bay mouths, in the dead
+  // carrier's scorched plating
+  const outerMat = plateMaterial({ seed: 43, windows: 0.05, winColors: ['#ffb070'], trim: '#5ab4ff', scorch: 34, glow: '#120e0a', tears: 3, ember: '#ff7a2a' },
+    { color: 0x7e828c, glow: 1.0, env: mats.hull.envMap, plain: look.plain, hi: false, across: 2 });
+  const outer = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), outerMat, (n + 6) * 4);
   k = 0;
   for (let i = -3; i < n + 3; i++) {
-    const s = sec.s0 + i * step; frameQuat(track, s, _q);
-    for (const [x, y, sx, sy] of [[0, R + 50, W + 200, 76], [0, -R - 40, W + 200, 56], [R + 66, 0, 112, W], [-R - 66, 0, 112, W]]) {
-      track.toWorld(s, x, y, _p); outer.setMatrixAt(k++, _m.compose(_p, _q, _s.set(sx, sy, step + 1)));
+    const s = sec.s0 + i * step; frameQuat(track, s, _q); _q2.copy(_q).multiply(_qz90);
+    for (const [x, y, w, h, side] of [[0, R + 50, W + 200, 76, 0], [0, -R - 40, W + 200, 56, 0], [R + 66, 0, W, 112, 1], [-R - 66, 0, W, 112, 1]]) {
+      track.toWorld(s, x, y, _p); outer.setMatrixAt(k++, _m.compose(_p, side ? _q2 : _q, _s.set(w, h, step + 1)));
     }
   }
   g.add(outer);

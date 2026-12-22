@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { panelSizes } from './surfaceDetail';
 import { greeble } from './greeble';
 import { FORK, LAUNCH, PLASMA, Track, type Bulkhead, type Fork, type Gantry, type Launch, type LaunchState, type Section, type TestEngine, type WeldArm } from '../game/track';
 import { frameQuat } from './titans';
-import { hazardTexture, windowTexture } from './textures';
+import { hazardTexture, wallVariant, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { sector } from './cinder';
 import { YARD_DIR } from './sky';
@@ -35,7 +36,7 @@ export function halcyonMaterials(env: THREE.Texture | null): HalcyonMaterials {
   const far = windowTexture(93, '#1c242e', true); far.map.repeat.set(10, 2); far.emissive.repeat.set(10, 2);
   const haz = hazardTexture(); haz.repeat.set(4, 1);
   const add = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
-  return {
+  const out = {
     // finished hull: gunmetal plating, lit ports
     hull: new THREE.MeshStandardMaterial({ color: 0x8a96a4, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.2, roughness: 0.55, metalness: 0.6, envMap: env, envMapIntensity: 0.6 }),
     // bare frames and gantry steel
@@ -54,6 +55,8 @@ export function halcyonMaterials(env: THREE.Texture | null): HalcyonMaterials {
     farGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color(WORK).multiplyScalar(1.3), fog: false }),
     core: add(PLASMA_HOT, 0.6), edge: add(PLASMA_EDGE, 0.16), beam: add(ARC, 1), guide: add(WARN, 0.6),
   };
+  panelSizes([[out.hull, 5], [out.frame, 2.5], [out.dark, 2.5], [out.primer, 4]]);
+  return out;
 }
 
 /** a group placed at track distance s, in the track's frame there (X right, Y up, Z back down the track) */
@@ -395,10 +398,13 @@ export function engineRow(track: Track, sec: Section, engines: TestEngine[], mat
 }
 
 /** The construction tunnel before the launch dock: an octagonal bore half plated, scaffold rings, work lights, amber beacons at its mouths. */
-export function constructionTunnel(track: Track, sec: Section, mats: HalcyonMaterials, glow: THREE.Texture, rand: () => number, low: boolean): SetPiece {
+export function constructionTunnel(track: Track, sec: Section, mats: HalcyonMaterials, glow: THREE.Texture, rand: () => number, low: boolean,
+  plating?: THREE.MeshStandardMaterial): SetPiece {
   const g = new THREE.Group(), R = track.def.radius, step = 24, n = Math.ceil((sec.s1 - sec.s0) / step);
   const side = 2 * (R + 10) * Math.tan(Math.PI / 8) + 1;
-  const unit = new THREE.BoxGeometry(1, 1, 1), walls = new THREE.InstancedMesh(unit, mats.hull, n * 8), bare = new THREE.InstancedMesh(unit, mats.primer, n * 8);
+  // `plating`: the yard's finished hull plating (the fork walls', render/textures.ts plateTextures) on the plated panels;
+  // the rest stay in red primer
+  const unit = new THREE.BoxGeometry(1, 1, 1), walls = new THREE.InstancedMesh(unit, plating ?? mats.hull, n * 8), bare = new THREE.InstancedMesh(unit, mats.primer, n * 8);
   let kw = 0, kb = 0; const lights: number[] = [];
   for (let i = 0; i < n; i++) {
     const s = sec.s0 + (i + 0.5) * step; frameQuat(track, s, _q);
@@ -406,9 +412,10 @@ export function constructionTunnel(track: Track, sec: Section, mats: HalcyonMate
       const a = (j + 0.5) / 8 * TAU, rr = R + 12;
       if (rand() < 0.08) continue; // open: the yard shows through
       track.toWorld(s, Math.cos(a) * rr, Math.sin(a) * rr, _p);
-      _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(Z, a));
+      // the panel's local Y points out from the tube's centre, so its broad face (u across, v along) looks in
+      _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(Z, a - Math.PI / 2));
       const primer = rand() < 0.3;
-      (primer ? bare : walls).setMatrixAt(primer ? kb++ : kw++, _m.compose(_p, _q2, _s.set(4, side, step + 1)));
+      (primer ? bare : walls).setMatrixAt(primer ? kb++ : kw++, _m.compose(_p, _q2, _s.set(side, 4, step + 1)));
       if (i % 2 === 0 && j % 2 === 0) { const la = j / 8 * TAU; track.toWorld(s, Math.cos(la) * (R + 6), Math.sin(la) * (R + 6), _p); lights.push(_p.x, _p.y, _p.z); }
     }
   }
@@ -432,13 +439,16 @@ export function constructionTunnel(track: Track, sec: Section, mats: HalcyonMate
  * and burn white as it lifts away. The corridor's lights go amber (open), flashing red (closing), red (shut) and
  * white (lift); the frame of the final checkpoint under the bow is green while you can still beat the launch.
  */
-export function launchCorridor(track: Track, l: Launch, mats: HalcyonMaterials, glow: THREE.Texture, rand: () => number, low: boolean): SetPiece {
+export function launchCorridor(track: Track, l: Launch, mats: HalcyonMaterials, glow: THREE.Texture, rand: () => number, low: boolean,
+  plating?: THREE.MeshStandardMaterial): SetPiece {
   const g = new THREE.Group(), R = track.def.radius, step = 30, HW = R * 3.2, HH = 240;
   const sA = l.s0 - 60, sB = l.s1 + 240, n = Math.ceil((sB - sA) / step);
   const segs: (Frame & { s: number; deck: number; dw: number })[] = [];
   for (let i = 0; i < n; i++) { const s = sA + (i + 0.5) * step; segs.push({ ...frameAt(track, s), s, deck: 50 + (rand() < 0.15 ? 160 + rand() * 120 : rand() * 50), dw: 0.4 + rand() * 0.25 }); }
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  const hull = new THREE.InstancedMesh(unit, mats.hull, n), deck = new THREE.InstancedMesh(unit, mats.hull, n), stripe = new THREE.InstancedMesh(unit, mats.livery, n * 2);
+  // `plating`: the belly you fly under in the yard's hull plating (render/textures.ts plateTextures), three tiles across
+  // its width so the plates keep their size
+  const hull = new THREE.InstancedMesh(unit, plating ? wallVariant(plating, 3) : mats.hull, n), deck = new THREE.InstancedMesh(unit, mats.hull, n), stripe = new THREE.InstancedMesh(unit, mats.livery, n * 2);
   const belly = new THREE.InstancedMesh(unit, mats.signal, n * 4), clamps = new THREE.InstancedMesh(unit, mats.hazard, n * 2), clampLights = new THREE.InstancedMesh(unit, mats.signal, n * 2);
   for (const m of [hull, deck, stripe, belly, clamps, clampLights]) { m.frustumCulled = false; g.add(m); }
   // where the belly is at s: the race's ceiling (ramped in over the first 140 like the race's), the stern raked up behind
