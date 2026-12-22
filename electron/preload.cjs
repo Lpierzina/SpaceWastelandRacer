@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('spacewasteDesktop', {
   readSave: () => ipcRenderer.invoke('save:read'),
   writeSave: data => ipcRenderer.invoke('save:write', data),
+  readGhosts: () => ipcRenderer.invoke('ghosts:read'),
+  writeGhosts: data => ipcRenderer.invoke('ghosts:write', data),
   quit: () => ipcRenderer.send('app:quit'),
   setFullscreen: on => ipcRenderer.send('app:fullscreen', on),
   steamInfo: () => ipcRenderer.sendSync('steam:info'),

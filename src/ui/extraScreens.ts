@@ -238,8 +238,8 @@ export class ExtraScreens {
   }
 
   private confirmReset(onBack: () => void) {
-    this.confirm('RESET ALL PROGRESS?', 'Credits, parts, ships, the campaign, accomplishments and best laps all go back to the start. Export your save first if you might want it back.', 'Reset everything',
-      () => { const fresh = defaultSave(); fresh.settings = this.app.save.settings; this.app.replaceSave(fresh); this.saveData(onBack, 'Progress reset.'); }, () => this.saveData(onBack));
+    this.confirm('RESET ALL PROGRESS?', 'Credits, parts, ships, the campaign, accomplishments, best laps and ghosts all go back to the start. Export your save first if you might want it back (ghosts are not in the file).', 'Reset everything',
+      () => { const fresh = defaultSave(); fresh.settings = this.app.save.settings; this.app.replaceSave(fresh); this.app.clearGhosts(); this.saveData(onBack, 'Progress reset.'); }, () => this.saveData(onBack));
   }
 
   private confirm(title: string, text: string, yes: string, onYes: () => void, onNo: () => void) {

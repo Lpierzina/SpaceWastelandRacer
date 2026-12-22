@@ -15,7 +15,8 @@ import { AutoResolution, RefreshRate, autoMax, refreshFrom, targetFps } from './
 import { GpuTimer } from './gpuTimer';
 import { UltraAO } from './ultraAo';
 import { glowTexture } from './textures';
-import { buildShip, disposeShip, setShipDetail, lookOf, type ShipModel } from './shipMesh';
+import { buildShip, disposeShip, setShipDetail, lookOf, pieces, type ShipModel } from './shipMesh';
+import type { GhostPose } from '../game/ghost';
 import { World } from './world';
 import { Sparks, SpeedLines } from './effects';
 import { Comets, GoldDust } from './comets';
@@ -34,6 +35,33 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export const INTRO = { pan: 2.1, orbit: 2.7, swoop: 1 };
 export const INTRO_LEN = INTRO.pan + INTRO.orbit + INTRO.swoop;
 const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _id = new THREE.Vector3(), _ie = new THREE.Vector3();
+
+/** the ghost of your best lap: a pale, see-through hull, brightest where you see its edges */
+const GHOST_TINT = 0xa8ecff, GHOST_OPACITY = 0.65;
+function ghostMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color(GHOST_TINT) }, opacity: { value: GHOST_OPACITY } },
+    vertexShader: `
+      #include <common>
+      varying vec3 vN; varying vec3 vV;
+      void main() {
+        #include <beginnormal_vertex>
+        #include <defaultnormal_vertex>
+        #include <begin_vertex>
+        #include <project_vertex>
+        vN = normalize(transformedNormal); vV = normalize(-mvPosition.xyz);
+      }`,
+    fragmentShader: `
+      uniform vec3 tint; uniform float opacity;
+      varying vec3 vN; varying vec3 vV;
+      void main() {
+        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        gl_FragColor = vec4(tint * (0.55 + 0.9 * f), opacity * (0.22 + 0.78 * f * f));
+      }`,
+    transparent: true, depthWrite: false,
+  });
+}
+interface GhostView { model: ShipModel; mat: THREE.ShaderMaterial; roll: number }
 
 /** World direction of a nose at (yaw, pitch) relative to the track at s. */
 function headingDir(tr: Track, s: number, yaw: number, pitch: number, out: THREE.Vector3) {
@@ -96,6 +124,10 @@ export class GameView {
   private comets: Comets | null = null; private dust: GoldDust | null = null;
   private world: World | null = null;
   private ships: ShipView[] = [];
+  private ghost: GhostView | null = null;
+  /** where the ghost is this frame (main.ts sets it before renderRace): its pose along its lap, and the progress that
+   *  lap starts at in this race; null while it is not on the track */
+  private ghostAt: GhostPose | null = null; private ghostBase = 0;
   private sparks = new Sparks(this.glow);
   private speed = new SpeedLines();
   private fog = new THREE.FogExp2(0x1a0828, 0.00045);
@@ -319,6 +351,7 @@ export class GameView {
   }
 
   setShips(ships: Ship[]) {
+    this.setGhost(null);
     for (const v of this.ships) { this.scene.remove(v.model.group); disposeShip(v.model, [this.glow, this.env, this.shipEnv]); }
     this.shipEnv = this.env;
     this.ships = ships.map(ship => {
@@ -333,6 +366,57 @@ export class GameView {
     this.fx.setShips(ships);
     this.shipFx.setShips(this.ships);
     this.camInit = false; this.outroT = -1; this.outroW = 0; this.outroOff = false;
+  }
+
+  /** the ghost's hull (null: no ghost). It is your best lap's ship, drawn see-through, with no flames or lights. */
+  setGhost(kind: ShipKind | null) {
+    if (this.ghost?.model.kind === kind) return;
+    if (this.ghost) {
+      const g = this.ghost, shared = new Set(pieces(g.model.kind).map(p => p.geo));
+      this.scene.remove(g.model.group);
+      g.model.group.traverse(o => {
+        if (o instanceof THREE.Sprite) { o.material.dispose(); return; }
+        const m = o as THREE.Mesh; if (m.geometry && !shared.has(m.geometry)) m.geometry.dispose();
+      });
+      g.mat.dispose(); this.ghost = null;
+    }
+    this.ghostAt = null;
+    if (!kind) return;
+    const model = buildShip(kind, this.glow, null), mat = ghostMaterial(), own = new Set<THREE.Material>();
+    // one see-through skin for the whole hull: the ship's own materials go (its textures are shared with other ships, and stay)
+    model.group.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (o instanceof THREE.Sprite) { o.visible = false; return; } // no engine glows, nav lights or strobes
+      if (!m.isMesh) return;
+      for (const x of Array.isArray(m.material) ? m.material : [m.material]) own.add(x);
+      m.material = mat; m.castShadow = m.receiveShadow = false;
+    });
+    own.forEach(x => x.dispose());
+    for (const f of model.flames) f.visible = false;
+    model.group.visible = false;
+    this.scene.add(model.group);
+    this.ghost = { model, mat, roll: 0 };
+  }
+  /** where the ghost is this frame (null: not on the track) */
+  setGhostPose(pose: GhostPose | null, base = 0) { this.ghostAt = pose; this.ghostBase = base; }
+
+  private placeGhost(dt: number, player: Ship) {
+    const g = this.ghost; if (!g) return;
+    const pose = this.ghostAt, grp = g.model.group;
+    grp.visible = !!pose && !!this.track;
+    if (!pose || !this.track) return;
+    const tr = this.track, prog = this.ghostBase + pose.p;
+    tr.toWorld(prog, pose.x, pose.y, grp.position);
+    headingDir(tr, prog, pose.yaw, pose.pitch, _f); tr.upAt(prog, _u);
+    _r.crossVectors(_f, _u).normalize(); _u.crossVectors(_r, _f);
+    _m.makeBasis(_r, _u, _t.copy(_f).negate()); grp.quaternion.setFromRotationMatrix(_m);
+    const st = STYLE[g.model.kind], k = 1 - Math.exp(-st.rollRate * dt);
+    g.roll += (Math.max(-st.rollMax, Math.min(st.rollMax, -pose.turn * st.roll)) - g.roll) * k;
+    _q.setFromEuler(_e.set(0, 0, g.roll)); grp.quaternion.multiply(_q);
+    // fainter as you fly through it, so it never hides your own ship or what is ahead
+    const me = this.posOf(player), d = me ? grp.position.distanceTo(me) : 99;
+    g.mat.uniforms.opacity.value = GHOST_OPACITY * (0.3 + 0.7 * THREE.MathUtils.smoothstep(d, 6, 34));
+    grp.updateMatrixWorld();
   }
 
   /** remember positions before a sim step, for interpolation */
@@ -421,6 +505,7 @@ export class GameView {
     let pp = { prog: player.progress, x: player.x, y: player.y, yaw: player.yaw, pitch: player.pitch };
     this.clock = time;
     for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }
+    this.placeGhost(dt, player);
     this.fx.update(dt, time, this.posOf);
     this.world?.update(time, race, player, []);
     // chase camera: behind the ship along where it is flying (heading smoothed, so turns swing the view),

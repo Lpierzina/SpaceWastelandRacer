@@ -1,10 +1,13 @@
-import type { Achievements, LeaderboardStanding, Platform, Presence, SaveStore, SteamHooks } from './types';
+import type { Achievements, GhostStore, LeaderboardStanding, Platform, Presence, SaveStore, SteamHooks } from './types';
 import { LocalAchievements } from './web';
 
 /** API exposed by electron/preload.cjs via contextBridge. */
 export interface DesktopBridge {
   readSave(): Promise<string | null>;
   writeSave(data: string): Promise<void>;
+  /** the ghost file: this computer's copy and Steam Cloud's (older builds have neither) */
+  readGhosts?(): Promise<(string | null)[]>;
+  writeGhosts?(data: string): Promise<void>;
   quit(): void;
   setFullscreen(on: boolean): void;
   steamInfo(): { steam: boolean; deck: boolean; name: string };
@@ -22,6 +25,12 @@ class FileSaveStore implements SaveStore {
   constructor(private b: DesktopBridge) {}
   load() { return this.b.readSave(); }
   save(d: string) { return this.b.writeSave(d); }
+}
+
+class FileGhostStore implements GhostStore {
+  constructor(private b: DesktopBridge) {}
+  async load() { try { return (await this.b.readGhosts?.()) ?? []; } catch { return []; } }
+  async save(d: string) { try { await this.b.writeGhosts?.(d); } catch { /* disk full: the ghosts stay in memory */ } }
 }
 
 /** Mirrors achievements locally (for UI) and forwards them to Steam when the Steamworks adapter is active. */
@@ -43,6 +52,7 @@ export function desktopPlatform(b: DesktopBridge, onUnlock: (id: string) => void
     : null;
   return {
     save: new FileSaveStore(b),
+    ghosts: new FileGhostStore(b),
     achievements: new DesktopAchievements(b, onUnlock, s.steam),
     info: { kind: 'desktop', canQuit: true, steam: s.steam, deck: s.deck, playerName: s.name, quit: () => b.quit(), setFullscreen: on => b.setFullscreen(on),
       onSuspend: cb => b.onSuspend?.(cb) },

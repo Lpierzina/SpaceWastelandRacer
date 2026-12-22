@@ -119,6 +119,9 @@ Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the
 [*]Cut-scenes for the battle and for every circuit, and a debrief in your mentor's own place after the races
 [/list]
 
+[h2]Chase your own ghost[/h2]
+Time Trial puts you on the track alone against a see-through ghost of your best lap, with the gap to it live on screen. One ghost per track and race speed, and your best laps post to the leaderboards.
+
 [h2]Race online[/h2]
 Quick match, or a private room with a four-character code, for up to 8 players on any track. The host can fill empty seats with bots. Every ship flies stock online, so the race is decided by flying.
 
@@ -126,7 +129,7 @@ Quick match, or a private room with a four-character code, for up to 8 players o
 [list]
 [*]Full controller support, a layout made for the Deck's screen, and an on-screen keyboard
 [*]28 achievements, and leaderboards for every track
-[*]Steam Cloud saves
+[*]Steam Cloud saves, your Time Trial ghosts included
 [*]Music and sound synthesised live: every engine, blast and heartbeat is made as you play
 [/list]
 ```

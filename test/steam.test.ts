@@ -5,7 +5,7 @@ import { PRESENCE_TOKENS, leaderboardNames, presenceFor, standingText, toMs } fr
 import { TRACKS } from '../src/data/tracks';
 import { RACE_SPEEDS } from '../src/core/save';
 
-const { createSteam, newerSave, appIdFrom, libFile } = steamCjs;
+const { createSteam, newerSave, appIdFrom, libFile, CLOUD_FILE, GHOST_FILE } = steamCjs;
 type Bytes = { toString(enc?: string): string };
 
 /** a stand-in for steamworks-ffi-node that records what the game asked of Steam */
@@ -140,6 +140,17 @@ describe('Steam adapter (electron/steam.cjs)', () => {
     const off = make(fakeSdk({ cloud: false })); off.start();
     expect(off.cloudWrite('x')).toBe(false);
     s.shutdown(); off.shutdown();
+  });
+
+  it('keeps the ghosts in a Steam Cloud file of their own, beside the save', () => {
+    const f = fakeSdk(), s = make(f); s.start();
+    expect([CLOUD_FILE, GHOST_FILE]).toEqual(['save.json', 'ghosts.json']);
+    expect(s.cloudWrite('{"save":1}')).toBe(true);
+    expect(s.cloudRead(GHOST_FILE)).toBeNull();
+    expect(s.cloudWrite('{"v":1,"reset":0,"ghosts":{}}', GHOST_FILE)).toBe(true);
+    expect(s.cloudRead(GHOST_FILE)?.data).toBe('{"v":1,"reset":0,"ghosts":{}}');
+    expect(s.cloudRead()?.data).toBe('{"save":1}'); // the save is untouched
+    s.shutdown();
   });
 
   it('passes the overlay opening on, and unlocks achievements by id', async () => {

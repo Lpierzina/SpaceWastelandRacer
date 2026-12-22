@@ -252,6 +252,7 @@ table.res { border-collapse: collapse; font-size: calc(var(--t) * 2.1); min-widt
 table.res td { padding: calc(var(--u) * .9) calc(var(--u) * 1.6); border-bottom: 1px solid rgba(255, 255, 255, .08); }
 table.res tr.me td { color: var(--cyan); font-weight: 800; }
 table.res td.n { font-family: var(--mono); text-align: right; }
+table.res.trial tr.tot td { border-top: 1px solid rgba(255, 255, 255, .3); color: #fff; font-weight: 700; }
 .earn .dim { color: var(--dim); }
 .perk.ab { border-left-color: var(--gold); }
 .perk.ab em { font-style: normal; color: var(--dim); }
@@ -380,6 +381,7 @@ body.kbd-hidden .hud .k-key, body:not(.kbd-hidden) .hud .k-pad, body.touch .hud 
 .hud .flare.hy-dive { color: #c8f4ff; background: rgba(4, 22, 34, .6); text-shadow: 0 0 10px rgba(90, 216, 255, .9); }
 .hud .flare.ve-heart { color: #ecd0ff; background: rgba(30, 6, 48, .6); text-shadow: 0 0 12px rgba(180, 108, 255, .9); }
 .hud .flare.ve-awake { color: #fff; background: rgba(120, 40, 200, .55); text-shadow: 0 0 14px #d890ff; letter-spacing: .3em; }
+.hud .line.ghostgap { font-weight: 700; letter-spacing: .06em; color: #bff4ff; font-family: var(--mono); }
 .hud .line.beat { color: #d8b0ff; text-shadow: 0 0 10px rgba(180, 108, 255, .8); font-weight: 700; letter-spacing: .08em; }
 .hud .line.beat.b-warn { color: #ff7ae0; animation: flicker .4s steps(2) infinite; }
 .hud .line.beat.b-on { color: #fff; text-shadow: 0 0 16px #ffffff, 0 0 30px #b46cff; }

@@ -3,6 +3,23 @@ import { defaultSave, deserialize, migrate, parseSave, serialize, SAVE_VERSION }
 import { shipState } from '../src/game/campaign';
 
 describe('save', () => {
+  it('shows the ghost in Time Trials by default, and remembers the Quick Race mode', () => {
+    const d = defaultSave();
+    expect(d.settings.ghost).toBe('trial');
+    expect(d.quickMode).toBe('race');
+    // a save from before ghosts: the defaults; anything unknown is put right
+    const old = JSON.parse(serialize(d)); delete old.settings.ghost; delete old.quickMode;
+    expect(deserialize(JSON.stringify(old)).settings.ghost).toBe('trial');
+    expect(deserialize(JSON.stringify(old)).quickMode).toBe('race');
+    const odd = { ...old, quickMode: 'drag', settings: { ...old.settings, ghost: 'sometimes' } };
+    expect(deserialize(JSON.stringify(odd)).settings.ghost).toBe('trial');
+    expect(deserialize(JSON.stringify(odd)).quickMode).toBe('race');
+    const set = { ...old, quickMode: 'trial', settings: { ...old.settings, ghost: 'all' } };
+    expect(deserialize(JSON.stringify(set)).settings.ghost).toBe('all');
+    expect(deserialize(JSON.stringify(set)).quickMode).toBe('trial');
+    // the ghosts are not in the save
+    expect(serialize(d)).not.toMatch(/ghosts/);
+  });
   it('round-trips', () => {
     const s = defaultSave(); s.credits = 1234; s.owned.engine = 2;
     expect(deserialize(serialize(s))).toEqual(s);
