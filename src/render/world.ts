@@ -93,16 +93,16 @@ export class World {
 
   constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
     this.pal = THEMES[track.def.theme]; this.env = env;
+    const plain = quality === 'low'; // the fork walls' plating goes without its bump map on Low
     if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env);
     if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
-    if (track.def.theme === 'thrask') this.thr = thraskMaterials(env);
-    if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env); }
+    if (track.def.theme === 'thrask') this.thr = thraskMaterials(env, 'thrask', plain);
+    if (track.def.theme === 'cinder') { this.cin = cinderMaterials(env); this.thr = thraskMaterials(env, 'cinder', plain); }
     if (track.def.theme === 'choir') this.cho = choirMaterials(env);
-    if (track.def.theme === 'halcyon') { this.hal = halcyonMaterials(env); this.thr = thraskMaterials(env); }
+    if (track.def.theme === 'halcyon') { this.hal = halcyonMaterials(env); this.thr = thraskMaterials(env, 'halcyon', plain); }
     if (track.def.theme === 'veilHeart') {
-      this.vei = veilMaterials(env); this.thr = thraskMaterials(env);
-      // the Pulse Corridor's dividers are warship plating here, not Thrask stone
-      (this.thr.wall as THREE.MeshStandardMaterial).color.setHex(0x4a4a5c); (this.thr.wall as THREE.MeshStandardMaterial).emissive.setHex(0x120822);
+      // the Pulse Corridor's dividers are the plating of a dead warship here, not Thrask iron
+      this.vei = veilMaterials(env); this.thr = thraskMaterials(env, 'veil', plain);
       (this.thr.dark as THREE.MeshStandardMaterial).color.setHex(0x2c2a38);
     }
     this.low = quality === 'low';
