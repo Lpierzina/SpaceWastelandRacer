@@ -33,8 +33,18 @@ node tools/media/icon.mjs --out ../store-art/community_icon.png
   (transparent). All of them are one frozen moment of a real race (the Veil Heart, seed 5, 3.51 s in), drawn again
   from a camera chosen for each size, with the title screen's own logo over the capsules. Each one is drawn at twice
   its size and scaled down (`--scale` changes that); `--only header_capsule,library_logo` makes just those.
-- `screenshots.mjs`: ten 1920×1080 screenshots of the game as it plays, HUD and all: six races, the pre-race intro,
-  Choose Your People, the Garage and the opening battle. `--only 01,07` makes the ones whose names start so.
+- `screenshots.mjs`: eleven 1920×1080 screenshots of the game as it plays, HUD and all: six races, the pre-race intro,
+  Choose Your People, the Garage, the opening battle and a Time Trial with its ghost. `--only 01,07` makes the ones
+  whose names start so.
+- **Graphics preset.** The store art, the screenshots and the trailer are drawn on Ultra, the game's top preset (more
+  wreckage, a sharper sky, ambient occlusion), so the store shows the game at its best; `--quality high` (any
+  preset) changes that for the store art and screenshots, and `JOB.quality` in `trailer.mjs` for the trailer. Ultra
+  takes about three times as long as High to draw in the software renderer. A seeded race is the same at any window
+  size but not on another preset (building a track's world draws its own count of the seeded random numbers before
+  the rivals are seeded), so find and check moments on the preset you film on: `scan.mjs` uses Ultra unless told
+  otherwise, and `screenshots.mjs --scale 0.33` draws the same moments in a smaller window.
+- **Time Trials.** `GHOST` in `lib.mjs` flies a lap off-screen with the game's AI, stores it as the track's ghost and
+  makes the next race a Time Trial, so a shot can show the ghost (`trial: true` on a trailer race).
 - `icon.mjs`: the 184×184 community icon from `public/icon.svg`.
 
 ## The trailer
@@ -47,17 +57,17 @@ That films every shot, renders their sound, mixes the music and cuts the result 
 `../trailer-work/SpaceWasters-Trailer.mp4` (1920×1080, 30 fps, H.264 and AAC, loudness-normalised for a store page).
 `trailer.mjs` holds the whole trailer: the shot list, the edit, the words and title cards, and the sound.
 
-- **Steps.** `--step capture`, `--step audio` and `--step cut` run one step at a time. Filming is the slow one (about
-  half an hour with four runs on four cores); shots already filmed are skipped unless `--redo` is given, so it can be stopped and
+- **Steps.** `--step capture`, `--step audio` and `--step cut` run one step at a time. Filming is the slow one (on
+  four cores, about two hours on Ultra with three runs, about half an hour on High with four); shots already filmed are skipped unless `--redo` is given, so it can be stopped and
   started again. Several runs with different `--only a,b` lists share the filming between processes.
 - **Preview.** `--preview` films every shot at a third of the size and every third frame into `<out>/preview`, with a
   contact sheet of each, in a few minutes. The clock still steps every frame, so the moments match the real thing.
 - **Changing it.** Edit the shot list (`SEGMENTS`), the edit (`edit()`) or the words (`GRAPHICS`) and run the steps
   again. A changed shot needs `--redo --only <name>`; a changed edit or card needs only `--step cut`.
 - **Finding moments.** `scan.mjs` steps a seeded race without drawing it and prints, every half second, the
-  player's place, speed, track section, how many rivals are close and when an ability fires:
-  `node tools/media/scan.mjs --port 5173 track07 vex 2`. The same track, racer and seed give the same race when it is
-  filmed.
+  player's place, speed, track section, how many rivals are close, when an ability fires and the hull (R while
+  respawning): `node tools/media/scan.mjs --port 5173 track07 vex 2`. The same track, racer and seed give the same
+  race when it is filmed on the same preset (`--quality`, Ultra by default, like the trailer).
 
 ### How it works
 
