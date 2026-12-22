@@ -107,10 +107,20 @@ export function fitBox(g: THREE.BufferGeometry, w: number, h: number, d: number)
   return g;
 }
 
-/** a girder: an I-beam with lightening holes' shadow bands, in a unit box (length along X) */
+/**
+ * a girder: a built-up I-beam in a unit box (length along X). Each flange is four plates in worn, slightly different
+ * tones with a splice plate over every joint, and the web has its stiffeners and the dark lightening holes between
+ * them, so a crane load swinging past close by still reads as a beam and not as a flat slab.
+ */
 export function girderGeometry(): THREE.BufferGeometry {
-  const parts = [paint(new THREE.BoxGeometry(1, 0.68, 0.2), 0.78), paint(new THREE.BoxGeometry(1, 0.16, 1).translate(0, 0.42, 0), 1), paint(new THREE.BoxGeometry(1, 0.16, 1).translate(0, -0.42, 0), 1)];
+  const parts = [paint(new THREE.BoxGeometry(1, 0.68, 0.2), 0.78)];
+  const tones = [1, 0.86, 0.95, 0.82];
+  for (const y of [0.41, -0.41]) {
+    for (let i = 0; i < 4; i++) parts.push(paint(new THREE.BoxGeometry(0.25, 0.14, 1).translate(-0.375 + i * 0.25, y, 0), tones[(i + (y > 0 ? 0 : 2)) % 4]));
+    for (let i = 1; i < 4; i++) parts.push(paint(new THREE.BoxGeometry(0.07, 0.02, 0.92).translate(-0.5 + i * 0.25, y + Math.sign(y) * 0.08, 0), 0.6)); // splice plates
+  }
   for (let i = 0; i < 4; i++) parts.push(paint(new THREE.BoxGeometry(0.04, 0.68, 0.26).translate(-0.375 + i * 0.25, 0, 0), 0.5)); // web stiffeners
+  for (let i = 0; i < 3; i++) parts.push(paint(new THREE.BoxGeometry(0.12, 0.3, 0.22).translate(-0.25 + i * 0.25, 0, 0), 0.22)); // lightening holes
   return merge(parts);
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FORK, Track, type Fork, type Obstacle, type Route, type Section } from '../game/track';
 import { frameQuat } from './titans';
-import { hazardTexture, windowTexture } from './textures';
+import { hazardTexture, plateBands, plateTextures, windowTexture, type PlateStyle } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { buildShip } from './shipMesh';
 
@@ -18,15 +18,39 @@ const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0);
 export const CLAN = 0xb5d45a, AMBER = 0xffa030, SHORT = 0xff7a2a;
 
 export interface ThraskMaterials {
-  iron: THREE.MeshStandardMaterial; wall: THREE.MeshStandardMaterial; dark: THREE.MeshStandardMaterial; rust: THREE.MeshStandardMaterial;
+  iron: THREE.MeshStandardMaterial; wall: THREE.MeshStandardMaterial; column: THREE.MeshStandardMaterial; dark: THREE.MeshStandardMaterial; rust: THREE.MeshStandardMaterial;
   hazard: THREE.MeshStandardMaterial; stone: THREE.MeshStandardMaterial; green: THREE.MeshBasicMaterial; amber: THREE.MeshBasicMaterial;
 }
-export function thraskMaterials(env: THREE.Texture | null): ThraskMaterials {
+/**
+ * How the fork divider walls look on each track that has forks: plated slabs with lit trim and window rows, so a wall
+ * beside you reads as a structure and not as a flat plane. Thrask Minor's are rusted yard iron with clan-green trim,
+ * the Cinder Crown's scorched with forge-orange trim, Halcyon Yards' clean and lit like a working yard, and the Veil
+ * Heart's the scorched side of a dead warship, with a few emergency lights still on.
+ */
+export type WallStyle = 'thrask' | 'cinder' | 'halcyon' | 'veil';
+const WALLS: Record<WallStyle, { color: number; plate: PlateStyle }> = {
+  thrask: { color: 0x9a7a60, plate: { seed: 61, windows: 0.14, winColors: ['#ffc070', '#ff9a40'], trim: '#b5d45a', scorch: 18, rust: 90, glow: '#1c1208' } },
+  cinder: { color: 0x7e6a5a, plate: { seed: 71, windows: 0.06, winColors: ['#ff8a3a'], trim: '#ff7a2a', scorch: 40, rust: 60, glow: '#1e0e06', tears: 3, ember: '#e05a1a' } },
+  halcyon: { color: 0x9aa2ae, plate: { seed: 81, windows: 0.32, winColors: ['#dff0ff', '#ffe2a8', '#bfe4ff'], trim: '#7ad8ff', scorch: 6, glow: '#10141a' } },
+  veil: { color: 0x8a8aa6, plate: { seed: 91, windows: 0.1, winColors: ['#ffb070', '#ff6a5a'], trim: '#b48cff', scorch: 36, glow: '#2a2240', tears: 4, ember: '#d8743a' } },
+};
+/** the divider walls' plating, and the same plating darker for the central column the walls meet at */
+function wallMaterials(style: WallStyle, env: THREE.Texture | null, plain: boolean) {
+  const w = WALLS[style], { map, emissive, bump } = plateTextures(w.plate);
+  if (plain) bump.dispose();
+  const make = (color: THREE.ColorRepresentation, glow: number) => plateBands(new THREE.MeshStandardMaterial({ color, map, emissiveMap: emissive, emissive: 0xffffff,
+    emissiveIntensity: glow, bumpMap: plain ? null : bump, bumpScale: 1.2, roughness: 0.55, metalness: 0.6, envMap: env, envMapIntensity: 0.5 }));
+  return { wall: make(w.color, 1.3), column: make(new THREE.Color(w.color).multiplyScalar(0.6), 0.9) };
+}
+
+/** `plain`: the fork walls go without their bump map (the Low preset) */
+export function thraskMaterials(env: THREE.Texture | null, walls: WallStyle = 'thrask', plain = false): ThraskMaterials {
   const { map, emissive } = windowTexture(61, '#3a2a1e', true); map.repeat.set(8, 2); emissive.repeat.set(8, 2);
+  const plating = wallMaterials(walls, env, plain);
   const haz = hazardTexture(); haz.wrapS = haz.wrapT = THREE.RepeatWrapping; haz.repeat.set(6, 1);
   return {
     iron: new THREE.MeshStandardMaterial({ color: 0x8a7a68, map, emissiveMap: emissive, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.7, metalness: 0.55, envMap: env, envMapIntensity: 0.45 }),
-    wall: new THREE.MeshStandardMaterial({ color: 0x6a5646, emissive: 0x1a0e06, roughness: 0.55, metalness: 0.65, flatShading: true, envMap: env, envMapIntensity: 0.5 }),
+    wall: plating.wall, column: plating.column,
     dark: new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.6, metalness: 0.7, envMap: env, envMapIntensity: 0.4 }),
     rust: new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.85, metalness: 0.4, flatShading: true, envMap: env, envMapIntensity: 0.3 }),
     hazard: new THREE.MeshStandardMaterial({ map: haz, emissiveMap: haz, emissive: 0x3a2400, roughness: 0.6, metalness: 0.4 }),
@@ -97,7 +121,7 @@ export function forkPiece(track: Track, f: Fork, stones: Obstacle[], mats: Thras
   g.add(points(lights, CLAN, 3.2, glow, 0.85));
   // the central column
   const colGeo = new THREE.CylinderGeometry(H, H, 1, 12); colGeo.rotateX(Math.PI / 2);
-  const column = new THREE.InstancedMesh(colGeo, mats.dark, n);
+  const column = new THREE.InstancedMesh(colGeo, mats.column, n);
   for (let i = 0; i < n; i++) { const s = f.s0 + (i + 0.5) * step; track.toWorld(s, 0, 0, _p); frameQuat(track, s, _q); column.setMatrixAt(i, _m.compose(_p, _q, _s.set(1, 1, step + (i && i < n - 1 ? 1 : 0)))); }
   g.add(column);
   // noses: a hazard-striped cap on each wall and the column, with amber beacons that blink
