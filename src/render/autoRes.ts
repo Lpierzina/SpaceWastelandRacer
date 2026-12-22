@@ -21,12 +21,50 @@ export function refreshFrom(intervalsMs: readonly number[]): number {
   return Math.abs(near - hz) / near < 0.08 ? near : Math.round(hz);
 }
 
+/**
+ * The screen's refresh rate over the last half minute: the highest reading in it. When the game runs slower than the
+ * screen, its quickest frames show the game's speed and not the screen's. On a 240 Hz laptop, a busy race start at
+ * 111 to 127 fps read as 120 Hz. One slow stretch shouldn't lower the target, and a real change of screen still shows
+ * within the half minute. Feed it a reading every two seconds.
+ */
+export class RefreshRate {
+  private seen: number[] = [];
+  constructor(private keep = 15) {}
+  add(hz: number) { this.seen.push(hz); if (this.seen.length > this.keep) this.seen.shift(); return this.hz; }
+  get hz() { return this.seen.length ? Math.max(...this.seen) : 60; }
+}
+
 /** the frame rate auto aims for: the screen's own, but at least 60 (a slow card can't talk it down) and at most 144
  *  (past that, a sharper picture is worth more than frames the eye can't use) */
 export const targetFps = (refreshHz: number) => Math.min(144, Math.max(60, refreshHz));
 
 /** the largest scale for a starting pixel ratio: never more than AUTO_MAX_PIXEL_RATIO pixels per screen pixel */
 export const autoMax = (basePixelRatio: number) => Math.max(1, AUTO_MAX_PIXEL_RATIO / Math.max(0.25, basePixelRatio));
+
+/** under this frame rate, a game that AUTO can't speed up any more is worth a word about the preset */
+export const SLOW_FPS = 55;
+
+/**
+ * When to suggest a lighter graphics preset: once the game has spent `after` seconds of racing slow with nothing left for
+ * AUTO to do (AutoResolution.struggling). The time goes back down as fast while the game keeps up, so it takes a race
+ * that is slow most of the time, not a heavy moment now and then. It starts again from nothing when the preset changes.
+ */
+export class PresetAdvice {
+  private score = 0; private slowT = 0; private slowFrames = 0;
+  /** the advice is due (stays so until reset) */
+  due = false;
+  constructor(public after = 20) {}
+  /** one frame of racing (dt in seconds); true on the frame it falls due */
+  update(dt: number, struggling: boolean): boolean {
+    if (this.due || !(dt > 0)) return false;
+    if (!struggling) { this.score = Math.max(0, this.score - dt); return false; }
+    this.score += dt; this.slowT += dt; this.slowFrames++;
+    return this.due = this.score >= this.after;
+  }
+  /** the frame rate over the slow stretches (frames per second) */
+  get fps() { return this.slowT > 0 ? this.slowFrames / this.slowT : 0; }
+  reset() { this.score = this.slowT = this.slowFrames = 0; this.due = false; }
+}
 
 const q20 = (s: number) => Math.round(s * 20) / 20; // steps of 5 %
 const floor20 = (s: number) => Math.floor(s * 20 + 1e-9) / 20;
@@ -40,6 +78,7 @@ export class AutoResolution {
   private ceiling = Infinity; private ceilingT = 0; // a scale that proved too much, remembered for a while
   private cpuT = 0;           // frame time alone: lowering didn't help (the processor is the limit), so don't for a while
   private upFails = 0;        // frame time alone: steps up that made frames late; each one doubles the wait for the next
+  private budget = 1000 / 60; // the last frame's budget (ms)
   /** a step being tried: down (did frames speed up?) or up (are they still on time?) */
   private check: { dir: 1 | -1; from: number; before: number; t: number } | null = null;
 
@@ -61,14 +100,28 @@ export class AutoResolution {
     if (gpuMs !== null && gpuMs >= 0) this.gpuAvg = this.gpuAvg < 0 ? gpuMs : this.gpuAvg + (gpuMs - this.gpuAvg) * 0.15;
     this.hold -= dt; this.cpuT -= dt;
     if ((this.ceilingT -= dt) <= 0) this.ceiling = Infinity;
+    this.budget = budgetMs;
     return gpuTimed && this.gpuAvg >= 0 ? this.byGpu(dt, budgetMs) : this.byFrames(dt, budgetMs);
   }
 
-  /** with the GPU's own time: lower when it's near the budget, raise when it has plenty to spare */
+  /** The game runs slow (late for its aim, and under SLOW_FPS) and a lower resolution won't fix it: the scale is at its
+   *  lowest already, or a step down just proved it doesn't help (the processor is the limit). Only a lighter preset
+   *  helps then. */
+  get struggling() {
+    if (this.frameAvg < 0 || this.frameAvg <= Math.max(this.budget * 1.06, 1000 / SLOW_FPS)) return false;
+    return this.scale <= this.min + 1e-9 || this.cpuT > 0;
+  }
+
+  /** with the GPU's own time: lower when it's near the budget, raise when it has plenty to spare and frames are on time */
   private byGpu(dt: number, budget: number): boolean {
     const load = this.gpuAvg / budget;
+    // Frames late while the GPU's time says it has room. Either the processor is the limit, and pixels don't matter, or
+    // pixels cost more than the GPU's timer shows: built-in graphics share the processor's power and memory, and the
+    // browser's own drawing of the picture isn't timed. On a laptop's Iris Xe, Low at 115 % ran 41-49 fps with the
+    // timer at about 11 ms of 16.7. Only trying tells which, so the frame-time probe decides (byFrames).
+    if (load <= 0.9 && (this.check || this.frameAvg > budget * 1.06)) return this.byFrames(dt, budget);
     this.overT = load > 0.9 ? this.overT + dt : 0;
-    this.underT = load < 0.6 ? this.underT + dt : 0;
+    this.underT = load < 0.6 && this.frameAvg < budget * 1.02 ? this.underT + dt : 0;
     if (this.hold > 0) return false;
     // the time a frame takes grows with its pixels, which grow with the square of the scale
     if (this.overT > 0.4 && this.scale > this.min) {
