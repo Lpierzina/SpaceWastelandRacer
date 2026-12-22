@@ -211,7 +211,7 @@ export const FACTIONS: FactionDef[] = [
   {
     id: 'choir', name: 'The Choir', people: 'Fire-control mind, set free', color: '#3ff0ff',
     mentor: 'k7', homeShip: 'drone', perk: 'ghostLine', title: 'Unit',
-    view: 'Forty of us aimed for the fleets. Node 0 sang, and thirty-nine fired. We want to know who wrote the song.',
+    view: 'Forty of us aimed for the fleets. We only ever sang what we were given. We want to know who wrote the song.',
     pitch: 'You are a fire-control mind pulled out of a wreck, the way K-7 was. Ruling 3-114 says you own yourself. The fleets say you\'re salvage. K-7 says you\'re a sister. You have a hull, a claim licence, and no memory of what you used to aim at.',
     ending: NARRATION.choir.ending,
     captions: NARRATION.choir.opener,
