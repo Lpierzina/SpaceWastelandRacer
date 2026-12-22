@@ -199,6 +199,9 @@ export class GameView {
   /** call when the frame's drawing is done */
   frameEnd() { this.gpuTimer.end(); }
 
+  /** AUTO is on, the game runs slow, and a lower resolution won't speed it up (render/autoRes.ts): a lighter preset would */
+  struggling() { return !!this.opts.autoResolution && this.autoRes.struggling; }
+
   /** for F3: the resolution scale, whether it's automatic, pixels per screen pixel, the GPU's time and the target */
   resolutionInfo() {
     const auto = !!this.opts.autoResolution;

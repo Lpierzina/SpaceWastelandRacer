@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AutoResolution, RefreshRate, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
+import { AutoResolution, PresetAdvice, RefreshRate, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
 
 /** run `seconds` of frames: each frame's GPU time comes from `gpu(scale)`, its frame time from `frame(scale)` */
 function run(a: AutoResolution, seconds: number, budget: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
@@ -122,5 +122,60 @@ describe('automatic resolution from frame times alone', () => {
     expect(a.scale).toBe(1);
     expect(ups).toBeGreaterThanOrEqual(2); // it does keep looking
     expect(ups).toBeLessThanOrEqual(5);    // 10 minutes: tries at about 0, 1, 3 and 7 minutes, not every minute
+  });
+
+  it('says when it can do no more and the game still runs slow, and only then', () => {
+    // a laptop chip on Ultra: 20 ms of GPU work even at half resolution, so with the 60 Hz screen's sync a frame comes
+    // every second refresh (33 ms)
+    const iris = new AutoResolution(0.5, 1.6);
+    const gpu = (s: number) => 10 + 40 * s * s, frame = (s: number) => gpu(s) > 16.7 ? 33.3 : 16.7;
+    run(iris, 20, 16.7, frame, gpu);
+    expect(iris.scale).toBe(0.5);
+    expect(iris.struggling).toBe(true);
+    // the processor is the limit and lowering didn't help (frame times alone)
+    const cpu = new AutoResolution(0.5, 2);
+    run(cpu, 20, 16.7, () => 25, null);
+    expect(cpu.scale).toBe(1);
+    expect(cpu.struggling).toBe(true);
+    // a card AUTO can bring back on time: not struggling
+    const fixable = new AutoResolution(0.5, 2);
+    run(fixable, 20, 16.7, (s: number) => Math.max(16.7, 4 + 16 * s * s), (s: number) => 4 + 16 * s * s);
+    expect(fixable.struggling).toBe(false);
+    // a fast card that misses a 144 fps aim at a busy race start (9 ms frames, 3.7 ms on the GPU): 111 fps is not slow
+    const fast = new AutoResolution(0.5, 1.33);
+    run(fast, 20, 1000 / 144, () => 9, () => 3.7);
+    expect(fast.struggling).toBe(false);
+    expect(fast.scale).toBe(1); // a step down was tried, didn't help, and was put back
+  });
+
+  it('never raises the resolution while frames are late, even when the GPU\'s timer shows room', () => {
+    // a laptop's Iris Xe on Low: the timer read about 11 ms of 16.7 at 115 %, yet frames took 20-28 ms (41-49 fps), and
+    // fewer pixels did speed them up (Medium at 50 % ran 47-56 fps)
+    const a = new AutoResolution(0.5, 1.6);
+    const gpu = (s: number) => 4 + 5 * s * s, frame = (s: number) => Math.max(16.7, 9 + 10 * s * s);
+    run(a, 60, 16.7, frame, gpu);
+    expect(a.scale).toBeLessThan(1);
+    expect(frame(a.scale)).toBeLessThanOrEqual(16.7 * 1.06);
+    // with frames on time and the GPU half idle, it still goes up as before
+    const b = new AutoResolution(0.5, 1.6);
+    run(b, 30, 16.7, () => 16.7, (s: number) => 4 + 4 * s * s);
+    expect(b.scale).toBeGreaterThan(1);
+  });
+
+  it('suggests a lighter preset after 20 s of mostly slow racing, not for a heavy moment now and then', () => {
+    const adv = new PresetAdvice(20), step = (secs: number, slow: boolean, fps = 30) => {
+      let due = false; for (let i = 0; i < secs * fps; i++) due = adv.update(1 / fps, slow) || due; return due;
+    };
+    for (let i = 0; i < 60; i++) { step(1, true); step(1, false, 60); } // half the race slow: a minute later, nothing
+    expect(adv.due).toBe(false);
+    adv.reset();
+    expect(step(19, true)).toBe(false);
+    expect(step(1.5, true)).toBe(true); // falls due once...
+    expect(step(5, true)).toBe(false);  // ...and stays due without saying it again
+    expect(adv.due).toBe(true);
+    expect(adv.fps).toBeCloseTo(30, 0);
+    adv.reset(); // a new preset: from nothing
+    expect(adv.due).toBe(false);
+    expect(step(10, true)).toBe(false);
   });
 });

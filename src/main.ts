@@ -12,7 +12,8 @@ import { applyAccomplishments } from './game/accomplishments';
 import { racerById } from './data/racers';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
 import { PART_MARKS, type PartCategory } from './data/parts';
-import { deserialize, serialize, type SaveData } from './core/save';
+import { deserialize, serialize, QUALITIES, type Quality, type SaveData } from './core/save';
+import { PresetAdvice } from './render/autoRes';
 import { Input, type CaptureResult, type NavAction } from './core/input';
 import type { BindDevice } from './core/bindings';
 import { setComfort } from './render/comfort';
@@ -127,6 +128,8 @@ class App implements AppApi {
   private lastCount = 4;
   private debug: HTMLElement | null = null;
   private fps = 60;
+  /** a lighter preset to suggest when a race runs slow and AUTO can do no more, and the preset it is counting for */
+  private advice = new PresetAdvice(); private adviceFor: Quality | null = null;
   private tiltWarned = false;
   private beamOn = new Set<number>(); private lastBoom = 0;
 
@@ -248,6 +251,7 @@ class App implements AppApi {
   }
   applySettings() {
     const s = this.save.settings;
+    if (s.quality !== this.adviceFor) { this.adviceFor = s.quality; this.advice.reset(); }
     this.audio.setVolumes(s.master, s.music, s.sfx);
     this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
     this.platform.info.setFullscreen(s.fullscreen);
@@ -671,6 +675,27 @@ class App implements AppApi {
     const el = h('div', 'ach', `<b>🏆 ${a.name}</b>${a.text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200);
   }
 
+  /** A lighter preset to suggest: the game has run slow on this one and AUTO resolution can't make up the difference
+   *  (render/autoRes.ts). Null when there's nothing to say: not yet, already on Low, AUTO off, or the player chose to keep
+   *  this preset. */
+  presetAdvice(): { from: Quality; to: Quality; fps: number } | null {
+    const s = this.save.settings, i = QUALITIES.indexOf(s.quality);
+    if (!this.advice.due || i <= 0 || !s.autoResolution || this.save.tips.includes(`preset-${s.quality}`)) return null;
+    return { from: s.quality, to: QUALITIES[i - 1], fps: Math.max(5, Math.round(this.advice.fps / 5) * 5) };
+  }
+  /** take the advice (the lighter preset) or keep this preset (never suggested again for it) */
+  answerPreset(take: boolean) {
+    const a = this.presetAdvice(); if (!a) return;
+    if (take) this.save.settings.quality = a.to; else this.save.tips.push(`preset-${a.from}`);
+    this.applySettings(); this.persist();
+  }
+  /** the note in the race, once, when the advice falls due; the choice itself is on the pause menu */
+  private notePreset() {
+    const a = this.presetAdvice(); if (!a) return;
+    const el = h('div', 'ach gfx', `<b>Running slow on ${a.from.toUpperCase()}</b>About ${a.fps} fps · pause to switch to ${a.to.toUpperCase()}`);
+    this.ui.append(el); setTimeout(() => el.remove(), 7000);
+  }
+
   private toggleDebug() {
     if (this.debug) { this.debug.remove(); this.debug = null; return; }
     this.debug = h('div', 'debug'); this.ui.append(this.debug);
@@ -723,6 +748,8 @@ class App implements AppApi {
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
       this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityReady ? 'ready' : 'used');
+      // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
+      if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
     } else if (this.mode === 'cutscene' && this.cutscene) {
       this.cutscene.update(dt, this.view.viewHeight);

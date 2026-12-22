@@ -9,7 +9,7 @@ import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
-import { RACE_SPEEDS, QUALITIES, type SaveData } from '../core/save';
+import { RACE_SPEEDS, QUALITIES, type Quality, type SaveData } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
@@ -73,6 +73,10 @@ export interface AppApi {
   /** Settings › Controls: wait for the next key ('kbd') or controller button ('pad'), see core/input.ts */
   captureBinding(dev: BindDevice, done: (r: CaptureResult) => void): void;
   cancelCapture(): void;
+  /** a lighter preset to suggest after a race ran slow with nothing left for AUTO to do (null: nothing to say) */
+  presetAdvice(): { from: Quality; to: Quality; fps: number } | null;
+  /** take the suggested preset, or keep this one (never suggested again for it) */
+  answerPreset(take: boolean): void;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -323,19 +327,29 @@ export class Screens {
     items.push(button('Save data', 'Export, import or reset your progress', () => this.extra.saveData(() => this.settings(onBack, here + 2))));
     items.push(button('Back', '', onBack));
     items.forEach(i => box.append(i.el)); box.classList.add('settings');
-    el.append(box, h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike`));
+    const adv = this.app.presetAdvice();
+    if (adv) el.append(box, h('div', 'tag gfxhint', `This race ran at about ${adv.fps} fps on ${adv.from.toUpperCase()}, more than AUTO resolution can make up: ${adv.to.toUpperCase()} or lighter will run smoother`));
+    else el.append(box);
+    el.append(h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike`));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
   pause() {
     const el = h('div', 'screen'); el.append(h('h2', '', 'PAUSED'));
     const menu = h('div', 'menu');
-    const items = [
-      button('Resume', '', () => this.app.resume()),
+    const items = [button('Resume', '', () => this.app.resume())];
+    // the race has run slow and AUTO resolution can do no more: offer the next lighter preset, right here
+    const adv = this.app.presetAdvice(), name = (q: Quality) => q[0].toUpperCase() + q.slice(1);
+    if (adv) {
+      el.append(h('div', 'panel gfxhint', `This race is running at about <b>${adv.fps} fps</b> on ${adv.from.toUpperCase()}, more than AUTO resolution can make up. <b>${adv.to.toUpperCase()}</b> will run smoother.`));
+      items.push(button(`Switch to ${name(adv.to)}`, 'Graphics quality, also in Settings', () => { this.app.answerPreset(true); this.pause(); }),
+        button(`Keep ${name(adv.from)}`, 'This won\'t come up again', () => { this.app.answerPreset(false); this.pause(); }));
+    }
+    items.push(
       button('Restart race', '', () => this.app.restart()),
       button('Settings', '', () => this.settings(() => this.pause())),
       button('Quit to menu', 'Race progress is lost', () => this.app.quitToMenu()),
-    ];
+    );
     items.forEach(i => menu.append(i.el)); el.append(menu);
     this.app.menu.show({ el, items, onBack: () => this.app.resume() });
   }

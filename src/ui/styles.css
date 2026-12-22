@@ -275,6 +275,11 @@ table.res td.n { font-family: var(--mono); text-align: right; }
 .ach { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 10); background: var(--panel); border: 1px solid var(--gold); border-radius: 10px; padding: calc(var(--u) * 1.2) calc(var(--u) * 2);
   animation: toast 4s ease forwards; font-size: calc(var(--t) * 1.8); }
 .ach b { color: var(--gold); display: block; font-size: 1.15em; }
+/* the note that a lighter preset is on the pause menu (main.ts notePreset) */
+.ach.gfx { border-color: var(--cyan); animation-duration: 7s; }
+.ach.gfx b { color: var(--cyan); }
+.panel.gfxhint { max-width: calc(var(--u) * 62); margin: 0 auto calc(var(--u) * 2); line-height: 1.45; border-color: var(--cyan); }
+.tag.gfxhint { color: var(--cyan); }
 
 /* HUD */
 .hud { position: absolute; inset: var(--sat) var(--sar) var(--sab) var(--sal); pointer-events: none; font-family: var(--mono); }
