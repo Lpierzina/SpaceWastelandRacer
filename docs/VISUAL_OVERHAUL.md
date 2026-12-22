@@ -665,6 +665,16 @@ The same 36.5 seconds and the same captions, now nine shots:
    it, and salvage racers (Scrap Comets in their crews' colours, and a Hauler) dive for it. The two halves are the
    same seed Circuit 10 and the Belt's scenes use. This set is built under the dip, where the pause can't be seen.
 
+**Later, in 1.19.0:** play-testing found this cut too fast to read: lines were up for 2.4 to 4.4 s, about 20
+characters a second at worst. The opener is now about 74 s, with the same story and the same nine beats in longer,
+slower shots, so each line plays over its scene. The volley is at 21.2 s, the hit at 37.4 s, the break at 46.2 s and
+today at 59.2 s. The fleets and the dogfight move on `battleClock`, the 36.5-second timing above stretched between
+those beats, so every beat is framed as before. Each line stays up for at least a second plus one second per 13
+characters, in the longest way any people tells it (`test/campaign.test.ts` checks this). The interceptors and Thrask
+fighters are new, more detailed models (`render/fighters.ts`). Hull names are painted, lit plating, flat on the hull
+(`hullLettering`); `test/capitalShips.test.ts` checks that no name stands off its hull. The shot list is in the header
+of `render/cutscene.ts`.
+
 What makes the shots:
 
 - **Depth** (`render/nebulaBanks.ts`): big soft banks of gas (additive, in the nebula's magentas and violets) and dark

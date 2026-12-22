@@ -111,6 +111,31 @@ describe('capital-ship registry', () => {
     expect(cProw / cMid).toBeLessThan(0.7);
   });
 
+  it('paints every hull name flat on plating: no end of it standing off the hull, nothing raised across it', () => {
+    let named = 0;
+    for (const def of CAPITALS) {
+      const { attach, group } = hull(def.id); if (!attach.letters.length) continue;
+      group.updateMatrixWorld(true);
+      const meshes: THREE.Object3D[] = []; group.traverse(o => { if ((o as THREE.Mesh).isMesh && !o.name.endsWith('-glow')) meshes.push(o); });
+      const rc = new THREE.Raycaster();
+      for (const t of attach.letters) {
+        named++;
+        const yaw = t.yaw ?? 0, along = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), n = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        for (const u of [-0.48, -0.25, 0, 0.25, 0.48]) for (const v of [-0.4, 0, 0.4]) {
+          const p = new THREE.Vector3(t.x, t.y + v * t.h, t.z).addScaledVector(along, u * t.len);
+          rc.set(p.clone().addScaledVector(n, 40), n.clone().negate()); rc.far = 80;
+          const hit = rc.intersectObjects(meshes, false)[0];
+          // the plating within a couple of units behind the paint (not floating), and nothing in front of it (not buried)
+          expect(hit, `${def.id} "${t.text}" at u ${u} v ${v}: no plating behind it`).toBeTruthy();
+          const gap = hit!.distance - 40;
+          expect(gap, `${def.id} "${t.text}" at u ${u} v ${v}`).toBeGreaterThan(-0.05);
+          expect(gap, `${def.id} "${t.text}" at u ${u} v ${v}`).toBeLessThan(2.5);
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(2);
+  });
+
   it('clips loft stations to a range and reports the cut ends', () => {
     const st = [{ x: -10, w: 2, h: 2 }, { x: 10, w: 4, h: 4 }];
     const c = clipStations(st, 0, Infinity)!;

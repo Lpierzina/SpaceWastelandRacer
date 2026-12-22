@@ -141,4 +141,10 @@ describe('opening cut-scene captions', async () => {
     }
     expect(CUTSCENE_CAPTIONS[CUTSCENE_CAPTIONS.length - 1].t1).toBeLessThanOrEqual(CUTSCENE_LENGTH);
   });
+  it('stay up long enough to read, however each people tells them (13 characters a second, plus a second)', async () => {
+    const { FACTIONS, captionsFor } = await import('../src/data/factions');
+    for (const f of [null, ...FACTIONS.map(x => x.id)]) for (const c of captionsFor(f)) {
+      expect(c.t1 - c.t0, `${f ?? 'default'}: ${c.text}`).toBeGreaterThanOrEqual(Math.min(c.big ? 3.5 : 99, 1 + c.text.length / 13));
+    }
+  });
 });

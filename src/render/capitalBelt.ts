@@ -133,7 +133,7 @@ function salvage(k: HullKit, spec: BeltSpec): CapitalAttach {
     at.lights.push({ p: V(X(0.24), H * 0.45, s * B * 0.4), color: 0xfff0c8, size: B * 0.2 });
     at.lights.push({ p: V(X(-0.5), H * 0.5, s * B * 0.5), color: 0xffa030, size: B * 0.12 });
   }
-  if (spec.name) for (const s of [1]) at.letters.push({ text: spec.name, x: X(0.31), y: -H * 0.1, z: s * (B * 0.39 + 0.6), len: X(0.1), h: X(0.0125) });
+  if (spec.name) for (const s of [1]) at.letters.push({ text: spec.name, x: X(0.34), y: H * 0.1, z: s * (B * 0.405 + 0.6), len: X(0.1), h: X(0.0125) }); // the flat of the forward flank
   at.cameras.hero = { pos: V(X(0.8), H * 2.4, B * 4), look: V(X(0.1), 0, 0) };
   at.cameras.broadside = { pos: V(X(0), H * 0.6, B * 6.5), look: V(X(-0.02), 0, 0) };
   at.cameras.stern = { pos: V(X(-0.9), H * 1.8, B * 2.6), look: V(X(-0.45), 0, 0) };
@@ -173,7 +173,7 @@ function hauler(k: HullKit, spec: BeltSpec): CapitalAttach {
     at.engines.push({ p: V(X(-0.5) - r * 1.25, 0, z), r });
   }
   for (const s of [-1, 1]) at.lights.push({ p: V(X(-0.48), H * 0.4, s * B * 0.4), color: 0xffa030, size: B * 0.12 });
-  if (spec.name) at.letters.push({ text: spec.name, x: X(-0.2), y: H * 0.06, z: B * 0.4 + 0.6, len: X(0.1), h: X(0.0125) });
+  if (spec.name) at.letters.push({ text: spec.name, x: h0 + 1.5 * hl, y: 0, z: B * 0.4 + 0.6, len: X(0.1), h: X(0.0125) }); // on the second hopper, under its stripe
   at.cameras.hero = { pos: V(X(0.8), H * 2, B * 3.4), look: V(X(0.1), 0, 0) };
   at.cameras.broadside = { pos: V(0, H * 0.5, B * 6), look: V(0, 0, 0) };
   at.cameras.stern = { pos: V(X(-0.9), H * 1.5, B * 2.4), look: V(X(-0.45), 0, 0) };

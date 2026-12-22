@@ -114,8 +114,9 @@ export function buildThrask(k: HullKit, spec: ThraskSpec): CapitalAttach {
   at.cameras.bridge = { pos: V(X(cx1 + 0.12), H * 1.3, B * 1.3), look: V(X((cx0 + cx1) / 2), H * 0.7, 0) };
 
   // ---- engines: the stern housing, heat fins, two great bells and a third above, all amber
-  k.loft('hull', [{ x: X(-0.5), w: B * 1.04, h: H * 1.0 }, { x: X(-0.47), w: B * 1.16, h: H * 1.12 }, { x: X(-0.42), w: B * 1.16, h: H * 1.12 }, { x: X(-0.4), w: B * 0.96, h: H * 0.9 }], SHOULDER(), true);
-  k.bar('paint', X(-0.445), X(-0.43), 0, 0, B * 1.17, H * 1.13, 0.3);
+  // (its flanks run flat from 0.485 to 0.42 L aft, with the red band at the back of that: the name has the rest)
+  k.loft('hull', [{ x: X(-0.5), w: B * 1.04, h: H * 1.0 }, { x: X(-0.485), w: B * 1.16, h: H * 1.12 }, { x: X(-0.42), w: B * 1.16, h: H * 1.12 }, { x: X(-0.4), w: B * 0.96, h: H * 0.9 }], SHOULDER(), true);
+  k.bar('paint', X(-0.484), X(-0.476), 0, 0, B * 1.17, H * 1.13, 0.3);
   const nF = detail === 'low' ? 5 : 9;
   for (const s of [-1, 1]) for (let i = 0; i < nF; i++) {
     const g = new THREE.BoxGeometry(X(0.075), H * 0.36, B * 0.012); g.rotateX(s * 0.5);
@@ -155,6 +156,6 @@ export function buildThrask(k: HullKit, spec: ThraskSpec): CapitalAttach {
   at.cameras.hero = { pos: V(X(0.78), H * 2.6, B * 3.6), look: V(X(0.15), 0, 0) };
   at.cameras.broadside = { pos: V(X(0.02), H * 0.6, B * 6.5), look: V(0, 0, 0) };
   // a flagship carries her name on the engine housing (wasters still read it on her wreck at Titan's Fall)
-  if (spec.name) at.letters.push({ text: spec.name, x: X(-0.452), y: -H * 0.14, z: B * 0.58 + 0.8, len: X(0.072), h: X(0.013) });
+  if (spec.name) at.letters.push({ text: spec.name, x: X(-0.4485), y: -H * 0.14, z: B * 0.58 + 0.8, len: X(0.047), h: X(0.0095) });
   return at;
 }
