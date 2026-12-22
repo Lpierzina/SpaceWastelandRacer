@@ -36,11 +36,12 @@ export const SEGMENTS = [
   { name: 'opA', kind: 'scene', play: 'intro', faction: 'coalition', from: 0.8, dur: 17.8, warm: 0 }, // the nebula, the Dauntless, the wing (cut before the volley at 21.2 s)
   { name: 'opB', kind: 'scene', play: 'intro', faction: 'coalition', from: 30.0, dur: 18.6, warm: 0 }, // it all erupts, Nyla ejects, the torpedo, the break
   { name: 'opC', kind: 'scene', play: 'intro', faction: 'coalition', from: 62.0, dur: 5.0, warm: 0 },  // the same wreck today, the racers diving for it
-  // the mentors in their own rooms (their first debrief; its wide opening shot ends 0.4 s in; captions off)
-  { name: 'mBelt', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'belt', from: 3.9, dur: 2.4, warm: 0 },
-  { name: 'mCoal', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'coalition', from: 3.9, dur: 2.4, warm: 0 },
-  { name: 'mThrask', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'thrask', from: 3.9, dur: 2.4, warm: 0 },
-  { name: 'mChoir', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'choir', from: 3.9, dur: 2.4, warm: 0 },
+  // the mentors in their own rooms (their first debrief; its wide opening shot ends 0.4-0.5 s in, cut 0.25 s before the
+  // first line; captions off)
+  { name: 'mBelt', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'belt', from: 3.9, dur: 2.6, warm: 0 },
+  { name: 'mCoal', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'coalition', from: 3.9, dur: 2.6, warm: 0 },
+  { name: 'mThrask', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'thrask', from: 3.9, dur: 2.6, warm: 0 },
+  { name: 'mChoir', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'choir', from: 3.9, dur: 2.6, warm: 0 },
   // menus
   { name: 'garage', kind: 'page', setup: 'app.screens.garage();', dur: 2.4, warm: 1.5 },
   // the pre-race intro from the turn round K-7's drone (its card up) through the swoop; the HUD stays off as the race starts
@@ -53,7 +54,7 @@ export const SEGMENTS = [
   race('rVeilSide', 'track10', 'nyla', 5, 3.0, 3.5, { cam: SIDE }),
   race('rHalcyon', 'track09', 'k7', 2, 19.0, 4.0),         // Halcyon Yards
   race('rAsh', 'track04', 'vex', 6, 2.4, 4.0),             // the Ashfall Belt: six ships close
-  race('rCorvPack', 'track05', 'nyla', 1, 1.0, 4.0),
+  race('rTrial', 'track02', 'vex', 2, 62.0, 3.6, { trial: true }), // a Time Trial on the Titans: the ghost of the best lap comes past
   race('rThrask', 'track06', 'grokk', 1, 7.4, 3.6),        // Thrask Minor: Ram Charge at the fork
   race('rGrave', 'track01', 'nyla', 4, 0.8, 3.5),          // the Veil Graveyard: fifth to first
   race('rChoir', 'track08', 'k7', 3, 9.0, 3.5),            // the Silent Choir
@@ -62,7 +63,8 @@ export const SEGMENTS = [
   race('rEmp', 'track05', 'k7', 3, 12.8, 3.6),             // Corvane: K-7's EMP among the doors (at 14.4 s)
   race('rEmp2', 'track08', 'k7', 2, 23.2, 3.6),            // the Silent Choir: K-7's EMP, the whole sphere (at 24.2 s)
 ];
-export const JOB = { w: W, h: H, fps: FPS, quality: 'high', segments: SEGMENTS };
+// filmed on the game's top preset: more wreckage, a sharper sky, ambient occlusion
+export const JOB = { w: W, h: H, fps: FPS, quality: 'ultra', segments: SEGMENTS };
 
 // ---------------------------------------------------------------- words and cards (drawn in the game's own stylesheet)
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -112,6 +114,7 @@ export const GRAPHICS = [
   logo('c_title'),
   words('w_race', { title: 'RACE THE WRECKAGE OF A WAR', size: 66 }),
   words('w_circuits', { kicker: 'THE VEIL CHAMPIONSHIP', title: '10 CIRCUITS', sub: 'through the graveyards of the war', color: GOLD }),
+  words('w_trial', { kicker: 'TIME TRIAL', title: 'RACE YOUR OWN GHOST', color: CYAN, size: 66 }),
   big('b_hook', 'HOOK', 'TOW HOOK', '#ff8a3a'),
   big('b_phase', 'PHASE', 'PHASE DASH', '#ff4fb0'),
   big('b_ram', 'RAM', 'RAM CHARGE', '#b5d45a'),
@@ -150,7 +153,7 @@ export function edit() {
     S('rAsh', 0.4, BAR),
     S('rVeilSide', 0.3, BAR),
     S('rHalcyon', 0.4, BAR, { text: 'w_circuits', textAt: [0.05, BAR] }),
-    S('rCorvPack', 0.4, BAR),
+    S('rTrial', 0.4, BAR, { text: 'w_trial', textAt: [0.05, BAR] }),
     S('rTitans', 0.3, BAR / 2), S('rChoir', 0.5, BAR / 2),
     S('rVeil', 0.6, BAR),
   ];
@@ -162,8 +165,8 @@ export function edit() {
   ];
   const story = [
     C('c_people', 1.5 * BAR, { fadeIn: 0.2, fadeOut: 0.2 }),
-    S('mBelt', 0.45, BAR, { text: 't_vex' }), S('mCoal', 0.45, BAR, { text: 't_nyla' }),
-    S('mThrask', 0.45, BAR, { text: 't_grokk' }), S('mChoir', 0.45, BAR, { text: 't_k7' }),
+    S('mBelt', 0.6, BAR, { text: 't_vex' }), S('mCoal', 0.6, BAR, { text: 't_nyla' }),
+    S('mThrask', 0.6, BAR, { text: 't_grokk' }), S('mChoir', 0.6, BAR, { text: 't_k7' }),
     S('garage', 0.5, BAR, { text: 'w_garage' }),
   ];
   const climax = [

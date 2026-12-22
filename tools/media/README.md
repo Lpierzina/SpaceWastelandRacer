@@ -33,8 +33,15 @@ node tools/media/icon.mjs --out ../store-art/community_icon.png
   (transparent). All of them are one frozen moment of a real race (the Veil Heart, seed 5, 3.51 s in), drawn again
   from a camera chosen for each size, with the title screen's own logo over the capsules. Each one is drawn at twice
   its size and scaled down (`--scale` changes that); `--only header_capsule,library_logo` makes just those.
-- `screenshots.mjs`: ten 1920×1080 screenshots of the game as it plays, HUD and all: six races, the pre-race intro,
-  Choose Your People, the Garage and the opening battle. `--only 01,07` makes the ones whose names start so.
+- `screenshots.mjs`: eleven 1920×1080 screenshots of the game as it plays, HUD and all: six races, the pre-race intro,
+  Choose Your People, the Garage, the opening battle and a Time Trial with its ghost. `--only 01,07` makes the ones
+  whose names start so.
+- **Graphics preset.** The store art, the screenshots and the trailer are drawn on Ultra, the game's top preset (more
+  wreckage, a sharper sky, ambient occlusion), so the store shows the game at its best; `--quality high` (any
+  preset) changes that for the store art and screenshots, and `JOB.quality` in `trailer.mjs` for the trailer. Ultra
+  takes about three times as long as High to draw in the software renderer.
+- **Time Trials.** `GHOST` in `lib.mjs` flies a lap off-screen with the game's AI, stores it as the track's ghost and
+  makes the next race a Time Trial, so a shot can show the ghost (`trial: true` on a trailer race).
 - `icon.mjs`: the 184×184 community icon from `public/icon.svg`.
 
 ## The trailer

@@ -100,6 +100,8 @@ export async function open(browser, port, w, h, { quality = 'high', video = fals
   await ctx.addInitScript(SEEDED);
   if (video) await ctx.addInitScript(VCLOCK);
   const page = await ctx.newPage();
+  // one Ultra frame in the software renderer, with other jobs on the same cores, can outlast Playwright's 30 s default
+  page.setDefaultTimeout(600000);
   const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   page.errs = errs;
   await page.goto(`http://127.0.0.1:${port}/`); await page.waitForSelector('.screen.title .btn', { timeout: 180000 });
@@ -201,6 +203,27 @@ export const SIM = async ({ track, racer, seed, until, every = 0, probe = null, 
   // the player's ship stays with the AI when the game's own loop takes over again (see handOver)
   window.__bot = me; window.__loop = loop;
   return seen;
+};
+
+/**
+ * In the page, before SIM: make the next race a Time Trial against a ghost. A race of `laps` laps on `track` is flown
+ * off-screen with the game's AI in the player's seat (boosting all the way, like SIM), recorded as the game records
+ * every lap, and its best lap stored as the track's ghost. SIM then starts the Time Trial, and the ghost flies in it.
+ */
+export const GHOST = async ({ track, racer, seed = 1, laps = 2 }) => {
+  const [{ AiPilot }, { Race }, { GhostSession, ghostKey }] = await Promise.all([import('/src/game/ai.ts'), import('/src/game/race.ts'), import('/src/game/ghost.ts')]);
+  window.__seed(seed);
+  // a race on the track gives its world and the player's ship as the game builds them (paced for the race speed)
+  app.save.lastTrack = track; app.save.quickMode = 'race'; app.save.settings.ghost = 'trial';
+  app.startRace(racer, undefined, false);
+  const live = app.race, me = live.ships.find(s => s.isPlayer);
+  const race = new Race(app.track, laps), sh = race.addShip(me.racer, me.st, true), ai = new AiPilot(sh, seed * 7 + 3);
+  const run = new GhostSession(null, { racer: me.racer.id, ship: me.racer.ship, color: me.racer.color }, app.track.length);
+  for (let n = 0; !sh.finished && n < 120 * 60 * 10; n++) { const c = ai.update(race, 1 / 120); c.boost = true; race.step(1 / 120, [c]); race.drainEvents(); run.step(race, sh); }
+  app.ghosts.offer(ghostKey(track, app.save.settings.raceSpeed || 1), run.best);
+  app.quitToMenu();
+  app.save.quickMode = 'trial';
+  return { laps: sh.lapTimes, ghost: run.best?.time ?? null };
 };
 
 /**

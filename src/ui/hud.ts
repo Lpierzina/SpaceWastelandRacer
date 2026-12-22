@@ -93,6 +93,8 @@ export class Hud {
   private aheadKey = '';
   /** the Veil Heart: its beat (always on screen there), and the transmission from the first battle on the final lap */
   private beat = h('div', 'line beat'); private tx = h('div', 'transmission'); private txTimers: number[] = [];
+  /** the minimap and the meters: edge arrows keep out of them */
+  private corners: HTMLElement[] = [];
 
   constructor() {
     const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.ghostLine, this.stand);
@@ -105,6 +107,7 @@ export class Hud {
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     this.wind.append(this.windArr, this.windLabel);
     const bl = h('div', 'bl'); bl.append(this.wind, this.map);
+    this.corners = [bl, br];
     this.map.width = 260; this.map.height = 200;
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
@@ -175,6 +178,9 @@ export class Hud {
   updateMarkers(race: Race, player: Ship, project: (s: Ship, out: ScreenPos) => ScreenPos) {
     const W = this.el.clientWidth || innerWidth, H = this.el.clientHeight || innerHeight, r = this.el.getBoundingClientRect();
     const placed: [number, number, number][] = [], edges: [number, number][] = [], tagW = Math.max(110, W * 0.09);
+    // where an edge arrow's centre may not go: the corner panels, grown by half an arrow (read before this frame's writes)
+    const keepOut = this.corners.map(c => c.getBoundingClientRect()).filter(b => b.width > 0)
+      .map(b => ({ x0: b.left - r.left - tagW / 2, x1: b.right - r.left + tagW / 2, y0: b.top - r.top - 32, y1: b.bottom - r.top + 32 }));
     // nearest rivals first, so they keep their spot and farther tags stack above them
     for (const m of [...this.markers].sort((a, b) => Math.abs(a.ship.progress - player.progress) - Math.abs(b.ship.progress - player.progress))) {
       const sh = m.ship, gap = sh.progress - player.progress, sp = project(sh, this.sp);
@@ -210,12 +216,16 @@ export class Hud {
         const t = Math.min(ex / Math.max(1e-3, Math.abs(Math.cos(a))), ey / Math.max(1e-3, Math.abs(Math.sin(a))));
         m.el.className = `mk edge${sh.jammed > 0 ? ' jam' : ''}`; m.el.style.opacity = '1';
         let ex2 = W / 2 + Math.cos(a) * t, ey2 = H / 2 + Math.sin(a) * t;
-        // two rivals in the same direction: slide the second along the edge instead of on top of the first
+        // two rivals in the same direction: slide the second along the edge instead of on top of the first; and slide
+        // out of the minimap and the meters (along the bottom edge to their inner side, or up a side edge above them)
         const along = Math.abs(ey2 - H / 2) >= ey - 1; // pinned to the top or bottom edge
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
+          const box = keepOut.find(b => ex2 > b.x0 && ex2 < b.x1 && ey2 > b.y0 && ey2 < b.y1);
+          if (box) { if (along) ex2 = box.x0 + box.x1 > W ? box.x0 : box.x1; else ey2 = box.y0; continue; }
           const hit = edges.find(([qx, qy]) => Math.abs(qx - ex2) < tagW && Math.abs(qy - ey2) < 64);
           if (!hit) break;
-          if (along) ex2 = hit[0] + (hit[0] > W - tagW * 1.5 ? -tagW : tagW); else ey2 = hit[1] + (hit[1] > H - 140 ? -64 : 64);
+          if (along) ex2 = hit[0] + (keepOut.length ? (hit[0] > W / 2 ? -tagW : tagW) : hit[0] > W - tagW * 1.5 ? -tagW : tagW);
+          else ey2 = hit[1] + (hit[1] > H - 140 ? -64 : 64);
         }
         edges.push([ex2, ey2]);
         m.el.style.transform = `translate(${ex2}px, ${ey2}px) translate(-50%, -50%)`;

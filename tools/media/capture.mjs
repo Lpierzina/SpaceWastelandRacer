@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { args, usage, mkdir, launch, open, close, AUDIO_LOG, CAMERA_HOOK, SIM, HAND_OVER } from './lib.mjs';
+import { args, usage, mkdir, launch, open, close, AUDIO_LOG, CAMERA_HOOK, SIM, HAND_OVER, GHOST } from './lib.mjs';
 
 
 /** the game's own interface, less what a trailer does not want: captions, skip prompts, the story teller's tag */
@@ -45,6 +45,8 @@ const SETUP = async (seg) => {
     const cs = app.cutscene, vh = app.view.viewHeight;
     window.__amute = true; while (cs.time < (seg.from ?? 0)) cs.update(1 / 60, vh); window.__amute = false;
   } else if (seg.kind === 'race' || seg.kind === 'intro') {
+    // a Time Trial: its ghost lap flown first, off-screen (the steps' sounds played but not logged, as in SIM)
+    if (seg.trial) { window.__amute = true; await window.__GHOST({ track: seg.track, racer: seg.racer, seed: seg.seed }); window.__amute = false; }
     window.__simResult = await window.__SIM({ track: seg.track, racer: seg.racer, seed: seg.seed, until: seg.from ?? 0, coast: seg.coast ?? 0, intro: seg.kind === 'intro' });
     if (seg.kind === 'intro') app.introT = seg.from ?? 0;
     window.__HAND_OVER({ coast: !!seg.coastAfter });
@@ -74,7 +76,7 @@ export async function capture(job, { port, out, only = null, scale = 1, every = 
     await page.evaluate(() => __vclock.start());
     await page.waitForTimeout(300);
     await page.evaluate(AUDIO_LOG);
-    await page.evaluate(`window.__SIM = ${SIM.toString()}; window.__HAND_OVER = ${HAND_OVER.toString()};`);
+    await page.evaluate(`window.__SIM = ${SIM.toString()}; window.__HAND_OVER = ${HAND_OVER.toString()}; window.__GHOST = ${GHOST.toString()};`);
     await page.evaluate(CAMERA_HOOK);
     // a muted stretch is executed but not logged
     await page.evaluate(() => { const log = window.__alog; window.__alog = new Proxy(log, { get(t, k) { if (k === 'push' && window.__amute) return () => 0; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } }); });

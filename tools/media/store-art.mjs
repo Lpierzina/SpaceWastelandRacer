@@ -2,7 +2,7 @@
 // chasing K-7's drones and a hauler through the start gate), drawn by the game's renderer at each size, with the title
 // screen's own logo laid over the capsules.
 //
-//   node tools/media/store-art.mjs --port 5196 --out <dir> [--scale 2] [--only header_capsule,library_logo]
+//   node tools/media/store-art.mjs --port 5196 --out <dir> [--scale 2] [--only header_capsule,library_logo] [--quality ultra]
 //
 // Each capsule is drawn at `scale` times its size and scaled down with ImageMagick (convert), for clean edges.
 import { execFileSync } from 'node:child_process';
@@ -11,7 +11,7 @@ import { args, usage, mkdir, launch, open, close, SIM, FREEZE, still } from './l
 
 const A = args();
 if (!A.port || !A.out) usage(`
-usage: node tools/media/store-art.mjs --port <dev server port> --out <dir> [--scale 2] [--only name,name]
+usage: node tools/media/store-art.mjs --port <dev server port> --out <dir> [--scale 2] [--only name,name] [--quality ultra]
 names: header_capsule small_capsule main_capsule vertical_capsule library_capsule library_hero library_logo`);
 const out = mkdir(A.out), S = +(A.scale ?? 2);
 const want = (n) => !A.only || String(A.only).split(',').includes(n);
@@ -42,7 +42,8 @@ const ASSETS = [
 ];
 
 const browser = await launch();
-const page = await open(browser, A.port, 640, 360, { quality: 'high' });
+// the game's top preset by default (more wreckage, a sharper sky, ambient occlusion)
+const page = await open(browser, A.port, 640, 360, { quality: A.quality ?? 'ultra' });
 await page.evaluate(SIM, MOMENT);
 await page.evaluate(FREEZE);
 for (const [name, w, h, cam, lg] of ASSETS) {
