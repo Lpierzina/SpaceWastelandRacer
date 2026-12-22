@@ -1,28 +1,30 @@
 // Steam screenshots, 1920x1080, the game exactly as it plays (HUD and all).
 //
-//   node tools/media/screenshots.mjs --port 5196 --out <dir> [--only 01,07-intro] [--quality ultra]
+//   node tools/media/screenshots.mjs --port 5196 --out <dir> [--only 01,07-intro] [--quality ultra] [--scale 0.33]
 //
 // Ten shots plus a Time Trial with its ghost (11).
 //
 // Races: a seeded race stepped to just before the moment with the game's AI in the player's seat, then handed back to
 // the normal frame loop on the virtual clock (the AI still flying) so the chase camera, effects and HUD run as they do
-// in play and the moment is the same every run (raceShot). `--quality low` draws the same moments quickly, to check
-// them. The opening shot stops before the first volley (see the spoiler policy in trailer.mjs).
+// in play and the moment is the same every run (raceShot). A race is the same at any window size but not at another
+// preset (building a track's world draws a preset's worth of the seeded random numbers before the rivals are seeded),
+// so check moments with `--scale 0.33` (the same preset in a smaller window), not with `--quality low`. The opening
+// shot stops before the first volley (see the spoiler policy in trailer.mjs).
 import { args, usage, mkdir, launch, open, close, SIM, HAND_OVER, GHOST } from './lib.mjs';
 
 const A = args();
-if (!A.port || !A.out) usage('usage: node tools/media/screenshots.mjs --port <dev server port> --out <dir> [--only prefix,prefix] [--quality ultra]');
+if (!A.port || !A.out) usage('usage: node tools/media/screenshots.mjs --port <dev server port> --out <dir> [--only prefix,prefix] [--quality ultra] [--scale 1]');
 // the game's top preset by default: the store shows the game at its best (any preset can be asked for)
-const out = mkdir(A.out), W = 1920, H = 1080, Q = A.quality ?? 'ultra';
+const out = mkdir(A.out), S = Number(A.scale ?? 1), W = Math.round(1920 * S), H = Math.round(1080 * S), Q = A.quality ?? 'ultra';
 const want = (n) => !A.only || String(A.only).split(',').some(o => n.startsWith(o));
 
 const RACES = [
   // [name, track, racer, seed, race time of the shot]
   ['01-veil-heart-pack', 'track10', 'nyla', 5, 4.4],
-  ['02-cinder-crown', 'track07', 'vex', 2, 15.2],
+  ['02-cinder-crown', 'track07', 'vex', 2, 9.0], // the ribcage fork: Vex's Tow Hook reeling in a rival
   ['03-crossfire', 'track03', 'grokk', 3, 11.2],
   ['04-halcyon-yards', 'track09', 'k7', 2, 22.2],
-  ['05-corvane', 'track05', 'nyla', 1, 13.2],
+  ['05-corvane', 'track05', 'nyla', 4, 13.2], // the Tractor Field in 1st
   ['06-ashfall', 'track04', 'vex', 6, 17.2],
 ];
 /** wait for `n` drawn frames */

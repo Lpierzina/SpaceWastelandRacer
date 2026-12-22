@@ -8,9 +8,10 @@
 //   node tools/media/trailer.mjs --port 5173 --out ../trailer-work --preview        a quick low-resolution pass + contact sheets
 //
 // Re-running skips shots already filmed (--redo films them again; --only a,b limits a step to those shots). The
-// result is <out>/SpaceWasters-Trailer.mp4 (1920x1080, 30 fps, H.264 + AAC). Filming takes half a second (scenes) to a
-// second (races) a frame with a software renderer; runs with different --only lists share the work (four runs on four
-// cores film the lot in about half an hour).
+// result is <out>/SpaceWasters-Trailer.mp4 (1920x1080, 30 fps, H.264 + AAC). Filming on High takes half a second
+// (scenes) to a second (races) a frame with a software renderer, and about three times that on Ultra; runs with
+// different --only lists share the work (on four cores: about half an hour on High with four runs, about two hours on
+// Ultra with three).
 //
 // Spoilers: the trailer keeps to what a new player sees in the first minutes (the opening battle, up to but not
 // including the first volley, then the torpedo and the wreck today), the mentors' rooms, the menus and races. No
