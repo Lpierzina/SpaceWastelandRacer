@@ -295,6 +295,7 @@ Measured so far:
 | 21 Dec 2026 | Intel Iris Xe Graphics (Core i5-1135G7, 8 GB RAM, Windows 11 laptop, 1920×1080 screen) | Full game 1.17.0, Track 10 Quick Race, Low | 50–59 fps (17–21 ms), mostly 52–58 | Read from F3 once a second over 15 s of a screen recording (draw calls about 400, triangles 150k–190k). The title screen holds 60 fps, the screen's refresh rate. |
 | 21 Dec 2026 | Same laptop | Full game 1.17.0, Track 10 Quick Race, High | 25–34 fps (30–40 ms), mostly 26–29 | Read the same way over 23 s (draw calls about 450, triangles 170k–220k). A screenshot during the run showed 37 fps. |
 | 21 Dec 2026 | NVIDIA GeForce RTX 5070 Ti Laptop GPU (Windows laptop, 2560×1600 screen at 240 Hz, 150 % display scaling) | Full game desktop build with Ultra and AUTO (1.18.0 or later), Track 10 in a race, Ultra, Resolution AUTO | 111–204 fps: 111 and 127 fps in the first seconds after GO, then 132–204, mostly 150–190 | Read from F3 every 2 s over a 30 s screen recording. AUTO held at 110 % of the screen, or 1.65 pixels per screen pixel; the most it allows on this screen is 130 %. GPU time was 2.3–4.9 ms, against the 6.9 ms that the 144 fps target allows, and the NVIDIA overlay showed the GPU 39–56 % busy. AUTO only steps up when the GPU uses under 60 % of that time for 2 s, and it reached 70 % here, so 110 % is where it settles. The frames under 144 fps were limited by the processor, not the graphics card: just after GO a frame took 9.0 ms while the GPU took 3.7 ms. Lowering the resolution would not help there, and AUTO didn't. Draw calls 340–1,200, triangles 560k–980k. For one 2-second reading in the busy start, F3 showed the screen as 120 Hz; 1.21.1 fixes that (see the README's Resolution: AUTO). |
+| 21 Dec 2026 | Intel Iris Xe Graphics (the same Core i5-1135G7 laptop; 1920×1080 screen at 125 % display scaling) | Full game desktop build with Ultra and AUTO (1.18.0 or later), Track 10 in a race, Ultra, Resolution AUTO | 25–40 fps, mostly 27–34 | Read from F3 every 2 s over a 36 s screen recording. The first second (57 and 84 fps, more than the 60 Hz screen can show) is left out. AUTO went to its floor, 50 % of the screen each way (0.63 pixels per laid-out pixel, a quarter of the screen's pixels), and stayed there. GPU time was still 17–25 ms, more than the 16.7 ms that a 60 Hz screen allows, so most frames waited for every second refresh: about 30 fps. Ultra's extra cost on this chip isn't in the pixels (draw calls 270–870, triangles 520k–1.1M), so a lower resolution can't rescue it. AUTO did what it should, but Ultra is not for this card. A new player starts on Medium. |
 
 The Iris Xe runs were screen-recorded at the same time, which costs some speed, so the real figures are a little
 higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
@@ -302,8 +303,9 @@ higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
 Still to measure, with 1.18.0 (F3's second line shows the resolution AUTO settles on and, where the browser reports it,
 the graphics card's time per frame):
 
-- **Iris Xe:** Track 10 on Low and on High with Resolution AUTO (the new default). Note the frame rate and the RES
-  percentage it settles on: if Low holds 60 fps at 80–100 %, the minimum stands as it is.
+- **Iris Xe:** Track 10 on Low, Medium (the preset a new player starts on) and High, with Resolution AUTO (the
+  default). Ultra is in the table. Note the frame rate and the RES percentage it settles on: if Low holds 60 fps at
+  80–100 %, the minimum stands as it is.
 - **RTX 5070 Ti:** Track 07 on Ultra with AUTO (Track 10 is in the table). Note the frame rate, the RES percentage
   and the GPU time. AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen at 100 %
   display scaling, but 130 % on this laptop's screen at 150 %. Ultra is not part of the requirements above: it is for
