@@ -11,7 +11,7 @@ import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
 import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
 import { contextGpu } from './gpuName';
-import { AutoResolution, autoMax, refreshFrom, targetFps } from './autoRes';
+import { AutoResolution, RefreshRate, autoMax, refreshFrom, targetFps } from './autoRes';
 import { GpuTimer } from './gpuTimer';
 import { UltraAO } from './ultraAo';
 import { glowTexture } from './textures';
@@ -76,7 +76,7 @@ export class GameView {
   private autoRes = new AutoResolution();
   private autoKey = '';
   private gpuTimer: GpuTimer;
-  private gpuMs = -1; private refreshHz = 60; private refreshT = 0; private lastNow = 0;
+  private gpuMs = -1; private refreshHz = 60; private refreshT = 0; private refresh = new RefreshRate(); private lastNow = 0;
   private frameMs: number[] = [];
   /** the pixel ratio at 100 % for the current preset and screen */
   private basePr = 1;
@@ -190,7 +190,7 @@ export class GameView {
     const ms = this.lastNow ? now - this.lastNow : 0; this.lastNow = now;
     const gpu = this.gpuTimer.poll(); if (gpu !== null) this.gpuMs = gpu;
     if (ms > 0 && ms < 250) { this.frameMs.push(ms); if (this.frameMs.length > 240) this.frameMs.shift(); }
-    if ((this.refreshT -= ms) <= 0) { this.refreshT = 2000; this.refreshHz = refreshFrom(this.frameMs); }
+    if ((this.refreshT -= ms) <= 0) { this.refreshT = 2000; this.refreshHz = this.refresh.add(refreshFrom(this.frameMs)); }
     if (this.opts.autoResolution && this.autoRes.update(ms, gpu, 1000 / targetFps(this.refreshHz), this.gpuTimer.available)) {
       this.renderer.setPixelRatio(this.pixelRatio()); this.resize();
     }

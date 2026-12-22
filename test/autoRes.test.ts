@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AutoResolution, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
+import { AutoResolution, RefreshRate, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
 
 /** run `seconds` of frames: each frame's GPU time comes from `gpu(scale)`, its frame time from `frame(scale)` */
 function run(a: AutoResolution, seconds: number, budget: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
@@ -19,6 +19,14 @@ describe('refresh rate and target', () => {
     expect(refreshFrom([...Array(80).fill(6.94), ...Array(20).fill(20)])).toBe(144);
     expect(refreshFrom([1, 2, 3])).toBe(60); // too few to tell
     expect(refreshFrom(Array(100).fill(150))).toBe(60); // a game at 7 fps says nothing about the screen
+  });
+  it('keeps the screen\'s rate through a stretch where the game runs slower than it, and follows a new screen', () => {
+    const r = new RefreshRate();
+    expect(r.hz).toBe(60);
+    for (const hz of [60, 240, 240, 120, 120, 240]) r.add(hz); // a busy race start on a 240 Hz screen read 120 Hz
+    expect(r.hz).toBe(240);
+    for (let i = 0; i < 15; i++) r.add(60); // moved to a 60 Hz screen: half a minute later, 60
+    expect(r.hz).toBe(60);
   });
   it('aims for the screen, between 60 and 144', () => {
     expect(targetFps(30)).toBe(60);

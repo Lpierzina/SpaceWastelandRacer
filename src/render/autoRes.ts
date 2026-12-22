@@ -21,6 +21,19 @@ export function refreshFrom(intervalsMs: readonly number[]): number {
   return Math.abs(near - hz) / near < 0.08 ? near : Math.round(hz);
 }
 
+/**
+ * The screen's refresh rate over the last half minute: the highest reading in it. When the game runs slower than the
+ * screen, its quickest frames show the game's speed and not the screen's. On a 240 Hz laptop, a busy race start at
+ * 111 to 127 fps read as 120 Hz. One slow stretch shouldn't lower the target, and a real change of screen still shows
+ * within the half minute. Feed it a reading every two seconds.
+ */
+export class RefreshRate {
+  private seen: number[] = [];
+  constructor(private keep = 15) {}
+  add(hz: number) { this.seen.push(hz); if (this.seen.length > this.keep) this.seen.shift(); return this.hz; }
+  get hz() { return this.seen.length ? Math.max(...this.seen) : 60; }
+}
+
 /** the frame rate auto aims for: the screen's own, but at least 60 (a slow card can't talk it down) and at most 144
  *  (past that, a sharper picture is worth more than frames the eye can't use) */
 export const targetFps = (refreshHz: number) => Math.min(144, Math.max(60, refreshHz));
