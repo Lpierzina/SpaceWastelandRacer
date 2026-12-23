@@ -79,8 +79,10 @@ describe('automatic resolution with GPU times', () => {
     const a = new AutoResolution(0.5, 1.6);
     run(a, 60, 16.7, () => 16.7, () => 1);
     expect(a.scale).toBeLessThanOrEqual(1.6);
+    // a card that fewer pixels help, but never enough: it stops at the floor
     const b = new AutoResolution(0.5, 2);
-    run(b, 30, 16.7, () => 60, () => 60);
+    const slow = (s: number) => 10 + 50 * s * s;
+    run(b, 30, 16.7, s => Math.max(16.7, slow(s)), slow);
     expect(b.scale).toBe(0.5);
   });
 
@@ -160,6 +162,65 @@ describe('automatic resolution from frame times alone', () => {
     const b = new AutoResolution(0.5, 1.6);
     run(b, 30, 16.7, () => 16.7, (s: number) => 4 + 4 * s * s);
     expect(b.scale).toBeGreaterThan(1);
+  });
+
+  // A race's load changes from second to second (the 240 Hz laptop's draw calls went from 591 to 1809 within the
+  // lap), and a step judged against the moment before it alone is fooled whenever the track gets lighter just then.
+  const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  /** the processor's time per frame along a race: a new stretch every 0.5-3.5 s, between lo and hi ms, with jitter */
+  const track = (seed: number, lo: number, hi: number) => {
+    const r = rnd(seed); let level = lo, next = 0;
+    return (t: number) => { if (t > next) { level = lo + r() * (hi - lo); next = t + 0.5 + r() * 3; } return level + (r() - 0.5) * 0.8; };
+  };
+  /** race `seconds`; returns the mean scale and frame rate from `from` s on, and the lowest scale seen then */
+  function race(a: AutoResolution, seconds: number, budget: number, frame: (s: number, t: number) => number, gpu: ((s: number, f: number) => number) | null, from = 60) {
+    let t = 0, sum = 0, fs = 0, n = 0, low = Infinity;
+    while (t < seconds) {
+      const f = frame(a.scale, t);
+      a.update(f, gpu ? gpu(a.scale, f) : null, budget, !!gpu);
+      t += f / 1000;
+      if (t > from) { sum += a.scale; fs += f; n++; low = Math.min(low, a.scale); }
+    }
+    return { scale: sum / n, fps: 1000 / (fs / n), low };
+  }
+
+  it('holds the screen\'s resolution on a fast card held back by the processor, whatever the track does', () => {
+    // the 240 Hz laptop on Ultra: frames of 6-9.4 ms against a 6.9 ms aim, the card a quarter busy, and its timer
+    // reading most of each frame (it counts the idle gaps while the processor catches up). It went to 50 % and stayed.
+    for (const seed of [3, 11, 58, 205, 777]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 6, 9.4);
+        const r = race(a, 240, 1000 / 144, (s, t) => Math.max(4.17, cpu(t), 1.5 + 3 * s * s), timed ? (s, f) => Math.min(f, f * 0.7 + 1.2 * s * s) : null);
+        // near the screen's resolution on average, and well clear of the floor at the worst moment
+        expect(r.scale).toBeGreaterThan(0.85);
+        expect(r.low).toBeGreaterThanOrEqual(0.65);
+      }
+    }
+  });
+
+  it('climbs back from a step down that a lighter stretch made look useful', () => {
+    // the worst dips in the race above reach about 70 %: back to the screen's resolution within two and a half minutes
+    for (const seed of [3, 11, 42, 58, 205, 777, 1, 99]) {
+      const a = new AutoResolution(0.5, 1.33); a.reset(1); a.scale = 0.7;
+      const cpu = track(seed, 6, 9.4);
+      let t = 0, back = false;
+      while (t < 150 && !back) {
+        const f = Math.max(4.17, cpu(t), 1.5 + 3 * a.scale * a.scale);
+        a.update(f, Math.min(f, f * 0.7 + 1.2 * a.scale * a.scale), 1000 / 144, true);
+        t += f / 1000; back = a.scale >= 0.95;
+      }
+      expect(back).toBe(true);
+    }
+  });
+
+  it('still lowers, on a changing track, where fewer pixels do help', () => {
+    // built-in graphics: the pixels share the processor's power, so they cost frame time the GPU's timer doesn't show
+    for (const seed of [3, 11, 58]) {
+      const a = new AutoResolution(0.5, 1.6), cpu = track(seed, 12, 20);
+      const r = race(a, 240, 16.7, (s, t) => Math.max(16.7, cpu(t) + 14 * s * s), s => 3 + 5 * s * s);
+      expect(r.scale).toBeLessThan(0.75);
+      expect(r.fps).toBeGreaterThan(46); // at the screen's resolution it would run about 34 fps
+    }
   });
 
   it('suggests a lighter preset after 20 s of mostly slow racing, not for a heavy moment now and then', () => {

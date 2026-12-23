@@ -69,26 +69,63 @@ export class PresetAdvice {
 const q20 = (s: number) => Math.round(s * 20) / 20; // steps of 5 %
 const floor20 = (s: number) => Math.floor(s * 20 + 1e-9) / 20;
 
+/** a probe's settling time after the scale changes (the GPU timer lags a frame or two), then how long it measures (s):
+ *  a step down quickly, with frames coming late; a step back up, which can wait, twice as long, so a smaller cost shows */
+const SETTLE = 0.2, MEASURE = 0.8, MEASURE_UP = 1.6;
+
+/** frame times (or GPU times) over the last `span` ms: their mean */
+class Recent {
+  private v: number[] = []; private at: number[] = []; private sum = 0;
+  constructor(private span = MEASURE_UP * 1000) {}
+  add(x: number, now: number) {
+    this.v.push(x); this.at.push(now); this.sum += x;
+    while (this.at.length > 1 && now - this.at[0] > this.span) { this.sum -= this.v.shift()!; this.at.shift(); }
+  }
+  get mean() { return this.v.length ? this.sum / this.v.length : -1; }
+  clear() { this.v = []; this.at = []; this.sum = 0; }
+}
+/** what one window of a probe saw */
+interface Seen { f: number; n: number; g: number; gn: number }
+const mean = (s: Seen) => s.n ? s.f / s.n : -1, gMean = (s: Seen) => s.gn ? s.g / s.gn : -1;
+
 export class AutoResolution {
   scale = 1;
   /** a smoothed frame time and GPU time (ms); -1 until known */
   frameAvg = -1; gpuAvg = -1;
+  /** the screen's own resolution: the most a probe while frames come late may bring the scale back up to */
+  home = 1;
   private hold = 0;           // seconds before the next change is allowed
-  private overT = 0; private underT = 0;
+  private overT = 0; private underT = 0; private lateT = 0;
   private ceiling = Infinity; private ceilingT = 0; // a scale that proved too much, remembered for a while
-  private cpuT = 0;           // frame time alone: lowering didn't help (the processor is the limit), so don't for a while
+  private probeCeiling = Infinity; private probeCeilingT = 0; // the same, as only a probe's two-sided test can prove it
+  private cpuT = 0;           // lowering didn't help (the processor is the limit): don't try again for a while
   private upFails = 0;        // frame time alone: steps up that made frames late; each one doubles the wait for the next
+  private lateUpFails = 0;    // steps back up, while frames come late, that cost time
   private budget = 1000 / 60; // the last frame's budget (ms)
-  /** a step being tried: down (did frames speed up?) or up (are they still on time?) */
-  private check: { dir: 1 | -1; from: number; before: number; t: number } | null = null;
+  private now = 0;            // ms of frames seen
+  private recentF = new Recent(); private recentG = new Recent();
+  /** a step up with time to spare, being checked: are frames still on time? */
+  private check: { from: number; t: number } | null = null;
+  /**
+   * A step tried while frames come late: the scale moves to `to` and is measured, goes back to `from` and is measured
+   * again, then stays where the evidence says. A race's load changes from second to second, so the step is judged
+   * against the frames on both sides of it, which cancels a track getting steadily lighter or heavier. Judged against
+   * the moment before it alone, a step is fooled whenever the track gets lighter just then: on a 240 Hz laptop held
+   * back by its processor, that took the scale to its 50 % floor and held it there, with the card a quarter busy and
+   * nothing to bring it back up.
+   */
+  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen } | null = null;
 
   constructor(public min = AUTO_MIN, public max = 2) {}
 
   /** start again from `scale` (a new preset, or the game just started) */
   reset(scale = 1) {
+    this.home = Math.min(floor20(this.max), Math.max(this.min, 1));
     this.scale = Math.min(floor20(this.max), Math.max(this.min, q20(scale)));
-    this.frameAvg = this.gpuAvg = -1; this.hold = 1; this.overT = this.underT = 0;
-    this.ceiling = Infinity; this.ceilingT = 0; this.cpuT = 0; this.upFails = 0; this.check = null;
+    this.frameAvg = this.gpuAvg = -1; this.hold = 1; this.overT = this.underT = this.lateT = 0;
+    this.ceiling = this.probeCeiling = Infinity; this.ceilingT = this.probeCeilingT = 0;
+    this.cpuT = 0; this.upFails = this.lateUpFails = 0;
+    this.check = this.probe = null; this.recentF.clear(); this.recentG.clear();
   }
 
   /** One frame: how long it took (ms), the GPU's time for a recent frame if a new one is known (ms), the time a frame
@@ -96,11 +133,22 @@ export class AutoResolution {
   update(frameMs: number, gpuMs: number | null, budgetMs: number, gpuTimed: boolean): boolean {
     if (!(frameMs > 0) || frameMs > 250) return false; // a stall (loading, a hidden tab): not the card's speed
     const dt = frameMs / 1000;
+    this.now += frameMs;
+    const gpu = gpuTimed && gpuMs !== null && gpuMs >= 0 ? gpuMs : null;
     this.frameAvg = this.frameAvg < 0 ? frameMs : this.frameAvg + (frameMs - this.frameAvg) * 0.1;
-    if (gpuMs !== null && gpuMs >= 0) this.gpuAvg = this.gpuAvg < 0 ? gpuMs : this.gpuAvg + (gpuMs - this.gpuAvg) * 0.15;
+    if (gpu !== null) this.gpuAvg = this.gpuAvg < 0 ? gpu : this.gpuAvg + (gpu - this.gpuAvg) * 0.15;
     this.hold -= dt; this.cpuT -= dt;
     if ((this.ceilingT -= dt) <= 0) this.ceiling = Infinity;
+    if ((this.probeCeilingT -= dt) <= 0) this.probeCeiling = Infinity;
     this.budget = budgetMs;
+    if (this.probe) return this.probing(dt, frameMs, gpu, budgetMs, gpuTimed);
+    this.recentF.add(frameMs, this.now); if (gpu !== null) this.recentG.add(gpu, this.now);
+    // with the screen's sync, a frame is on time or a whole refresh late, so even a few per cent late on average
+    // means dropped frames
+    const late = this.frameAvg > budgetMs * 1.06;
+    this.lateT = late ? this.lateT + dt : 0;
+    if (this.check) return this.checking(dt, budgetMs);
+    if (late) { this.underT = 0; return this.whenLate(budgetMs, gpuTimed); }
     return gpuTimed && this.gpuAvg >= 0 ? this.byGpu(dt, budgetMs) : this.byFrames(dt, budgetMs);
   }
 
@@ -109,21 +157,101 @@ export class AutoResolution {
    *  helps then. */
   get struggling() {
     if (this.frameAvg < 0 || this.frameAvg <= Math.max(this.budget * 1.06, 1000 / SLOW_FPS)) return false;
-    return this.scale <= this.min + 1e-9 || this.cpuT > 0;
+    return (this.probe ? this.probe.from : this.scale) <= this.min + 1e-9 || this.cpuT > 0;
   }
 
-  /** with the GPU's own time: lower when it's near the budget, raise when it has plenty to spare and frames are on time */
+  /**
+   * Frames come late. Whether pixels are the cost only shows by trying, whatever the GPU's timer says: it counts the
+   * card's idle gaps while the processor catches up (the 240 Hz laptop read 6 ms of a 6.9 ms budget, a quarter busy),
+   * and it misses work built-in graphics share with the processor (a laptop's Iris Xe read 11 ms of 16.7 at 41-49 fps,
+   * and fewer pixels did help). So: try a step down. When lowering has just proved not to help, or there is no lower,
+   * try a step back up towards the screen's own resolution instead, and keep it if it costs nothing.
+   */
+  private whenLate(budget: number, gpuTimed: boolean): boolean {
+    if (this.hold > 0 || this.lateT < 0.6) return false;
+    const load = gpuTimed && this.gpuAvg >= 0 ? this.gpuAvg / budget : 0;
+    if (this.cpuT <= 0 && this.scale > this.min + 1e-9) {
+      // the time a frame takes grows with its pixels, which grow with the square of the scale
+      const k = load > 0.9 ? Math.min(0.9, Math.max(0.75, Math.sqrt(0.8 / load))) : 0.9;
+      return this.start(-1, this.step(this.scale * k, -1));
+    }
+    if (this.scale < this.home - 1e-9) {
+      // the step-up check below (frames on time) judges by one reading, which a heavy stretch of track arriving just
+      // then fails; this probe looks at both sides, so only its own results and kept steps down hold it back
+      const to = Math.min(this.home, this.step(this.scale * 1.12, 1));
+      if (to >= this.probeCeiling) return false;
+      return this.start(1, to);
+    }
+    return false;
+  }
+
+  private start(dir: 1 | -1, to: number): boolean {
+    if (to === this.scale) return false;
+    this.probe = { dir, from: this.scale, to, back: false, t: 0, before: this.recentF.mean, gpuBefore: this.recentG.mean,
+      on: { f: 0, n: 0, g: 0, gn: 0 }, after: { f: 0, n: 0, g: 0, gn: 0 } };
+    this.scale = to; this.lateT = 0;
+    return true;
+  }
+
+  /** a probe's frames: measure at `to`, then back at `from`, then decide */
+  private probing(dt: number, frameMs: number, gpu: number | null, budget: number, gpuTimed: boolean): boolean {
+    const p = this.probe!;
+    if ((p.t += dt) > SETTLE) {
+      const w = p.back ? p.after : p.on;
+      w.f += frameMs; w.n++; if (gpu !== null) { w.g += gpu; w.gn++; }
+    }
+    if (p.t < SETTLE + (p.dir > 0 ? MEASURE_UP : MEASURE)) return false;
+    if (!p.back) { p.back = true; p.t = 0; this.scale = p.from; return true; }
+    this.probe = null; this.hold = 0.5; this.lateT = 0; this.recentF.clear(); this.recentG.clear();
+    const on = mean(p.on), ref = p.before > 0 ? (p.before + mean(p.after)) / 2 : mean(p.after);
+    const gOn = gMean(p.on), gRef = Math.min(p.gpuBefore > 0 ? p.gpuBefore : Infinity, gMean(p.after) > 0 ? gMean(p.after) : Infinity);
+    const pixels = (p.to / p.from) ** 2; // the share of the pixels the step draws
+    if (p.dir < 0) {
+      // kept if frames came quicker than on the two sides of it, or, with the GPU over budget on its own (a slow card
+      // under the screen's sync, its frames a whole refresh late either way), its time fell with the pixels
+      const quicker = on > 0 && on < ref * (1 - Math.max(0.03, 0.2 * (1 - pixels)));
+      const gpuLess = gpuTimed && p.gpuBefore >= budget && gOn > 0 && gOn < gRef * (1 - 0.5 * (1 - pixels));
+      if (quicker || gpuLess) { this.scale = p.to; this.ceiling = this.probeCeiling = p.from; this.ceilingT = this.probeCeilingT = 20; return true; }
+      // no help: the processor is the limit, for now. Try again in 20 s (a step down a heavy stretch made look useless
+      // isn't given up on for minutes; one it made look useful is taken back by the steps back up)
+      this.cpuT = 20;
+      return false;
+    }
+    // a step back up: kept if it cost no more than a little time, and didn't put the GPU near its budget by growing
+    // with the pixels (a timer that also counts the card's idle gaps reads high without growing)
+    const gpuGrew = gpuTimed && gOn > budget * 0.9 && gRef < Infinity && gOn > gRef * (1 + 0.5 * (pixels - 1));
+    const free = on > 0 && on <= ref * 1.02 && !gpuGrew;
+    if (free) {
+      this.scale = p.to; this.lateUpFails = 0; if (this.cpuT <= 0) this.cpuT = 30;
+      if (this.ceiling <= p.to) { this.ceiling = Infinity; this.ceilingT = 0; this.upFails = 0; } // shown wrong
+      return true;
+    }
+    // it cost time: not again for 10 s, then 20, 40, at most 80. One heavy stretch can make a free step look costly,
+    // so it keeps looking; a card with nothing to spare isn't made to stutter more than once a minute or so
+    this.probeCeiling = p.to; this.probeCeilingT = Math.min(80, 10 * 2 ** this.lateUpFails++);
+    if (p.to <= this.ceiling) { this.ceiling = p.to; this.ceilingT = Math.max(this.ceilingT, this.probeCeilingT); }
+    return false;
+  }
+
+  /** a step up with time to spare (frame times alone): still on time? If not, back, and wait longer before trying again */
+  private checking(dt: number, budget: number): boolean {
+    const c = this.check!;
+    if ((c.t -= dt) > 0) return false;
+    this.check = null;
+    if (this.frameAvg < budget * 1.02) return false;
+    // a step up that made frames late: back, and don't try that again for a minute, then two, four... (at most ten),
+    // so a card with nothing to spare isn't made to stutter over and over
+    this.ceiling = this.scale; this.ceilingT = Math.min(600, 60 * 2 ** this.upFails++);
+    this.scale = c.from; this.hold = 1; this.overT = 0;
+    return true;
+  }
+
+  /** frames on time, with the GPU's own time: lower when it's near the budget, raise when it has plenty to spare */
   private byGpu(dt: number, budget: number): boolean {
     const load = this.gpuAvg / budget;
-    // Frames late while the GPU's time says it has room. Either the processor is the limit, and pixels don't matter, or
-    // pixels cost more than the GPU's timer shows: built-in graphics share the processor's power and memory, and the
-    // browser's own drawing of the picture isn't timed. On a laptop's Iris Xe, Low at 115 % ran 41-49 fps with the
-    // timer at about 11 ms of 16.7. Only trying tells which, so the frame-time probe decides (byFrames).
-    if (load <= 0.9 && (this.check || this.frameAvg > budget * 1.06)) return this.byFrames(dt, budget);
     this.overT = load > 0.9 ? this.overT + dt : 0;
     this.underT = load < 0.6 && this.frameAvg < budget * 1.02 ? this.underT + dt : 0;
     if (this.hold > 0) return false;
-    // the time a frame takes grows with its pixels, which grow with the square of the scale
     if (this.overT > 0.4 && this.scale > this.min) {
       const was = this.scale;
       this.set(this.scale * Math.min(0.95, Math.max(0.75, Math.sqrt(0.8 / load))), -1);
@@ -139,37 +267,15 @@ export class AutoResolution {
     return false;
   }
 
-  /** with frame times alone: a frame that comes late means too much work, but whether it's the GPU's only shows by
-   *  trying, so a step down that doesn't help is taken back; to find headroom, step up and see */
+  /** frames on time, frame times alone: to find headroom, step up and see whether they stay on time */
   private byFrames(dt: number, budget: number): boolean {
-    // with the screen's sync, a frame is on time or a whole refresh late, so even a few per cent late on average
-    // means dropped frames
-    const onTime = this.frameAvg < budget * 1.02;
-    this.overT = this.frameAvg > budget * 1.06 ? this.overT + dt : 0;
-    this.underT = onTime ? this.underT + dt : 0;
-    if (this.check && (this.check.t -= dt) <= 0) {
-      const c = this.check; this.check = null;
-      // a step down that didn't speed frames up by 3 %: the processor is the limit, so put the pixels back
-      if (c.dir < 0 && this.frameAvg > c.before * 0.97) { this.scale = c.from; this.ceiling = Infinity; this.cpuT = 30; this.hold = 1; return true; }
-      // a step up that made frames late: back, and don't try that again for a minute, then two, four... (at most ten),
-      // so a card with nothing to spare isn't made to stutter over and over
-      if (c.dir > 0 && !onTime) {
-        this.ceiling = this.scale; this.ceilingT = Math.min(600, 60 * 2 ** this.upFails++);
-        this.scale = c.from; this.hold = 1; this.overT = 0; return true;
-      }
-    }
-    if (this.hold > 0 || this.check) return false;
-    if (this.overT > 0.6 && this.scale > this.min && this.cpuT <= 0) {
-      const was = this.scale; this.set(this.scale * 0.9, -1);
-      this.ceiling = was; this.ceilingT = 20; this.hold = 1; this.overT = 0;
-      this.check = { dir: -1, from: was, before: this.frameAvg, t: 1 };
-      return this.scale !== was;
-    }
+    this.underT = this.frameAvg < budget * 1.02 ? this.underT + dt : 0;
+    if (this.hold > 0) return false;
     if (this.underT > 3 && this.scale < this.max) {
       const next = this.step(this.scale * 1.06, 1);
       if (next >= this.ceiling) return false;
       const was = this.scale; this.scale = next; this.hold = 0.5; this.underT = 0;
-      this.check = { dir: 1, from: was, before: this.frameAvg, t: 1.5 };
+      this.check = { from: was, t: 1.5 };
       return this.scale !== was;
     }
     return false;

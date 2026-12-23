@@ -302,6 +302,8 @@ Measured so far:
 | 21 Dec 2026 | Same laptop | Full game desktop build (1.18.0 or later), Track 10 in a race, Low, Resolution AUTO | 35–53 fps, mostly 41–49 | Read every 2 s over 32 s. AUTO sat at 115 % (1.44 pixels per laid-out pixel) the whole time, above the screen's own, while frames came late. GPU time read 7–20 ms, mostly 9–13, so the GPU-time rule saw room and never stepped down. The frame rate was below Low at a fixed 100 % in 1.17.0 (50–59 fps) and below Medium at 50 % (next row). 1.22.0 raises the resolution only while frames are on time, and tests a step down by frame times when they're late. Draw calls 290–690, triangles 150k–235k. |
 | 21 Dec 2026 | Same laptop | Same build, Track 10 in a race, Medium (the default), Resolution AUTO | 34–56 fps; 47–56, mostly 50–54, once AUTO reached 50 % | Read every 2 s over 32 s. AUTO stepped down from 75 % to its 50 % floor in the first 8 s (34–48 fps meanwhile) and rose to 60 % in the last 4 s. At 50 %, frames took 18–20 ms while the GPU took 6–11 ms, so the processor (or the chip's shared power) sets this laptop's limit at about 50 fps on Track 10. Draw calls 220–680, triangles 155k–270k. |
 | 21 Dec 2026 | Same laptop | Same build, Track 10 in a race, High, Resolution AUTO | 35–55 fps, mostly 38–49 | Read every 2 s over 40 s. AUTO went 65 %, then 60 %, then 55 % for the last 18 s. GPU time 6–24 ms, mostly 9–16. Draw calls 220–700, triangles 140k–255k. Better than High at a fixed 100 % in 1.17.0 (25–34 fps), still short of 60. |
+| 23 Dec 2026 (UTC) | NVIDIA GeForce RTX 5070 Ti Laptop GPU (the same 240 Hz laptop) | Full game desktop build (1.22.0 or later), Track 07 in a race, Ultra, Resolution AUTO | 106–167 fps (6.0–9.4 ms) | Read from F3 over a 31 s screen recording. AUTO sat at its 50 % floor (0.75 pixels per screen pixel) the whole time, while the NVIDIA overlay showed the GPU 21–29 % busy and the game's GPU timer read 2.1–6.1 ms against the 6.9 ms that 144 fps allows. The processor set the pace: frame times rose and fell with the draw calls (591–1,809; triangles 746k–1.3M), not with the pixels. A step down tried during a lighter stretch looked like a gain, and nothing brought the resolution back up. 1.25.1 fixes that (see the README's Resolution: AUTO). |
+| 23 Dec 2026 (UTC) | Intel Iris Xe Graphics (the same Core i5-1135G7 laptop) | Full game desktop build (1.22.0 or later), Track 08 in a race, Medium, Resolution AUTO | 41–60 fps (16.7–24.7 ms) | Read from F3 over a 46 s screen recording. AUTO at its 50 % floor (0.63 pixels per laid-out pixel); GPU time 5.1–10.7 ms, draw calls 174–649, frame times following the draw calls. After about 20 s the preset note came up as it should ("Running slow on MEDIUM · About 45 fps · pause to switch to LOW"), and the pause menu offered Switch to Low. On this chip fewer pixels did help on Track 10 (Medium going from 75 % to 50 % took it from 34–48 fps to 47–56, rows above), and 1.25.1 still lowers wherever a step proves to help. |
 
 The Iris Xe runs were screen-recorded at the same time, which costs some speed, so the real figures are a little
 higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
@@ -309,14 +311,15 @@ higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
 Still to measure, with 1.18.0 (F3's second line shows the resolution AUTO settles on and, where the browser reports it,
 the graphics card's time per frame):
 
-- **Iris Xe, with 1.22.0:** Track 10 on Low and on Medium with Resolution AUTO. In the 1.21.0 runs above, AUTO
-  raised Low to 115 % while frames were late; 1.22.0 should hold it at or under 100 %. Note the frame rate and the
-  RES percentage it settles on. If Low holds 50–60 fps, the minimum stands as it is. Medium at its 50 % floor ran
-  about 50 fps, so 1.22.0 should suggest Low there after 20 s (the preset note).
-- **RTX 5070 Ti:** Track 07 on Ultra with AUTO (Track 10 is in the table). Note the frame rate, the RES percentage
-  and the GPU time. AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen at 100 %
-  display scaling, but 130 % on this laptop's screen at 150 %. Ultra is not part of the requirements above: it is for
-  cards with time to spare, and AUTO lowers its resolution on a card without.
+- **Iris Xe, with 1.25.1:** Track 10 on Low with Resolution AUTO. In the 1.21.0 runs above, AUTO raised Low to
+  115 % while frames were late; it should now stay at or under 100 %. Note the frame rate and the RES percentage it
+  settles on. If Low holds 50–60 fps, the minimum stands as it is. (The preset note on Medium is confirmed: Track 08,
+  in the table.)
+- **RTX 5070 Ti, with 1.25.1:** Track 07 on Ultra with AUTO again. The run above sat at 50 %; RES should
+  now stay at or near 100 % while the frame rate stays where it was (106–167 fps), and rise past 100 % in stretches
+  where frames come on time. AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen
+  at 100 % display scaling, but 130 % on this laptop's screen at 150 %. Ultra is not part of the requirements above:
+  it is for cards with time to spare, and AUTO lowers its resolution on a card without.
 
 ## Sources
 
