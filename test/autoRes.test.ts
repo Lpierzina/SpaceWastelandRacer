@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AutoResolution, PresetAdvice, RefreshRate, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
+import { AutoResolution, PresetAdvice, RefreshRate, autoMax, refreshFrom, targetFps, AutoResolutions, type AutoPhase } from '../src/render/autoRes';
 
 /** run `seconds` of frames: each frame's GPU time comes from `gpu(scale)`, its frame time from `frame(scale)` */
 function run(a: AutoResolution, seconds: number, budget: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
@@ -274,5 +274,62 @@ describe('automatic resolution from frame times alone', () => {
     adv.reset(); // a new preset: from nothing
     expect(adv.due).toBe(false);
     expect(step(10, true)).toBe(false);
+  });
+});
+
+describe('AUTO for menus, cut-scenes and races', () => {
+  function play(a: AutoResolutions, phase: AutoPhase, seconds: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
+    let t = 0, changed = 0;
+    while (t < seconds * 1000) {
+      const f = frame(a.current.scale);
+      if (a.update(phase, f, gpu ? gpu(a.current.scale) : null, 16.7, !!gpu)) changed++;
+      t += f;
+    }
+    return changed;
+  }
+  // light menus, and a race that is on time at about 75 % (a laptop chip on a 60 Hz screen)
+  const menuF = () => 16.7, menuG = () => 3;
+  const raceG = (s: number) => 5 + 14 * s * s, raceF = (s: number) => Math.max(1, Math.ceil(raceG(s) / 16.67 - 0.02)) * 16.67;
+
+  it('starts a race at the screen\'s resolution, not the scale the menus reached', () => {
+    // the Iris Xe laptop on Low (1.25.2): 150 % at the countdown, then 46 and 32 fps in the first seconds of racing
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'menu', 60, menuF, menuG);
+    expect(a.current.scale).toBeGreaterThan(1.4);
+    expect(a.update('start', 16.7, 3, 16.7, true)).toBe(true); // the race's own scale: a change
+    expect(a.current).toBe(a.race);
+    expect(a.current.scale).toBe(1);
+  });
+
+  it('lowers during the intro and countdown, but never raises', () => {
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'start', 30, menuF, menuG);
+    expect(a.current.scale).toBe(1);
+    play(a, 'start', 6, raceF, raceG);
+    expect(a.current.scale).toBeLessThan(0.9);
+  });
+
+  it('carries each race on from the scale the last one ended at; a pause, the results and the menus leave it be', () => {
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'start', 3, raceF, raceG);
+    play(a, 'race', 60, raceF, raceG);
+    const settled = a.current.scale;
+    expect(settled).toBeLessThan(0.9);
+    expect(raceF(settled)).toBeLessThan(17); // on time there
+    play(a, 'hold', 30, menuF, menuG); // paused, or the results: light frames, no change
+    expect(a.current.scale).toBe(settled);
+    play(a, 'menu', 60, menuF, menuG);
+    play(a, 'scene', 20, raceF, raceG); // a cut-scene has its own too
+    expect(a.race.scale).toBe(settled);
+    a.update('start', 16.7, 3, 16.7, true);
+    expect(a.current.scale).toBe(settled);
+  });
+
+  it('starts again from the screen\'s resolution after a new preset', () => {
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'race', 60, raceF, raceG);
+    expect(a.race.scale).toBeLessThan(0.9);
+    a.reset(1);
+    expect([a.menu.scale, a.scene.scale, a.race.scale]).toEqual([1, 1, 1]);
   });
 });

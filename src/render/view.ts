@@ -11,7 +11,8 @@ import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
 import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
 import { contextGpu } from './gpuName';
-import { AutoResolution, RefreshRate, autoMax, refreshFrom, targetFps } from './autoRes';
+import { AutoResolutions, RefreshRate, autoMax, refreshFrom, targetFps, type AutoPhase } from './autoRes';
+export type { AutoPhase } from './autoRes';
 import { GpuTimer } from './gpuTimer';
 import { UltraAO } from './ultraAo';
 import { glowTexture } from './textures';
@@ -101,7 +102,7 @@ export class GameView {
   private ao: UltraAO | null = null;
   private glow = glowTexture();
   // automatic resolution: the scale, the GPU's time per frame where the browser reports it, the screen's refresh rate
-  private autoRes = new AutoResolution();
+  private autos = new AutoResolutions(); // menus, cut-scenes and races each have their own (AutoPhase)
   private autoKey = '';
   private gpuTimer: GpuTimer;
   private gpuMs = -1; private refreshHz = 60; private refreshT = 0; private refresh = new RefreshRate(); private lastNow = 0;
@@ -189,10 +190,10 @@ export class GameView {
     const was = this.opts.quality;
     this.opts = opts; setShipDetail(opts.quality);
     this.basePr = Math.min(window.devicePixelRatio || 1, PIXEL_CAP[opts.quality]);
-    this.autoRes.max = opts.handheld ? 1 : autoMax(this.basePr);
+    this.autos.max = opts.handheld ? 1 : autoMax(this.basePr);
     // a new preset (or auto just switched on) starts again from the screen's resolution
     const key = `${opts.quality}/${!!opts.autoResolution}`;
-    if (key !== this.autoKey) { this.autoKey = key; this.autoRes.reset(1); }
+    if (key !== this.autoKey) { this.autoKey = key; this.autos.reset(1); }
     this.renderer.setPixelRatio(this.pixelRatio());
     // free the previous post-processing chain (render targets) before building a new one
     this.bloom?.dispose(); this.ao?.dispose(); this.composer?.dispose(); this.ao = null;
@@ -220,15 +221,16 @@ export class GameView {
   }
 
   /** pixels drawn per screen pixel: the preset's, times the scale (automatic, or the setting) */
-  private pixelRatio() { return this.basePr * (this.opts.autoResolution ? this.autoRes.scale : this.opts.resolutionScale); }
+  private pixelRatio() { return this.basePr * (this.opts.autoResolution ? this.autos.current.scale : this.opts.resolutionScale); }
 
-  /** Call at the start of each frame, before anything is drawn: times the frame on the GPU, and moves the resolution. */
-  frameStart(now: number) {
+  /** Call at the start of each frame, before anything is drawn: times the frame on the GPU, and moves the resolution
+   *  (`phase`: which of AUTO's resolutions this frame belongs to). */
+  frameStart(now: number, phase: AutoPhase = 'menu') {
     const ms = this.lastNow ? now - this.lastNow : 0; this.lastNow = now;
     const gpu = this.gpuTimer.poll(); if (gpu !== null) this.gpuMs = gpu;
     if (ms > 0 && ms < 250) { this.frameMs.push(ms); if (this.frameMs.length > 240) this.frameMs.shift(); }
     if ((this.refreshT -= ms) <= 0) { this.refreshT = 2000; this.refreshHz = this.refresh.add(refreshFrom(this.frameMs)); }
-    if (this.opts.autoResolution && this.autoRes.update(ms, gpu, 1000 / targetFps(this.refreshHz), this.gpuTimer.available)) {
+    if (this.opts.autoResolution && this.autos.update(phase, ms, gpu, 1000 / targetFps(this.refreshHz), this.gpuTimer.available)) {
       this.renderer.setPixelRatio(this.pixelRatio()); this.resize();
     }
     this.gpuTimer.begin();
@@ -237,12 +239,12 @@ export class GameView {
   frameEnd() { this.gpuTimer.end(); }
 
   /** AUTO is on, the game runs slow, and a lower resolution won't speed it up (render/autoRes.ts): a lighter preset would */
-  struggling() { return !!this.opts.autoResolution && this.autoRes.struggling; }
+  struggling() { return !!this.opts.autoResolution && this.autos.race.struggling; }
 
   /** for F3: the resolution scale, whether it's automatic, pixels per screen pixel, the GPU's time and the target */
   resolutionInfo() {
     const auto = !!this.opts.autoResolution;
-    return { auto, scale: auto ? this.autoRes.scale : this.opts.resolutionScale, pixelRatio: this.renderer.getPixelRatio(),
+    return { auto, scale: auto ? this.autos.current.scale : this.opts.resolutionScale, pixelRatio: this.renderer.getPixelRatio(),
       gpuMs: this.gpuTimer.available && this.gpuMs >= 0 ? this.gpuMs : null, target: targetFps(this.refreshHz), refresh: this.refreshHz };
   }
 

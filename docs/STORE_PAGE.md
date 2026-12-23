@@ -316,12 +316,13 @@ higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
 Still to measure, with 1.18.0 (F3's second line shows the resolution AUTO settles on and, where the browser reports it,
 the graphics card's time per frame):
 
-- **Iris Xe, with 1.25.2:** Track 10 on Low with Resolution AUTO. If Low holds 50–60 fps, the minimum stands as it
-  is. (Track 09 on Medium is measured: 50 % at 39–53 fps, in the table. The preset note on Medium is
-  confirmed on Tracks 08 and 09.)
-- **RTX 5070 Ti, with 1.25.1:** Track 07 on Ultra with AUTO, to compare like for like with the 50 % run above
-  (Track 06 with 1.25.1 held 115 %, in the table). RES should stay at or above 100 % while the frame rate stays
-  where it was (106–167 fps). AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen
+- **Iris Xe, with 1.25.3:** Track 10 on Low with Resolution AUTO, from the start of a race. RES should read 100 % or
+  less at the countdown (1.25.2 read 150 %), and the first seconds of racing should stay near the race's usual frame
+  rate. If Low holds 50–60 fps, the minimum stands as it is. (Track 09 on Medium is measured: 50 % at 39–53 fps, in
+  the table. The preset note on Medium is confirmed on Tracks 08 and 09.)
+- **RTX 5070 Ti, with 1.25.3:** Track 07 on Ultra with AUTO, to compare like for like with the 50 % run above
+  (Track 06 with 1.25.1 held 115 %, in the table, from a race start at the scale the menus had reached; 1.25.3
+  starts races at 100 %). RES should stay near 100 % while the frame rate stays where it was (106–167 fps). AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen
   at 100 % display scaling, but 130 % on this laptop's screen at 150 %. Ultra is not part of the requirements above:
   it is for cards with time to spare, and AUTO lowers its resolution on a card without.
 

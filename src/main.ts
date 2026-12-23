@@ -21,7 +21,7 @@ import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { leaderboardNames, presenceFor, standingText, toMs, type PresenceState } from './platform/steamText';
 import { SHIPS } from './data/ships';
-import { GameView, INTRO, INTRO_LEN, type ScreenPos } from './render/view';
+import { GameView, INTRO, INTRO_LEN, type AutoPhase, type ScreenPos } from './render/view';
 import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
 import { Hud, fmtTime } from './ui/hud';
@@ -728,6 +728,15 @@ class App implements AppApi {
     this.ui.append(el); setTimeout(() => el.remove(), 7000);
   }
 
+  /** which of AUTO's resolutions this frame belongs to (render/view.ts AutoPhase) */
+  private autoPhase(): AutoPhase {
+    const race = this.race;
+    if (this.mode === 'cutscene') return 'scene';
+    if (!race || (this.mode !== 'race' && this.mode !== 'paused' && this.mode !== 'results')) return 'menu';
+    if (this.mode !== 'race' || race.phase === 'done' || race.ships.find(s => s.isPlayer)?.finished) return 'hold';
+    return this.intro || race.phase === 'countdown' ? 'start' : 'race';
+  }
+
   private toggleDebug() {
     if (this.debug) { this.debug.remove(); this.debug = null; return; }
     this.debug = h('div', 'debug'); this.ui.append(this.debug);
@@ -741,8 +750,8 @@ class App implements AppApi {
     this.input.poll(dt);
     this.input.inRace = this.mode === 'race';
     this.audio.updateMusic();
-    this.view.frameStart(now);
     const race = this.race;
+    this.view.frameStart(now, this.autoPhase());
     if (race && (this.mode === 'race' || this.mode === 'results')) {
       const player = race.ships.find(s => s.isPlayer)!;
       this.input.raceControls(this.save.settings.invertY, this.playerControls);

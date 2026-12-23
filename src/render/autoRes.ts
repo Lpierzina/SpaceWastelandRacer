@@ -94,6 +94,8 @@ export class AutoResolution {
   frameAvg = -1; gpuAvg = -1;
   /** the screen's own resolution: the most a probe while frames come late may bring the scale back up to */
   home = 1;
+  /** false: lower only (a race's intro and countdown, which ask less of the card than racing does) */
+  raise = true;
   private hold = 0;           // seconds before the next change is allowed
   private overT = 0; private underT = 0; private lateT = 0;
   private ceiling = Infinity; private ceilingT = 0; // a scale that proved too much, remembered for a while
@@ -187,7 +189,7 @@ export class AutoResolution {
       const k = Math.min(kGpu, Math.min(0.9, Math.max(0.5, Math.sqrt(budget / f) * this.deeper)));
       return this.start(-1, this.step(this.scale * k, -1));
     }
-    if (this.scale < this.home - 1e-9) {
+    if (this.raise && this.scale < this.home - 1e-9) {
       // the step-up check below (frames on time) judges by one reading, which a heavy stretch of track arriving just
       // then fails; this probe looks at both sides, so only its own results and kept steps down hold it back
       const to = Math.min(this.home, this.step(this.scale * 1.12, 1));
@@ -270,7 +272,7 @@ export class AutoResolution {
   /** frames on time after a big step down: one step back up towards the scales it skipped, every 2 s on time, each
    *  checked like a step up by frame times */
   private regaining(): boolean {
-    if (this.regain <= this.scale + 1e-9 || this.hold > 0 || this.onT < 2) return false;
+    if (!this.raise || this.regain <= this.scale + 1e-9 || this.hold > 0 || this.onT < 2) return false;
     const next = this.step(this.scale * 1.06, 1);
     if (next >= this.regain - 1e-9 || next >= this.ceiling) { this.regain = 0; return false; }
     this.check = { from: this.scale, t: 1.5, regain: true };
@@ -290,7 +292,7 @@ export class AutoResolution {
       this.ceiling = was; this.ceilingT = 20; this.hold = 0.5; this.overT = 0;
       return this.scale !== was;
     }
-    if (this.underT > 2 && this.scale < this.max) {
+    if (this.raise && this.underT > 2 && this.scale < this.max) {
       const next = this.step(this.scale * Math.min(1.15, Math.max(1.05, Math.sqrt(0.75 / Math.max(load, 0.05)))), 1);
       if (next >= this.ceiling) return false;
       const was = this.scale; this.scale = next; this.hold = 1; this.underT = 0;
@@ -303,7 +305,7 @@ export class AutoResolution {
   private byFrames(dt: number, budget: number): boolean {
     this.underT = this.frameAvg < budget * 1.02 ? this.underT + dt : 0;
     if (this.hold > 0) return false;
-    if (this.underT > 3 && this.scale < this.max) {
+    if (this.raise && this.underT > 3 && this.scale < this.max) {
       const next = this.step(this.scale * 1.06, 1);
       if (next >= this.ceiling) return false;
       const was = this.scale; this.scale = next; this.hold = 0.5; this.underT = 0;
@@ -320,4 +322,34 @@ export class AutoResolution {
     return Math.min(floor20(this.max), Math.max(this.min, n));
   }
   private set(s: number, dir: 1 | -1) { this.scale = this.step(s, dir); }
+}
+
+/**
+ * Which AUTO resolution a frame belongs to. Menus, cut-scenes and races each keep their own, because they ask very
+ * different things of the card: a race started at the scale the light menus had reached, and ran slow until AUTO
+ * caught up (the Iris Xe laptop on Low, 1.25.2: 150 % at the countdown, then 46 and 32 fps in the first seconds of
+ * racing). So each race carries on from the scale the last one ended at, the screen's own resolution for the first.
+ * 'start': a race's intro and countdown, which may lower the race's scale but not raise it (they ask less than racing).
+ * 'hold': the race on screen while paused, after you finish, or behind its results; its scale stays as it is.
+ */
+export type AutoPhase = 'menu' | 'scene' | 'race' | 'start' | 'hold';
+
+/** AUTO's resolutions, one for each kind of frame (AutoPhase) */
+export class AutoResolutions {
+  readonly menu = new AutoResolution(); readonly scene = new AutoResolution(); readonly race = new AutoResolution();
+  /** the one the last frame used */
+  current = this.menu;
+  private get all() { return [this.menu, this.scene, this.race]; }
+  set max(m: number) { for (const a of this.all) a.max = m; }
+  /** all of them start again from `scale` (a new preset, or AUTO just switched on) */
+  reset(scale = 1) { for (const a of this.all) a.reset(scale); }
+  /** One frame of `phase` (the rest as AutoResolution.update). Returns true when the scale in use changed: a step, or a
+   *  frame of another kind, whose resolution is another. */
+  update(phase: AutoPhase, frameMs: number, gpuMs: number | null, budgetMs: number, gpuTimed: boolean): boolean {
+    const a = phase === 'start' || phase === 'hold' ? this.race : this[phase];
+    const was = this.current.scale; this.current = a;
+    a.raise = phase !== 'start';
+    const stepped = phase !== 'hold' && a.update(frameMs, gpuMs, budgetMs, gpuTimed);
+    return stepped || a.scale !== was;
+  }
 }
