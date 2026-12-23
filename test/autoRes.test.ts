@@ -132,7 +132,8 @@ describe('automatic resolution from frame times alone', () => {
     const iris = new AutoResolution(0.5, 1.6);
     const gpu = (s: number) => 10 + 40 * s * s, frame = (s: number) => gpu(s) > 16.7 ? 33.3 : 16.7;
     run(iris, 20, 16.7, frame, gpu);
-    expect(iris.scale).toBe(0.5);
+    // at its floor, or one step above it: a step up that costs no frame time is kept, and frames take 33 ms either way
+    expect(iris.scale).toBeLessThanOrEqual(0.55);
     expect(iris.struggling).toBe(true);
     // the processor is the limit and lowering didn't help (frame times alone)
     const cpu = new AutoResolution(0.5, 2);
@@ -220,6 +221,41 @@ describe('automatic resolution from frame times alone', () => {
       const r = race(a, 240, 16.7, (s, t) => Math.max(16.7, cpu(t) + 14 * s * s), s => 3 + 5 * s * s);
       expect(r.scale).toBeLessThan(0.75);
       expect(r.fps).toBeGreaterThan(46); // at the screen's resolution it would run about 34 fps
+    }
+  });
+
+  // A 60 Hz screen's sync: a frame that misses a refresh waits for the next, so work of 20 ms and of 30 ms both show
+  // as 33 ms. Built-in graphics fitted to the Iris Xe laptop: Medium ran about 30 fps at 75 % and 47-56 fps at 50 %.
+  const synced = (w: number) => Math.max(1, Math.ceil(w / 16.67 - 0.02)) * 16.67;
+
+  it('goes deep enough to matter when a 60 Hz screen holds frames at 30 fps', () => {
+    for (const seed of [3, 11, 58, 205]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.6), cpu = track(seed, 9, 14), r = rnd(seed + 1);
+        const res = race(a, 240, 16.7, (s, t) => synced(cpu(t) + 17.6 * s * s + (r() - 0.5) * 4), timed ? s => 2 + 22 * s * s : null);
+        // 1.25.1 tried 5 % steps, saw no gain at 30 fps, and held 75 % or more
+        expect(res.scale).toBeLessThan(0.62);
+        expect(res.fps).toBeGreaterThan(42);
+      }
+    }
+  });
+
+  it('comes down within seconds from a scale raised in a light stretch, when a heavy one makes frames late', () => {
+    // the Iris Xe laptop on Low was at 130 % when frames fell to 31-47 fps; 1.25.1 took about 16 s to reach 75 %
+    for (const seed of [3, 11, 58, 205]) {
+      const a = new AutoResolution(0.5, 1.6); a.reset(1); a.scale = 1.3;
+      const cpu = track(seed, 8, 12), r = rnd(seed + 1);
+      let t = 0;
+      while (t < 6) { const f = synced(cpu(t) + 9 * a.scale * a.scale + (r() - 0.5) * 4); a.update(f, 2 + 9 * a.scale * a.scale, 16.7, true); t += f / 1000; }
+      expect(a.scale).toBeLessThanOrEqual(0.8);
+    }
+  });
+
+  it('keeps the resolution of a slow machine whose pixels are nearly free, deeper tries and all', () => {
+    for (const seed of [3, 11, 58]) {
+      const a = new AutoResolution(0.5, 1.6), cpu = track(seed, 22, 32), r = rnd(seed + 1);
+      const res = race(a, 240, 16.7, (s, t) => synced(cpu(t) + 2 * s * s + (r() - 0.5) * 4), s => 3 + 5 * s * s, 30);
+      expect(res.scale).toBeGreaterThan(0.9);
     }
   });
 

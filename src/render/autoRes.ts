@@ -101,11 +101,14 @@ export class AutoResolution {
   private cpuT = 0;           // lowering didn't help (the processor is the limit): don't try again for a while
   private upFails = 0;        // frame time alone: steps up that made frames late; each one doubles the wait for the next
   private lateUpFails = 0;    // steps back up, while frames come late, that cost time
+  private regain = 0;         // a big step down skipped the scales under this: try them again once frames are on time
+  private onT = 0;            // seconds of frames on time in a row
+  private deeper = 1;         // frames far behind, and a step down showed no gain: the next one goes this much deeper
   private budget = 1000 / 60; // the last frame's budget (ms)
   private now = 0;            // ms of frames seen
   private recentF = new Recent(); private recentG = new Recent();
   /** a step up with time to spare, being checked: are frames still on time? */
-  private check: { from: number; t: number } | null = null;
+  private check: { from: number; t: number; regain?: boolean } | null = null;
   /**
    * A step tried while frames come late: the scale moves to `to` and is measured, goes back to `from` and is measured
    * again, then stays where the evidence says. A race's load changes from second to second, so the step is judged
@@ -124,7 +127,7 @@ export class AutoResolution {
     this.scale = Math.min(floor20(this.max), Math.max(this.min, q20(scale)));
     this.frameAvg = this.gpuAvg = -1; this.hold = 1; this.overT = this.underT = this.lateT = 0;
     this.ceiling = this.probeCeiling = Infinity; this.ceilingT = this.probeCeilingT = 0;
-    this.cpuT = 0; this.upFails = this.lateUpFails = 0;
+    this.cpuT = 0; this.upFails = this.lateUpFails = 0; this.regain = this.onT = 0; this.deeper = 1;
     this.check = this.probe = null; this.recentF.clear(); this.recentG.clear();
   }
 
@@ -148,7 +151,9 @@ export class AutoResolution {
     const late = this.frameAvg > budgetMs * 1.06;
     this.lateT = late ? this.lateT + dt : 0;
     if (this.check) return this.checking(dt, budgetMs);
-    if (late) { this.underT = 0; return this.whenLate(budgetMs, gpuTimed); }
+    if (late) { this.underT = this.onT = 0; return this.whenLate(budgetMs, gpuTimed); }
+    this.onT += dt;
+    if (this.regaining()) return true;
     return gpuTimed && this.gpuAvg >= 0 ? this.byGpu(dt, budgetMs) : this.byFrames(dt, budgetMs);
   }
 
@@ -172,7 +177,14 @@ export class AutoResolution {
     const load = gpuTimed && this.gpuAvg >= 0 ? this.gpuAvg / budget : 0;
     if (this.cpuT <= 0 && this.scale > this.min + 1e-9) {
       // the time a frame takes grows with its pixels, which grow with the square of the scale
-      const k = load > 0.9 ? Math.min(0.9, Math.max(0.75, Math.sqrt(0.8 / load))) : 0.9;
+      // the further behind, the bigger the step. On a 60 Hz screen a frame that misses a refresh waits for the next,
+      // so a game at 30 fps shows no gain from one 5 % step until a frame's work fits a single refresh again: the
+      // Iris Xe laptop on Medium held 75 % at about 30 fps with 1.25.1, and ran 47-56 fps at 50 % before
+      const kGpu = load > 0.9 ? Math.min(0.9, Math.max(0.75, Math.sqrt(0.8 / load))) : 0.9;
+      // and when such a step didn't show a gain while frames run at under two-thirds of the aim, the next goes deeper
+      const f = this.recentF.mean > 0 ? this.recentF.mean : this.frameAvg;
+      if (f < budget * 1.5) this.deeper = 1;
+      const k = Math.min(kGpu, Math.min(0.9, Math.max(0.5, Math.sqrt(budget / f) * this.deeper)));
       return this.start(-1, this.step(this.scale * k, -1));
     }
     if (this.scale < this.home - 1e-9) {
@@ -211,10 +223,17 @@ export class AutoResolution {
       // under the screen's sync, its frames a whole refresh late either way), its time fell with the pixels
       const quicker = on > 0 && on < ref * (1 - Math.max(0.03, 0.2 * (1 - pixels)));
       const gpuLess = gpuTimed && p.gpuBefore >= budget && gOn > 0 && gOn < gRef * (1 - 0.5 * (1 - pixels));
-      if (quicker || gpuLess) { this.scale = p.to; this.ceiling = this.probeCeiling = p.from; this.ceilingT = this.probeCeilingT = 20; return true; }
+      if (quicker || gpuLess) {
+        this.scale = p.to; this.ceiling = this.probeCeiling = p.from; this.ceilingT = this.probeCeilingT = 20;
+        // more than one step: the scales in between may hold the speed as well, so try them once frames are on time
+        if (pixels < 0.8) this.regain = Math.max(this.regain, p.from);
+        this.deeper = 1;
+        return true;
+      }
       // no help: the processor is the limit, for now. Try again in 20 s (a step down a heavy stretch made look useless
       // isn't given up on for minutes; one it made look useful is taken back by the steps back up)
       this.cpuT = 20;
+      this.deeper = Math.max(0.7, this.deeper * 0.85);
       return false;
     }
     // a step back up: kept if it cost no more than a little time, and didn't put the GPU near its budget by growing
@@ -239,10 +258,23 @@ export class AutoResolution {
     if ((c.t -= dt) > 0) return false;
     this.check = null;
     if (this.frameAvg < budget * 1.02) return false;
+    // a scale skipped by a big step down that proved too much after all: back, and no more trying
+    if (c.regain) { this.ceiling = this.scale; this.ceilingT = 30; this.regain = 0; this.scale = c.from; this.hold = 1; return true; }
     // a step up that made frames late: back, and don't try that again for a minute, then two, four... (at most ten),
     // so a card with nothing to spare isn't made to stutter over and over
     this.ceiling = this.scale; this.ceilingT = Math.min(600, 60 * 2 ** this.upFails++);
     this.scale = c.from; this.hold = 1; this.overT = 0;
+    return true;
+  }
+
+  /** frames on time after a big step down: one step back up towards the scales it skipped, every 2 s on time, each
+   *  checked like a step up by frame times */
+  private regaining(): boolean {
+    if (this.regain <= this.scale + 1e-9 || this.hold > 0 || this.onT < 2) return false;
+    const next = this.step(this.scale * 1.06, 1);
+    if (next >= this.regain - 1e-9 || next >= this.ceiling) { this.regain = 0; return false; }
+    this.check = { from: this.scale, t: 1.5, regain: true };
+    this.scale = next; this.hold = 0.5; this.onT = 0;
     return true;
   }
 
