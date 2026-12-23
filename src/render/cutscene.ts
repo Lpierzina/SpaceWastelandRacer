@@ -10,12 +10,13 @@ import { NebulaBanks, nebulaTextures } from './nebulaBanks';
 import { buildShip, type ShipModel } from './shipMesh';
 import { buildEscapePod, type EscapePod } from './escapePod';
 import { buildThraskTorpedo, type Torpedo } from './torpedo';
+import { Breakup, FACE_MID as BOW_FACE } from './breakup';
 import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 
 /**
- * The campaign opener: the Battle of Lyra's Veil, twelve years ago, in about 74 seconds, shot by shot. The shots are
+ * The campaign opener: the Battle of Lyra's Veil, twelve years ago, in about 77 seconds, shot by shot. The shots are
  * long and the camera moves slowly, so each line of the story can be read while the scene it tells plays out.
  *  1. 0-7.2     the nebula: looking up into the gas, the camera tilts down and drifts in on both fleets across the gap
  *  2. 7.2-16    under the Dauntless's prow and up along her flank: her name, her island, the wing's flights beyond
@@ -26,9 +27,14 @@ import { disposeTree } from './dispose';
  *  5. 29.6-32.8 wide between the lines as it all erupts, the camera circling slowly
  *  6. 32.8-42.2 STARBREAK-2: alongside Nyla Vos, then behind her; she is hit and ejects; the camera stays with the pod
  *               as the interceptor, K-7 still aboard, tumbles away below
- *  7. 42.2-51.6 the Thrask torpedo, then wide as the Dauntless breaks in two
- *  8. 51.6-59.2 close on the bow half's broken end: fires, fragments, guttering engines
- *  9. 59.2-74.2 a dip to black, and the same wreck today: cold, claim beacons blinking; the salvage racers dive past
+ *  7. 42.2-50.0 the Thrask torpedo, then wide as the Dauntless breaks in two: her air blows out of both broken ends
+ *               in white plumes, and hull, cargo and crew go out with it (breakup.ts)
+ *  8. 50.0-54.0 pushing in on the bow half's broken end: open decks burning, red strobes, the air still roaring out,
+ *               crates, lockers, seats and her crew tumbling out toward the camera, one of them past the lens
+ *  9. 54.0-58.2 close: one of her crew adrift in a pressure suit, turning slowly, its beacon still blinking, a snapped
+ *               tether trailing; the burning bow behind ("Neither came back for its dead")
+ * 10. 58.2-61.6 pulling back from the body: her dead and her cargo strewn across the dark between the burning halves
+ * 11. 61.6-76.6 a dip to black, and the same wreck today: cold, claim beacons blinking; the salvage racers dive past
  *               for it, a chase along her flank, and a slow pull away
  * The battle's own motion (the lines' drift, the dogfight's, the halves parting) runs on `battleClock`: the original
  * 36-second pacing it was laid out on, stretched to the longer shots.
@@ -42,7 +48,7 @@ import { CUTSCENE_LENGTH } from '../data/cutsceneScript';
 import { comfort } from './comfort';
 
 /** where each shot starts (see the list above) */
-const S_DAUNT = 7.2, S_WING = 16.0, S_SCALE = 23.2, S_ERUPT = 29.6, S_NYLA = 32.8, S_BOW = 51.6;
+const S_DAUNT = 7.2, S_WING = 16.0, S_SCALE = 23.2, S_ERUPT = 29.6, S_NYLA = 32.8, S_BOW = 50.0, S_DEAD = 54.0, S_PULL = 58.2;
 /** the wing turns onto the Thrask line together, then every interceptor fires at once */
 const T_TURN = 19.6, T_VOLLEY = 21.2;
 /** STARBREAK-2 is hit, then the pod fires; she flies into shot from NYLA_T0 */
@@ -65,7 +71,7 @@ const T_TORP_SHOT = 45.2;
 /** the flag bridge is torn off the Dauntless's island: the war's first minute (what did it is not shown) */
 const T_TEAR = 25.4;
 /** the cut to the present day, under a dip to black; today's chase along her flank, and the pull away */
-const T_NOW = 59.2, N_CHASE = 65.2, N_WIDE = 69.0;
+const T_NOW = 61.6, N_CHASE = 67.6, N_WIDE = 71.4;
 /**
  * The battle's clock: the original 36-second cut's time at this scene's time `t`. The fleets' drift, the dogfight's,
  * the wing's advance and the halves parting were laid out on it; on the longer shots they keep the same places at
@@ -86,6 +92,11 @@ const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k 
 const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return 0.5 - 0.5 * Math.cos(Math.PI * k); };
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3) => out.copy(a).lerp(b, k);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** shot 8, in the bow half's own frame (her broken end at x = 0, her hull along +x): the camera's push, and its aim */
+const BOW_A = V(-200, 60, 200), BOW_B = V(-112, 34, 112), BOW_LOOK = V(0, 6, 36);
+const bowCam = (t: number, out: THREE.Vector3) => lerpV(BOW_A, BOW_B, ease((t - S_BOW) / (S_DEAD - S_BOW)), out);
+/** the fire in the bow's broken end, as a light (the bomb's light, once the bomb's flash is gone) */
+const FIRE_LIGHT = 300;
 
 /** What the app needs from a cut-scene: its scene and camera, a clock, and hooks for sound and the flash. */
 export interface CutscenePlayer {
@@ -162,6 +173,8 @@ export class Cutscene implements CutscenePlayer {
   private daunt: BuiltCapital[];
   private debris: THREE.InstancedMesh[]; private pieces: Piece[] = []; private perLook: number;
   private nyla: ShipModel; private pod: EscapePod;
+  /** what her broken ends throw out: her air, cargo and crew (breakup.ts) */
+  private breakup: Breakup;
   private nylaPos = new THREE.Vector3(); private podPos = new THREE.Vector3();
   private shake = 0; private broke = false; private hit = false;
   private fx = { nextChain: T_BREAK - 2, smokeT: 0, flakT: 0, bridgeT: 0 };
@@ -270,6 +283,16 @@ export class Cutscene implements CutscenePlayer {
       const m = new THREE.InstancedMesh(fragmentGeometry(k, stripe, 31 + i), debrisMat, this.perLook);
       m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return m;
     });
+    // her broken ends: the air, sparks and strobes, the cargo and the crew they throw out (its own random stream)
+    this.breakup = new Breakup(this.scene, this.bow, this.stern, glow, quality, T_BREAK, fam[0].mats.burn);
+    // two of her crew thrown out early and fast, past shot 8's camera as it pushes in
+    // (and three more further off, crossing the frame)
+    for (const [i, delay, at, dist, sx, sy] of [[0, 0.5, 51.5, 16, 4, 1.5], [3, 1.3, 53.3, 12, -3.5, -1.2], [11, 0.9, 51.0, 42, -14, 6], [12, 1.6, 52.2, 55, 18, -5], [13, 2.2, 53.0, 34, -9, -7]] as const) {
+      const c = bowCam(at, V(0, 0, 0)), f = BOW_LOOK.clone().sub(c).normalize(), side = new THREE.Vector3().crossVectors(f, UP).normalize();
+      this.breakup.aim(i, delay, at, c.addScaledVector(f, dist).addScaledVector(side, sx).addScaledVector(UP, sy));
+    }
+    // and some of the rest strewn round the one the close-up finds, for the pull back from it
+    this.breakup.gather(59.6, low ? 3 : 7, 4);
     // STARBREAK-2 (Nyla's interceptor, K-7 aboard) and her escape pod
     this.nyla = buildShip('phantom', glow, env); this.scene.add(this.nyla.group);
     this.pod = buildEscapePod(glow, env); this.pod.group.visible = false; this.scene.add(this.pod.group);
@@ -445,6 +468,7 @@ export class Cutscene implements CutscenePlayer {
     this.updateNuke(t);
     this.smoke.update(t, viewH); this.fire.update(t, viewH); this.flak.update(t, viewH);
     this.updateCamera(t, dt);
+    this.breakup.update(t, dt, viewH, this.camera);
     this.banks.update(this.camera);
   }
 
@@ -610,8 +634,13 @@ export class Cutscene implements CutscenePlayer {
 
   private updateNuke(t: number) {
     const N = this.nuke, k = t - T_BREAK;
+    if (k > 4) { // the bomb gone, its light is the fire in the bow's broken end: the warm side of the close shots
+      if (N.core.visible) { for (const o of [N.core, N.bubble, N.ring, N.wave]) o.visible = false; N.light.color.setHex(0xff7a38); N.light.distance = 1500; }
+      this.bow.localToWorld(N.light.position.set(-90, 10, 60));
+      N.light.intensity = FIRE_LIGHT * (0.82 + 0.1 * Math.sin(t * 13.7) + 0.08 * Math.sin(t * 29.3 + 1.3));
+      return;
+    }
     if (k < 0 || !N.core.visible) return;
-    if (k > 4) { for (const o of [N.core, N.bubble, N.ring, N.wave]) o.visible = false; N.light.intensity = 0; return; }
     const fade = (x: number) => Math.max(0, Math.min(1, x));
     N.core.scale.setScalar(520 * fade(k / 0.12) + 120); N.core.material.opacity = Math.pow(fade(1 - k / 0.4), 1.5) * comfort.flash; // a hard flash, gone fast: no lingering white disc
     const rb = 60 + 700 * (1 - Math.exp(-k * 2.4));
@@ -788,17 +817,34 @@ export class Cutscene implements CutscenePlayer {
     } else if (t < T_TORP_SHOT) { // 7. the bomb: alongside the Thrask torpedo as it leaves the Oath's bow and turns for the Dauntless
       this.torpCamAt(this.torp.pos, this.torpDir, smooth((t - T_TORP) / (T_TORP_SHOT - T_TORP)), cam.position);
       look.copy(this.torp.pos).addScaledVector(this.torpDir, 0.15 * this.torpedo.length); fov = 46;
-    } else if (t < S_BOW) { // the Dauntless breaks: wide, pushing in slowly as the halves part
-      const k = ease((t - T_TORP_SHOT) / (S_BOW - T_TORP_SHOT));
+    } else if (t < S_BOW) { // the Dauntless breaks: wide, pushing in slowly as the halves part and her air blows out
+      // (the push as it was laid out over 6.4 s, cut at S_BOW for the close shots)
+      const k = ease((t - T_TORP_SHOT) / 6.4);
       lerpV(_v.set(-1600, 660, -3350), _w.set(-820, 360, -2860), k, cam.position); look.set(0, -60, -1050); fov = 48 - k * 3;
-    } else { // 8. close on the bow half's broken end as the halves drift apart
-      const k = ease((t - S_BOW) / (T_NOW - S_BOW));
-      this.bow.localToWorld(_w.set(0, 0, 0));
-      cam.position.copy(_w).add(_v.set(-360 + k * 120, 180 - k * 50, 540 - k * 130)); look.copy(_w).add(_v.set(90, -10, 0)); fov = 46;
-    }
+    } else if (t < S_DEAD) { // 8. pushing in on the bow half's broken end as her cargo and her crew pour out of it
+      this.bow.localToWorld(bowCam(t, cam.position)); this.bow.localToWorld(look.copy(BOW_LOOK));
+      fov = 46 - 4 * ease((t - S_BOW) / (S_DEAD - S_BOW));
+    } else fov = this.deadCam(t, cam.position, look); // 9-10. close on one of her dead, then back to show them all
     this.wobble(t, dt);
     cam.up.set(0, 1, 0); cam.lookAt(look); if (roll) cam.rotateZ(roll);
     cam.fov = fov; cam.updateProjectionMatrix();
+  }
+
+  /**
+   * Shots 9 and 10, in the bow's frame: close beside the suited body the close-up finds, on the side away from her
+   * broken end (so the burning end is behind it), sliding across it as it turns; then pulling back and up from it
+   * until her dead and her cargo fill the dark between the camera and the fire. Returns the field of view.
+   */
+  private deadCam(t: number, pos: THREE.Vector3, look: THREE.Vector3) {
+    const H = this.breakup.heroLocal(t, _t), d = _v.copy(H).sub(BOW_FACE).normalize();
+    const side = _w.crossVectors(d, UP).normalize(), up = _s.crossVectors(side, d);
+    let D: number, S: number, U: number, L: number, toFace: number, fov: number;
+    if (t < S_PULL) { const k = (t - S_DEAD) / (S_PULL - S_DEAD), e = ease(k); D = 9.5 - 2 * e; S = 3 - 5 * k; U = 1.4 - 0.6 * k; L = 0.4 - 0.6 * k; toFace = 0; fov = 34; }
+    else { const k = ease((t - S_PULL) / (T_NOW - S_PULL)); D = 7.5 + 95 * k; S = -2 - 30 * k; U = 0.8 + 32 * k; L = -0.2; toFace = 0.5 * k; fov = 34 + 14 * k; }
+    pos.copy(H).addScaledVector(d, D).addScaledVector(side, S).addScaledVector(up, U);
+    look.copy(H).addScaledVector(side, L).addScaledVector(up, 0.15).lerp(BOW_FACE, toFace);
+    this.bow.localToWorld(pos); this.bow.localToWorld(look);
+    return fov;
   }
 
   /** a blast's shake: a small smooth wobble that dies away, not a jitter */
@@ -822,6 +868,7 @@ export class Cutscene implements CutscenePlayer {
     for (const o of [...this.craftMeshes, ...this.craftGlows, ...this.engines, this.eyes, ...this.bolts.map(b => b.mesh), ...this.small.map(b => b.mesh), this.blasts.group,
       this.smoke.points, this.fire.points, this.flak.points, this.nuke.core, this.nuke.bubble, this.nuke.ring, this.nuke.wave, this.torpedo.group, this.nyla.group, this.pod.group]) o.visible = false;
     this.nuke.light.intensity = 0;
+    this.breakup.hide();
     this.dauntless.updateMatrixWorld(true);
     const place = (w: BuiltCapital, from: THREE.Group) => { from.matrixWorld.decompose(w.group.position, w.group.quaternion, w.group.scale); w.group.visible = true; w.group.updateMatrixWorld(true); };
     place(this.wreck.bow, this.bow); place(this.wreck.stern, this.stern);

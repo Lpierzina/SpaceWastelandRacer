@@ -27,13 +27,14 @@ export const FACTIONS: Faction[] = [
 // ------------------------------------------------------------------ particles (missile smoke, exhaust)
 const pVert = /* glsl */`
 attribute float aBirth; attribute float aSize; attribute float aLife; attribute vec3 aColor;
-uniform float uTime; uniform float uViewH; uniform float uGrow; uniform float uMax;
+uniform float uTime; uniform float uViewH; uniform float uGrow; uniform float uMax; uniform float uNear;
 varying float vA; varying vec3 vC;
 void main() {
   float age = uTime - aBirth, k = age / aLife;
   vA = (k < 0.0 || k > 1.0) ? 0.0 : (1.0 - k) * min(1.0, age * 10.0);
   vC = aColor;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  if (uNear > 0.0) vA *= smoothstep(uNear * 0.35, uNear, -mv.z);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = vA > 0.0 ? min(uMax * uViewH, aSize * (1.0 + k * uGrow) * projectionMatrix[1][1] * uViewH * 0.5 / max(1.0, -mv.z)) : 0.0;
 }`;
@@ -55,17 +56,24 @@ export class Particles {
     g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3));
     this.mat = new THREE.ShaderMaterial({ vertexShader: pVert, fragmentShader: pFrag, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uTime: { value: 0 }, uViewH: { value: 800 }, uGrow: { value: grow }, uMax: { value: 10 }, uMap: { value: glow } } });
+      uniforms: { uTime: { value: 0 }, uViewH: { value: 800 }, uGrow: { value: grow }, uMax: { value: 10 }, uNear: { value: 0 }, uMap: { value: glow } } });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false;
   }
   /** cap a particle's size on screen at this fraction of the view's height (a puff right by the camera stays a puff) */
   maxScreen(frac: number) { this.mat.uniforms.uMax.value = frac; return this; }
-  emit(p: THREE.Vector3, size: number, color: THREE.Color, time: number, life: number) {
+  /** fade out what comes nearer the camera than `d` (a cloud the lens flies through, instead of blobs over the frame) */
+  nearFade(d: number) { this.mat.uniforms.uNear.value = d; return this; }
+  /** let each particle move at the velocity it is emitted with (update's dt moves them): venting gas, sparks */
+  drifting() { this.vel = new Float32Array(this.max * 3); return this; }
+  private vel: Float32Array | null = null;
+  emit(p: THREE.Vector3, size: number, color: THREE.Color, time: number, life: number, v?: THREE.Vector3) {
     const i = this.head; this.head = (this.head + 1) % this.max;
     this.pos.set([p.x, p.y, p.z], i * 3); this.col.set([color.r, color.g, color.b], i * 3);
     this.birth[i] = time; this.size[i] = size; this.life[i] = life;
+    if (this.vel) this.vel.set(v ? [v.x, v.y, v.z] : [0, 0, 0], i * 3);
   }
-  update(time: number, viewH: number) {
+  update(time: number, viewH: number, dt = 0) {
+    if (this.vel && dt) { const p = this.pos, v = this.vel; for (let i = 0; i < p.length; i++) p[i] += v[i] * dt; }
     this.mat.uniforms.uTime.value = time; this.mat.uniforms.uViewH.value = viewH;
     for (const k of ['position', 'aBirth', 'aSize', 'aLife', 'aColor']) this.points.geometry.attributes[k].needsUpdate = true;
   }
