@@ -9,7 +9,7 @@ import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
-import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, type Quality, type SaveData } from '../core/save';
+import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type SaveData } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
@@ -75,6 +75,8 @@ export interface AppApi {
   cancelCapture(): void;
   /** a lighter preset to suggest after a race ran slow with nothing left for AUTO to do (null: nothing to say) */
   presetAdvice(): { from: Quality; to: Quality; fps: number } | null;
+  /** the highest resolution scale the view will draw at on this screen and preset (GameView.resolutionMax) */
+  resolutionMax(): number;
   /** take the suggested preset, or keep this one (never suggested again for it) */
   answerPreset(take: boolean): void;
   /** the lap time of your ghost on a track at the race speed in Settings (Infinity: none yet) */
@@ -319,13 +321,16 @@ export class Screens {
     const vol = (k: 'master' | 'music' | 'sfx', i: number) => row(k === 'sfx' ? 'Effects volume' : k === 'music' ? 'Music volume' : 'Master volume', pct(s[k]),
       () => { s[k] = Math.max(0, Math.round((s[k] - 0.1) * 10) / 10); apply(i); }, () => { s[k] = Math.min(1, Math.round((s[k] + 0.1) * 10) / 10); apply(i); });
     const qs = QUALITIES;
-    // the resolution: 50 % to 100 % of the screen's, then AUTO (it follows the graphics card, both ways)
-    const resLabel = () => s.autoResolution ? 'AUTO' : pct(s.resolutionScale);
+    // the resolution, left to right: 50 % to 100 % of the screen's, AUTO (it follows the graphics card, both ways),
+    // then 110 % to 130 % where this screen and preset allow it (a card with room to spare, when AUTO holds 100 %
+    // because the processor sets the pace): see stepResolution
+    const resTop = resolutionTop(this.app.resolutionMax());
+    const resShown = Math.min(s.resolutionScale, resTop);
+    const resLabel = () => s.autoResolution ? 'AUTO' : pct(resShown);
     const stepRes = (d: number) => {
-      if (s.autoResolution) { if (d < 0) { s.autoResolution = false; s.resolutionScale = 1; } }
-      else if (d > 0 && s.resolutionScale >= 1) s.autoResolution = true;
-      else s.resolutionScale = Math.min(1, Math.max(0.5, Math.round((s.resolutionScale + d * 0.1) * 10) / 10));
-      apply(4);
+      const n = stepResolution(s.autoResolution, s.resolutionScale, d, resTop);
+      if (n.auto === s.autoResolution && n.scale === s.resolutionScale) return;
+      s.autoResolution = n.auto; s.resolutionScale = n.scale; apply(4);
     };
     const sp = () => Math.max(0, RACE_SPEEDS.findIndex(r => Math.abs(r.value - s.raceSpeed) < 0.01));
     const speedLabel = () => `${RACE_SPEEDS[sp()].label} ${pct(RACE_SPEEDS[sp()].value)}`;
@@ -364,7 +369,8 @@ export class Screens {
     const adv = this.app.presetAdvice();
     if (adv) el.append(box, h('div', 'tag gfxhint', `This race ran at about ${adv.fps} fps on ${adv.from.toUpperCase()}, more than AUTO resolution can make up: ${adv.to.toUpperCase()} or lighter will run smoother`));
     else el.append(box);
-    el.append(h('div', 'tag controls-help', `AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
+    const sharper = !s.autoResolution && resShown > 1 ? `Resolution ${pct(resShown)}: smoother edges, more work for the graphics card, and it stays there in heavy moments (AUTO would lower it) · ` : '';
+    el.append(h('div', 'tag controls-help', `${sharper}AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 

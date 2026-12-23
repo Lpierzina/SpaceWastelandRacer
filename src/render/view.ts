@@ -125,6 +125,8 @@ export class GameView {
   private frameMs: number[] = [];
   /** the pixel ratio at 100 % for the current preset and screen */
   private basePr = 1;
+  /** the highest resolution scale here, AUTO's and the fixed setting's: see resolutionMax */
+  private resMax = 1;
   private env: THREE.Texture | null = null;
   /**
    * Worlds already built, most recently shown last, so a track shown again is instant: the menus flick between tracks,
@@ -233,7 +235,7 @@ export class GameView {
     const was = this.opts.quality;
     this.opts = opts; setShipDetail(opts.quality);
     this.basePr = Math.min(window.devicePixelRatio || 1, PIXEL_CAP[opts.quality]);
-    this.autos.max = opts.handheld ? 1 : autoMax(this.basePr);
+    this.resMax = opts.handheld ? 1 : autoMax(this.basePr); this.autos.max = this.resMax;
     // a new preset (or auto just switched on) starts again from the screen's resolution
     const key = `${opts.quality}/${!!opts.autoResolution}`;
     if (key !== this.autoKey) { this.autoKey = key; this.autos.reset(1); }
@@ -267,7 +269,11 @@ export class GameView {
   }
 
   /** pixels drawn per screen pixel: the preset's, times the scale (automatic, or the setting) */
-  private pixelRatio() { return this.basePr * (this.opts.autoResolution ? this.autos.current.scale : this.opts.resolutionScale); }
+  private pixelRatio() { return this.basePr * (this.opts.autoResolution ? this.autos.current.scale : this.fixedScale()); }
+  /** the fixed scale as drawn: the setting, but no higher than AUTO may go here (see resolutionMax) */
+  private fixedScale() { return Math.min(this.opts.resolutionScale, this.resolutionMax()); }
+  /** the highest scale on this screen and preset: two pixels drawn per screen pixel at most, 100 % on a handheld */
+  resolutionMax() { return this.resMax; }
 
   /** Call at the start of each frame, before anything is drawn: times the frame on the GPU, and moves the resolution
    *  (`phase`: which of AUTO's resolutions this frame belongs to). */
@@ -290,7 +296,7 @@ export class GameView {
   /** for F3: the resolution scale, whether it's automatic, pixels per screen pixel, the GPU's time and the target */
   resolutionInfo() {
     const auto = !!this.opts.autoResolution;
-    return { auto, scale: auto ? this.autos.current.scale : this.opts.resolutionScale, pixelRatio: this.renderer.getPixelRatio(),
+    return { auto, scale: auto ? this.autos.current.scale : this.fixedScale(), pixelRatio: this.renderer.getPixelRatio(),
       gpuMs: this.gpuTimer.available && this.gpuMs >= 0 ? this.gpuMs : null, target: targetFps(this.refreshHz), refresh: this.refreshHz };
   }
 

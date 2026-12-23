@@ -323,7 +323,9 @@ the graphics card's time per frame):
   the table. The preset note on Medium is confirmed on Tracks 08 and 09.)
 - **RTX 5070 Ti, with 1.25.3:** Track 07 on Ultra with AUTO, to compare like for like with the 50 % run above
   (Track 06 with 1.25.1 held 115 %, in the table, from a race start at the scale the menus had reached; 1.25.3
-  starts races at 100 %). RES should stay near 100 % while the frame rate stays where it was (106–167 fps). AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen
+  starts races at 100 %). RES should stay near 100 % while the frame rate stays where it was (106–167 fps). Then, with
+  1.25.5, the same track at a fixed 120 % and 130 % (F3 reads `RES 130% fixed 1.95x`): if the frame rate holds within
+  a few fps of AUTO's, the processor sets the pace there and the sharper picture costs nothing. AUTO goes up to two pixels drawn for every pixel the system lays out: 200 % on a screen
   at 100 % display scaling, but 130 % on this laptop's screen at 150 %. Ultra is not part of the requirements above:
   it is for cards with time to spare, and AUTO lowers its resolution on a card without.
 

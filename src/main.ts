@@ -309,6 +309,7 @@ class App implements AppApi {
   captureBinding(dev: BindDevice, done: (r: CaptureResult) => void) { this.input.capture(dev, done); }
   cancelCapture() { this.input.cancelCapture(); }
   showTouchOptions() { return this.input.lastDevice === 'touch' || this.input.tilt.available; }
+  resolutionMax() { return this.view.resolutionMax(); }
   setTouchSteer(mode: 'tilt' | 'stick', done: () => void) {
     const s = this.save.settings;
     s.touchSteer = mode;

@@ -10,6 +10,24 @@ export const SAVE_VERSION = 8;
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** the graphics presets, lightest first */
 export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high', 'ultra'];
+/**
+ * the highest fixed resolution: 130 % of the screen's, each way (1.69 times the pixels), for a graphics card with room to
+ * spare where AUTO holds 100 % because the processor sets the pace. The view lowers it to what AUTO itself may reach
+ * (never more than two pixels drawn per screen pixel, nor over 100 % on a handheld).
+ */
+export const RES_FIXED_MAX = 1.3;
+/** the highest fixed scale on offer, in 10 % steps, when the view can draw at most `viewMax` (at least 100 %) */
+export const resolutionTop = (viewMax: number) => Math.max(1, Math.min(RES_FIXED_MAX, Math.floor(viewMax * 10 + 1e-6) / 10));
+/**
+ * One step of the Resolution setting, left (d < 0) or right: 50 % … 100 %, AUTO, 110 % … `top`. AUTO sits between
+ * 100 % and 110 %, so stepping off it either way lands next to the screen's own resolution, never on the heaviest.
+ */
+export function stepResolution(auto: boolean, scale: number, d: number, top: number): { auto: boolean; scale: number } {
+  const r = Math.round(Math.min(scale, top) * 10) / 10;
+  if (auto) return d < 0 ? { auto: false, scale: 1 } : top > 1 ? { auto: false, scale: 1.1 } : { auto: true, scale };
+  if ((d > 0 && r === 1) || (d < 0 && r === 1.1)) return { auto: true, scale };
+  return { auto: false, scale: Math.min(top, Math.max(0.5, Math.round((r + Math.sign(d) * 0.1) * 10) / 10)) };
+}
 
 export interface Settings {
   master: number; music: number; sfx: number;
@@ -242,11 +260,11 @@ export function migrate(raw: unknown): SaveData {
   // saves from before ghosts show them in Time Trials
   if (!GHOST_SETTINGS.some(x => x.value === out.settings.ghost)) out.settings.ghost = 'trial';
   if (out.quickMode !== 'trial') out.quickMode = 'race';
-  // graphics: an unknown preset is medium; the scale in 10 % steps from 50 to 100 %; saves from before automatic
+  // graphics: an unknown preset is medium; the scale in 10 % steps from 50 to 130 %; saves from before automatic
   // resolution get it if they never moved the scale off 100 %, and keep the scale they chose if they did
   if (!QUALITIES.includes(out.settings.quality)) out.settings.quality = 'medium';
   const rs = Number(out.settings.resolutionScale);
-  out.settings.resolutionScale = Number.isFinite(rs) ? Math.min(1, Math.max(0.5, Math.round(rs * 10) / 10)) : 1;
+  out.settings.resolutionScale = Number.isFinite(rs) ? Math.min(RES_FIXED_MAX, Math.max(0.5, Math.round(rs * 10) / 10)) : 1;
   const ar = (r.settings as Partial<Settings> | undefined)?.autoResolution;
   out.settings.autoResolution = typeof ar === 'boolean' ? ar : out.settings.resolutionScale === 1;
   return out;
