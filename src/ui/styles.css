@@ -192,6 +192,8 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
 .stage.stage > img, .stage.stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; filter: none; aspect-ratio: auto; max-height: none; margin: 0; }
 .stage.stage > img.flat { inset: 8%; width: 84%; height: 84%; filter: drop-shadow(0 0 10px rgba(0, 0, 0, .6)); }
 .stage.live > img { visibility: hidden; }
+/* a still still being made (render/showcase.ts stillLater): the lit pad shows, the picture fades in when it's done */
+.stage.stage > img { transition: opacity .25s; } .stage.stage > img[data-still] { opacity: 0; }
 .stage.ship { cursor: grab; touch-action: pan-y; } .stage.ship:active { cursor: grabbing; }
 .fcard .stage { aspect-ratio: 16 / 10; margin-bottom: calc(var(--u) * 1.2); }
 .garage-side .stage, .hside .stage { margin-bottom: calc(var(--u) * 1); }

@@ -9,7 +9,7 @@ import type { Race, RaceEvent, Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
-import { makeSky, renderSky, CORE_DIR, type SkyId } from './sky';
+import { makeSky, renderSky, skyTarget, SkyPainter, CORE_DIR, type SkyId } from './sky';
 import { contextGpu } from './gpuName';
 import { AutoResolutions, RefreshRate, autoMax, refreshFrom, targetFps, type AutoPhase } from './autoRes';
 export type { AutoPhase } from './autoRes';
@@ -26,6 +26,22 @@ import { THEMES, type ThemePalette } from './themes';
 import { AbilityFx } from './abilityFx';
 import { ShipFx, STYLE } from './exhaust';
 import { rigShip } from './shipRig';
+
+/** worlds kept built (the one on screen and the last two shown): see GameView.worlds */
+const KEEP_WORLDS = 3;
+/** the textures an object's materials draw with that still have to be sent to the card */
+function texturesOf(root: THREE.Object3D): THREE.Texture[] {
+  const out = new Set<THREE.Texture>();
+  const add = (v: unknown) => { const t = v as THREE.Texture; if (t?.isTexture && !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture && t.version > 0) out.add(t); };
+  root.traverse(o => {
+    const m = (o as THREE.Mesh).material; if (!m) return;
+    for (const mat of Array.isArray(m) ? m : [m]) {
+      for (const v of Object.values(mat)) add(v);
+      const u = (mat as THREE.ShaderMaterial).uniforms; if (u) for (const x of Object.values(u)) add(x?.value);
+    }
+  });
+  return [...out];
+}
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _b2 = new THREE.Vector3(), _la = new THREE.Vector3();
@@ -111,10 +127,23 @@ export class GameView {
   private basePr = 1;
   private env: THREE.Texture | null = null;
   /**
+   * Worlds already built, most recently shown last, so a track shown again is instant: the menus flick between tracks,
+   * and building one took a quarter of a second or more of the processor (most of it the wrecked capital ships), on top
+   * of its shaders and textures. Up to KEEP_WORLDS, the one on screen included; a new preset drops them all.
+   */
+  private worlds = new Map<Track, { world: World; battle: Battle | null }>();
+  private worldGen = 0; private prepToken = 0;
+  /**
    * sky cube + PMREM environment per backdrop, built on first use and kept (going back to a track is quicker after
    * that), most recently used last. Each is tens of MB of GPU memory, so only the last few are kept (see backdrop).
    */
   private skies = new Map<SkyId, { sky: THREE.CubeTexture; env: THREE.Texture; envRT: THREE.WebGLCubeRenderTarget }>();
+  private pmrem: THREE.PMREMGenerator | null = null;
+  /**
+   * Times the browser reset the graphics this session (a driver hiccup or Windows' GPU watchdog: the 3D view goes black
+   * under the HUD for a moment, then comes back). F3 shows it, so a black moment can be told apart from anything else.
+   */
+  readonly gpuResets = { n: 0, at: 0 };
   /** the lighting map the current ships were built with (they keep it until the next setShips) */
   private shipEnv: THREE.Texture | null = null;
   private hemi: THREE.HemisphereLight; private key: THREE.DirectionalLight; private rim: THREE.DirectionalLight;
@@ -156,7 +185,10 @@ export class GameView {
     this.opts = opts; setShipDetail(opts.quality);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.quality !== 'low', powerPreference: 'high-performance' });
     this.gpuTimer = new GpuTimer(this.renderer.getContext());
-    canvas.addEventListener('webglcontextlost', () => this.gpuTimer.lost());
+    canvas.addEventListener('webglcontextlost', () => {
+      this.gpuTimer.lost(); this.gpuResets.n++; this.gpuResets.at = performance.now();
+      console.warn('SpaceWasters: the browser reset the graphics (WebGL context lost); it should come back in a moment');
+    });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.info.autoReset = false;
     this.scene.fog = this.fog;
@@ -178,13 +210,24 @@ export class GameView {
 
   /** draw every cached sky and its lighting map again, in place (after a lost WebGL context is restored) */
   private redrawSkies() {
-    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.pmrem?.dispose(); this.pmrem = null; // its shaders went with the context
     for (const [theme, sk] of this.skies) {
       renderSky(this.renderer, sk.sky.userData.rt as THREE.WebGLCubeRenderTarget, theme);
-      pm.fromCubemap(sk.sky, sk.envRT);
+      this.envFor(sk.sky, sk.envRT);
     }
-    pm.dispose();
   }
+  /**
+   * The lighting map for a sky cube. One generator is kept, so its shaders compile once rather than for every new sky
+   * (a stop each time a new sky came on); its copy of the cube (50 MB on Medium, 200 on Ultra) is let go after each.
+   */
+  private envFor(sky: THREE.CubeTexture, into: THREE.WebGLCubeRenderTarget | null = null) {
+    const pm = this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    const out = pm.fromCubemap(sky, into) as THREE.WebGLCubeRenderTarget;
+    const held = pm as unknown as { _sourceTarget?: THREE.WebGLRenderTarget | null };
+    if (held._sourceTarget) { held._sourceTarget.dispose(); held._sourceTarget = null; }
+    return out;
+  }
+  private skySize() { return this.opts.quality === 'low' ? 512 : this.opts.quality === 'ultra' ? 2048 : 1024; }
 
   applyOptions(opts: ViewOptions) {
     const was = this.opts.quality;
@@ -217,7 +260,10 @@ export class GameView {
     // A new preset builds the loaded track's world again: how much debris it has, its rocks and the textures of its walls
     // are the preset's. (The app keeps one Track per id, so without this the track on screen, and the next race on it,
     // kept the world of the preset it was first built with.)
-    if (opts.quality !== was && this.track) { const t = this.track, s = this.attractS; this.track = null; this.setTrack(t); this.attractS = s; }
+    if (opts.quality !== was) {
+      const t = this.track, s = this.attractS; this.dropWorlds();
+      if (t) { this.track = null; this.setTrack(t); this.attractS = s; }
+    }
   }
 
   /** pixels drawn per screen pixel: the preset's, times the scale (automatic, or the setting) */
@@ -279,17 +325,40 @@ export class GameView {
   backdrop(theme: SkyId) {
     let sk = this.skies.get(theme);
     if (sk) { this.skies.delete(theme); this.skies.set(theme, sk); return sk; }
-    const sky = makeSky(this.renderer, this.opts.quality === 'low' ? 512 : this.opts.quality === 'ultra' ? 2048 : 1024, theme);
-    const pm = new THREE.PMREMGenerator(this.renderer); const envRT = pm.fromCubemap(sky); pm.dispose();
-    sk = { sky, env: envRT.texture, envRT }; this.skies.set(theme, sk);
+    const sky = makeSky(this.renderer, this.skySize(), theme);
+    return this.keepSky(theme, sky);
+  }
+  private keepSky(theme: SkyId, sky: THREE.CubeTexture) {
+    const envRT = this.envFor(sky);
+    const sk = { sky, env: envRT.texture, envRT }; this.skies.set(theme, sk);
     this.trimSkies();
     return sk;
+  }
+  /**
+   * backdrop() for the menus, over several frames: the sky's shader compiled in the background, a face of the cube
+   * drawn a frame, then its lighting map. False if `live` says the result is no longer wanted.
+   */
+  private async prepareSky(theme: SkyId, live: () => boolean): Promise<boolean> {
+    if (this.skies.has(theme)) { this.backdrop(theme); return true; }
+    const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
+    const rt = skyTarget(this.skySize()), painter = new SkyPainter(rt, theme);
+    let ok = true;
+    try {
+      await painter.compile(this.renderer).catch(() => undefined);
+      for (let i = 0; i < 6 && ok; i++) { await frame(); ok = live(); if (ok) painter.face(this.renderer, i); }
+      if (ok) { await frame(); ok = live(); }
+    } finally { painter.dispose(); }
+    // not wanted now, or made meanwhile (a race needed it at once)
+    if (!ok || this.skies.has(theme)) { rt.dispose(); if (ok) this.backdrop(theme); return ok; }
+    this.keepSky(theme, rt.texture);
+    return true;
   }
   /** free the least recently used skies past the first few, never one that's on screen or lighting the ships */
   private trimSkies(keep = 4) {
     for (const [theme, sk] of this.skies) {
       if (this.skies.size <= keep) break;
       if (sk.sky === this.scene.background || sk.env === this.env || sk.env === this.shipEnv) continue;
+      if ([...this.worlds.keys()].some(t => THEMES[t.def.theme].sky === theme)) continue; // a kept world is lit by it
       this.skies.delete(theme);
       (sk.sky.userData.rt as THREE.WebGLCubeRenderTarget).dispose(); sk.envRT.dispose();
     }
@@ -326,22 +395,24 @@ export class GameView {
     } else this.renderer.render(scene, camera);
   }
 
+  /** Put a track's world on screen: the one built before if it's kept, or built now (a race start: see prepareTrack). */
   setTrack(track: Track) {
     if (this.track === track) return;
-    if (this.world) { this.scene.remove(this.world.group); this.world.dispose(); }
-    if (this.battle) { this.scene.remove(this.battle.group); this.battle.dispose(); this.battle = null; }
+    if (this.world) this.scene.remove(this.world.group);
+    if (this.battle) this.scene.remove(this.battle.group);
     this.track = track; this.renderer.toneMappingExposure = 1.05;
     const pal = THEMES[track.def.theme];
     this.applyTheme(pal);
-    this.world = new World(track, this.opts.quality, this.glow, this.env);
+    const built = this.worlds.get(track) ?? this.buildWorld(track);
+    this.keepWorld(track, built);
+    this.world = built.world; this.battle = built.battle;
     this.scene.add(this.world.group);
     this.world.onSlam = (_c, d) => {
       if (d > 700) return;
       if (d < 260 && this.opts.cameraShake) this.shake = Math.min(1.2, this.shake + (1 - d / 260) * 0.45);
       this.onSlam?.(1 - d / 700);
     };
-    if (pal.battle) {
-      this.battle = new Battle(track, this.glow, this.opts.quality);
+    if (this.battle) {
       this.battle.onBlast = (p, size) => {
         const d = p.distanceTo(this.camera.position);
         if (d < 700 && this.opts.cameraShake) this.shake = Math.min(1.2, this.shake + (1 - d / 700) * 0.6 * Math.min(1.5, size / 80));
@@ -350,6 +421,82 @@ export class GameView {
       this.scene.add(this.battle.group);
     }
     this.attractS = 0;
+  }
+
+  private buildWorld(track: Track) {
+    const pal = THEMES[track.def.theme];
+    const world = new World(track, this.opts.quality, this.glow, this.backdrop(pal.sky).env);
+    return { world, battle: pal.battle ? new Battle(track, this.glow, this.opts.quality) : null };
+  }
+  /** keep a built world (most recent last), freeing the oldest past KEEP_WORLDS, never the one on screen */
+  private keepWorld(track: Track, built: { world: World; battle: Battle | null }) {
+    this.worlds.delete(track); this.worlds.set(track, built);
+    for (const [t, b] of this.worlds) {
+      if (this.worlds.size <= KEEP_WORLDS) break;
+      if (t === track || b.world === this.world) continue;
+      this.worlds.delete(t); this.freeWorld(b);
+    }
+  }
+  private freeWorld(b: { world: World; battle: Battle | null }) {
+    if (b.world.group.parent) b.world.group.parent.remove(b.world.group);
+    if (b.battle?.group.parent) b.battle.group.parent.remove(b.battle.group);
+    b.world.dispose(); b.battle?.dispose();
+  }
+  /** a new preset: every world kept was built for the old one */
+  private dropWorlds() {
+    for (const b of this.worlds.values()) this.freeWorld(b);
+    this.worlds.clear(); this.world = null; this.battle = null; this.worldGen++;
+  }
+  /** a world kept for a track (built, its shaders and textures ready) */
+  hasWorld(track: Track) { return this.worlds.has(track); }
+
+  /**
+   * Build a track's world for the menus without stopping them: its sky one frame, then the world a part a frame
+   * (World.step: the biggest part, a wreck or a set piece, takes about a tenth of a second where the whole world took up to
+   * two-thirds), its shaders compiled off the main thread where the browser can (KHR_parallel_shader_compile),
+   * its textures sent to the card a few a frame. The world on screen stays until then. Resolves true when it is ready
+   * for setTrack, false when a newer preparation, a new preset or a race took over (a part-built world is let go).
+   */
+  async prepareTrack(track: Track): Promise<boolean> {
+    if (this.worlds.has(track)) return true;
+    const token = ++this.prepToken, gen = this.worldGen;
+    const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
+    const live = () => token === this.prepToken && gen === this.worldGen && !this.worlds.has(track);
+    await frame(); if (!live()) return this.worlds.has(track);
+    const pal = THEMES[track.def.theme];
+    if (!await this.prepareSky(pal.sky, live)) return this.worlds.has(track);
+    const env = this.backdrop(pal.sky).env;
+    await frame(); if (!live()) return this.worlds.has(track);
+    const built: { world: World; battle: Battle | null } = { world: new World(track, this.opts.quality, this.glow, env, true), battle: null };
+    const gone = () => { this.freeWorld(built); return this.worlds.has(track); };
+    while (built.world.step()) { await frame(); if (!live()) return gone(); }
+    if (pal.battle) { await frame(); if (!live()) return gone(); built.battle = new Battle(track, this.glow, this.opts.quality); }
+    await frame(); if (!live()) return gone();
+    const holder = new THREE.Group(); holder.add(built.world.group); if (built.battle) holder.add(built.battle.group);
+    try {
+      // compiled as the scene is drawn: into the post-processing's buffer when there is one (no tone mapping there)
+      const was = this.renderer.getRenderTarget();
+      if (this.composer) this.renderer.setRenderTarget(this.composer.readBuffer);
+      let ready: Promise<unknown>;
+      try { ready = this.renderer.compileAsync(holder, this.camera, this.scene); } finally { this.renderer.setRenderTarget(was); }
+      await ready;
+      const textures = texturesOf(holder);
+      for (let i = 0; i < textures.length && live(); i++) {
+        this.renderer.initTexture(textures[i]);
+        if (i % 3 === 2) await frame();
+      }
+    } catch { /* not compiled early: it compiles when first drawn, as before */ }
+    holder.remove(built.world.group); if (built.battle) holder.remove(built.battle.group);
+    // another track wanted now, a new preset, or a race (which built this one itself if it was the one raced)
+    if (!live()) return gone();
+    this.keepWorld(track, built);
+    return true;
+  }
+
+  /** a race starts: stop any preparation for the menus and let go of the worlds kept for them, but the one raced */
+  forRace() {
+    this.prepToken++;
+    for (const [t, b] of this.worlds) if (b.world !== this.world) { this.worlds.delete(t); this.freeWorld(b); }
   }
 
   private updateSkyFx(dt: number, focusS: number) {

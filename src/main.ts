@@ -237,15 +237,21 @@ class App implements AppApi {
     this.hud.setTrack(t);
     this.audio.setProgression(t.def.music, t.def.tempo);
   }
-  private previewTimer = 0;
+  private previewTimer = 0; private previewId = '';
   /**
-   * Menus: show a track in the background fly-through. Building a world (and, the first time, its sky) can stall the page
-   * for a second or more on some GPUs, so it waits until the choice has rested a moment: passing over cards with the
-   * pointer or flicking through them builds nothing.
+   * Menus: show a track in the background fly-through. It waits until the choice has rested a moment (passing over cards
+   * with the pointer or flicking through them builds nothing), then builds the world in the background while the one on
+   * screen goes on (render/view.ts prepareTrack) and swaps when it's ready. Built at once, with its sky, shaders and
+   * textures, it stopped the menus for a moment: a second or more on some cards. Tracks shown lately are kept built.
    */
   previewTrack(id: string) {
-    clearTimeout(this.previewTimer);
-    this.previewTimer = window.setTimeout(() => { if (this.mode === 'menu') this.useTrack(id); }, 700);
+    clearTimeout(this.previewTimer); this.previewId = id;
+    const wanted = () => this.mode === 'menu' && this.previewId === id;
+    const kept = this.trackCache.get(id);
+    if (kept && this.view.hasWorld(kept)) { this.previewTimer = window.setTimeout(() => { if (wanted()) this.useTrack(id); }, 250); return; }
+    // (not ready, yet still wanted: a new preset dropped the half-built world, so build it again for the new one)
+    const prepare = () => { if (wanted()) void this.view.prepareTrack(this.getTrack(id)).then(ok => { if (!wanted()) return; if (ok) this.useTrack(id); else prepare(); }); };
+    this.previewTimer = window.setTimeout(prepare, 700);
   }
   currentTrackId() { return this.track.def.id; }
 
@@ -332,8 +338,8 @@ class App implements AppApi {
     // the demo's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
     if (!this.mission && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
     this.persist();
-    clearTimeout(this.previewTimer);
-    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack);
+    clearTimeout(this.previewTimer); this.previewId = '';
+    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack); this.view.forRace();
     // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
     this.view.onBlast = v => {
       const now = performance.now();
@@ -422,8 +428,8 @@ class App implements AppApi {
     if (!m.grid.includes(me)) return;
     if (this.mode === 'cutscene') this.endCutscene();
     this.mission = null; this.trial = false; this.ghostRun = null; this.ghostShown = false;
-    clearTimeout(this.previewTimer);
-    this.useTrack(m.track);
+    clearTimeout(this.previewTimer); this.previewId = '';
+    this.useTrack(m.track); this.view.forRace();
     this.audio.unlock(); this.resetRaceAudio();
     if (this.wantsTilt()) void this.ensureTilt();
     this.input.tilt.calibrate();
@@ -814,7 +820,7 @@ class App implements AppApi {
       const r = this.view.resolutionInfo();
       this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`
         + `\nRES ${Math.round(r.scale * 100)}% ${r.auto ? 'auto' : 'fixed'}  ${r.pixelRatio.toFixed(2)}x  screen ${r.refresh} Hz  target ${r.target} fps  GPU time ${r.gpuMs === null ? 'n/a' : `${r.gpuMs.toFixed(1)} ms`}`
-        + `\nGPU ${this.view.gpu()}`;
+        + `\nGPU ${this.view.gpu()}${this.view.gpuResets.n ? `  · graphics reset ×${this.view.gpuResets.n}, last ${Math.round((performance.now() - this.view.gpuResets.at) / 1000)} s ago` : ''}`;
     }
   }
 
