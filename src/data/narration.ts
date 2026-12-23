@@ -198,7 +198,7 @@ export const NARRATION: Record<FactionId, Narration> = {
       2: 'The inquiry says my ship fired first. Nobody who flew that day believes it. I flew that day.',
       3: 'I ejected. My targeting AI, K-7, could not. She was bolted to the airframe. She stayed.',
       4: 'One torpedo found our flagship, the Dauntless. She broke in two.',
-      5: 'We limped home. The inquiry closed in twelve days.',
+      5: 'We limped home without our dead. The inquiry closed in twelve days.',
       6: 'Salvagers moved in. We called them wasters. I\'m one now.',
     },
     scenes: {

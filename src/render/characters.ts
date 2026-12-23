@@ -1439,6 +1439,50 @@ export function pose(g: THREE.Object3D, sit: number) {
   }
 }
 
+/** a figure posed by hand (rigOf), merged as a crowd member is: one mesh per material, its paint kept */
+export const bakeFigure = (root: THREE.Group) => bake(root);
+
+/**
+ * A figure as a single geometry (position, normal, colour): every visible part merged, coloured by its material, a
+ * painted part by its texture where each vertex falls. One draw call, and instanceable, for a figure seen small; the
+ * paint (a hazard band, a patch) survives only as coarsely as the vertices sample it.
+ */
+export function solidFigure(root: THREE.Object3D): THREE.BufferGeometry {
+  root.updateMatrixWorld(true);
+  const pixels = new Map<THREE.Texture, { d: Uint8ClampedArray; w: number; h: number } | null>();
+  const texel = (t: THREE.Texture) => {
+    if (!pixels.has(t)) {
+      const img = t.image as HTMLCanvasElement | undefined, g = img?.getContext?.('2d', { willReadFrequently: true });
+      pixels.set(t, g ? { d: g.getImageData(0, 0, img!.width, img!.height).data, w: img!.width, h: img!.height } : null);
+    }
+    return pixels.get(t)!;
+  };
+  const parts: THREE.BufferGeometry[] = [], c = new THREE.Color(), px = new THREE.Color();
+  root.traverseVisible(o => {
+    const m = o as THREE.Mesh; if (!m.isMesh) return;
+    const mt = m.material as THREE.MeshStandardMaterial;
+    let g = m.geometry.clone().applyMatrix4(m.matrixWorld); if (g.index) { const q = g.toNonIndexed(); g.dispose(); g = q; }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const n = g.attributes.position.count, col = new Float32Array(n * 3), uv = g.attributes.uv as THREE.BufferAttribute | undefined;
+    const img = mt.map && uv ? texel(mt.map) : null, flip = mt.map?.flipY ?? true;
+    for (let i = 0; i < n; i++) {
+      c.copy(mt.color);
+      if (img) {
+        const u = ((uv!.getX(i) % 1) + 1) % 1, v = ((uv!.getY(i) % 1) + 1) % 1;
+        const x = Math.min(img.w - 1, Math.floor(u * img.w)), y = Math.min(img.h - 1, Math.floor((flip ? 1 - v : v) * img.h)), k = (y * img.w + x) * 4;
+        c.multiply(px.setRGB(img.d[k] / 255, img.d[k + 1] / 255, img.d[k + 2] / 255, THREE.SRGBColorSpace));
+      }
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g);
+  });
+  const merged = mergeGeometries(parts)!;
+  for (const g of parts) g.dispose();
+  return merged;
+}
+
 /** a crowd member: the whole figure merged into one mesh per material */
 function bake(root: THREE.Group) {
   root.updateMatrixWorld(true);

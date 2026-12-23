@@ -36,7 +36,7 @@ export const SEGMENTS = [
   // the opening, the Battle of Lyra's Veil (captions off: the trailer has its own words)
   { name: 'opA', kind: 'scene', play: 'intro', faction: 'coalition', from: 0.8, dur: 17.8, warm: 0 }, // the nebula, the Dauntless, the wing (cut before the volley at 21.2 s)
   { name: 'opB', kind: 'scene', play: 'intro', faction: 'coalition', from: 30.0, dur: 18.6, warm: 0 }, // it all erupts, Nyla ejects, the torpedo, the break
-  { name: 'opC', kind: 'scene', play: 'intro', faction: 'coalition', from: 62.0, dur: 5.0, warm: 0 },  // the same wreck today, the racers diving for it
+  { name: 'opC', kind: 'scene', play: 'intro', faction: 'coalition', from: 64.4, dur: 5.0, warm: 0 },  // the same wreck today, the racers diving for it
   // the mentors in their own rooms (their first debrief; its wide opening shot ends 0.4-0.5 s in, cut 0.25 s before the
   // first line; captions off)
   { name: 'mBelt', kind: 'scene', play: 'debrief', circuit: 'c1', faction: 'belt', from: 3.9, dur: 2.6, warm: 0 },
