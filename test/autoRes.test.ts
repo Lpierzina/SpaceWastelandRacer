@@ -247,6 +247,76 @@ describe('automatic resolution from frame times alone', () => {
     }
   });
 
+  // Track 04 fitted to the 240 Hz laptop on Ultra with 1.26.0 (F3 read four times a second): the Ash Storm at 102-116
+  // fps, where 85 % cut the card's time from 6.5 to 4.5 ms but a frame's only from 9.3 to 8.9, then a 4 s fall from
+  // 1,150 draw calls to 550. Each row: seconds, the processor's ms from, to, the card's ms at 100 %, a ramp?
+  const T04: [number, number, number, number, boolean][] = [[6, 6.3, 8.5, 3.4, false], [8, 7.0, 8.6, 3.6, false],
+    [9, 7.4, 9.3, 4.0, false], [5, 8.6, 10.4, 6.5, false], [4, 9.0, 5.0, 3.6, true], [3, 4.8, 5.6, 3.0, false], [7, 5.9, 7.1, 3.4, false]];
+  const T04_LAP = T04.reduce((a, s) => a + s[0], 0);
+
+  it('keeps the screen\'s resolution through Track 04\'s storm and the steep fall after it', () => {
+    // 1.26.0 tried 85 % in the storm and 75 % in the fall, kept both (the heavy frames before a step pulled the average
+    // of its two sides up, and it beat that), failed its own way back at 80 % at 141 fps, and ran under 95 % for 45 s
+    // of 77 with nothing gained. Here 1.26.0 ran under 95 % for 10 and 21 % of two races, for 8.5 and 20 s at a time.
+    for (const seed of [3, 11, 42, 58, 205, 777, 1, 99]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), r = rnd(seed), cpu = T04.map((s, i) => track(seed * 7 + i, s[1], s[2]));
+        let t = 0, under = 0, all = 0, low = 0, longest = 0;
+        while (t < T04_LAP * 3) {
+          let x = t % T04_LAP, i = 0; while (x > T04[i][0]) { x -= T04[i][0]; i++; }
+          const [len, lo, hi, card, ramp] = T04[i];
+          const c = (ramp ? lo + (hi - lo) * (x / len) + (r() - 0.5) * 0.8 : cpu[i](t)) * (t > T04_LAP ? 0.95 : 1);
+          const g = 1 + (card - 1) * a.scale * a.scale, f = Math.max(4.17, c, g);
+          a.update(f, timed ? Math.min(f, g + 0.3 * (f - g)) : null, 1000 / 144, timed);
+          t += f / 1000; all += f;
+          if (a.scale < 0.95) { under += f; low += f / 1000; longest = Math.max(longest, low); } else low = 0;
+        }
+        expect(under / all).toBeLessThan(0.06);
+        expect(longest).toBeLessThan(4);
+      }
+    }
+  });
+
+  it('still keeps a step down that helps when a storm the card is too slow for arrives during it', () => {
+    // judged against the quicker side alone, the light frames before the storm would make every step look useless:
+    // that variant held 87 fps in the storm here, against about 105 at the screen's resolution
+    for (const seed of [3, 11, 58, 205]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 4.5, 6.5);
+        let t = 0, f0 = 0, n = 0;
+        while (t < 126) {
+          const storm = t % 42 > 24 && t % 42 < 34, g = storm ? 1.5 + 8 * a.scale * a.scale : 1.2 + 2.2 * a.scale * a.scale;
+          const f = Math.max(4.17, cpu(t), g);
+          a.update(f, timed ? Math.min(f, g + 0.3 * (f - g)) : null, 1000 / 144, timed);
+          t += f / 1000;
+          if (t > 42 && storm) { f0 += f; n++; }
+        }
+        // by frame times alone, 1.26.0 stayed at 130 % through the storm: 68 fps
+        expect(1000 / (f0 / n)).toBeGreaterThan(timed ? 120 : 85);
+      }
+    }
+  });
+
+  it('climbs back soon after a heavy stretch, near the aim where frames late after a step prove nothing', () => {
+    // 10 s where the card is the limit (75 % holds the aim), then 141-169 fps held back by the processor, around the
+    // 144 fps aim: 1.26.0 never got back with the GPU's timer, and took 42-48 s by frame times alone
+    for (const seed of [3, 11, 58, 205, 777]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 5.9, 7.1);
+        let t = 0, back = -1;
+        while (t < 100 && back < 0) {
+          const heavy = t < 10, g = heavy ? 1 + 11 * a.scale * a.scale : 1 + 2.4 * a.scale * a.scale;
+          const f = Math.max(4.17, heavy ? 4.5 : cpu(t), g);
+          a.update(f, timed ? Math.min(f, f * 0.7 + 1.2 * a.scale * a.scale) : null, 1000 / 144, timed);
+          t += f / 1000;
+          if (t > 10 && a.scale >= 0.95) back = t - 10;
+        }
+        expect(back).toBeGreaterThan(0);
+        expect(back).toBeLessThan(35);
+      }
+    }
+  });
+
   it('still lowers, on a changing track, where fewer pixels do help', () => {
     // built-in graphics: the pixels share the processor's power, so they cost frame time the GPU's timer doesn't show
     for (const seed of [3, 11, 58]) {
