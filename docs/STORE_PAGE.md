@@ -273,8 +273,11 @@ What these rest on:
 - **Operating systems, from the build.** Electron 45 supports Windows 10 and later, and the build is 64-bit only. The
   Linux binary asks for glibc 2.25 or newer.
 - **Frame rates, measured on two Windows laptops** (table below). The minimum is the slower one: an 11th-gen Core
-  i5-1135G7 with Intel Iris Xe Graphics and 8 GB of RAM. On the busiest track, at 1920×1080, it ran 50 to 59 fps on
-  Low and 25 to 34 fps on High. Low is fully playable there; High isn't, so the minimum names Low.
+  i5-1135G7 with Intel Iris Xe Graphics and 8 GB of RAM. On the busiest track (Track 10), at 1920×1080, 1.26.1 ran
+  40 to 60 fps on Low with Resolution AUTO over 66 s of racing from GO, median 53. Its slowest stretch (40–51 fps)
+  was one where the processor, not the graphics, set the pace. 1.17.0 ran 50 to 59 fps on Low over a shorter
+  stretch, before the surface detail added in 1.23.1 and 1.24.0, and 25 to 34 fps on High. Low is playable there;
+  High isn't, so the minimum names Low.
 - **Estimate, not measured: the recommended card.** High at 1920×1080 needs about 2.2 times the Iris Xe's speed to
   hold 60 fps on the busiest track. Notebookcheck's 3DMark Time Spy graphics averages put the Iris Xe in this
   processor (80 EUs) at about 1,200 points, a GTX 1650 Max-Q at about 3,000 and an RTX 3050 laptop chip at about
@@ -315,6 +318,7 @@ Measured so far:
 | 23 Dec 2026 | Same laptop | Full game desktop build 1.25.6, Track 07 in a race, Ultra, Resolution AUTO | 97–218 fps | Read from F3 over 48 s of racing. AUTO held 100–115 % throughout (a build from before 1.25.1 sat at its 50 % floor on this track, rows above). |
 | 23 Dec 2026 | Same laptop | Full game desktop build 1.26.0, Track 04 in a race, lap 1 into lap 2, Ultra, Resolution AUTO | 108–220 fps | Read from F3 over a 77 s screen recording, four times a second from 24 s to 36 s. 100 % from the start to the Crusher Gates at 108–149 fps (GPU 40–75 % busy); 85 %, then 75 %, from the Ash Storm through the Mass Driver into lap 2, at 112–191 fps (GPU 35–50 % busy); 75–85 % through the lap 2 Ash Storm at 130–220 fps; 100 % again from the Smelter Run, at 190–216 fps (GPU 44–63 % busy). The lower resolution gained nothing: the Smelter Run and Reactor ran 158–186 fps at 75 % on lap 1 with a similar load, and in the Ash Storm 85 % cut the GPU's time from 6.5 to 4.5 ms but a frame's only from 9.3 to 8.9 ms. The processor set the pace. 75 % was tried as the load fell from 1,150 draw calls to 550 after the storm and kept, and the way back failed at 80 % at 141 fps, with 141–160 fps at both 75 and 80 %. 1.26.1 fixes both (see the README's Resolution: AUTO). |
 | 23 Dec 2026 | Same laptop | Full game desktop build 1.26.1, Track 04 in a race, about one lap from early in lap 1, Ultra, Resolution AUTO | 105–218 fps, median 152; 111–218 at 100 % | Read from F3 every second over the 49 s of racing in a 52 s screen recording (the pause menu after that is left out). AUTO read 100 % in 47 of the 49 readings. The other two read 90 %, one second each, in the Tailings Field and in the Ash Storm: steps down being tested, then taken straight back. The Ash Storm ran 117–156 fps at 100 % (1.26.0: 102–116 at 85–100 %), and the Mass Driver and Smelter Run 155–218 (1.26.0: 158–186 at 75 % on lap 1). Draw calls 355–1,702, the GPU 31–83 % busy, the GPU timer 2.1–8.6 ms. |
+| 23 Dec 2026 | Intel Iris Xe Graphics (the same Core i5-1135G7 laptop) | Full game desktop build 1.26.1, Track 10 in a race from GO, 66 s of lap 1, Low, Resolution AUTO | 40–60 fps, median 53; 55–60 for the last 11 s, at 85 % | Read from F3 every second over the 66 s of racing in a 73 s screen recording (the pause menu after that is left out). RES read 100 % at GO (1.25.2 read 150 % at the countdown, on Track 09) and held 100 % for the first 48 s, apart from three one-second tests at 90 %. The first 8 s, in the pack (555–656 draw calls), ran 44–57 fps. The heaviest stretch was the Pulse Corridor, 30–42 s, at 40–51 fps: frames took 19.5–24.7 ms while the GPU timer read 6.7–16.9 ms, so the processor set the pace. The test at 90 % at 23 s had run no quicker (52 fps), and after a step that doesn't help AUTO waits 20 s before trying another, so it left the resolution alone there. From 48 s it went to 80 %, then 85 %, about 3 fps quicker than 100 % had been at similar draw calls, and held 85 % for the last 11 s at 55–60 fps (median 59), apart from one one-second test at 75 %. 21 of the 66 readings were under 50 fps and 30 were 55 or more. Draw calls 241–656, triangles 182k–297k (1.17.0: about 400 and 150k–190k, before the surface detail added in 1.23.1 and 1.24.0), GPU timer 4.1–21.7 ms, median 8.0. |
 
 The Iris Xe runs were screen-recorded at the same time, which costs some speed, so the real figures are a little
 higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
@@ -322,10 +326,6 @@ higher. The first three runs were before 1.18.0, at a fixed 100 % resolution.
 Still to measure, with 1.18.0 (F3's second line shows the resolution AUTO settles on and, where the browser reports it,
 the graphics card's time per frame):
 
-- **Iris Xe, with 1.25.3:** Track 10 on Low with Resolution AUTO, from the start of a race. RES should read 100 % or
-  less at the countdown (1.25.2 read 150 %), and the first seconds of racing should stay near the race's usual frame
-  rate. If Low holds 50–60 fps, the minimum stands as it is. (Track 09 on Medium is measured: 50 % at 39–53 fps, in
-  the table. The preset note on Medium is confirmed on Tracks 08 and 09.)
 - **RTX 5070 Ti, with 1.25.3:** Track 07 on Ultra with AUTO, to compare like for like with the 50 % run above
   (Track 06 with 1.25.1 held 115 %, in the table, from a race start at the scale the menus had reached; 1.25.3
   starts races at 100 %). RES should stay near 100 % while the frame rate stays where it was (106–167 fps). Then, with
