@@ -9,7 +9,7 @@ export function controlRows(b: Bindings = defaultBindings()): ControlRow[] {
     { action: 'Steer (turn the nose, climb and dive)', kbd: steerText(b, 'kbd'), pad: steerText(b, 'pad'), touch: 'Tilt the device like a wheel, or drag on the left half' },
     { action: 'Boost', kbd: `${actionText(b, 'kbd', 'boost')}, or hold the left mouse button`, pad: actionText(b, 'pad', 'boost'), touch: 'BOOST button' },
     { action: 'Brake', kbd: actionText(b, 'kbd', 'brake'), pad: actionText(b, 'pad', 'brake'), touch: 'BRAKE button' },
-    { action: 'Ability (once per lap)', kbd: `${actionText(b, 'kbd', 'ability')}, or the right mouse button`, pad: actionText(b, 'pad', 'ability'), touch: 'Ability button' },
+    { action: 'Ability (twice per lap)', kbd: `${actionText(b, 'kbd', 'ability')}, or the right mouse button`, pad: actionText(b, 'pad', 'ability'), touch: 'Ability button' },
     { action: 'Pause', kbd: 'Esc', pad: 'Start', touch: 'II at the top' },
     { action: 'Menus', kbd: 'Arrows and Enter, Esc to go back, or the mouse', pad: 'D-pad or stick and A, B to go back', touch: 'Tap; ‹ Back to go back' },
   ];

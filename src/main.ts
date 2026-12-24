@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -797,7 +797,7 @@ class App implements AppApi {
       this.intro?.update(this.introT, dt);
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
-      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityReady ? 'ready' : 'used');
+      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -981,7 +981,11 @@ class App implements AppApi {
         case 'wall': if (e.ship.isPlayer) { this.audio.wall(); this.buzz(0.3, 0.15, 90); } break;
         case 'shipBump': if (e.a.isPlayer || e.b.isPlayer) this.buzz(0.4, 0.25, 110); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
-        case 'gate': if (e.ship.isPlayer) { this.audio.gate(); if (e.perfect) this.hud.toast(`PERFECT GATE${this.pay(e.credits)}`, '#9ffcff'); } break;
+        case 'gate': if (e.ship.isPlayer) {
+          const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place
+          this.audio.gate(k); if (k > 0.05) this.buzz(0.1 * k, 0.15 + 0.45 * k, 90 + 60 * k);
+          this.hud.ringBoost((RING_BOOST.base + (e.perfect ? RING_BOOST.perfect : 0)) * e.mul, k > 0.05);
+          if (e.perfect) this.hud.toast(`PERFECT GATE${this.pay(e.credits)}`, '#9ffcff'); } break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;

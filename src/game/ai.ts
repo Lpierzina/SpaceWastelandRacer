@@ -3,16 +3,16 @@ import { CHOIR, FORK, LOCK, PLASMA, Track, WELL, type Obstacle, type Route } fro
 import { clamp, rng } from '../core/rng';
 
 /**
- * Per-ship AI brain: follows gate centres, dodges debris, boosts on straights, fires its ability at a
- * sensible moment once a lap, and rubber-bands lightly. Flies the same free-flight model as the player.
+ * Per-ship AI brain: follows gate centres, dodges debris, boosts on straights, spreads its ability charges over the
+ * lap (each at a sensible moment), and rubber-bands lightly. Flies the same free-flight model as the player.
  */
 export class AiPilot {
   private near: Obstacle[] = [];
   private rand: () => number;
   private wobble = 0;
   private wobbleT = 0;
-  /** ability planning: the share of the charge (lap, or half lap on a suited track) by which to use it anyway */
-  private planLap = -1; private useBy = 0.7; private perkWas = false;
+  /** ability planning: each charge has its own stretch of the lap; the share of that stretch by which to use it anyway */
+  private planKey = -1; private useBy = 0.7; private perkWas = false;
   private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false };
   /** fork route picked for the coming fork (key: fork and lap) */
   private pick: { key: number; route: Route } | null = null;
@@ -282,24 +282,27 @@ export class AiPilot {
     const sh = this.ship, tr = race.track, L = tr.length;
     // nobody fires in the opening seconds (the grid is bunched up; it would just be chaos)
     if (race.phase !== 'racing' || race.time < 8 || !sh.abilityReady) return false;
-    const slot = sh.abilitySlot, span = L / sh.abilityPerLap;
-    if (this.planLap !== slot) { this.planLap = slot; this.useBy = 0.4 + this.rand() * 0.5; }
-    const late = (sh.progress - slot * span) / span > this.useBy;
+    // the first charge in the first half of the lap, the second from half way (in thirds where the track gives three):
+    // a rival that fired everything it had at the first chance would empty itself, and jam you, in one go
+    const n = sh.abilityPerLap - sh.abilityLeft, at = (sh.progress - sh.lap * L) / L * sh.abilityPerLap - n, key = sh.lap * 10 + n;
+    if (n > 0 && at < 0) return false;
+    if (this.planKey !== key) { this.planKey = key; this.useBy = 0.4 + this.rand() * 0.5; }
+    const late = at > this.useBy;
     const rivals = race.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
     const gap = (o: Ship) => o.progress - sh.progress;
     switch (sh.ability) {
       case 'towHook':
         if (rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40)) return true;
         // the Veil Heart: nobody to hook, so hook a wreck spar and sling down the salvage line
-        return tr.anchors.length > 0 && !!tr.nextAnchor(sh.progress, 140, ABILITY.towHook.range - 60) && (late || sh.abilityPerLap > 1);
+        return tr.anchors.length > 0 && !!tr.nextAnchor(sh.progress, 140, ABILITY.towHook.range - 60);
       case 'empPulse': {
         // the Silent Choir: jam the gun that has us, or a stretch of guns
         if (tr.guns.length && race.time > 6 && !sh.racer.kin) {
           const guns = tr.guns.filter(g => { const d = tr.delta(sh.progress, g.s); return d > 0 && d < LOCK.jamRange * 0.8; });
           if (guns.some(g => race.gunLocks[g.id].target === sh && race.gunLocks[g.id].jammedUntil <= race.time) && (guns.length >= 2 || late)) return true;
         }
-        const n = rivals.filter(o => Math.abs(gap(o)) < ABILITY.empPulse.range * 0.75).length;
-        return race.time > 12 && (n >= 2 || (n >= 1 && late));
+        const close = rivals.filter(o => Math.abs(gap(o)) < ABILITY.empPulse.range * 0.75 && o.jamGuard <= 0).length;
+        return race.time > 12 && (close >= 2 || (close >= 1 && late));
       }
       case 'phaseDash': {
         if (tr.def.heart && this.pulseDue(race)) return true; // the Heart is about to slam the corridor (or the lane) we're in
@@ -309,13 +312,13 @@ export class AiPilot {
         }
         if (rivals.some(o => gap(o) > 0 && gap(o) < 40 && Math.hypot(o.x - sh.x, o.y - sh.y) < 16)) return true; // blocked: phase through
         const k = tr.sectionAt(sh.progress + 120)?.kind;
-        if ((k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'launch') && (late || sh.abilityPerLap > 1)) return true; // made for this
+        if (k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'launch') return true; // made for this
         return late && tr.curvature(sh.progress, 250) < 0.1;
       }
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
-        if (k === 'wreckfield' && (sh.abilityPerLap > 1 || late)) return true; // the wreck lines: plough the small stuff
+        if (k === 'wreckfield') return true; // the wreck lines: plough the small stuff
         return late && (k === 'shards' || k === 'defense' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'engines' || sec?.theme === 'conveyor');
       }
     }

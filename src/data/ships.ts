@@ -5,7 +5,7 @@ import type { FactionId } from './factions';
  * Ships in the campaign. Everyone starts in a Scrapper (the Scrap Comet hull Vex made famous). Every other ship is
  * unlocked by passing its trial (a mission flown in a loaner that asks you to master the ship's ability), then bought
  * in the Hangar. A ship's stats and ability are its legend's: the Iron Hauler flies like Grokk's, with Ram Charge.
- * Each ship suits a track: there its ability charges twice per lap (see TrackDef.affinity).
+ * Each ship suits a track: there its ability charges an extra time each lap (see TrackDef.affinity).
  */
 export interface ShipDef {
   kind: ShipKind;

@@ -14,6 +14,7 @@ import {
   rewardText, selectShip, setFaction, shipState, type CircuitState, type MissionOutcome, type ShipState,
 } from '../game/campaign';
 import { effectiveStats } from '../game/stats';
+import { ABILITY_USES, SUITED_USES, times } from '../game/race';
 import { button, h, type Item } from './menu';
 import { portrait, speakerCard } from './portraits';
 import { shipImg, stageHtml, statBars } from './shipBits';
@@ -47,7 +48,7 @@ const M_HANGAR = CIRCUITS.length, M_LOGS = M_HANGAR + 1, M_PEOPLE = M_HANGAR + 2
 const shipName = (k: ShipKind) => shipOwner(k).shipName;
 /** the mission that is a ship's trial, if this one is */
 const trialShip = (m: MissionDef) => SHIPS.find(sd => sd.trial === m.id && sd.price > 0 && !sd.sellsAt);
-/** the track a ship's ability suits (two charges a lap there), among the tracks built so far */
+/** the track a ship's ability suits (an extra charge a lap there), among the tracks built so far */
 const suitedCircuit = (k: ShipKind) => CIRCUITS.find(c => c.track && trackById(c.track).affinity === shipOwner(k).ability);
 
 /** Campaign menus: the championship map, buying into a circuit, mission briefings, and the Wreck Log. */
@@ -100,9 +101,9 @@ export class CampaignScreens {
     const keys = controlsFor(dev, this.app.save.settings.bindings);
     const cards: { title: string; color: string; html: string }[] = [
       { title: 'WRECK RACING', color: '#ff6fd0', html: '<p>The fleets call wreck racers <b>wasters</b>. Wear it.</p><p>Every race is three laps through a battlefield. Fly through the gates, keep clear of debris that glows orange in your path, and cross the <b>checkered gate</b> first.</p><p>Amber and red <b>chevrons</b> mark the bends, and the call on your HUD says which way and how far. On the final lap a FINISH bar at the top counts down the distance to the line.</p>' },
-      { title: 'CONTROLS', color: '#3ff0ff', html: `<p>Boost burns the bar and refills slowly. Gates and boost pads top it up.</p><div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` },
+      { title: 'CONTROLS', color: '#3ff0ff', html: `<p>Boost burns the bar and refills slowly. Gate rings and boost pads top it up. The further back you are, the more boost each ring gives.</p><div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` },
       { title: 'EARN CREDITS', color: '#ffd04a', html: '<p>You get prize money for where you finish, plus credits for salvage pods, near misses and gates flown dead centre.</p><p>Spend it in the <b>Garage</b> on engines, thrusters, armor, boost and nanites. Upgrades fit every ship.</p>' },
-      { title: 'WIN YOUR SHIPS', color: '#7fc8ff', html: '<p>Everyone starts in a <b>Scrapper</b>. Each legend\'s ship has a <b>trial</b>: fly it on loan and master its ability. Pass, and it is for sale in the <b>Hangar</b>. The Pink Phantom costs the most by far: win her trial at Corvane Station, then save up.</p><p>Every track suits one ability: there it charges <b>twice a lap</b>, and some missions need that ship. Your people\'s own ship gives <b>+1 to every stat</b>.</p>' },
+      { title: 'WIN YOUR SHIPS', color: '#7fc8ff', html: '<p>Everyone starts in a <b>Scrapper</b>. Each legend\'s ship has a <b>trial</b>: fly it on loan and master its ability. Pass, and it is for sale in the <b>Hangar</b>. The Pink Phantom costs the most by far: win her trial at Corvane Station, then save up.</p><p>Every track suits one ability: there it charges <b>three times a lap</b> instead of twice, and some missions need that ship. Your people\'s own ship gives <b>+1 to every stat</b>.</p>' },
       { title: 'BUY YOUR WAY IN', color: '#8dff9a', html: '<p>Each of the ten circuits costs an <b>entry fee</b>, paid to the Veil Court. Finish a circuit\'s claim race on the podium to open the next one. Each circuit has its own grid: some legends, and the crews who race there.</p><p>Side missions pay credits and free parts, and recover <b>Wreck Logs</b>: pieces of what really happened at Lyra\'s Veil, some of them only your people would find.</p>' },
     ];
     const c = cards[step], last = step === cards.length - 1;
@@ -214,7 +215,7 @@ export class CampaignScreens {
     const head = h('div', 'chead');
     head.innerHTML = `${line ? speakerCard(f!.mentor, line, 'small') : ''}
       ${SHIPS.filter(sd => (sd.sellsAt === c.id || sd.prizeAt === c.id) && !this.save.campaign.ships.includes(sd.kind)).map(sd => `<div class="suits">✈ <b>${shipName(sd.kind)}</b> on sale in the Hangar, ${credits(sd.price)}<span>${sd.prizeAt === c.id ? 'Or win any race here and it\'s yours, free.' : ''}</span></div>`).join('')}
-      ${gridStrip(c)}${tr.everyAbility ? `<div class="suits">⚡ <b>Every ability</b> charges twice a lap here · any hull can win<span>${tr.affinityWhy ?? ''}</span></div>` : ''}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges twice a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
+      ${gridStrip(c)}${tr.everyAbility ? `<div class="suits">⚡ <b>Every ability</b> charges ${times(SUITED_USES)} a lap here · any hull can win<span>${tr.affinityWhy ?? ''}</span></div>` : ''}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges ${times(SUITED_USES)} a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
     el.append(head);
     const rows = h('div', 'rows mlist');
     const items: Item[] = missionsIn(c.id).map(m => {
@@ -268,7 +269,7 @@ export class CampaignScreens {
         : `✈ You fly your ${shipName(kind)}${m.ship ? '' : ' (change it in the Hangar)'}`;
     const notes = [
       homeBond(this.save, kind) ? 'Home-ship bond: +1 to every stat' : '',
-      tr.affinity === me.ability || tr.everyAbility ? `⚡ ${me.abilityName} charges twice a lap on this track` : `⚡ ${me.abilityName}, once a lap`,
+      tr.affinity === me.ability || tr.everyAbility ? `⚡ ${me.abilityName} charges ${times(SUITED_USES)} a lap on this track` : `⚡ ${me.abilityName}, ${times(ABILITY_USES.perLap)} a lap`,
       trial && shipState(this.save, trial.kind) === 'trial' ? `Pass to put the ${shipName(trial.kind)} up for sale in the Hangar (${credits(trial.price)})` : '',
       ...SHIPS.filter(sd => sd.prizeAt === m.circuit && !this.save.campaign.ships.includes(sd.kind)).map(sd => `★ Win this race and the ${shipName(sd.kind)} is yours, free`),
     ].filter(Boolean);

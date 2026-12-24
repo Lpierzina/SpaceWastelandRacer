@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Track, type Obstacle, type Beam } from '../game/track';
-import { Race, type Ship } from '../game/race';
+import { RING_BOOST, Race, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
 import { bannerTexture, checkerTexture, flagTexture, hallMaterial, windowTexture, type HallStyle } from './textures';
@@ -23,6 +23,7 @@ import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry,
 import { detailObject, rockDetail } from './surfaceDetail';
 import { comfort, flicker } from './comfort';
 
+const _ringGold = new THREE.Color();
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
 /** a quarter turn about the track (Z): a slab's X across becomes Y across */
@@ -54,6 +55,8 @@ const DANGER_COLOR = 0xff4a1a;
 export class World {
   readonly group = new THREE.Group();
   private gateMats: THREE.MeshBasicMaterial[] = [];
+  /** how far back the player is (0 leading .. 1 last), eased: the next ring turns from cyan to gold as it's worth more boost */
+  private ringWorth = 0; private ringAt = 0;
   private obsRefs = new Map<number, ObsRef>();
   private obsMeshes: THREE.InstancedMesh[] = [];
   private salvage!: THREE.InstancedMesh;
@@ -959,10 +962,12 @@ export class World {
     this.view.race = race; this.view.player = player;
     // gates: highlight the next gate for the player
     if (player) {
+      const worth = race && !player.finished ? (race.ringMul(player) - 1) / (RING_BOOST.last - 1) : 0;
+      this.ringWorth += (worth - this.ringWorth) * (1 - Math.exp(-5 * Math.min(0.1, Math.max(0, time - this.ringAt)))); this.ringAt = time;
       this.gateMats.forEach((m, i) => {
         const f = this.lastGateFlash.get(i);
         if (f !== undefined && time - f < 0.35) return;
-        if (i === player.nextGate) m.color.setHSL(0.5, 1, 0.65 + Math.sin(time * 10) * 0.15);
+        if (i === player.nextGate) { const l = 0.65 + Math.sin(time * 10) * 0.15; m.color.setHSL(0.5, 1, l).lerp(_ringGold.setHSL(0.115, 1, l - 0.15), this.ringWorth); }
         else m.color.setHex(0x40e8ff);
       });
     }

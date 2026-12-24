@@ -11,7 +11,7 @@ import {
   applyMission, buyShip, campaignRacer, checkMission, logTotals, missionBlock, missionShip, selectShip, setFaction, shipState, type RunSummary,
 } from '../src/game/campaign';
 import { Track } from '../src/game/track';
-import { Race, idleControls } from '../src/game/race';
+import { Race } from '../src/game/race';
 import { shipStats } from '../src/game/stats';
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
@@ -90,7 +90,7 @@ describe('campaign ships', () => {
     }
   });
   it('every built track suits one ability, a different one each, so every ship has its track', () => {
-    // (the final suits them all: the Veil Heart charges every ability twice a lap)
+    // (the final suits them all: the Veil Heart charges every ability three times a lap)
     for (const t of TRACKS) { expect(t.affinity || t.everyAbility).toBeTruthy(); expect(t.affinityWhy).toBeTruthy(); }
     expect(TRACKS.filter(t => !t.affinity).map(t => t.id)).toEqual(['track10']);
     // the first four tracks each suit a different ship; Corvane Station is the Phantom's home port too
@@ -175,18 +175,12 @@ describe('your side of the story', () => {
 });
 
 describe('track affinity', () => {
-  it('the suited ability charges twice a lap: at the line and at half distance', () => {
+  it('the suited ability charges three times a lap, the others twice', () => {
     const track = new Track(TRACKS[0]);
     const race = new Race(track, 3);
     const k7 = RACERS.find(r => r.id === 'k7')!, vex = RACERS.find(r => r.id === 'vex')!;
     expect(track.def.affinity).toBe(k7.ability);
     const a = race.addShip(k7, shipStats(k7), true), b = race.addShip(vex, shipStats(vex), false);
-    expect(a.abilityPerLap).toBe(2); expect(b.abilityPerLap).toBe(1);
-    race.countdown = 0.01; race.step(0.02, [idleControls(), idleControls()]);
-    a.progress = 10; expect(a.abilitySlot).toBe(0);
-    a.abilityLap = a.abilitySlot; expect(a.abilityReady).toBe(false);
-    a.progress = track.length * 0.5 + 1; expect(a.abilitySlot).toBe(1); expect(a.abilityReady).toBe(true);
-    a.abilityLap = a.abilitySlot;
-    a.progress = track.length + 1; expect(a.abilitySlot).toBe(2); expect(a.abilityReady).toBe(true);
+    expect(a.abilityPerLap).toBe(3); expect(b.abilityPerLap).toBe(2);
   });
 });

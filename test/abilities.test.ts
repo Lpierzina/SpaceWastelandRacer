@@ -34,25 +34,35 @@ function quietSpot() {
 }
 
 describe('abilities', () => {
-  it('fire once per lap and recharge on the next lap', () => {
+  it('fire twice per lap, whenever you like, and refill on the next lap', () => {
     const { race, ships: [nyla] } = startRace('nyla');
-    expect(nyla.abilityReady).toBe(true);
+    expect(nyla.abilityReady).toBe(true); expect(nyla.abilityLeft).toBe(2);
     race.step(1 / 60, [ctl({ perk: true })]);
     expect(types(race)).toContain('ability');
     expect(nyla.phasing).toBe(true);
     expect(nyla.abilityReady).toBe(false);
-    // holding or re-pressing the button does nothing for the rest of the lap
+    // holding or re-pressing the button does nothing while the first one is still running: no charge is wasted
     race.step(1 / 60, [ctl({ perk: false })]);
     race.step(1 / 60, [ctl({ perk: true })]);
     expect(nyla.abilityUses).toBe(1);
     // the effect runs out
     for (let i = 0; i < 60 * (ABILITY.phaseDash.time + 0.2); i++) race.step(1 / 60, [ctl()]);
     expect(nyla.phasing).toBe(false);
-    // next lap: ready again
-    nyla.lap++;
-    expect(nyla.abilityReady).toBe(true);
+    // the second one, right after it if you like; then the lap's are gone
+    expect(nyla.abilityReady).toBe(true); expect(nyla.abilityLeft).toBe(1);
     race.step(1 / 60, [ctl({ perk: true })]);
     expect(nyla.abilityUses).toBe(2);
+    for (let i = 0; i < 60 * (ABILITY.phaseDash.time + 0.2); i++) race.step(1 / 60, [ctl()]);
+    expect(nyla.abilityLeft).toBe(0); expect(nyla.abilityReady).toBe(false);
+    race.step(1 / 60, [ctl({ perk: true })]);
+    expect(nyla.abilityUses).toBe(2);
+    // next lap: both back (one left over doesn't add a third)
+    nyla.lap++;
+    expect(nyla.abilityLeft).toBe(2); expect(nyla.abilityReady).toBe(true);
+    race.step(1 / 60, [ctl()]);
+    race.step(1 / 60, [ctl({ perk: true })]);
+    expect(nyla.abilityUses).toBe(3);
+    nyla.lap++; expect(nyla.abilityLeft).toBe(2);
   });
 
   it('Tow Hook needs a rival ahead and is not used up without one', () => {
@@ -93,6 +103,20 @@ describe('abilities', () => {
     for (let i = 0; i < 60 * (ABILITY.empPulse.jam + 0.1); i++) race.step(1 / 60, [ctl(), ctl(), ctl(), ctl()]);
     race.step(1 / 60, [ctl(), ctl({ throttle: 1, boost: true }), ctl(), ctl()]);
     expect(a.boosting).toBe(true);
+  });
+
+  it('a ship just jammed shrugs off the next EMP for a while, and a pulse nobody would feel is not used up', () => {
+    const { race, ships: [k7, a] } = startRace('k7', 'vex');
+    const E = ABILITY.empPulse, hold = (secs: number) => { for (let i = 0; i < 60 * secs; i++) { park(k7, 2000); park(a, 2100); race.step(1 / 60, [ctl(), ctl()]); } };
+    park(k7, 2000); park(a, 2100);
+    expect(race.useAbility(k7)).toBe(true); expect(a.jammed).toBeGreaterThan(0);
+    // a double press: the second charge waits
+    expect(race.useAbility(k7)).toBe(false); expect(k7.abilityUses).toBe(1);
+    hold(E.jam + 1);
+    expect(a.jammed).toBeLessThanOrEqual(0);
+    expect(race.useAbility(k7)).toBe(false); expect(types(race)).toContain('abilityFail'); expect(k7.abilityLeft).toBeGreaterThan(0);
+    hold(E.shrug);
+    expect(race.useAbility(k7)).toBe(true); expect(a.jammed).toBeGreaterThan(0);
   });
 
   it('Phase Dash flies through debris; Ram Charge smashes it', () => {

@@ -1,4 +1,4 @@
-import { ABILITY, type Ship } from '../game/race';
+import { ABILITY, jam, type Ship } from '../game/race';
 import { FLAG, type NetState } from './protocol';
 
 interface Sample { t: number; d: NetState }
@@ -50,6 +50,7 @@ export class RemoteShips {
     // wrecked: drawn blinking out (the view hides a ship while respawn is high and blinks it below 2.6)
     ship.respawn = f & FLAG.wrecked ? Math.max(ship.respawn, 2) : 0;
     ship.jammed = f & FLAG.jammed ? Math.max(ship.jammed, 0.2) : 0;
+    if (f & FLAG.jammed) ship.jamGuard = Math.max(ship.jamGuard, ABILITY.empPulse.shrug); // whoever jammed it, it shrugs off the next
     const active = (f & (FLAG.phasing | FLAG.ramming | FLAG.towing)) !== 0;
     ship.abilityT = active ? Math.max(ship.abilityT, 0.2) : 0;
     ship.vx = ship.vy = 0;
@@ -67,8 +68,7 @@ function lerp(a: NetState, b: NetState, k: number): StateLike {
 
 /** what an EMP from another player does to your ship (Race.useAbility does the same to rivals in a local race) */
 export function applyEmp(sh: Ship): boolean {
-  if (sh.phasing || sh.ramming || sh.finished || sh.respawn > 0) return false;
-  const E = ABILITY.empPulse;
-  sh.jammed = E.jam; sh.boost *= E.boostKeep; sh.boosting = false;
+  if (sh.phasing || sh.ramming || sh.finished || sh.respawn > 0 || sh.jamGuard > 0) return false;
+  jam(sh);
   return true;
 }

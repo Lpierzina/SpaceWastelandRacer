@@ -104,11 +104,11 @@ export interface TrackDef {
   brawl?: boolean;
   /** where the Veil Heart sits, in world space (the gravity well pulls toward it, its pulses come from it) */
   heart?: [number, number, number];
-  /** every ability charges twice a lap here (the Veil Heart: the championship final favours no ship) */
+  /** every ability charges three times a lap here, not two (the Veil Heart: the championship final favours no ship) */
   everyAbility?: boolean;
   /** a name and a line for each lap, shown on the lap banner (the Veil Heart's three laps escalate) */
   lapNames?: [string, string][];
-  /** the ability this track suits: it charges twice per lap here, for anyone flying it */
+  /** the ability this track suits: it charges three times per lap here, not two, for anyone flying it */
   affinity?: AbilityId;
   /** why, in one line */
   affinityWhy?: string;

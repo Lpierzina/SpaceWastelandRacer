@@ -144,6 +144,11 @@ describe('an online race', () => {
     expect(applyEmp(me)).toBe(true);
     expect(me.jammed).toBeGreaterThan(0);
     expect(me.boost).toBeLessThan(1);
+    // straight after, neither of us can be jammed again; the guard on another player's ship counts down here too
+    expect(applyEmp(me)).toBe(false);
+    expect(other.jamGuard).toBeGreaterThan(0);
+    const guard = other.jamGuard; race.step(1 / 60, [ctl(), ctl()]);
+    expect(other.jamGuard).toBeLessThan(guard);
   });
 
   it('an EMP does nothing to a ship out of phase', () => {
