@@ -192,9 +192,42 @@ describe('automatic resolution from frame times alone', () => {
       for (const timed of [true, false]) {
         const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 6, 9.4);
         const r = race(a, 240, 1000 / 144, (s, t) => Math.max(4.17, cpu(t), 1.5 + 3 * s * s), timed ? (s, f) => Math.min(f, f * 0.7 + 1.2 * s * s) : null);
-        // near the screen's resolution on average, and well clear of the floor at the worst moment
-        expect(r.scale).toBeGreaterThan(0.85);
-        expect(r.low).toBeGreaterThanOrEqual(0.65);
+        // near the screen's resolution on average, and well clear of the floor at the worst moment (1.25.5: 0.91 and 0.70,
+        // judging a step on one try; now two, see the next test)
+        expect(r.scale).toBeGreaterThan(0.95);
+        expect(r.low).toBeGreaterThanOrEqual(0.75);
+      }
+    }
+  });
+
+  it('keeps the screen\'s resolution through a whole race\'s load, judging a step on two tries above 70 fps', () => {
+    // Track 06 on the 240 Hz laptop with 1.25.5: 77-172 fps as the field and the wrecks came and went, the card 27-59 %
+    // busy, and AUTO went 100, 90, 80 % and stayed there: a step down that gained nothing looked 3.8 % quicker once.
+    // Here, with one try, the time spent under 95 % ran from 15 to 96 % of the race, and one race averaged 74 %.
+    for (const seed of [3, 11, 58, 205, 777]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 5.8, 13);
+        let t = 0, under = 0, all = 0, sum = 0;
+        while (t < 240) {
+          const f = Math.max(4.17, cpu(t), 1.5 + 3 * a.scale * a.scale);
+          a.update(f, timed ? Math.min(f, f * 0.7 + 1.2 * a.scale * a.scale) : null, 1000 / 144, timed);
+          t += f / 1000;
+          if (t > 10) { all += f; sum += a.scale * f; if (a.scale < 0.95) under += f; }
+        }
+        expect(sum / all).toBeGreaterThan(0.93);
+        expect(under / all).toBeLessThan(0.25);
+      }
+    }
+  });
+
+  it('still lowers on a fast screen whose card is the limit, two tries and all', () => {
+    // a 144 Hz screen and a card that takes 9 ms at the screen's resolution: fewer pixels are quicker every time
+    for (const seed of [3, 11, 58, 205]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 4, 6), r = rnd(seed + 2);
+        const res = race(a, 120, 1000 / 144, (s, t) => Math.max(4.17, cpu(t), 2 + 7 * s * s + (r() - 0.5) * 1.5), timed ? s => 2 + 7 * s * s : null, 30);
+        expect(res.scale).toBeLessThan(0.9);
+        expect(res.fps).toBeGreaterThan(138);
       }
     }
   });

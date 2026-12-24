@@ -69,6 +69,8 @@ export class PresetAdvice {
 const q20 = (s: number) => Math.round(s * 20) / 20; // steps of 5 %
 const floor20 = (s: number) => Math.floor(s * 20 + 1e-9) / 20;
 
+/** above this frame rate, a step tried while frames come late is judged on two tries, not one (see probing) */
+export const CONFIRM_FPS = 70;
 /** a probe's settling time after the scale changes (the GPU timer lags a frame or two), then how long it measures (s):
  *  a step down quickly, with frames coming late; a step back up, which can wait, twice as long, so a smaller cost shows */
 const SETTLE = 0.2, MEASURE = 0.8, MEASURE_UP = 1.6;
@@ -119,7 +121,7 @@ export class AutoResolution {
    * back by its processor, that took the scale to its 50 % floor and held it there, with the card a quarter busy and
    * nothing to bring it back up.
    */
-  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen } | null = null;
+  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen; again?: boolean } | null = null;
 
   constructor(public min = AUTO_MIN, public max = 2) {}
 
@@ -225,6 +227,13 @@ export class AutoResolution {
       // under the screen's sync, its frames a whole refresh late either way), its time fell with the pixels
       const quicker = on > 0 && on < ref * (1 - Math.max(0.03, 0.2 * (1 - pixels)));
       const gpuLess = gpuTimed && p.gpuBefore >= budget && gOn > 0 && gOn < gRef * (1 - 0.5 * (1 - pixels));
+      // A step that seems to help while the game still runs faster than CONFIRM_FPS is tried a second time before it's
+      // kept. A race's load changes from second to second by more than a small step gains, so one try can be luck: on
+      // the 240 Hz laptop with 1.25.5, AUTO kept 100 to 90 % and 90 to 80 % with the card half idle and no frames gained,
+      // and held 80 % for the rest of the recording. That fast, a gain missed costs little and a wrong step costs
+      // sharpness. Slower than that (any late frame on a 60 Hz screen), a step is kept at once, as before: there every
+      // frame counts, and on a screen's sync a real gain can show once and not the next time.
+      if ((quicker || gpuLess) && !p.again && ref < 1000 / CONFIRM_FPS) return this.tryAgain(p);
       if (quicker || gpuLess) {
         this.scale = p.to; this.ceiling = this.probeCeiling = p.from; this.ceilingT = this.probeCeilingT = 20;
         // more than one step: the scales in between may hold the speed as well, so try them once frames are on time
@@ -242,6 +251,9 @@ export class AutoResolution {
     // with the pixels (a timer that also counts the card's idle gaps reads high without growing)
     const gpuGrew = gpuTimed && gOn > budget * 0.9 && gRef < Infinity && gOn > gRef * (1 + 0.5 * (pixels - 1));
     const free = on > 0 && on <= ref * 1.02 && !gpuGrew;
+    // the same the other way: that fast, a step back up that seems to cost time is tried a second time before AUTO backs
+    // off (10 s, then 20, 40, 80), or one unlucky try can keep a step down that gained nothing for minutes
+    if (!free && !p.again && ref < 1000 / CONFIRM_FPS) return this.tryAgain(p);
     if (free) {
       this.scale = p.to; this.lateUpFails = 0; if (this.cpuT <= 0) this.cpuT = 30;
       if (this.ceiling <= p.to) { this.ceiling = Infinity; this.ceilingT = 0; this.upFails = 0; } // shown wrong
@@ -252,6 +264,15 @@ export class AutoResolution {
     this.probeCeiling = p.to; this.probeCeilingT = Math.min(80, 10 * 2 ** this.lateUpFails++);
     if (p.to <= this.ceiling) { this.ceiling = p.to; this.ceilingT = Math.max(this.ceilingT, this.probeCeilingT); }
     return false;
+  }
+
+  /** a probe's step a second time, judged against the frames just measured at `from` */
+  private tryAgain(p: NonNullable<AutoResolution['probe']>): boolean {
+    const after = mean(p.after), gAfter = gMean(p.after);
+    this.probe = { ...p, back: false, t: 0, before: after > 0 ? after : p.before, gpuBefore: gAfter > 0 ? gAfter : p.gpuBefore,
+      on: { f: 0, n: 0, g: 0, gn: 0 }, after: { f: 0, n: 0, g: 0, gn: 0 }, again: true };
+    this.scale = p.to;
+    return true;
   }
 
   /** a step up with time to spare (frame times alone): still on time? If not, back, and wait longer before trying again */
