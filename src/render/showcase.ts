@@ -11,6 +11,9 @@ export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7';
 /** what to put on the stage: a pilot with their ship behind them, or (no pilot) a ship alone, to turn and look over */
 export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale; look?: ShipLook }
 const lookKey = (s: StageSpec) => (s.look ? `${s.look.faction ?? '-'}#${s.look.seed ?? 0}` : '');
+const stageKey = (s: StageSpec) => `${s.pilot ?? '-'}|${s.ship}|${s.livery ?? ''}|${s.finale ? `${s.finale.color}#${s.finale.number}` : ''}|${lookKey(s)}`;
+const stillKey = (s: StageSpec, w: number, h: number) => `${stageKey(s)}|${s.color}|${w}x${h}`;
+const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
 
 const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7 };
 const isPilot = (s: string): s is PilotId => s in LOOKS;
@@ -48,6 +51,14 @@ export class Showcase {
   private drag: { x: number; y: number; yaw: number; pitch: number } | null = null;
   /** two fingers down: pinch to zoom */
   private touches = new Map<number, { x: number; y: number }>(); private pinch: { d: number; zoom: number } | null = null;
+  /**
+   * Made in the background, a step a frame: card stills, and the stage for a card waiting for the live view. Opening
+   * Choose Your People built and drew every card's stage at once, which stopped the menus for a second or more.
+   */
+  private queue: { k: string; spec: StageSpec; w: number; h: number }[] = [];
+  private waiting: { host: HTMLElement; spec: StageSpec; prev: Built | undefined } | null = null;
+  private compiled = new WeakSet<Built>();
+  private working = false;
 
   /** null where WebGL is not available: the menus then show the flat ship art */
   static create(live: boolean): Showcase | null { try { return new Showcase(live); } catch { return null; } }
@@ -120,7 +131,12 @@ export class Showcase {
   private resetView() { this.yaw = 0; this.pitch = 0; this.zoom = 1; this.idle = 0; }
 
   private stage(spec: StageSpec): Built {
-    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${lookKey(spec)}`;
+    const steps = this.stageSteps(spec);
+    for (;;) { const r = steps.next(); if (r.done) return r.value; }
+  }
+  /** build a stage: the ship, then (next step) the pilot */
+  private *stageSteps(spec: StageSpec): Generator<void, Built> {
+    const k = stageKey(spec);
     let b = this.built.get(k); if (b) return b;
     const holder = new THREE.Group(), spin = new THREE.Group(); holder.add(spin);
     const ship = buildShip(spec.ship, this.glow, null, spec.livery, spec.finale, spec.look);
@@ -130,6 +146,8 @@ export class Showcase {
     const tilt = new THREE.Group(); tilt.add(ship.group); spin.add(tilt);
     let pilot: THREE.Group | undefined, floor = 0;
     if (spec.pilot) {
+      yield;
+      b = this.built.get(k); if (b) return b; // built meanwhile (a still wanted at once): this one is let go unused
       pilot = character(LOOKS[spec.pilot]); pilot.position.set(-0.42, 0.035, 0); pilot.rotation.y = 0.22; holder.add(pilot);
       spin.position.set(0.9, 1.45, 2.4); spin.scale.setScalar(2.1 * fit); tilt.rotation.x = 0.18;
     } else { spin.scale.setScalar(3.6 * fit); floor = -sz.y * 0.5 * 3.6 * fit - 0.28; }
@@ -169,9 +187,9 @@ export class Showcase {
     b.ship.glows.forEach((g, i) => g.scale.setScalar(b.ship.baseFlame[i] * 3.6));
   }
 
-  /** a still of a stage, as an image URL (rendered once, then cached) */
+  /** a still of a stage, as an image URL, made now (rendered once, then cached): the race intro's card */
   still(spec: StageSpec, w = 360, h = 270): string {
-    const k = `${spec.pilot ?? '-'}|${spec.ship}|${spec.livery ?? ''}|${spec.finale ? `${spec.finale.color}#${spec.finale.number}` : ''}|${lookKey(spec)}|${spec.color}|${w}x${h}`;
+    const k = stillKey(spec, w, h);
     const hit = this.stills.get(k); if (hit) return hit;
     const b = this.stage(spec);
     this.r.setSize(w, h, false);
@@ -183,18 +201,89 @@ export class Showcase {
     return url;
   }
 
-  /** move the live view into `host` (a .stage element), showing `spec`; null takes it away */
+  /**
+   * A card's still if it's made; if not, null, and it's made in the background: the card's <img data-still=key> gets
+   * it when it's done (see ui/shipBits.ts stageHtml).
+   */
+  stillLater(spec: StageSpec, w = 360, h = 270): { url: string | null; key: string } {
+    const k = stillKey(spec, w, h), url = this.stills.get(k);
+    if (url) return { url, key: k };
+    if (!this.queue.some(j => j.k === k)) this.queue.push({ k, spec, w, h });
+    void this.work();
+    return { url: null, key: k };
+  }
+
+  /**
+   * Move the live view into `host` (a .stage element), showing `spec`; null takes it away. A stage not made yet is
+   * made in the background first (the card shows its still meanwhile).
+   */
   attach(host: HTMLElement | null, spec?: StageSpec) {
-    const prev = this.cur;
+    const prev = this.waiting ? this.waiting.prev : this.cur?.b;
     this.host?.classList.remove('live');
-    this.host = host; this.cur = null;
+    this.host = host; this.cur = null; this.waiting = null;
     if (!host || !spec || !this.live) { this.canvas.remove(); return; } // (Low quality: stills only)
+    const b = this.built.get(stageKey(spec));
+    if (!b || !this.compiled.has(b)) { this.canvas.remove(); this.waiting = { host, spec, prev }; void this.work(); return; }
+    this.goLive(host, spec, b, prev);
+  }
+  private goLive(host: HTMLElement, spec: StageSpec, b: Built, prev: Built | undefined) {
+    this.host = host;
     if (this.canvas.parentElement !== host) host.append(this.canvas);
     host.classList.add('live');
-    const b = this.stage(spec);
-    if (prev?.b !== b) this.resetView();
+    if (prev !== b) this.resetView();
     this.cur = { spec, b };
     this.size();
+  }
+
+  /** the background work: the waiting card's stage first, then the stills, a step a frame */
+  private async work() {
+    if (this.working) return;
+    this.working = true;
+    try {
+      for (;;) {
+        await frame();
+        const w = this.waiting;
+        if (w && !w.host.isConnected) { this.waiting = null; continue; }
+        const job = w ? undefined : this.queue.shift();
+        const spec = w?.spec ?? job?.spec; if (!spec) break;
+        if (job && this.stills.has(job.k)) continue;
+        let b = this.built.get(stageKey(spec));
+        if (!b) { const steps = this.stageSteps(spec); for (let r = steps.next(); ; r = steps.next()) { if (r.done) { b = r.value; break; } await frame(); } }
+        if (!this.compiled.has(b)) {
+          // its shaders, off the main thread where the browser can (KHR_parallel_shader_compile)
+          this.compose(spec, b, 4 / 3, 0.6, 0);
+          await this.r.compileAsync(this.scene, this.cam).catch(() => undefined);
+          this.compiled.add(b);
+          await frame();
+        }
+        if (w) { if (this.waiting === w) { this.waiting = null; this.goLive(w.host, w.spec, b, w.prev); } continue; }
+        if (job && !this.stills.has(job.k)) await this.paint(job, b);
+      }
+    } finally { this.working = false; }
+  }
+  /** draw a still and hand it to the cards waiting for it (encoded off the main thread) */
+  private async paint(job: { k: string; spec: StageSpec; w: number; h: number }, b: Built) {
+    this.r.setSize(job.w, job.h, false);
+    this.compose(job.spec, b, job.w / job.h, 0.6, 0);
+    this.r.render(this.scene, this.cam);
+    const blob = new Promise<Blob | null>(res => this.canvas.toBlob(res, 'image/webp', 0.9)); // (takes the picture now)
+    this.redrawLive(); // the canvas is the live card's: put its view back this same frame
+    const got = await blob;
+    if (this.stills.has(job.k)) return;
+    const url = got ? URL.createObjectURL(got) : null; if (!url) return;
+    this.stills.set(job.k, url);
+    for (const img of document.querySelectorAll<HTMLImageElement>('img[data-still]')) {
+      if (img.dataset.still !== job.k) continue;
+      img.src = url; void img.decode().catch(() => undefined).then(() => { delete img.dataset.still; });
+    }
+  }
+  /** draw the live card again as it was (after a still was drawn on its canvas) */
+  private redrawLive() {
+    const host = this.host, cur = this.cur;
+    if (!cur || !host || !host.isConnected || host.clientWidth < 8 || host.clientHeight < 8) return;
+    this.size();
+    this.compose(cur.spec, cur.b, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom);
+    this.r.render(this.scene, this.cam);
   }
 
   private size() {

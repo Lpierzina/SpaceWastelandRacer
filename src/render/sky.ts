@@ -393,20 +393,59 @@ export type SkyId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
  * time): one shader holding every sky was big enough that Direct3D browsers (Chrome and Edge on Windows) took seconds
  * to compile it, long enough for the GPU watchdog to reset the GPU.
  */
+/**
+ * Draws a sky into a cube: all six faces at once (renderSky), or a face at a time with its shader compiled first in
+ * the background (the menus, GameView.prepareTrack: a new sky at once stopped them while the shader compiled).
+ */
+export class SkyPainter {
+  private scene = new THREE.Scene();
+  private mat: THREE.ShaderMaterial;
+  private geo = new THREE.SphereGeometry(10, 64, 32);
+  private cam: THREE.CubeCamera;
+  constructor(readonly rt: THREE.WebGLCubeRenderTarget, theme: SkyId) {
+    this.mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, defines: { THEME: theme },
+      uniforms: { uCore: { value: CORE_DIR }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR }, uYard: { value: YARD_DIR }, uYardSun: { value: YARD_SUN } } });
+    this.scene.add(new THREE.Mesh(this.geo, this.mat));
+    this.cam = new THREE.CubeCamera(0.1, 100, rt);
+  }
+  /** all six faces now */
+  all(renderer: THREE.WebGLRenderer) { this.cam.update(renderer, this.scene); }
+  /** compile the shader as it will be drawn (into the cube), off the main thread where the browser can */
+  compile(renderer: THREE.WebGLRenderer): Promise<unknown> {
+    const was = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+    renderer.setRenderTarget(this.rt, 0);
+    try { return renderer.compileAsync(this.scene, this.cam.children[0] as THREE.Camera); } finally { renderer.setRenderTarget(was, face, mip); }
+  }
+  /** draw face i (0 to 5, in order) as CubeCamera.update does; the cube's mipmaps are made with the last */
+  face(renderer: THREE.WebGLRenderer, i: number) {
+    const cam = this.cam, tex = this.rt.texture;
+    if (cam.coordinateSystem !== renderer.coordinateSystem) { cam.coordinateSystem = renderer.coordinateSystem; cam.updateCoordinateSystem(); }
+    cam.updateMatrixWorld();
+    const was = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), xr = renderer.xr.enabled;
+    const auto = tex.mipmapsAutoUpdate;
+    renderer.xr.enabled = false; if (i < 5) tex.mipmapsAutoUpdate = false;
+    renderer.setRenderTarget(this.rt, i);
+    renderer.render(this.scene, cam.children[i] as THREE.Camera);
+    tex.mipmapsAutoUpdate = auto;
+    renderer.setRenderTarget(was, face, mip); renderer.xr.enabled = xr;
+  }
+  dispose() { this.mat.dispose(); this.geo.dispose(); }
+}
+
 export function renderSky(renderer: THREE.WebGLRenderer, rt: THREE.WebGLCubeRenderTarget, theme: SkyId) {
-  const scene = new THREE.Scene();
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, defines: { THEME: theme },
-    uniforms: { uCore: { value: CORE_DIR }, uPlanet: { value: PLANET_DIR }, uWorld: { value: WORLD_DIR }, uHeavy: { value: HEAVY_DIR }, uStar: { value: STAR_DIR }, uYard: { value: YARD_DIR }, uYardSun: { value: YARD_SUN } } });
-  const geo = new THREE.SphereGeometry(10, 64, 32);
-  scene.add(new THREE.Mesh(geo, mat));
-  new THREE.CubeCamera(0.1, 100, rt).update(renderer, scene);
-  mat.dispose(); geo.dispose();
+  const p = new SkyPainter(rt, theme); p.all(renderer); p.dispose();
+}
+
+/** the cube a sky is drawn into (its render target goes in the texture's userData.rt) */
+export function skyTarget(size: number) {
+  const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  rt.texture.userData.rt = rt;
+  return rt;
 }
 
 /** Render a sky into a cubemap once; returns it for scene.background and lighting (its render target in userData.rt). */
 export function makeSky(renderer: THREE.WebGLRenderer, size: number, theme: SkyId = 0): THREE.CubeTexture {
-  const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const rt = skyTarget(size);
   renderSky(renderer, rt, theme);
-  rt.texture.userData.rt = rt;
   return rt.texture;
 }

@@ -69,6 +69,8 @@ export class PresetAdvice {
 const q20 = (s: number) => Math.round(s * 20) / 20; // steps of 5 %
 const floor20 = (s: number) => Math.floor(s * 20 + 1e-9) / 20;
 
+/** above this frame rate, a step tried while frames come late is judged on two tries, not one (see probing) */
+export const CONFIRM_FPS = 70;
 /** a probe's settling time after the scale changes (the GPU timer lags a frame or two), then how long it measures (s):
  *  a step down quickly, with frames coming late; a step back up, which can wait, twice as long, so a smaller cost shows */
 const SETTLE = 0.2, MEASURE = 0.8, MEASURE_UP = 1.6;
@@ -94,6 +96,8 @@ export class AutoResolution {
   frameAvg = -1; gpuAvg = -1;
   /** the screen's own resolution: the most a probe while frames come late may bring the scale back up to */
   home = 1;
+  /** false: lower only (a race's intro and countdown, which ask less of the card than racing does) */
+  raise = true;
   private hold = 0;           // seconds before the next change is allowed
   private overT = 0; private underT = 0; private lateT = 0;
   private ceiling = Infinity; private ceilingT = 0; // a scale that proved too much, remembered for a while
@@ -101,11 +105,14 @@ export class AutoResolution {
   private cpuT = 0;           // lowering didn't help (the processor is the limit): don't try again for a while
   private upFails = 0;        // frame time alone: steps up that made frames late; each one doubles the wait for the next
   private lateUpFails = 0;    // steps back up, while frames come late, that cost time
+  private regain = 0;         // a big step down skipped the scales under this: try them again once frames are on time
+  private onT = 0;            // seconds of frames on time in a row
+  private deeper = 1;         // frames far behind, and a step down showed no gain: the next one goes this much deeper
   private budget = 1000 / 60; // the last frame's budget (ms)
   private now = 0;            // ms of frames seen
   private recentF = new Recent(); private recentG = new Recent();
   /** a step up with time to spare, being checked: are frames still on time? */
-  private check: { from: number; t: number } | null = null;
+  private check: { from: number; t: number; regain?: boolean } | null = null;
   /**
    * A step tried while frames come late: the scale moves to `to` and is measured, goes back to `from` and is measured
    * again, then stays where the evidence says. A race's load changes from second to second, so the step is judged
@@ -114,7 +121,7 @@ export class AutoResolution {
    * back by its processor, that took the scale to its 50 % floor and held it there, with the card a quarter busy and
    * nothing to bring it back up.
    */
-  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen } | null = null;
+  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen; again?: boolean } | null = null;
 
   constructor(public min = AUTO_MIN, public max = 2) {}
 
@@ -124,7 +131,7 @@ export class AutoResolution {
     this.scale = Math.min(floor20(this.max), Math.max(this.min, q20(scale)));
     this.frameAvg = this.gpuAvg = -1; this.hold = 1; this.overT = this.underT = this.lateT = 0;
     this.ceiling = this.probeCeiling = Infinity; this.ceilingT = this.probeCeilingT = 0;
-    this.cpuT = 0; this.upFails = this.lateUpFails = 0;
+    this.cpuT = 0; this.upFails = this.lateUpFails = 0; this.regain = this.onT = 0; this.deeper = 1;
     this.check = this.probe = null; this.recentF.clear(); this.recentG.clear();
   }
 
@@ -148,7 +155,9 @@ export class AutoResolution {
     const late = this.frameAvg > budgetMs * 1.06;
     this.lateT = late ? this.lateT + dt : 0;
     if (this.check) return this.checking(dt, budgetMs);
-    if (late) { this.underT = 0; return this.whenLate(budgetMs, gpuTimed); }
+    if (late) { this.underT = this.onT = 0; return this.whenLate(budgetMs, gpuTimed); }
+    this.onT += dt;
+    if (this.regaining()) return true;
     return gpuTimed && this.gpuAvg >= 0 ? this.byGpu(dt, budgetMs) : this.byFrames(dt, budgetMs);
   }
 
@@ -172,10 +181,17 @@ export class AutoResolution {
     const load = gpuTimed && this.gpuAvg >= 0 ? this.gpuAvg / budget : 0;
     if (this.cpuT <= 0 && this.scale > this.min + 1e-9) {
       // the time a frame takes grows with its pixels, which grow with the square of the scale
-      const k = load > 0.9 ? Math.min(0.9, Math.max(0.75, Math.sqrt(0.8 / load))) : 0.9;
+      // the further behind, the bigger the step. On a 60 Hz screen a frame that misses a refresh waits for the next,
+      // so a game at 30 fps shows no gain from one 5 % step until a frame's work fits a single refresh again: the
+      // Iris Xe laptop on Medium held 75 % at about 30 fps with 1.25.1, and ran 47-56 fps at 50 % before
+      const kGpu = load > 0.9 ? Math.min(0.9, Math.max(0.75, Math.sqrt(0.8 / load))) : 0.9;
+      // and when such a step didn't show a gain while frames run at under two-thirds of the aim, the next goes deeper
+      const f = this.recentF.mean > 0 ? this.recentF.mean : this.frameAvg;
+      if (f < budget * 1.5) this.deeper = 1;
+      const k = Math.min(kGpu, Math.min(0.9, Math.max(0.5, Math.sqrt(budget / f) * this.deeper)));
       return this.start(-1, this.step(this.scale * k, -1));
     }
-    if (this.scale < this.home - 1e-9) {
+    if (this.raise && this.scale < this.home - 1e-9) {
       // the step-up check below (frames on time) judges by one reading, which a heavy stretch of track arriving just
       // then fails; this probe looks at both sides, so only its own results and kept steps down hold it back
       const to = Math.min(this.home, this.step(this.scale * 1.12, 1));
@@ -211,16 +227,33 @@ export class AutoResolution {
       // under the screen's sync, its frames a whole refresh late either way), its time fell with the pixels
       const quicker = on > 0 && on < ref * (1 - Math.max(0.03, 0.2 * (1 - pixels)));
       const gpuLess = gpuTimed && p.gpuBefore >= budget && gOn > 0 && gOn < gRef * (1 - 0.5 * (1 - pixels));
-      if (quicker || gpuLess) { this.scale = p.to; this.ceiling = this.probeCeiling = p.from; this.ceilingT = this.probeCeilingT = 20; return true; }
+      // A step that seems to help while the game still runs faster than CONFIRM_FPS is tried a second time before it's
+      // kept. A race's load changes from second to second by more than a small step gains, so one try can be luck: on
+      // the 240 Hz laptop with 1.25.5, AUTO kept 100 to 90 % and 90 to 80 % with the card half idle and no frames gained,
+      // and held 80 % for the rest of the recording. That fast, a gain missed costs little and a wrong step costs
+      // sharpness. Slower than that (any late frame on a 60 Hz screen), a step is kept at once, as before: there every
+      // frame counts, and on a screen's sync a real gain can show once and not the next time.
+      if ((quicker || gpuLess) && !p.again && ref < 1000 / CONFIRM_FPS) return this.tryAgain(p);
+      if (quicker || gpuLess) {
+        this.scale = p.to; this.ceiling = this.probeCeiling = p.from; this.ceilingT = this.probeCeilingT = 20;
+        // more than one step: the scales in between may hold the speed as well, so try them once frames are on time
+        if (pixels < 0.8) this.regain = Math.max(this.regain, p.from);
+        this.deeper = 1;
+        return true;
+      }
       // no help: the processor is the limit, for now. Try again in 20 s (a step down a heavy stretch made look useless
       // isn't given up on for minutes; one it made look useful is taken back by the steps back up)
       this.cpuT = 20;
+      this.deeper = Math.max(0.7, this.deeper * 0.85);
       return false;
     }
     // a step back up: kept if it cost no more than a little time, and didn't put the GPU near its budget by growing
     // with the pixels (a timer that also counts the card's idle gaps reads high without growing)
     const gpuGrew = gpuTimed && gOn > budget * 0.9 && gRef < Infinity && gOn > gRef * (1 + 0.5 * (pixels - 1));
     const free = on > 0 && on <= ref * 1.02 && !gpuGrew;
+    // the same the other way: that fast, a step back up that seems to cost time is tried a second time before AUTO backs
+    // off (10 s, then 20, 40, 80), or one unlucky try can keep a step down that gained nothing for minutes
+    if (!free && !p.again && ref < 1000 / CONFIRM_FPS) return this.tryAgain(p);
     if (free) {
       this.scale = p.to; this.lateUpFails = 0; if (this.cpuT <= 0) this.cpuT = 30;
       if (this.ceiling <= p.to) { this.ceiling = Infinity; this.ceilingT = 0; this.upFails = 0; } // shown wrong
@@ -233,16 +266,38 @@ export class AutoResolution {
     return false;
   }
 
+  /** a probe's step a second time, judged against the frames just measured at `from` */
+  private tryAgain(p: NonNullable<AutoResolution['probe']>): boolean {
+    const after = mean(p.after), gAfter = gMean(p.after);
+    this.probe = { ...p, back: false, t: 0, before: after > 0 ? after : p.before, gpuBefore: gAfter > 0 ? gAfter : p.gpuBefore,
+      on: { f: 0, n: 0, g: 0, gn: 0 }, after: { f: 0, n: 0, g: 0, gn: 0 }, again: true };
+    this.scale = p.to;
+    return true;
+  }
+
   /** a step up with time to spare (frame times alone): still on time? If not, back, and wait longer before trying again */
   private checking(dt: number, budget: number): boolean {
     const c = this.check!;
     if ((c.t -= dt) > 0) return false;
     this.check = null;
     if (this.frameAvg < budget * 1.02) return false;
+    // a scale skipped by a big step down that proved too much after all: back, and no more trying
+    if (c.regain) { this.ceiling = this.scale; this.ceilingT = 30; this.regain = 0; this.scale = c.from; this.hold = 1; return true; }
     // a step up that made frames late: back, and don't try that again for a minute, then two, four... (at most ten),
     // so a card with nothing to spare isn't made to stutter over and over
     this.ceiling = this.scale; this.ceilingT = Math.min(600, 60 * 2 ** this.upFails++);
     this.scale = c.from; this.hold = 1; this.overT = 0;
+    return true;
+  }
+
+  /** frames on time after a big step down: one step back up towards the scales it skipped, every 2 s on time, each
+   *  checked like a step up by frame times */
+  private regaining(): boolean {
+    if (!this.raise || this.regain <= this.scale + 1e-9 || this.hold > 0 || this.onT < 2) return false;
+    const next = this.step(this.scale * 1.06, 1);
+    if (next >= this.regain - 1e-9 || next >= this.ceiling) { this.regain = 0; return false; }
+    this.check = { from: this.scale, t: 1.5, regain: true };
+    this.scale = next; this.hold = 0.5; this.onT = 0;
     return true;
   }
 
@@ -258,7 +313,7 @@ export class AutoResolution {
       this.ceiling = was; this.ceilingT = 20; this.hold = 0.5; this.overT = 0;
       return this.scale !== was;
     }
-    if (this.underT > 2 && this.scale < this.max) {
+    if (this.raise && this.underT > 2 && this.scale < this.max) {
       const next = this.step(this.scale * Math.min(1.15, Math.max(1.05, Math.sqrt(0.75 / Math.max(load, 0.05)))), 1);
       if (next >= this.ceiling) return false;
       const was = this.scale; this.scale = next; this.hold = 1; this.underT = 0;
@@ -271,7 +326,7 @@ export class AutoResolution {
   private byFrames(dt: number, budget: number): boolean {
     this.underT = this.frameAvg < budget * 1.02 ? this.underT + dt : 0;
     if (this.hold > 0) return false;
-    if (this.underT > 3 && this.scale < this.max) {
+    if (this.raise && this.underT > 3 && this.scale < this.max) {
       const next = this.step(this.scale * 1.06, 1);
       if (next >= this.ceiling) return false;
       const was = this.scale; this.scale = next; this.hold = 0.5; this.underT = 0;
@@ -288,4 +343,34 @@ export class AutoResolution {
     return Math.min(floor20(this.max), Math.max(this.min, n));
   }
   private set(s: number, dir: 1 | -1) { this.scale = this.step(s, dir); }
+}
+
+/**
+ * Which AUTO resolution a frame belongs to. Menus, cut-scenes and races each keep their own, because they ask very
+ * different things of the card: a race started at the scale the light menus had reached, and ran slow until AUTO
+ * caught up (the Iris Xe laptop on Low, 1.25.2: 150 % at the countdown, then 46 and 32 fps in the first seconds of
+ * racing). So each race carries on from the scale the last one ended at, the screen's own resolution for the first.
+ * 'start': a race's intro and countdown, which may lower the race's scale but not raise it (they ask less than racing).
+ * 'hold': the race on screen while paused, after you finish, or behind its results; its scale stays as it is.
+ */
+export type AutoPhase = 'menu' | 'scene' | 'race' | 'start' | 'hold';
+
+/** AUTO's resolutions, one for each kind of frame (AutoPhase) */
+export class AutoResolutions {
+  readonly menu = new AutoResolution(); readonly scene = new AutoResolution(); readonly race = new AutoResolution();
+  /** the one the last frame used */
+  current = this.menu;
+  private get all() { return [this.menu, this.scene, this.race]; }
+  set max(m: number) { for (const a of this.all) a.max = m; }
+  /** all of them start again from `scale` (a new preset, or AUTO just switched on) */
+  reset(scale = 1) { for (const a of this.all) a.reset(scale); }
+  /** One frame of `phase` (the rest as AutoResolution.update). Returns true when the scale in use changed: a step, or a
+   *  frame of another kind, whose resolution is another. */
+  update(phase: AutoPhase, frameMs: number, gpuMs: number | null, budgetMs: number, gpuTimed: boolean): boolean {
+    const a = phase === 'start' || phase === 'hold' ? this.race : this[phase];
+    const was = this.current.scale; this.current = a;
+    a.raise = phase !== 'start';
+    const stepped = phase !== 'hold' && a.update(frameMs, gpuMs, budgetMs, gpuTimed);
+    return stepped || a.scale !== was;
+  }
 }

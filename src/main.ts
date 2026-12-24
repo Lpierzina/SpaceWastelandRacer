@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -21,7 +21,7 @@ import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { leaderboardNames, presenceFor, standingText, toMs, type PresenceState } from './platform/steamText';
 import { SHIPS } from './data/ships';
-import { GameView, INTRO, INTRO_LEN, type ScreenPos } from './render/view';
+import { GameView, INTRO, INTRO_LEN, type AutoPhase, type ScreenPos } from './render/view';
 import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
 import { Hud, fmtTime } from './ui/hud';
@@ -237,15 +237,21 @@ class App implements AppApi {
     this.hud.setTrack(t);
     this.audio.setProgression(t.def.music, t.def.tempo);
   }
-  private previewTimer = 0;
+  private previewTimer = 0; private previewId = '';
   /**
-   * Menus: show a track in the background fly-through. Building a world (and, the first time, its sky) can stall the page
-   * for a second or more on some GPUs, so it waits until the choice has rested a moment: passing over cards with the
-   * pointer or flicking through them builds nothing.
+   * Menus: show a track in the background fly-through. It waits until the choice has rested a moment (passing over cards
+   * with the pointer or flicking through them builds nothing), then builds the world in the background while the one on
+   * screen goes on (render/view.ts prepareTrack) and swaps when it's ready. Built at once, with its sky, shaders and
+   * textures, it stopped the menus for a moment: a second or more on some cards. Tracks shown lately are kept built.
    */
   previewTrack(id: string) {
-    clearTimeout(this.previewTimer);
-    this.previewTimer = window.setTimeout(() => { if (this.mode === 'menu') this.useTrack(id); }, 700);
+    clearTimeout(this.previewTimer); this.previewId = id;
+    const wanted = () => this.mode === 'menu' && this.previewId === id;
+    const kept = this.trackCache.get(id);
+    if (kept && this.view.hasWorld(kept)) { this.previewTimer = window.setTimeout(() => { if (wanted()) this.useTrack(id); }, 250); return; }
+    // (not ready, yet still wanted: a new preset dropped the half-built world, so build it again for the new one)
+    const prepare = () => { if (wanted()) void this.view.prepareTrack(this.getTrack(id)).then(ok => { if (!wanted()) return; if (ok) this.useTrack(id); else prepare(); }); };
+    this.previewTimer = window.setTimeout(prepare, 700);
   }
   currentTrackId() { return this.track.def.id; }
 
@@ -303,6 +309,7 @@ class App implements AppApi {
   captureBinding(dev: BindDevice, done: (r: CaptureResult) => void) { this.input.capture(dev, done); }
   cancelCapture() { this.input.cancelCapture(); }
   showTouchOptions() { return this.input.lastDevice === 'touch' || this.input.tilt.available; }
+  resolutionMax() { return this.view.resolutionMax(); }
   setTouchSteer(mode: 'tilt' | 'stick', done: () => void) {
     const s = this.save.settings;
     s.touchSteer = mode;
@@ -332,8 +339,8 @@ class App implements AppApi {
     // the demo's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
     if (!this.mission && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
     this.persist();
-    clearTimeout(this.previewTimer);
-    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack);
+    clearTimeout(this.previewTimer); this.previewId = '';
+    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack); this.view.forRace();
     // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
     this.view.onBlast = v => {
       const now = performance.now();
@@ -422,8 +429,8 @@ class App implements AppApi {
     if (!m.grid.includes(me)) return;
     if (this.mode === 'cutscene') this.endCutscene();
     this.mission = null; this.trial = false; this.ghostRun = null; this.ghostShown = false;
-    clearTimeout(this.previewTimer);
-    this.useTrack(m.track);
+    clearTimeout(this.previewTimer); this.previewId = '';
+    this.useTrack(m.track); this.view.forRace();
     this.audio.unlock(); this.resetRaceAudio();
     if (this.wantsTilt()) void this.ensureTilt();
     this.input.tilt.calibrate();
@@ -728,6 +735,15 @@ class App implements AppApi {
     this.ui.append(el); setTimeout(() => el.remove(), 7000);
   }
 
+  /** which of AUTO's resolutions this frame belongs to (render/view.ts AutoPhase) */
+  private autoPhase(): AutoPhase {
+    const race = this.race;
+    if (this.mode === 'cutscene') return 'scene';
+    if (!race || (this.mode !== 'race' && this.mode !== 'paused' && this.mode !== 'results')) return 'menu';
+    if (this.mode !== 'race' || race.phase === 'done' || race.ships.find(s => s.isPlayer)?.finished) return 'hold';
+    return this.intro || race.phase === 'countdown' ? 'start' : 'race';
+  }
+
   private toggleDebug() {
     if (this.debug) { this.debug.remove(); this.debug = null; return; }
     this.debug = h('div', 'debug'); this.ui.append(this.debug);
@@ -741,8 +757,8 @@ class App implements AppApi {
     this.input.poll(dt);
     this.input.inRace = this.mode === 'race';
     this.audio.updateMusic();
-    this.view.frameStart(now);
     const race = this.race;
+    this.view.frameStart(now, this.autoPhase());
     if (race && (this.mode === 'race' || this.mode === 'results')) {
       const player = race.ships.find(s => s.isPlayer)!;
       this.input.raceControls(this.save.settings.invertY, this.playerControls);
@@ -805,7 +821,7 @@ class App implements AppApi {
       const r = this.view.resolutionInfo();
       this.debug.textContent = `FPS ${this.fps.toFixed(0)}  ${(1000 / this.fps).toFixed(1)} ms  calls ${i.calls}  tris ${(i.triangles / 1000).toFixed(0)}k  geo ${i.geometries}  tex ${i.textures}  q=${this.save.settings.quality}`
         + `\nRES ${Math.round(r.scale * 100)}% ${r.auto ? 'auto' : 'fixed'}  ${r.pixelRatio.toFixed(2)}x  screen ${r.refresh} Hz  target ${r.target} fps  GPU time ${r.gpuMs === null ? 'n/a' : `${r.gpuMs.toFixed(1)} ms`}`
-        + `\nGPU ${this.view.gpu()}`;
+        + `\nGPU ${this.view.gpu()}${this.view.gpuResets.n ? `  · graphics reset ×${this.view.gpuResets.n}, last ${Math.round((performance.now() - this.view.gpuResets.at) / 1000)} s ago` : ''}`;
     }
   }
 
@@ -946,7 +962,10 @@ class App implements AppApi {
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
           this.audio.nearMiss(e.combo);
-          this.buzz(0.08, 0.35 + 0.1 * Math.min(6, e.combo), 70 + 12 * e.combo); // a crisp tick on the light motor, stronger up the combo
+          // the burst, felt: a thump on the heavy motor as the speed kicks in, then a buzz on the light one that grows up
+          // the combo (before 1.26.0, one faint tick on the light motor that could pass for nothing)
+          { const c = Math.min(6, e.combo); this.buzz(0.38 + 0.06 * c, 0.15, 70);
+            window.setTimeout(() => this.buzz(0.06, 0.5 + 0.08 * c, 90 + 18 * c), 75); }
           this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? '  ▲ SPEED' : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
@@ -966,7 +985,11 @@ class App implements AppApi {
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;
-          if (e.pickup.kind === 'salvage') this.audio.pickup();
+          if (e.pickup.kind === 'salvage') {
+            this.audio.pickup();
+            // the speed it's worth, while there's room for more
+            if (e.faster) this.hud.toast(e.ship.podStack >= SALVAGE_SPEED.max ? `SALVAGE SPEED FULL · +${Math.round(SALVAGE_SPEED.max * SALVAGE_SPEED.per * 100)}%` : `+${Math.round(SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ffc83a');
+          }
           else if (e.pickup.kind === 'relic') { this.audio.relic(); this.hud.toast(`CHAMPIONSHIP RELIC ${e.ship.relics}${this.pay(e.value)}`, '#d6a8ff'); }
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
           else {
@@ -990,7 +1013,7 @@ class App implements AppApi {
           if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
         } break;
         case 'destroyed':
-          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); }
+          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); if (e.spilled) this.hud.toast(`SALVAGE SPILLED · −${Math.round(e.spilled * SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ff9a60'); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;

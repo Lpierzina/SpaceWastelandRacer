@@ -23,8 +23,16 @@ export function statBars(s: Stats, next?: Stats): string {
 
 /**
  * A card's stage: a still of its pilot and ship, or of a ship alone (the live 3D view moves in when the card has
- * focus: Showcase.attach). Without WebGL, the flat ship art. `w` x `h`: the still's size in pixels.
+ * focus: Showcase.attach). Without WebGL, the flat ship art. `w` x `h`: the still's size in pixels. A still not made
+ * yet comes in when it is (Showcase.stillLater), so a screen of cards opens at once; `now` makes it first (the race
+ * intro's one card).
  */
-export function stageHtml(sc: Showcase | null, spec: StageSpec, cls = '', w = 360, h = 270): string {
-  return `<div class="stage ${spec.pilot ? 'pilot' : 'ship'} ${cls}">${sc ? `<img src="${sc.still(spec, w, h)}" alt="">` : `<img class="flat" src="${shipImg(spec.ship)}" alt="">`}</div>`;
+export function stageHtml(sc: Showcase | null, spec: StageSpec, cls = '', w = 360, h = 270, now = false): string {
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  let img: string;
+  if (sc) {
+    const s = now ? { url: sc.still(spec, w, h), key: '' } : sc.stillLater(spec, w, h);
+    img = s.url ? `<img src="${s.url}" alt="">` : `<img data-still="${esc(s.key)}" alt="">`;
+  } else img = `<img class="flat" src="${shipImg(spec.ship)}" alt="">`;
+  return `<div class="stage ${spec.pilot ? 'pilot' : 'ship'} ${cls}">${img}</div>`;
 }

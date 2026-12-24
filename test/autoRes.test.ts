@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AutoResolution, PresetAdvice, RefreshRate, autoMax, refreshFrom, targetFps } from '../src/render/autoRes';
+import { AutoResolution, PresetAdvice, RefreshRate, autoMax, refreshFrom, targetFps, AutoResolutions, type AutoPhase } from '../src/render/autoRes';
 
 /** run `seconds` of frames: each frame's GPU time comes from `gpu(scale)`, its frame time from `frame(scale)` */
 function run(a: AutoResolution, seconds: number, budget: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
@@ -132,7 +132,8 @@ describe('automatic resolution from frame times alone', () => {
     const iris = new AutoResolution(0.5, 1.6);
     const gpu = (s: number) => 10 + 40 * s * s, frame = (s: number) => gpu(s) > 16.7 ? 33.3 : 16.7;
     run(iris, 20, 16.7, frame, gpu);
-    expect(iris.scale).toBe(0.5);
+    // at its floor, or one step above it: a step up that costs no frame time is kept, and frames take 33 ms either way
+    expect(iris.scale).toBeLessThanOrEqual(0.55);
     expect(iris.struggling).toBe(true);
     // the processor is the limit and lowering didn't help (frame times alone)
     const cpu = new AutoResolution(0.5, 2);
@@ -191,9 +192,42 @@ describe('automatic resolution from frame times alone', () => {
       for (const timed of [true, false]) {
         const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 6, 9.4);
         const r = race(a, 240, 1000 / 144, (s, t) => Math.max(4.17, cpu(t), 1.5 + 3 * s * s), timed ? (s, f) => Math.min(f, f * 0.7 + 1.2 * s * s) : null);
-        // near the screen's resolution on average, and well clear of the floor at the worst moment
-        expect(r.scale).toBeGreaterThan(0.85);
-        expect(r.low).toBeGreaterThanOrEqual(0.65);
+        // near the screen's resolution on average, and well clear of the floor at the worst moment (1.25.5: 0.91 and 0.70,
+        // judging a step on one try; now two, see the next test)
+        expect(r.scale).toBeGreaterThan(0.95);
+        expect(r.low).toBeGreaterThanOrEqual(0.75);
+      }
+    }
+  });
+
+  it('keeps the screen\'s resolution through a whole race\'s load, judging a step on two tries above 70 fps', () => {
+    // Track 06 on the 240 Hz laptop with 1.25.5: 77-172 fps as the field and the wrecks came and went, the card 27-59 %
+    // busy, and AUTO went 100, 90, 80 % and stayed there: a step down that gained nothing looked 3.8 % quicker once.
+    // Here, with one try, the time spent under 95 % ran from 15 to 96 % of the race, and one race averaged 74 %.
+    for (const seed of [3, 11, 58, 205, 777]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 5.8, 13);
+        let t = 0, under = 0, all = 0, sum = 0;
+        while (t < 240) {
+          const f = Math.max(4.17, cpu(t), 1.5 + 3 * a.scale * a.scale);
+          a.update(f, timed ? Math.min(f, f * 0.7 + 1.2 * a.scale * a.scale) : null, 1000 / 144, timed);
+          t += f / 1000;
+          if (t > 10) { all += f; sum += a.scale * f; if (a.scale < 0.95) under += f; }
+        }
+        expect(sum / all).toBeGreaterThan(0.93);
+        expect(under / all).toBeLessThan(0.25);
+      }
+    }
+  });
+
+  it('still lowers on a fast screen whose card is the limit, two tries and all', () => {
+    // a 144 Hz screen and a card that takes 9 ms at the screen's resolution: fewer pixels are quicker every time
+    for (const seed of [3, 11, 58, 205]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.33), cpu = track(seed, 4, 6), r = rnd(seed + 2);
+        const res = race(a, 120, 1000 / 144, (s, t) => Math.max(4.17, cpu(t), 2 + 7 * s * s + (r() - 0.5) * 1.5), timed ? s => 2 + 7 * s * s : null, 30);
+        expect(res.scale).toBeLessThan(0.9);
+        expect(res.fps).toBeGreaterThan(138);
       }
     }
   });
@@ -223,6 +257,41 @@ describe('automatic resolution from frame times alone', () => {
     }
   });
 
+  // A 60 Hz screen's sync: a frame that misses a refresh waits for the next, so work of 20 ms and of 30 ms both show
+  // as 33 ms. Built-in graphics fitted to the Iris Xe laptop: Medium ran about 30 fps at 75 % and 47-56 fps at 50 %.
+  const synced = (w: number) => Math.max(1, Math.ceil(w / 16.67 - 0.02)) * 16.67;
+
+  it('goes deep enough to matter when a 60 Hz screen holds frames at 30 fps', () => {
+    for (const seed of [3, 11, 58, 205]) {
+      for (const timed of [true, false]) {
+        const a = new AutoResolution(0.5, 1.6), cpu = track(seed, 9, 14), r = rnd(seed + 1);
+        const res = race(a, 240, 16.7, (s, t) => synced(cpu(t) + 17.6 * s * s + (r() - 0.5) * 4), timed ? s => 2 + 22 * s * s : null);
+        // 1.25.1 tried 5 % steps, saw no gain at 30 fps, and held 75 % or more
+        expect(res.scale).toBeLessThan(0.62);
+        expect(res.fps).toBeGreaterThan(42);
+      }
+    }
+  });
+
+  it('comes down within seconds from a scale raised in a light stretch, when a heavy one makes frames late', () => {
+    // the Iris Xe laptop on Low was at 130 % when frames fell to 31-47 fps; 1.25.1 took about 16 s to reach 75 %
+    for (const seed of [3, 11, 58, 205]) {
+      const a = new AutoResolution(0.5, 1.6); a.reset(1); a.scale = 1.3;
+      const cpu = track(seed, 8, 12), r = rnd(seed + 1);
+      let t = 0;
+      while (t < 6) { const f = synced(cpu(t) + 9 * a.scale * a.scale + (r() - 0.5) * 4); a.update(f, 2 + 9 * a.scale * a.scale, 16.7, true); t += f / 1000; }
+      expect(a.scale).toBeLessThanOrEqual(0.8);
+    }
+  });
+
+  it('keeps the resolution of a slow machine whose pixels are nearly free, deeper tries and all', () => {
+    for (const seed of [3, 11, 58]) {
+      const a = new AutoResolution(0.5, 1.6), cpu = track(seed, 22, 32), r = rnd(seed + 1);
+      const res = race(a, 240, 16.7, (s, t) => synced(cpu(t) + 2 * s * s + (r() - 0.5) * 4), s => 3 + 5 * s * s, 30);
+      expect(res.scale).toBeGreaterThan(0.9);
+    }
+  });
+
   it('suggests a lighter preset after 20 s of mostly slow racing, not for a heavy moment now and then', () => {
     const adv = new PresetAdvice(20), step = (secs: number, slow: boolean, fps = 30) => {
       let due = false; for (let i = 0; i < secs * fps; i++) due = adv.update(1 / fps, slow) || due; return due;
@@ -238,5 +307,62 @@ describe('automatic resolution from frame times alone', () => {
     adv.reset(); // a new preset: from nothing
     expect(adv.due).toBe(false);
     expect(step(10, true)).toBe(false);
+  });
+});
+
+describe('AUTO for menus, cut-scenes and races', () => {
+  function play(a: AutoResolutions, phase: AutoPhase, seconds: number, frame: (s: number) => number, gpu: ((s: number) => number) | null) {
+    let t = 0, changed = 0;
+    while (t < seconds * 1000) {
+      const f = frame(a.current.scale);
+      if (a.update(phase, f, gpu ? gpu(a.current.scale) : null, 16.7, !!gpu)) changed++;
+      t += f;
+    }
+    return changed;
+  }
+  // light menus, and a race that is on time at about 75 % (a laptop chip on a 60 Hz screen)
+  const menuF = () => 16.7, menuG = () => 3;
+  const raceG = (s: number) => 5 + 14 * s * s, raceF = (s: number) => Math.max(1, Math.ceil(raceG(s) / 16.67 - 0.02)) * 16.67;
+
+  it('starts a race at the screen\'s resolution, not the scale the menus reached', () => {
+    // the Iris Xe laptop on Low (1.25.2): 150 % at the countdown, then 46 and 32 fps in the first seconds of racing
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'menu', 60, menuF, menuG);
+    expect(a.current.scale).toBeGreaterThan(1.4);
+    expect(a.update('start', 16.7, 3, 16.7, true)).toBe(true); // the race's own scale: a change
+    expect(a.current).toBe(a.race);
+    expect(a.current.scale).toBe(1);
+  });
+
+  it('lowers during the intro and countdown, but never raises', () => {
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'start', 30, menuF, menuG);
+    expect(a.current.scale).toBe(1);
+    play(a, 'start', 6, raceF, raceG);
+    expect(a.current.scale).toBeLessThan(0.9);
+  });
+
+  it('carries each race on from the scale the last one ended at; a pause, the results and the menus leave it be', () => {
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'start', 3, raceF, raceG);
+    play(a, 'race', 60, raceF, raceG);
+    const settled = a.current.scale;
+    expect(settled).toBeLessThan(0.9);
+    expect(raceF(settled)).toBeLessThan(17); // on time there
+    play(a, 'hold', 30, menuF, menuG); // paused, or the results: light frames, no change
+    expect(a.current.scale).toBe(settled);
+    play(a, 'menu', 60, menuF, menuG);
+    play(a, 'scene', 20, raceF, raceG); // a cut-scene has its own too
+    expect(a.race.scale).toBe(settled);
+    a.update('start', 16.7, 3, 16.7, true);
+    expect(a.current.scale).toBe(settled);
+  });
+
+  it('starts again from the screen\'s resolution after a new preset', () => {
+    const a = new AutoResolutions(); a.max = 1.6; a.reset(1);
+    play(a, 'race', 60, raceF, raceG);
+    expect(a.race.scale).toBeLessThan(0.9);
+    a.reset(1);
+    expect([a.menu.scale, a.scene.scale, a.race.scale]).toEqual([1, 1, 1]);
   });
 });

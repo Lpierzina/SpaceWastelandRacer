@@ -17,7 +17,7 @@ import { forkPiece, marrYards, thraskMaterials, towRail, type ThraskMaterials } 
 import { choirMaterials, choirRings, commandNode, graveyard, hollowCathedral, type ChoirMaterials } from './choir';
 import { cinderForge, cinderMaterials, coronaEscape, crownRings, flareAlley, moltenHeart, ribcage, type CinderMaterials } from './cinder';
 import { assemblyCanyon, constructionTunnel, engineRow, gantryGauntlet, halcyonMaterials, halcyonYards, launchCorridor, weldingStorm, type HalcyonMaterials } from './halcyon';
-import { battleLine, firstShotStraight, heartOrbit, pulseCorridor, veilBattlefield, veilMaterials, veilState, wreckLine, type VeilMaterials, type VeilState } from './veilHeart';
+import { battleLine, firstShotStraight, heartOrbit, pulseCorridor, veilBattlefieldSteps, veilMaterials, veilState, wreckLine, type VeilMaterials, type VeilState } from './veilHeart';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry, lumpyRockGeometry, rockGeometry } from './fragments';
 import { detailObject, rockDetail } from './surfaceDetail';
@@ -96,11 +96,26 @@ export class World {
   private finishFx = { strobes: [] as THREE.Sprite[], curtain: null as THREE.Mesh | null, banner: null as THREE.Mesh | null,
     textures: [] as THREE.Texture[], halo: null as THREE.MeshBasicMaterial | null, flash: 0, lastProgress: NaN, lastTime: 0 };
 
-  constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null) {
+  /** what's left to build (see step) */
+  private parts: Generator<void>;
+
+  /** `staged`: build only the start now and the rest a part per step() (the menus: GameView.prepareTrack) */
+  constructor(private track: Track, quality: Quality, private glowTex: THREE.Texture, env: THREE.Texture | null, staged = false) {
     this.pal = THEMES[track.def.theme]; this.env = env;
     // The textured walls (fork walls, tunnels, set pieces): High and Ultra draw them at twice the texture resolution and
     // with a bump map; Low and Medium (the default) go without the bump map, which costs them most of the walls' time.
     this.low = quality === 'low'; this.hi = quality === 'high' || quality === 'ultra';
+    this.parts = this.make(track, quality, env);
+    if (!staged) this.finish();
+  }
+  /** Build the next part. False when the world is complete. A world takes a quarter to two-thirds of a second of the
+   *  processor in all (most of it the wrecks and set pieces), which stopped the menus' fly-through for that long. */
+  step(): boolean { return !this.parts.next().done; }
+  /** build whatever is left, at once */
+  finish() { while (this.step()); }
+
+  /** the build, in the order it always ran (the scene's random stream depends on it), with a pause between parts */
+  private *make(track: Track, quality: Quality, env: THREE.Texture | null): Generator<void> {
     const plain = !this.hi;
     if (track.def.theme === 'ashfall') this.beltMats = beltMaterials(env, { plain, hi: this.hi });
     if (track.def.theme === 'corvane') this.corv = corvaneMaterials(env);
@@ -113,14 +128,19 @@ export class World {
       this.vei = veilMaterials(env); this.thr = thraskMaterials(env, 'veil', plain);
       (this.thr.dark as THREE.MeshStandardMaterial).color.setHex(0x2c2a38);
     }
+    yield;
     const rand = rng(track.def.seed + 7);
     this.buildGuides();
     this.buildBendBoards();
     this.buildGates();
     this.buildObstacles(env, rand);
+    yield;
     this.buildDecor(quality, env, rand);
-    this.buildWrecks(rand, quality);
+    yield;
+    yield* this.buildWrecks(rand, quality);
+    yield;
     this.buildSections(rand);
+    yield;
     this.buildPickups(env);
     this.buildGhost();
   }
@@ -476,18 +496,19 @@ export class World {
     this.halls.set(kind, m); return m;
   }
 
-  private buildWrecks(rand: () => number, quality: Quality) {
+  private *buildWrecks(rand: () => number, quality: Quality): Generator<void> {
     const tr = this.track;
     if (tr.titans.length) {
       // Titan's Fall: colossal broken dreadnoughts, some of them split right across the track
       for (const t of tr.titans) {
         this.group.add(t.def.kind === 'split' ? splitTitan(tr, t, wreckMaterials(31 + Math.floor(t.s), this.env), this.glowTex, rand, quality) : distantTitan(tr, t, this.glowTex, rand));
+        yield;
       }
       return;
     }
     if (this.vei) {
       // the Veil Heart: the Heart, the two dead fleets round it, the disc of wreckage, the final-lap awakening
-      this.addPiece(veilBattlefield(tr, this.vei, this.glowTex, rand, this.low, () => this.view, this.veil));
+      this.addPiece(yield* veilBattlefieldSteps(tr, this.vei, this.glowTex, rand, this.low, () => this.view, this.veil));
       return;
     }
     if (this.hal) {
@@ -513,8 +534,11 @@ export class World {
       return;
     }
     // Thrask Minor: the Clan Marr hauler yards round the start (and the usual wrecks, waiting for the breakers)
-    if (this.thr && tr.def.yards) this.addPiece(marrYards(tr, tr.def.yards.at / tr.def.points.length * tr.length, this.thr, this.glowTex, this.env, rand, this.low,
-      (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
+    if (this.thr && tr.def.yards) {
+      this.addPiece(marrYards(tr, tr.def.yards.at / tr.def.points.length * tr.length, this.thr, this.glowTex, this.env, rand, this.low,
+        (p, color, size, period, dur) => this.addFlasher(p, color, size, period, dur, rand)));
+      yield;
+    }
     const ash = this.beltMats;
     if (ash) {
       // the Ashfall Belt: its rocks, Mining Ring 9 (the track threads it), and wrecks being cut up for scrap
@@ -523,16 +547,17 @@ export class World {
         const st = ring9(tr, tr.def.station.at / tr.def.points.length * tr.length, ash, this.glowTex, rand);
         this.group.add(st.group); this.animators.push(st.update);
       }
+      yield;
     }
     // The dead capital ships, from the registry: twelve years cold at the Veil and over Jadeheart, cut half away on the
     // Belt (with the Belt's own salvage ships at work on two of them), and Hegemony hulls towed home to Thrask Minor for
     // the breakers, some in halves. Each wreck takes the same draws from the scene's stream as the plain hulls these
     // replaced, so everything placed after them lands where it did; its own detail comes from its own seed. A hull is
     // moved out along its bearing from the line (or up, or down) if any of it would reach into the tube.
-    this.fieldWrecks(rand, ash);
+    yield* this.fieldWrecks(rand, ash);
   }
 
-  private fieldWrecks(rand: () => number, ash: BeltMaterials | null | undefined) {
+  private *fieldWrecks(rand: () => number, ash: BeltMaterials | null | undefined): Generator<void> {
     const tr = this.track, theme = tr.def.theme;
     const LINEUP: Record<string, string[]> = {
       nebula: ['coalition.cruiser', 'thrask.cruiser', 'coalition.frigate', 'thrask.dreadnought', 'coalition.battleship', 'thrask.cruiser', 'coalition.cruiser'],
@@ -575,6 +600,7 @@ export class World {
       this.group.add(g);
       // Ashfall: breakers' cutting torches spark along the hull
       if (ash) for (let k = 0; k < 3; k++) this.addFlasher(g.localToWorld(new THREE.Vector3(x0 + (0.1 + rand() * 0.8) * xs, top * 0.92, (rand() - 0.5) * hw)), 0xfff0c0, 30 + rand() * 30, 0.4 + rand() * 0.6, 0.25, rand);
+      yield;
     }
   }
 

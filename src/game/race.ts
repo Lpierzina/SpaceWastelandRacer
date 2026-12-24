@@ -21,12 +21,23 @@ export const FLIGHT = {
   scrapeFraction: 0.55,
   /** after any hit the ship can't be hit again for this long (no chain crashes) */
   graceSeconds: 0.8,
-  crashSpeedKeep: 0.72, crashKnock: 32,
-  scrapeSpeedKeep: 0.94, scrapeKnock: 22, scrapeDamage: 0.3,
+  /** knock-back from a crash and a scrape (the speed kept depends on the hull's armour: ShipStats.crashKeep, scrapeKeep) */
+  crashKnock: 32,
+  scrapeKnock: 22, scrapeDamage: 0.3,
   /** passing this close (beyond contact distance) without touching counts as a near miss */
   nearMissMargin: 6, nearMissBoost: 0.07,
-  /** a near miss also kicks the speed up (units/s, more with the combo), up to this share over top speed; it fades like any overspeed */
-  nearMissKick: 10, nearMissKickCombo: 3, nearMissKickCap: 1.15,
+  /**
+   * A near miss is a burst of speed: a kick, and a raised top speed that holds while the combo is alive and fades once it
+   * ends, so threading debris one piece after another keeps you fast. Each one adds this share of the ship's top speed
+   * (more up the combo), up to `burstCap` of it. Before 1.26.0 it was a flat 10 units/s that faded within a second
+   * (about 0.03 s gained per near miss). Slower ships get more of it, so a skilled pilot can race a slow ship: x1 at
+   * the Pink Phantom's stock top speed (`burstRefSpeed`), and `burstSlow` more for each share of speed below that
+   * (the Iron Hauler, 14 % slower, x1.43). The cap is a tenth: at 15 %, on top of a full salvage stack, the simulated
+   * average pilot crashed twice as often in Track 07's dense debris, for no quicker laps than at 10 %.
+   */
+  burstKick: 0.04, burstKickCombo: 0.015, burstCap: 0.1, burstRefSpeed: 304, burstSlow: 3, burstSlowMax: 1.6,
+  /** how quickly the burst fades (1/s): slowly while the combo is alive, quickly once it has ended */
+  burstHold: 0.15, burstFade: 1.2,
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
@@ -55,6 +66,12 @@ export const FLIGHT = {
   /** steering assist: look-ahead time, sideways push and strength of the nudge away from debris about to be clipped */
   assistLookahead: 0.5, assistAccel: 1.3, assistStrength: 0.6,
 };
+
+/**
+ * Salvage pods (the gold ones): besides their credits, each one carried makes the ship `per` faster at the top end, up
+ * to `max` of them (1.26.0). They come back every lap; a hull breach spills the lot.
+ */
+export const SALVAGE_SPEED = { per: 0.01, max: 10 };
 
 /** Signature abilities: one use per lap each (see Race.useAbility). */
 export const ABILITY = {
@@ -113,6 +130,11 @@ export class Ship {
   drafting = false;
   /** AI: speed multiplier from skill and rubber-banding */
   aiSpeed = 1;
+  /** near-miss burst: units/s added to the top speed (see FLIGHT.burstKick) */
+  burst = 0;
+  /** salvage pods carried this race, each worth SALVAGE_SPEED.per more top speed, up to SALVAGE_SPEED.max; a hull
+   *  breach spills them */
+  podStack = 0;
   private shortcutDist = 0;
   private inReactor = false;
   /** the fork the ship is in and the route it is on (Thrask Minor), and every route it has flown (`fork:route`) */
@@ -247,10 +269,10 @@ export type RaceEvent =
   | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number; kick: number }
   | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number }
   | { type: 'missGate'; ship: Ship; index: number }
-  | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number }
+  | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number; faster?: boolean }
   | { type: 'lap'; ship: Ship; lap: number; time: number }
   | { type: 'finish'; ship: Ship; place: number }
-  | { type: 'destroyed'; ship: Ship }
+  | { type: 'destroyed'; ship: Ship; spilled?: number }
   | { type: 'respawned'; ship: Ship }
   | { type: 'shortcut'; ship: Ship }
   /** threaded a Crown Ring's iris (Cinder Crown Forge) */
@@ -371,7 +393,9 @@ export class Race {
       else sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge);
       // speed along the nose
       const [topMul, accelMul] = this.abilityDrive(sh);
-      const top = sh.st.maxSpeed * sh.aiSpeed * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul;
+      // near-miss burst: holds while the combo is alive, fades once it ends
+      sh.burst = Math.max(0, sh.burst - sh.burst * (this.time - sh.comboTime < FLIGHT.comboWindow ? FLIGHT.burstHold : FLIGHT.burstFade) * dt);
+      const top = sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul + sh.burst;
       if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * accelMul * (1 - 0.6 * sh.v / top) * dt;
       else sh.v -= (sh.v - top) * 1.2 * dt;
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
@@ -449,7 +473,10 @@ export class Race {
         if (o === sh) continue; const d = o.progress - sh.progress;
         if (d > 8 && d < 150 && Math.hypot(o.x - sh.x, o.y - sh.y) < 20) { sh.drafting = true; sh.boost = Math.min(1, sh.boost + 0.14 * dt); break; }
       }
-      if (sh.hull <= 0 && sh.respawn <= 0) { sh.hull = 0; sh.respawn = RESPAWN_TIME; sh.v = 0; this.events.push({ type: 'destroyed', ship: sh }); }
+      if (sh.hull <= 0 && sh.respawn <= 0) {
+        sh.hull = 0; sh.respawn = RESPAWN_TIME; sh.v = 0; sh.burst = 0;
+        this.events.push({ type: 'destroyed', ship: sh, spilled: sh.podStack }); sh.podStack = 0; // a breach spills the salvage carried
+      }
     }
     this.shipContacts();
     this.updateOrder();
@@ -929,6 +956,13 @@ export class Race {
   /** contact distance between a ship and an obstacle */
   static reach(o: Obstacle) { return o.r * FLIGHT.obstacleHitScale + FLIGHT.shipHitRadius; }
 
+  /** a near miss's kick (units/s) at `combo`: a share of the ship's top speed, more for a slower ship (FLIGHT.burstKick) */
+  static burstKick(sh: Ship, combo: number) {
+    const top = sh.st.maxSpeed * sh.aiSpeed;
+    const slow = clamp(1 + FLIGHT.burstSlow * (1 - sh.st.maxSpeed / FLIGHT.burstRefSpeed), 1, FLIGHT.burstSlowMax);
+    return top * (FLIGHT.burstKick + FLIGHT.burstKickCombo * (Math.min(FLIGHT.maxCombo, combo) - 1)) * slow;
+  }
+
   private collideDebris(sh: Ship) {
     if (sh.phasing) { this.phaseThrough(sh); return; } // out of phase: nothing to hit
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
@@ -950,9 +984,10 @@ export class Race {
         const credits = FLIGHT.nearMissCredits * sh.combo;
         sh.credits += credits; sh.styleCredits += credits;
         sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost * (1 + 0.15 * (sh.combo - 1)));
-        // and a kick of speed: threading debris is the fast way through it
-        const cap = sh.st.maxSpeed * sh.aiSpeed * FLIGHT.nearMissKickCap, was = sh.v;
-        if (sh.v < cap) sh.v = Math.min(cap, sh.v + FLIGHT.nearMissKick + FLIGHT.nearMissKickCombo * (sh.combo - 1));
+        // and a burst of speed: threading debris is the fast way through it
+        const was = sh.v, kick = Race.burstKick(sh, sh.combo);
+        sh.burst = Math.min(sh.st.maxSpeed * sh.aiSpeed * FLIGHT.burstCap, sh.burst + kick);
+        sh.v += kick;
         this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
@@ -977,8 +1012,8 @@ export class Race {
       const strength = clamp(sh.v / 260, 0.2, 1.4) * (o.r / 7) * (scrape ? 0.4 : 1);
       let dmg = (6 + sh.v * 0.075) * sh.st.damageMult * (0.55 + o.r / 12) * (scrape ? FLIGHT.scrapeDamage : 1);
       if (sh.shield > 0 && !scrape) { sh.shield--; dmg = 0; }
-      sh.hull -= dmg; sh.hits++; sh.combo = 0;
-      sh.v *= scrape ? FLIGHT.scrapeSpeedKeep : FLIGHT.crashSpeedKeep;
+      sh.hull -= dmg; sh.hits++; sh.combo = 0; sh.burst = 0;
+      sh.v *= scrape ? sh.st.scrapeKeep : sh.st.crashKeep;
       const knock = scrape ? FLIGHT.scrapeKnock : FLIGHT.crashKnock;
       sh.vx += (dx / d) * knock; sh.vy += (dy / d) * knock;
       sh.grace = FLIGHT.graceSeconds;
@@ -1035,12 +1070,15 @@ export class Race {
       if (Math.hypot(sh.x - p.x, sh.y - p.y) > r || Math.abs(tr.delta(p.s, sw)) > 10) continue;
       if (p.kind === 'blackBox' && !sh.isPlayer) continue;
       sh.collected.add(key);
-      let value = 0;
-      if (p.kind === 'salvage') { value = Math.round(SALVAGE_VALUE * (sh.st.perk === 'salvageMagnet' ? 1.25 : 1)); sh.credits += value; sh.salvage++; }
+      let value = 0, faster = false;
+      if (p.kind === 'salvage') {
+        value = Math.round(SALVAGE_VALUE * (sh.st.perk === 'salvageMagnet' ? 1.25 : 1)); sh.credits += value; sh.salvage++;
+        faster = sh.podStack < SALVAGE_SPEED.max; if (faster) sh.podStack++;
+      }
       else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + 0.3); sh.v = Math.min(sh.v + 70, sh.st.maxSpeed * 1.45); }
       else if (p.kind === 'blackBox') sh.blackBoxes.push(p.tag!);
       else if (p.kind === 'relic') { value = Math.round(RELIC.value * (sh.st.perk === 'salvageMagnet' ? RELIC.magnet : 1)); sh.credits += value; sh.relics++; }
-      this.events.push({ type: 'pickup', ship: sh, pickup: p, value });
+      this.events.push({ type: 'pickup', ship: sh, pickup: p, value, faster });
     }
   }
 

@@ -73,6 +73,11 @@ const additive = (color: number, opacity = 1, fog = true) =>
  * wreckage, ghost fire between the lines, and the final-lap awakening. Writes the player's VeilState every frame.
  */
 export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.Texture, rand: () => number, low: boolean, view: View, state: VeilState): SetPiece {
+  const steps = veilBattlefieldSteps(track, mats, glow, rand, low, view, state);
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+/** veilBattlefield a hull at a time (its fourteen dead warships are most of a world's build: see World.step) */
+export function* veilBattlefieldSteps(track: Track, mats: VeilMaterials, glow: THREE.Texture, rand: () => number, low: boolean, view: View, state: VeilState): Generator<void, SetPiece> {
   const g = new THREE.Group(), H = new THREE.Vector3(...(track.def.heart ?? [0, 0, 0]));
   // the arena: the track's own extent round the Heart
   let reach = 0; for (let i = 0; i < 48; i++) reach = Math.max(reach, track.toWorld(i / 48 * track.length, 0, 0, _p).distanceTo(H));
@@ -126,6 +131,7 @@ export function veilBattlefield(track: Track, mats: VeilMaterials, glow: THREE.T
     }
     const aura = glowSprite(glow, VIOLET, len * 1.1, 0); (aura.material as THREE.SpriteMaterial).fog = false; aura.position.x = x0 + xs / 2; grp.add(aura);
     wrecks.push({ group: grp, lights, aura, order: 0 });
+    yield;
   }
   // they wake in turn, both fleets alternating, the nearest to the start line first
   const start = track.toWorld(0, 0, 0, new THREE.Vector3());
