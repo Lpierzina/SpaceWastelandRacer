@@ -1,4 +1,4 @@
-import { FLIGHT, type Race, type Ship } from '../game/race';
+import { FLIGHT, SALVAGE_SPEED, type Race, type Ship } from '../game/race';
 import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
@@ -74,6 +74,10 @@ export class Hud {
   ghostState: 'on' | 'none' | 'off' = 'off'; ghostGap: number | null = null; ghostProg: number | null = null;
   private ghostLine = h('div', 'line ghostgap');
   private boostMeter!: HTMLElement; private emptyTimer = 0;
+  /** the hull meter, and whether the hull was critical at the last update (a notice when it first goes) */
+  private hullMeter!: HTMLElement; private wasCritical = false;
+  /** salvage pods carried: one pip each, and the top speed they're worth */
+  private pods = h('div', 'perkline pods'); private podsKey = '';
   /** the keys and buttons named on the boost meter and the ability line (setBindings) */
   private boostKeys = h('em', 'bk k-key', 'SHIFT · L-CLICK'); private boostPad = h('em', 'bk k-pad', 'A · RT');
   private abilityKeys = '<span class="k-key">E</span><span class="k-pad">Y</span>';
@@ -103,7 +107,8 @@ export class Hud {
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
     this.boostMeter = meter('BOOST', this.boost, '#3ff0ff');
     this.boostMeter.firstElementChild!.append(this.boostKeys, this.boostPad);
-    br.append(this.ability, this.boostMeter, meter('HULL', this.hull, '#ff5fb8'), this.shield, this.perk);
+    this.hullMeter = meter('HULL', this.hull, '#ff5fb8');
+    br.append(this.ability, this.boostMeter, this.hullMeter, this.pods, this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     this.wind.append(this.windArr, this.windLabel);
     const bl = h('div', 'bl'); bl.append(this.wind, this.map);
@@ -359,17 +364,30 @@ export class Hud {
     this.boostMeter.classList.toggle('on', player.boosting);
     this.hull.style.width = `${Math.max(0, player.hullFrac) * 100}%`;
     this.shield.textContent = player.shield > 0 ? `SHIELD ${'◆'.repeat(player.shield)}` : '';
+    const n = player.podStack, pk2 = `${n}`;
+    if (pk2 !== this.podsKey) {
+      this.podsKey = pk2;
+      this.pods.innerHTML = `SALVAGE SPEED <b>${'◆'.repeat(n)}</b><i>${'◇'.repeat(SALVAGE_SPEED.max - n)}</i> ${n ? `+${Math.round(n * SALVAGE_SPEED.per * 100)}%` : ''}`;
+      this.pods.classList.toggle('on', n > 0); this.pods.classList.toggle('full', n >= SALVAGE_SPEED.max);
+    }
     const pk = player.st.perk;
     if (pk === 'ghostLine') { this.perk.textContent = 'GHOST LINE'; this.perk.classList.add('on'); }
     else if (pk === 'slipstream') { this.perk.textContent = player.drafting ? 'SLIPSTREAM: DRAFTING' : 'SLIPSTREAM'; this.perk.classList.toggle('on', player.drafting); }
     else if (pk === 'ramPlow') { this.perk.textContent = 'RAM PLOW READY'; this.perk.classList.add('on'); }
     else { this.perk.textContent = `SALVAGE ×1.25 · ${player.salvage} pods`; this.perk.classList.add('on'); }
-    this.warn.textContent = player.finished ? '' : player.respawn > 0 ? `HULL BREACH — RESPAWN ${Math.ceil(player.respawn)}`
-      : player.jammed > 0 ? 'JAMMED — NO BOOST' : player.hullFrac < 0.25 ? 'HULL CRITICAL' : '';
-    this.warn.classList.toggle('jam', player.jammed > 0 && player.respawn <= 0);
+    // Warnings you fly with stay off the flight path (1.26.0: HULL CRITICAL sat across the gates in mid-screen): a low hull
+    // flashes its own meter, a jam marks the boost meter, and the screen's edges glow red. The middle of the screen only
+    // says why the ship stopped: a hull breach, while it waits to respawn and can't be flown
+    const flying = !player.finished && player.respawn <= 0, critical = flying && player.hullFrac < 0.25;
+    this.warn.textContent = !player.finished && player.respawn > 0 ? `HULL BREACH — RESPAWN ${Math.ceil(player.respawn)}` : '';
+    this.hullMeter.classList.toggle('crit', critical);
+    this.boostMeter.classList.toggle('jam', flying && player.jammed > 0);
+    if (critical && !this.wasCritical) this.toast('HULL CRITICAL', '#ff6070');
+    this.wasCritical = critical;
     // red edge when the hull is low; a cyan glow when pushing the edge of the flight zone
     this.vig.style.boxShadow = player.hullFrac < 0.3 ? `inset 0 0 calc(var(--u) * 20) rgba(255,30,60,${0.5 - player.hullFrac})`
       : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
+    this.vig.classList.toggle('crit', critical);
     this.updateCallout(race, player);
     this.updateAbility(player);
     this.updateStandings(race, player);

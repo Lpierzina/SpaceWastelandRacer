@@ -120,9 +120,11 @@ describe('Track 08: the Silent Choir', () => {
   });
 
   it('a full grid of Echo Drones races it, and the guns take some of them down', () => {
-    // a ride hangs on where the pulses fall as the bold ones arrive, so one race can go without: two grids, and someone rides
+    // a ride hangs on where the pulses fall as the bold ones arrive, so one race can go without: three grids, and someone
+    // rides (two were enough before 1.26.0; with the quicker pace of salvage speed and near-miss bursts, rides came in 3 of
+    // 6 grids tried, against 5 of 6 before)
     let rides = 0;
-    for (const seed of [81, 181]) {
+    for (const seed of [81, 181, 281]) {
       const race = new Race(track, 2);
       const grid = gridFor('track08', 'you');
       const pilots = grid.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), seed + i));

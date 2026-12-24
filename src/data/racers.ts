@@ -50,7 +50,7 @@ export const RACERS: RacerDef[] = [
   {
     id: 'nyla', name: 'Nyla Vos', nick: 'STARBREAK', role: 'Ex-Coalition interceptor ace', color: '#ff4fb0',
     ship: 'phantom', shipName: 'Pink Phantom', shipClass: 'Needle · top speed, paper armor',
-    stats: { speed: 10, armor: 3, handling: 7, boost: 8 },
+    stats: { speed: 9, armor: 2, handling: 7, boost: 8 },
     perk: 'slipstream', perkName: 'Slipstream', perkText: 'Boost recharges while drafting close behind another ship.',
     ability: 'phaseDash', abilityName: 'Phase Dash', abilityShort: 'DASH',
     abilityText: 'Shift out of phase for 1.6s: a burst of speed straight through debris, lasers and ships.',

@@ -11,6 +11,10 @@ export interface ShipStats {
   turn: number;
   maxHull: number;
   damageMult: number;
+  /** share of its speed a ship keeps when it hits debris head on, and when it scrapes past (a light hull is knocked
+   *  about more: 1.26.0, see shipStats) */
+  crashKeep: number;
+  scrapeKeep: number;
   boostSeconds: number;
   boostPower: number;
   regen: number;
@@ -41,6 +45,10 @@ export function shipStats(racer: RacerDef, save?: Pick<SaveData, 'owned' | 'spec
     turn: 0.95 + s.handling * 0.085,
     maxHull: 60 + s.armor * 8,
     damageMult: Math.max(0.45, 1.3 - s.armor * 0.06),
+    // armour keeps a ship moving through contact: the Scrap Comet (6) keeps what every ship kept before 1.26.0 (72 % in a
+    // crash, 94 % in a scrape), the Pink Phantom (2) 64 % and 90 %, the Iron Hauler (10) 80 % and 97 %
+    crashKeep: Math.min(0.8, Math.max(0.6, 0.6 + s.armor * 0.02)),
+    scrapeKeep: Math.min(0.97, Math.max(0.88, 0.88 + s.armor * 0.01)),
     boostSeconds: 2.2 + s.boost * 0.25,
     boostPower: 0.28 + s.boost * 0.02,
     regen: nan?.regen ?? 0,

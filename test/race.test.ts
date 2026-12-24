@@ -89,8 +89,9 @@ describe('race', () => {
       expect(s.lapTimes).toHaveLength(3);
     }
     const best = Math.min(...race.ships.map(s => s.totalTime));
-    // laps should land roughly between 30s and 120s
-    expect(best / 3).toBeGreaterThan(30);
+    // laps should land roughly between 25s and 120s (the best AI lap on Track 01 went from 30.4 s to under 30 s in
+    // 1.26.0, with salvage pods worth top speed and near misses worth a burst of it)
+    expect(best / 3).toBeGreaterThan(25);
     expect(best / 3).toBeLessThan(120);
     console.log('AI results', race.order.map(s => `${s.racer.id} ${s.totalTime.toFixed(1)}s hits=${s.hits} missed=${s.missedGates} salvage=${s.salvage}`));
   });

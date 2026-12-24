@@ -88,10 +88,12 @@ function humanBot(race: Race, horizon: number, delay: number, seed: number) {
   };
 }
 
+/** each pilot flies 12 races of 2 laps: with 4, a small change anywhere in the flight model moved Track 05's average
+ *  crash rate between 1.0 and 1.75 a lap (on 12 races: 1.5 before 1.26.0, 1.38 after) */
 function fly(def: TrackDef, horizon: number, delay: number, assist: boolean) {
   const track = new Track(def);
   let crashes = 0, hits = 0, near = 0, laps = 0;
-  for (let seed = 1; seed <= 4; seed++) {
+  for (let seed = 1; seed <= 12; seed++) {
     const race = new Race(track, 2);
     const sh = race.addShip(RACERS[0], shipStats(RACERS[0]), true);
     sh.assist = assist; race.countdown = 0;

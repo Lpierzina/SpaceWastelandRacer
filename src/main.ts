@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { Race, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -962,7 +962,10 @@ class App implements AppApi {
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
           this.audio.nearMiss(e.combo);
-          this.buzz(0.08, 0.35 + 0.1 * Math.min(6, e.combo), 70 + 12 * e.combo); // a crisp tick on the light motor, stronger up the combo
+          // the burst, felt: a thump on the heavy motor as the speed kicks in, then a buzz on the light one that grows up
+          // the combo (before 1.26.0, one faint tick on the light motor that could pass for nothing)
+          { const c = Math.min(6, e.combo); this.buzz(0.38 + 0.06 * c, 0.15, 70);
+            window.setTimeout(() => this.buzz(0.06, 0.5 + 0.08 * c, 90 + 18 * c), 75); }
           this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? '  ▲ SPEED' : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
@@ -982,7 +985,11 @@ class App implements AppApi {
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
           if (!e.ship.isPlayer) break;
-          if (e.pickup.kind === 'salvage') this.audio.pickup();
+          if (e.pickup.kind === 'salvage') {
+            this.audio.pickup();
+            // the speed it's worth, while there's room for more
+            if (e.faster) this.hud.toast(e.ship.podStack >= SALVAGE_SPEED.max ? `SALVAGE SPEED FULL · +${Math.round(SALVAGE_SPEED.max * SALVAGE_SPEED.per * 100)}%` : `+${Math.round(SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ffc83a');
+          }
           else if (e.pickup.kind === 'relic') { this.audio.relic(); this.hud.toast(`CHAMPIONSHIP RELIC ${e.ship.relics}${this.pay(e.value)}`, '#d6a8ff'); }
           else if (e.pickup.kind === 'boostPad') this.audio.boostPad();
           else {
@@ -1006,7 +1013,7 @@ class App implements AppApi {
           if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
         } break;
         case 'destroyed':
-          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); }
+          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); if (e.spilled) this.hud.toast(`SALVAGE SPILLED · −${Math.round(e.spilled * SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ff9a60'); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;

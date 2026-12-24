@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACK01 } from '../src/data/track01';
-import { Race, idleControls, ABILITY, FLIGHT, type Controls, type Ship } from '../src/game/race';
+import { Race, idleControls, ABILITY, FLIGHT, SALVAGE_SPEED, type Controls, type Ship } from '../src/game/race';
 import { RACERS, type RacerDef } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
 
@@ -23,6 +23,14 @@ const types = (race: Race) => race.drainEvents().map(e => e.type);
 /** hold everyone still at a spot so a test controls the geometry */
 function park(sh: Ship, progress: number, x = 0, y = 0) {
   sh.progress = progress; sh.x = x; sh.y = y; sh.v = 0; sh.resetHeading();
+}
+/** a spot between two gates with no debris, salvage or boost pad close by */
+function quietSpot() {
+  for (let i = 2; i < track.gates.length - 1; i++) {
+    const m = (track.gates[i].s + track.gates[i + 1].s) / 2;
+    if (!track.obstacles.some(o => Math.abs(o.s - m) < 40) && !track.pickups.some(p => Math.abs(p.s - m) < 40)) return m;
+  }
+  return 0;
 }
 
 describe('abilities', () => {
@@ -123,8 +131,10 @@ describe('flying rewards', () => {
       race.time += 0.5;
     }
     expect(pays).toEqual([1, 2, 3].map(n => n * FLIGHT.nearMissCredits));
-    // each near miss is also a kick of speed, bigger up the combo
-    expect(kicks).toEqual([0, 1, 2].map(n => FLIGHT.nearMissKick + FLIGHT.nearMissKickCombo * n));
+    // each near miss is also a burst of speed, bigger up the combo
+    [1, 2, 3].forEach((c, i) => expect(kicks[i]).toBeCloseTo(Race.burstKick(sh, c)));
+    expect(kicks[2]).toBeGreaterThan(kicks[0] * 1.5);
+    expect(sh.burst).toBeCloseTo(Math.min(sh.st.maxSpeed * FLIGHT.burstCap, kicks[0] + kicks[1] + kicks[2]));
     expect(sh.combo).toBe(3);
     expect(sh.styleCredits).toBe(6 * FLIGHT.nearMissCredits);
     // fly straight into the next one: the chain breaks
@@ -135,6 +145,63 @@ describe('flying rewards', () => {
     expect(sh.hits).toBe(1);
     expect(sh.combo).toBe(0);
     expect(sh.bestCombo).toBe(3);
+    expect(sh.burst).toBe(0); // and the burst with it
+  });
+
+  it('a near miss is a burst worth a share of top speed, more for a slower ship', () => {
+    const { ships } = startRace('nyla', 'k7', 'vex', 'grokk');
+    const share = ships.map(sh => Race.burstKick(sh, 1) / sh.st.maxSpeed);
+    // the Pink Phantom, the fastest, gets the base share; each slower ship more, the Iron Hauler most
+    expect(share[0]).toBeCloseTo(FLIGHT.burstKick);
+    for (let i = 1; i < 4; i++) expect(share[i]).toBeGreaterThan(share[i - 1]);
+    expect(share[3] / share[0]).toBeGreaterThan(1.4);
+    expect(share[3] / share[0]).toBeLessThanOrEqual(FLIGHT.burstSlowMax);
+    // in units/s too: a near miss moves the Hauler on more than it moves the Phantom
+    expect(Race.burstKick(ships[3], 1)).toBeGreaterThan(Race.burstKick(ships[0], 1));
+  });
+
+  it('the burst holds while the combo is alive and fades once it ends', () => {
+    const { race, ships: [sh] } = startRace('vex');
+    const at = quietSpot(); expect(at).toBeGreaterThan(0);
+    sh.lap = 0; sh.nextGate = track.gates.findIndex(g => g.s > at);
+    const fly = (s: number) => { for (let i = 0; i < s * 60; i++) { park(sh, at); race.step(1 / 60, [ctl({ throttle: 1 })]); race.drainEvents(); } };
+    sh.combo = 2; sh.comboTime = race.time; sh.burst = 30;
+    fly(FLIGHT.comboWindow - 0.1);
+    expect(sh.burst).toBeGreaterThan(30 * Math.exp(-FLIGHT.burstHold * FLIGHT.comboWindow) - 0.5); // still most of it
+    fly(2);
+    expect(sh.burst).toBeLessThan(30 * 0.15); // the combo is over: gone within a couple of seconds
+  });
+});
+
+describe('salvage speed', () => {
+  it('each pod carried adds top speed, up to the cap; a hull breach spills them', () => {
+    const { race, ships: [sh] } = startRace('k7');
+    const collect = (s: Ship) => (race as unknown as { collectPickups(s: Ship): void }).collectPickups(s);
+    const pods = track.pickups.filter(p => p.kind === 'salvage').slice(0, SALVAGE_SPEED.max + 2);
+    expect(pods.length).toBe(SALVAGE_SPEED.max + 2);
+    const faster: boolean[] = [];
+    for (const p of pods) {
+      park(sh, p.s, p.x, p.y); collect(sh);
+      for (const e of race.drainEvents()) if (e.type === 'pickup') faster.push(!!e.faster);
+    }
+    expect(sh.salvage).toBe(pods.length);
+    expect(sh.podStack).toBe(SALVAGE_SPEED.max);
+    expect(faster).toEqual(pods.map((_, i) => i < SALVAGE_SPEED.max));
+    // the top speed: a ship a little over its stock top speed still gains with a full stack, and loses without one
+    const at = quietSpot(); sh.lap = 0; sh.nextGate = track.gates.findIndex(g => g.s > at);
+    const over = sh.st.maxSpeed * (1 + SALVAGE_SPEED.per * SALVAGE_SPEED.max * 0.5);
+    const after = () => { park(sh, at); sh.v = over; race.step(1 / 60, [ctl({ throttle: 1 })]); race.drainEvents(); return sh.v; };
+    expect(after()).toBeGreaterThan(over);
+    const keep = sh.podStack; sh.podStack = 0;
+    expect(after()).toBeLessThan(over);
+    sh.podStack = keep;
+    // a breach spills the lot
+    sh.hull = 0; park(sh, at);
+    race.step(1 / 60, [ctl({ throttle: 1 })]);
+    const breach = race.drainEvents().find(e => e.type === 'destroyed');
+    expect(breach).toMatchObject({ spilled: SALVAGE_SPEED.max });
+    expect(sh.podStack).toBe(0);
+    expect(sh.burst).toBe(0);
   });
 
   it('lets the ship turn freely off the racing line and eases the nose back when the stick is let go', () => {
