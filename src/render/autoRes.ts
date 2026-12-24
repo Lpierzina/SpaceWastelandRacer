@@ -112,7 +112,7 @@ export class AutoResolution {
   private now = 0;            // ms of frames seen
   private recentF = new Recent(); private recentG = new Recent();
   /** a step up with time to spare, being checked: are frames still on time? */
-  private check: { from: number; t: number; regain?: boolean } | null = null;
+  private check: { from: number; t: number; regain?: boolean; home?: boolean; before?: number; gpuBefore?: number } | null = null;
   /**
    * A step tried while frames come late: the scale moves to `to` and is measured, goes back to `from` and is measured
    * again, then stays where the evidence says. A race's load changes from second to second, so the step is judged
@@ -121,7 +121,7 @@ export class AutoResolution {
    * back by its processor, that took the scale to its 50 % floor and held it there, with the card a quarter busy and
    * nothing to bring it back up.
    */
-  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen; again?: boolean } | null = null;
+  private probe: { dir: 1 | -1; from: number; to: number; back: boolean; t: number; before: number; gpuBefore: number; on: Seen; after: Seen; again?: boolean; home?: boolean } | null = null;
 
   constructor(public min = AUTO_MIN, public max = 2) {}
 
@@ -219,13 +219,23 @@ export class AutoResolution {
     if (p.t < SETTLE + (p.dir > 0 ? MEASURE_UP : MEASURE)) return false;
     if (!p.back) { p.back = true; p.t = 0; this.scale = p.from; return true; }
     this.probe = null; this.hold = 0.5; this.lateT = 0; this.recentF.clear(); this.recentG.clear();
-    const on = mean(p.on), ref = p.before > 0 ? (p.before + mean(p.after)) / 2 : mean(p.after);
+    const on = mean(p.on), aft = mean(p.after), ref = p.before > 0 ? (p.before + aft) / 2 : aft;
+    // Faster than CONFIRM_FPS, a step down must beat the frames on BOTH sides of it, not their average. On the 240 Hz
+    // laptop with 1.26.0, Track 04's load fell steeply just as AUTO tried 75 % (1,150 draw calls down to 550, 28.75 to
+    // 32.75 s into the recording): the heavy frames before the step pulled the average up, the step "beat" it twice,
+    // and 75 % was kept though the light stretch after ran as fast either way. When the two sides differ by more than a
+    // fifth, the load changed during the step, and the side measured before the change says nothing about it: then the
+    // step is judged by the frames just after it, the same stretch of track it was measured on. A storm that a card
+    // really is too slow for, arriving just as a step is tried, still keeps the step.
+    const fastP = ref < 1000 / CONFIRM_FPS;
+    const changed = fastP && p.before > 0 && Math.abs(p.before - aft) > 0.2 * Math.min(p.before, aft);
+    const against = changed ? aft : fastP && p.before > 0 ? Math.min(p.before, aft) : ref;
     const gOn = gMean(p.on), gRef = Math.min(p.gpuBefore > 0 ? p.gpuBefore : Infinity, gMean(p.after) > 0 ? gMean(p.after) : Infinity);
     const pixels = (p.to / p.from) ** 2; // the share of the pixels the step draws
     if (p.dir < 0) {
       // kept if frames came quicker than on the two sides of it, or, with the GPU over budget on its own (a slow card
       // under the screen's sync, its frames a whole refresh late either way), its time fell with the pixels
-      const quicker = on > 0 && on < ref * (1 - Math.max(0.03, 0.2 * (1 - pixels)));
+      const quicker = on > 0 && on < against * (1 - Math.max(0.03, 0.2 * (1 - pixels)));
       const gpuLess = gpuTimed && p.gpuBefore >= budget && gOn > 0 && gOn < gRef * (1 - 0.5 * (1 - pixels));
       // A step that seems to help while the game still runs faster than CONFIRM_FPS is tried a second time before it's
       // kept. A race's load changes from second to second by more than a small step gains, so one try can be luck: on
@@ -255,7 +265,7 @@ export class AutoResolution {
     // off (10 s, then 20, 40, 80), or one unlucky try can keep a step down that gained nothing for minutes
     if (!free && !p.again && ref < 1000 / CONFIRM_FPS) return this.tryAgain(p);
     if (free) {
-      this.scale = p.to; this.lateUpFails = 0; if (this.cpuT <= 0) this.cpuT = 30;
+      this.scale = p.to; this.lateUpFails = 0; if (this.cpuT <= 0 && !p.home) this.cpuT = 30;
       if (this.ceiling <= p.to) { this.ceiling = Infinity; this.ceilingT = 0; this.upFails = 0; } // shown wrong
       return true;
     }
@@ -280,7 +290,17 @@ export class AutoResolution {
     const c = this.check!;
     if ((c.t -= dt) > 0) return false;
     this.check = null;
-    if (this.frameAvg < budget * 1.02) return false;
+    if (this.frameAvg < budget * 1.02) { if (c.home) this.onT = 1; return false; } // on the way home: the next one sooner
+    // On the way back to the screen's resolution with frames faster than CONFIRM_FPS, "late" after a step up is no
+    // proof it cost anything: the aim is near the screen's own rate there, and frames at the aim either way look late.
+    // On the 240 Hz laptop with 1.26.0, a step from 75 to 80 % failed this way at 141 fps (141-160 at both), which
+    // held 75 % for half a minute with nothing gained. So it's judged like any other step up: back at `from` and
+    // measured on both sides, and kept unless it costs time.
+    if (c.home) {
+      this.probe = { dir: 1, from: c.from, to: this.scale, back: false, t: 0, before: c.before ?? -1, gpuBefore: c.gpuBefore ?? -1,
+        on: { f: 0, n: 0, g: 0, gn: 0 }, after: { f: 0, n: 0, g: 0, gn: 0 }, home: true };
+      return false;
+    }
     // a scale skipped by a big step down that proved too much after all: back, and no more trying
     if (c.regain) { this.ceiling = this.scale; this.ceilingT = 30; this.regain = 0; this.scale = c.from; this.hold = 1; return true; }
     // a step up that made frames late: back, and don't try that again for a minute, then two, four... (at most ten),
@@ -291,12 +311,16 @@ export class AutoResolution {
   }
 
   /** frames on time after a big step down: one step back up towards the scales it skipped, every 2 s on time, each
-   *  checked like a step up by frame times */
+   *  checked like a step up by frame times. Faster than CONFIRM_FPS and under the screen's resolution, the same small
+   *  steps lead home after any step down, so a heavy stretch's lower scale doesn't outlast it by long */
   private regaining(): boolean {
-    if (!this.raise || this.regain <= this.scale + 1e-9 || this.hold > 0 || this.onT < 2) return false;
+    if (!this.raise || this.hold > 0 || this.onT < 2) return false;
+    const home = this.recentF.mean > 0 && this.recentF.mean < 1000 / CONFIRM_FPS && this.scale < this.home - 1e-9;
+    if (this.regain <= this.scale + 1e-9 && !home) return false;
     const next = this.step(this.scale * 1.06, 1);
-    if (next >= this.regain - 1e-9 || next >= this.ceiling) { this.regain = 0; return false; }
-    this.check = { from: this.scale, t: 1.5, regain: true };
+    const allowed = (this.regain > this.scale + 1e-9 && next < this.regain - 1e-9) || (home && next <= this.home + 1e-9);
+    if (!allowed || next >= this.ceiling) { this.regain = 0; return false; }
+    this.check = { from: this.scale, t: 1.5, regain: true, home, before: this.recentF.mean, gpuBefore: this.recentG.mean };
     this.scale = next; this.hold = 0.5; this.onT = 0;
     return true;
   }
