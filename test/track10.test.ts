@@ -55,7 +55,7 @@ describe('Track 10: The Veil Heart', () => {
     expect(track.obstacles.filter(o => o.massive).length).toBeGreaterThan(track.slabs.length);
   });
 
-  it('is the championship final: three laps, the longest lap of all, the biggest purse, a finish bonus, every ability twice a lap', () => {
+  it('is the championship final: three laps, the longest lap of all, the biggest purse, a finish bonus, every ability three times a lap', () => {
     expect(TRACK10.laps).toBe(3);
     for (const t of TRACKS.filter(t => t.id !== 'track10')) expect(track.length).toBeGreaterThan(new Track(t).length);
     expect(TRACK10.purse).toBeGreaterThan(Math.max(...TRACKS.filter(t => t.id !== 'track10').map(t => t.purse ?? 1)));

@@ -1,6 +1,6 @@
 export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone';
 export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine';
-/** Each racer's signature move: fired with the ability button, once per lap (see Race.useAbility). */
+/** Each racer's signature move: fired with the ability button, twice per lap (see Race.useAbility). */
 export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse';
 
 export interface Stats { speed: number; armor: number; handling: number; boost: number }

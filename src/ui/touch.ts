@@ -73,11 +73,11 @@ export class TouchControls {
     this.knob.style.transform = `translate(${sx * R}px, ${-sy * R}px)`;
   }
 
-  /** The ability button shows the racer's ability and whether it can be used this lap. */
-  setAbility(label: string, state: 'ready' | 'active' | 'used') {
-    const key = label + state; if (!this.perkBtn || key === this.perkKey) return;
+  /** The ability button shows the racer's ability, whether it can be used, and a pip for each charge left this lap. */
+  setAbility(label: string, state: 'ready' | 'active' | 'used', left: number) {
+    const key = label + state + left; if (!this.perkBtn || key === this.perkKey) return;
     this.perkKey = key;
-    this.perkBtn.querySelector('span')!.textContent = label;
+    this.perkBtn.querySelector('span')!.textContent = label; this.perkBtn.dataset.left = '◆'.repeat(left);
     this.perkBtn.classList.toggle('ready', state === 'ready'); this.perkBtn.classList.toggle('used', state === 'used');
   }
 

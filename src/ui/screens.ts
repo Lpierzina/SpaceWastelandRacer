@@ -12,6 +12,7 @@ import { sectionColor } from './hud';
 import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type SaveData } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
+import { ABILITY_USES, SUITED_USES, times } from '../game/race';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
 import { stageHtml, statBars } from './shipBits';
 import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
@@ -28,6 +29,9 @@ import { MpScreens } from './mpScreens';
 import type { MpSession } from '../net/session';
 import type { BindDevice } from '../core/bindings';
 import type { CaptureResult } from '../core/input';
+
+/** 'Twice', 'Three times': at the start of a sentence */
+const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 export interface AppApi {
   save: SaveData;
@@ -210,7 +214,7 @@ export class Screens {
       const best = this.save.bestLaps[t.id], ghost = trial ? this.app.ghostTime(t.id) : Infinity;
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
-        <div class="perk">${t.blurb}</div>${t.everyAbility ? '<div class="perk ab">⚡ <b>Every ability</b> charges twice per lap here</div>' : t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges twice per lap here</div>` : ''}
+        <div class="perk">${t.blurb}</div>${t.everyAbility ? `<div class="perk ab">⚡ <b>Every ability</b> charges ${times(SUITED_USES)} per lap here</div>` : t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges ${times(SUITED_USES)} per lap here</div>` : ''}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
@@ -225,7 +229,7 @@ export class Screens {
     this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.quickRace(), prompts: ['select', 'back'] });
   }
 
-  /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets two charges a lap. */
+  /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets an extra charge a lap. */
   racerSelect() {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards');
@@ -236,7 +240,7 @@ export class Screens {
       const suits = r.ability === track.affinity || !!track.everyAbility;
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
-        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? 'Twice per lap on this track.' : 'Once per lap.'}</em></div>
+        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? `${capital(times(SUITED_USES))} per lap on this track.` : `${capital(times(ABILITY_USES.perLap))} per lap.`}</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };

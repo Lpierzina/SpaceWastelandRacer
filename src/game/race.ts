@@ -41,7 +41,7 @@ export const FLIGHT = {
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
-  perfectGate: 0.3, perfectGateCredits: 15, perfectGateBoost: 0.03,
+  perfectGate: 0.3, perfectGateCredits: 15,
   /** boost bar: passive recharge per second, and the charge needed to start a boost (no flicker on an empty bar) */
   boostRecharge: 0.045, boostMinStart: 0.12,
 
@@ -73,7 +73,20 @@ export const FLIGHT = {
  */
 export const SALVAGE_SPEED = { per: 0.01, max: 10 };
 
-/** Signature abilities: one use per lap each (see Race.useAbility). */
+/**
+ * Gate rings charge the boost bar, by the share `base` (and `perfect` more through the middle). The further back you
+ * are, the more (1.27.0): the whole charge is multiplied by 1 for the leader and up to `last` for last place, in even
+ * steps by place (Race.ringMul). Every racer gets it, rivals and online players too. Alone on the track (a Time Trial)
+ * you lead, so laps there are what they were.
+ */
+export const RING_BOOST = { base: 0.07, perfect: 0.03, last: 4 };
+
+/** charges a lap for a signature ability, and one more on a track that suits it (1.27.0; before, 1 and 2) */
+export const ABILITY_USES = { perLap: 2, suited: 1 };
+export const SUITED_USES = ABILITY_USES.perLap + ABILITY_USES.suited;
+/** how the menus say it: 'twice', 'three times' (a lap) */
+export const times = (n: number) => ['once', 'twice', 'three times'][n - 1] ?? `${n} times`;
+/** Signature abilities: ABILITY_USES a lap, whenever you like, refilled at the line (see Race.useAbility). */
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
   towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
@@ -81,12 +94,20 @@ export const ABILITY = {
   phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line */
   ramCharge: { time: 3, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70 },
-  /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment */
-  empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5 },
+  /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
+   *  after a jam wears off no EMP takes hold (with two a lap from every drone, one ship was jammed again and again) */
+  empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
 };
+/** at least this long between two uses, s */
+const ABILITY_GAP = 1;
 const RESPAWN_TIME = 3;
 /** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */
 export const BUMP = 18;
+/** what an EMP does to a ship it takes hold of */
+export function jam(s: Ship) {
+  const E = ABILITY.empPulse;
+  s.jammed = E.jam; s.jamGuard = E.jam + E.shrug; s.boost *= E.boostKeep; s.boosting = false;
+}
 const mass = (s: Ship) => 1 + s.st.stats.armor * 0.08;
 /** a missed gate costs you on the spot: speed and boost (the finishing order is the order ships cross the line) */
 export const GATE_MISS = { speed: 0.8, boost: 0.2 };
@@ -195,10 +216,12 @@ export class Ship {
   readonly nearSeen = new Map<number, number>();
   /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
   combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
-  /** ability: charge slot it was last used in, seconds of effect left, hook target, uses this race */
-  abilityLap = -1; abilityT = 0; abilityUses = 0;
-  /** charges per lap: 1, or 2 on a track that suits this ability (TrackDef.affinity); set by Race.addShip */
-  abilityPerLap = 1; trackLen = 1;
+  /** ability: the lap it was last used in and the charges spent in that lap, seconds of effect left, uses this race */
+  abilityLap = -1; abilitySpent = 0; abilityT = 0; abilityUses = 0;
+  /** seconds until the next charge can be fired (an EMP has no effect time: a double press must not waste one) */
+  abilityWait = 0;
+  /** charges per lap (ABILITY_USES), one more on a track that suits this ability (TrackDef.affinity); set by Race.addShip */
+  abilityPerLap: number = ABILITY_USES.perLap;
   /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
   abilityHits = 0;
   /** debris smashed (ram charge or ram plow), rivals shoved with a ram charge */
@@ -207,6 +230,8 @@ export class Ship {
   hookTarget: Ship | null = null;
   /** seconds left of being jammed by an EMP pulse */
   jammed = 0;
+  /** seconds until an EMP can jam this ship again (the jam itself, then ABILITY.empPulse.shrug) */
+  jamGuard = 0;
   /** knocked by a ram charge recently (one shove per contact) */
   rammedUntil = 0;
   private perkHeld = false;
@@ -247,10 +272,10 @@ export class Ship {
     return false;
   }
   get ability(): AbilityId { return this.racer.ability; }
-  /** which charge of the race we are in: the lap, or the half lap when the track suits the ability */
-  get abilitySlot() { return this.abilityPerLap > 1 ? Math.max(0, Math.floor(this.progress * this.abilityPerLap / this.trackLen)) : this.lap; }
-  /** the ability can be fired: once per charge (once per lap, twice on a suited track) */
-  get abilityReady() { return this.abilityLap !== this.abilitySlot && !this.finished && this.respawn <= 0; }
+  /** charges left this lap (they refill at the line; what you didn't use is gone) */
+  get abilityLeft() { return this.abilityPerLap - (this.abilityLap === this.lap ? this.abilitySpent : 0); }
+  /** the ability can be fired: a charge left, and the last one has run out */
+  get abilityReady() { return this.abilityLeft > 0 && this.abilityT <= 0 && this.abilityWait <= 0 && !this.finished && this.respawn <= 0; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
   get ramming() { return this.abilityT > 0 && this.racer.ability === 'ramCharge'; }
   /** sideways speed in the cross-section: where the nose points plus any slide */
@@ -267,7 +292,7 @@ export type RaceEvent =
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
   | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number; kick: number }
-  | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number }
+  | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number; mul: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number; faster?: boolean }
   | { type: 'lap'; ship: Ship; lap: number; time: number }
@@ -346,7 +371,7 @@ export class Race {
     const i = this.ships.length;
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
-    s.trackLen = this.track.length; s.abilityPerLap = this.track.def.everyAbility || this.track.def.affinity === racer.ability ? 2 : 1;
+    s.abilityPerLap = this.track.def.everyAbility || this.track.def.affinity === racer.ability ? SUITED_USES : ABILITY_USES.perLap;
     this.ships.push(s); this.order.push(s);
     return s;
   }
@@ -354,6 +379,12 @@ export class Race {
   drainEvents(): RaceEvent[] { const e = this.events; this.events = []; return e; }
 
   placeOf(ship: Ship): number { return this.order.indexOf(ship) + 1; }
+
+  /** what a ring's boost is multiplied by for this ship now: 1 in the lead, RING_BOOST.last in last place */
+  ringMul(ship: Ship): number {
+    let n = 0; for (const s of this.ships) if (!s.gone) n++;
+    return n < 2 ? 1 : 1 + (RING_BOOST.last - 1) * clamp((this.placeOf(ship) - 1) / (n - 1), 0, 1);
+  }
 
   /** Advance the simulation by dt seconds. controls[i] belongs to ships[i]. */
   step(dt: number, controls: Controls[]) {
@@ -368,10 +399,12 @@ export class Race {
     const tr = this.track, L = tr.length, R = tr.def.radius;
     if (tr.guns.length) this.updateGuns(dt);
     for (const sh of this.ships) {
+      if (sh.jamGuard > 0) sh.jamGuard -= dt; // ours to count for remote ships too
       if (sh.remote) continue; // flown elsewhere: its state comes from the network
       const c = sh.finished && sh.isPlayer ? autoPilot(tr, sh) : controls[sh.id] ?? idleControls();
       if (sh.grace > 0) sh.grace -= dt;
       if (sh.jammed > 0) sh.jammed -= dt;
+      if (sh.abilityWait > 0) sh.abilityWait -= dt;
       if (sh.respawn > 0) {
         sh.respawn -= dt; sh.abilityT = 0; sh.hookTarget = null; sh.hookAnchor = null;
         if (sh.respawn <= 0) {
@@ -435,7 +468,7 @@ export class Race {
       if (tr.choirs.length) this.choirPulse(sh);
       if (tr.gantries.length) this.gantryDive(sh, prev);
       if (tr.launches.length) this.launchLine(sh, prev);
-      // gates: through the middle is a perfect gate
+      // gates: each ring charges the boost bar, more the further back you are; through the middle is a perfect gate
       while (!sh.finished) {
         const g = tr.gates[sh.nextGate];
         const gp = sh.gateLap * L + g.s;
@@ -445,8 +478,9 @@ export class Race {
           const perfect = off <= tr.def.gateRadius * FLIGHT.perfectGate;
           const credits = perfect ? FLIGHT.perfectGateCredits : 0;
           if (perfect) { sh.perfectGates++; sh.credits += credits; sh.styleCredits += credits; }
-          sh.boost = Math.min(1, sh.boost + 0.07 + (perfect ? FLIGHT.perfectGateBoost : 0));
-          this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits });
+          const mul = this.ringMul(sh);
+          sh.boost = Math.min(1, sh.boost + (RING_BOOST.base + (perfect ? RING_BOOST.perfect : 0)) * mul);
+          this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits, mul });
         } else { sh.v *= GATE_MISS.speed; sh.boost = Math.max(0, sh.boost - GATE_MISS.boost); sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
         sh.lastGateProgress = gp; sh.lastGateX = g.cx; sh.lastGateY = g.cy;
         sh.nextGate++;
@@ -885,7 +919,7 @@ export class Race {
       }
       case 'empPulse': {
         const E = ABILITY.empPulse;
-        victims = rivals.filter(o => Math.abs(o.progress - sh.progress) < E.range);
+        victims = rivals.filter(o => Math.abs(o.progress - sh.progress) < E.range && o.jamGuard <= 0);
         // the Silent Choir: an EMP jams the guns in range too (they drop their locks)
         const guns = sh.racer.kin ? [] : this.track.guns.filter(g => Math.abs(this.track.delta(sh.progress, g.s)) < LOCK.jamRange); // a sister won't jam her own wing
         if (!victims.length && !guns.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
@@ -896,14 +930,15 @@ export class Race {
         }
         for (const o of victims) {
           if (o.phasing || o.ramming) continue; // out of phase / shields up: immune
-          o.jammed = E.jam; o.boost *= E.boostKeep; o.boosting = false; sh.abilityHits++;
+          jam(o); sh.abilityHits++;
         }
         break;
       }
       case 'phaseDash': sh.abilityT = ABILITY.phaseDash.time; break;
       case 'ramCharge': sh.abilityT = ABILITY.ramCharge.time; sh.grace = 0; break;
     }
-    sh.abilityLap = sh.abilitySlot; sh.abilityUses++;
+    if (sh.abilityLap !== sh.lap) { sh.abilityLap = sh.lap; sh.abilitySpent = 0; }
+    sh.abilitySpent++; sh.abilityUses++; sh.abilityWait = ABILITY_GAP;
     this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims });
     return true;
   }

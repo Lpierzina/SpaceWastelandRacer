@@ -320,6 +320,14 @@ body.touch .hud .meter em.bk { display: none; }
 @keyframes boostEmpty { 50% { background: rgba(255, 60, 80, .35); } }
 .hud .perkline { font-size: calc(var(--t) * 1.6); color: var(--dim); margin-top: calc(var(--u) * 1); text-align: right; }
 .hud .perkline.on { color: var(--cyan); }
+/* what a ring's boost is worth at your place: gold when it's more than the leader gets, and the boost bar lights up as you take it */
+.hud .perkline.rings { white-space: nowrap; margin-top: calc(var(--u) * .35); }
+.hud .perkline.rings b { font-weight: 900; }
+.hud .perkline.rings.on { color: #ffe2a0; }
+.hud .perkline.rings.on b { color: #ffc83a; text-shadow: 0 0 6px rgba(255, 170, 0, .8); }
+.hud .perkline.rings.gain { color: #fff; }
+.hud .meter.ring .bar { border-color: #ffc83a; animation: ringBoost .6s ease-out; }
+@keyframes ringBoost { 0% { background: rgba(255, 200, 58, .55); box-shadow: 0 0 22px #ffc83a; } 100% { background: transparent; box-shadow: 0 0 0 #ffc83a; } }
 /* salvage pods carried: gold pips, the empty ones dim */
 .hud .perkline.pods { color: var(--dim); white-space: nowrap; }
 .hud .perkline.pods b { color: #ffc83a; font-weight: 400; text-shadow: 0 0 6px rgba(255, 170, 0, .8); letter-spacing: .05em; }
@@ -451,7 +459,7 @@ body.calm .hud .wind.strong .arr, body.calm .hud .callout.lv3.near .chev, body.c
 body.calm .hud .flare.fl-warn, body.calm .hud .flare.fl-burn, body.calm .hud .flare.lk-lock, body.calm .hud .line.beat.b-warn { animation-duration: .5s; }
 body.calm .hud.flicker .tl, body.calm .hud.flicker .tr, body.calm .hud.flicker .br, body.calm .hud .transmission.show { animation: none; }
 body.calm .hud .meter.empty .bar { animation: boostEmpty .5s steps(2) 2; }
-body.calm .hud .meter.crit .bar, body.calm .hud .vignette.crit { animation: none; }
+body.calm .hud .meter.crit .bar, body.calm .hud .meter.ring .bar, body.calm .hud .vignette.crit { animation: none; }
 .hud .finishbar { position: absolute; left: 50%; top: calc(var(--u) * 3); transform: translateX(-50%); display: grid; grid-template-columns: auto auto auto; align-items: baseline; justify-content: center; column-gap: calc(var(--u) * 1.4);
   padding: calc(var(--u) * .8) calc(var(--u) * 2); background: rgba(10, 4, 20, .6); border: 1px solid rgba(255, 208, 74, .5); border-radius: 10px; opacity: 0; transition: opacity .3s; }
 .hud .finishbar.show { opacity: 1; }
@@ -473,6 +481,8 @@ body.touch .hud .flare { bottom: calc(var(--u) * 26); }
 body.touch .hud .ability { text-align: center; }
 .tbtn.perk.used { opacity: .4; filter: grayscale(.8); }
 .tbtn.perk.ready { animation: pulse 1.2s ease-in-out infinite; }
+/* a pip for each charge left this lap */
+.tbtn.perk::after { content: attr(data-left); position: absolute; bottom: 14%; left: 0; right: 0; text-align: center; font-size: .75em; letter-spacing: .1em; }
 @keyframes pulse { 50% { box-shadow: 0 0 26px var(--c); } }
 
 /* ---------------------------------------------------------------- touch controls */

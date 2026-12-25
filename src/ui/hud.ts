@@ -76,6 +76,8 @@ export class Hud {
   private boostMeter!: HTMLElement; private emptyTimer = 0;
   /** the hull meter, and whether the hull was critical at the last update (a notice when it first goes) */
   private hullMeter!: HTMLElement; private wasCritical = false;
+  /** what a gate ring's boost is multiplied by at your place in the race, and what the last one gave you */
+  private rings = h('div', 'perkline rings'); private ringsKey = ''; private ringGained = ''; private ringTimer = 0;
   /** salvage pods carried: one pip each, and the top speed they're worth */
   private pods = h('div', 'perkline pods'); private podsKey = '';
   /** the keys and buttons named on the boost meter and the ability line (setBindings) */
@@ -108,7 +110,7 @@ export class Hud {
     this.boostMeter = meter('BOOST', this.boost, '#3ff0ff');
     this.boostMeter.firstElementChild!.append(this.boostKeys, this.boostPad);
     this.hullMeter = meter('HULL', this.hull, '#ff5fb8');
-    br.append(this.ability, this.boostMeter, this.hullMeter, this.pods, this.shield, this.perk);
+    br.append(this.ability, this.boostMeter, this.rings, this.hullMeter, this.pods, this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     this.wind.append(this.windArr, this.windLabel);
     const bl = h('div', 'bl'); bl.append(this.wind, this.map);
@@ -162,6 +164,13 @@ export class Hud {
   boostEmpty() {
     this.boostMeter.classList.remove('empty'); void this.boostMeter.offsetWidth; this.boostMeter.classList.add('empty');
     clearTimeout(this.emptyTimer); this.emptyTimer = window.setTimeout(() => this.boostMeter.classList.remove('empty'), 900);
+  }
+
+  /** Through a ring: the boost it gave (0..1 of the bar) by the multiplier, and the meter lights up when it's more than the leader gets. */
+  ringBoost(gain: number, more: boolean) {
+    this.ringGained = `+${Math.round(gain * 100)}%`; this.rings.classList.toggle('gain', more);
+    this.boostMeter.classList.remove('ring'); if (more) { void this.boostMeter.offsetWidth; this.boostMeter.classList.add('ring'); }
+    clearTimeout(this.ringTimer); this.ringTimer = window.setTimeout(() => { this.ringGained = ''; this.rings.classList.remove('gain'); this.boostMeter.classList.remove('ring'); }, 900);
   }
 
   /** One tag per rival (call at race start). */
@@ -362,6 +371,9 @@ export class Hud {
     this.boost.style.width = `${player.boost * 100}%`;
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
     this.boostMeter.classList.toggle('on', player.boosting);
+    // the further back you are, the more boost each ring gives (alone in a Time Trial there's no place to fall back to)
+    const mul = race.ringMul(player), rk = this.trial || player.finished ? '' : `RING BOOST <b>×${+mul.toFixed(1)}</b>${this.ringGained ? ` ${this.ringGained}` : ''}`;
+    if (rk !== this.ringsKey) { this.ringsKey = rk; this.rings.innerHTML = rk; this.rings.classList.toggle('on', mul > 1.05); }
     this.hull.style.width = `${Math.max(0, player.hullFrac) * 100}%`;
     this.shield.textContent = player.shield > 0 ? `SHIELD ${'◆'.repeat(player.shield)}` : '';
     const n = player.podStack, pk2 = `${n}`;
@@ -389,7 +401,7 @@ export class Hud {
       : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
     this.vig.classList.toggle('crit', critical);
     this.updateCallout(race, player);
-    this.updateAbility(player);
+    this.updateAbility(player, final);
     this.updateStandings(race, player);
     this.drawMap(race, player);
   }
@@ -492,13 +504,13 @@ export class Hud {
     this.abilityKeys = `<span class="k-key">${esc(keyName(b.kbd.ability[0]))}</span><span class="k-pad">${esc(buttonName(b.pad.ability[0]))}</span>`;
   }
 
-  private updateAbility(p: Ship) {
+  private updateAbility(p: Ship, final: boolean) {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
     else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : 'ACTIVE'; cls = 'active'; }
-    else if (p.abilityReady) { state = p.abilityPerLap > 1 ? 'READY · 2/LAP' : 'READY'; cls = 'ready'; }
-    else { state = p.abilityPerLap > 1 && (p.abilityLap + 1) % p.abilityPerLap ? 'RECHARGES AT HALF LAP' : 'RECHARGES NEXT LAP'; cls = ''; }
+    else if (p.abilityLeft > 0) { state = `READY · ${p.abilityLeft} LEFT`; cls = p.abilityReady ? 'ready' : ''; }
+    else { state = final ? 'ALL USED' : 'RECHARGES NEXT LAP'; cls = ''; }
     const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';
     if (this.ability.innerHTML !== html) this.ability.innerHTML = html;
     this.ability.className = `ability ${cls}`;

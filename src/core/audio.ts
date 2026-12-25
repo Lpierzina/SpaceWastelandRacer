@@ -452,7 +452,12 @@ export class AudioSys {
   }
   /** brushing the corridor's force wall */
   wall() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.1); this.nz(o, 'white', 'bandpass', t, 0.005, 0.12, 0.14, 5000, 3000, 4); this.osc(o, 'square', 60, t, 0.005, 0.03, 0.12); this.osc(o, 'sawtooth', 120, t, 0.005, 0.02, 0.1); }
-  gate() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.35); this.osc(o, 'sine', 1200, t, 0.004, 0.1, 0.18, 1700); this.osc(o, 'triangle', 1800, t + 0.04, 0.004, 0.05, 0.22, 2400); }
+  /** through a gate ring; `k` 0..1: how much more boost it gave than the leader's (the chime climbs higher, with a rush of thrust under it) */
+  gate(k = 0) {
+    if (!this.ctx) return; const t = this.now, o = this.out(1, 0.35), f = 1 + 0.25 * k;
+    this.osc(o, 'sine', 1200, t, 0.004, 0.1, 0.18, 1700 * f); this.osc(o, 'triangle', 1800, t + 0.04, 0.004, 0.05, 0.22, 2400 * f);
+    if (k > 0.05) { this.osc(o, 'sine', 1800 * f, t + 0.1, 0.004, 0.06 * k, 0.24, 2900 * f); this.nz(o, 'pink', 'bandpass', t, 0.03, 0.22 * k, 0.32, 500, 2200, 1); }
+  }
   miss() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.15); this.osc(o, 'sawtooth', 160, t, 0.01, 0.1, 0.35, 105); this.osc(o, 'square', 80, t, 0.01, 0.05, 0.35, 55); }
   /** boost pressed with an empty bar: the engine coughing */
   empty() {
