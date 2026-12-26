@@ -156,9 +156,10 @@ describe('flying rewards', () => {
     }
     expect(pays).toEqual([1, 2, 3].map(n => n * FLIGHT.nearMissCredits));
     // each near miss is also a burst of speed, bigger up the combo
-    [1, 2, 3].forEach((c, i) => expect(kicks[i]).toBeCloseTo(Race.burstKick(sh, c)));
+    const F = FLIGHT, base = [1, 2, 3].map(c => Race.burstKick(sh, c));
+    base.forEach((k, i) => expect(kicks[i]).toBeCloseTo(k * F.surge));
     expect(kicks[2]).toBeGreaterThan(kicks[0] * 1.5);
-    expect(sh.burst).toBeCloseTo(Math.min(sh.st.maxSpeed * FLIGHT.burstCap, kicks[0] + kicks[1] + kicks[2]));
+    expect(sh.burst).toBeCloseTo(Math.min(sh.st.maxSpeed * F.burstCap, base[0] + base[1] + base[2]));
     expect(sh.combo).toBe(3);
     expect(sh.styleCredits).toBe(6 * FLIGHT.nearMissCredits);
     // fly straight into the next one: the chain breaks
@@ -198,7 +199,8 @@ describe('flying rewards', () => {
 });
 
 describe('salvage speed', () => {
-  it('each pod carried adds top speed, up to the cap; a hull breach spills them', () => {
+  it('each pod carried adds top speed, up to 20; a hull breach spills them', () => {
+    expect(SALVAGE_SPEED.max * SALVAGE_SPEED.per).toBeCloseTo(0.2);
     const { race, ships: [sh] } = startRace('k7');
     const collect = (s: Ship) => (race as unknown as { collectPickups(s: Ship): void }).collectPickups(s);
     const pods = track.pickups.filter(p => p.kind === 'salvage').slice(0, SALVAGE_SPEED.max + 2);

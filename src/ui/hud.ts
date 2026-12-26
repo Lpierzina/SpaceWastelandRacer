@@ -78,7 +78,7 @@ export class Hud {
   private hullMeter!: HTMLElement; private wasCritical = false;
   /** what a gate ring's boost is multiplied by at your place in the race, and what the last one gave you */
   private rings = h('div', 'perkline rings'); private ringsKey = ''; private ringGained = ''; private ringTimer = 0;
-  /** salvage pods carried: one pip each, and the top speed they're worth */
+  /** salvage pods carried: a segment each, and the top speed they're worth; flashes red when a crash spills them */
   private pods = h('div', 'perkline pods'); private podsKey = '';
   /** the keys and buttons named on the boost meter and the ability line (setBindings) */
   private boostKeys = h('em', 'bk k-key', 'SHIFT · L-CLICK'); private boostPad = h('em', 'bk k-pad', 'A · RT');
@@ -379,7 +379,8 @@ export class Hud {
     const n = player.podStack, pk2 = `${n}`;
     if (pk2 !== this.podsKey) {
       this.podsKey = pk2;
-      this.pods.innerHTML = `SALVAGE SPEED <b>${'◆'.repeat(n)}</b><i>${'◇'.repeat(SALVAGE_SPEED.max - n)}</i> ${n ? `+${Math.round(n * SALVAGE_SPEED.per * 100)}%` : ''}`;
+      // a segment a pod (diamonds until 1.29.0: twenty of them would run off a phone)
+      this.pods.innerHTML = `SALVAGE SPEED <b>+${Math.round(n * SALVAGE_SPEED.per * 100)}%</b><span class="segs">${`<i class="on"></i>`.repeat(n)}${'<i></i>'.repeat(SALVAGE_SPEED.max - n)}</span>`;
       this.pods.classList.toggle('on', n > 0); this.pods.classList.toggle('full', n >= SALVAGE_SPEED.max);
     }
     const pk = player.st.perk;
@@ -504,11 +505,14 @@ export class Hud {
     this.abilityKeys = `<span class="k-key">${esc(keyName(b.kbd.ability[0]))}</span><span class="k-pad">${esc(buttonName(b.pad.ability[0]))}</span>`;
   }
 
+  /** a crash spilled the salvage: the meter flashes red once */
+  spilt() { this.pods.classList.remove('spilt'); void this.pods.offsetWidth; this.pods.classList.add('spilt'); }
+
   private updateAbility(p: Ship, final: boolean) {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
-    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : 'ACTIVE'; cls = 'active'; }
+    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : 'ACTIVE'; cls = 'active'; }
     else if (p.abilityLeft > 0) { state = `READY · ${p.abilityLeft} LEFT`; cls = p.abilityReady ? 'ready' : ''; }
     else { state = final ? 'ALL USED' : 'RECHARGES NEXT LAP'; cls = ''; }
     const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';

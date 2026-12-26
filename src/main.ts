@@ -875,6 +875,8 @@ class App implements AppApi {
     if (fresh && !player.finished) this.view.setGhost(fresh.ship);
   }
 
+  /** a crash spilled the salvage carried: how much top speed went with it */
+  private spillToast(pods: number) { this.hud.toast(`SALVAGE SPILLED · −${Math.round(pods * SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ff9a60'); this.hud.spilt(); }
   /** a toast's credits, '' in a Time Trial (which pays nothing) */
   private pay(n: number) { return this.trial ? '' : `  +${n}₡`; }
 
@@ -964,6 +966,7 @@ class App implements AppApi {
           if (e.smashed) { this.audio.smash(); this.buzz(0.25, 0.3, 70); }
           else if (e.scrape) { this.audio.scrape(); this.buzz(0.2, 0.5, 90); }
           else { this.audio.hit(e.strength); this.buzz(0.55 + 0.45 * Math.min(1, e.strength), 0.4, 220); }
+          if (e.spilled) this.spillToast(e.spilled);
         } break;
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
@@ -1023,7 +1026,7 @@ class App implements AppApi {
           if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
         } break;
         case 'destroyed':
-          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); if (e.spilled) this.hud.toast(`SALVAGE SPILLED · −${Math.round(e.spilled * SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ff9a60'); }
+          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;

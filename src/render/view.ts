@@ -601,6 +601,7 @@ export class GameView {
       if (e.type === 'hit') {
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a);
         this.sparks.burst(p, e.smashed ? 26 : e.scrape ? 18 : 40, new THREE.Color(e.obstacle.pulse ? 0xff3050 : e.smashed ? 0xc080ff : e.scrape ? 0xffd080 : 0xffa040), e.smashed ? 30 : e.scrape ? 30 : 45);
+        if (e.spilled) this.sparks.burst(p, 12 + e.spilled * 3, new THREE.Color(0xffc83a), 38); // the salvage it carried
         if (!e.smashed) this.shipFx.hit(e.ship, e.scrape ? e.strength * 0.4 : e.strength);
         if (e.ship.isPlayer) this.shake = Math.min(1.4, this.shake + (e.scrape ? 0.15 + e.strength * 0.3 : 0.5 + e.strength * 0.6));
       } else if (e.type === 'wall' && e.ship.isPlayer) {

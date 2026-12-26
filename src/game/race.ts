@@ -33,11 +33,14 @@ export const FLIGHT = {
    * (about 0.03 s gained per near miss). Slower ships get more of it, so a skilled pilot can race a slow ship: x1 at
    * the Pink Phantom's stock top speed (`burstRefSpeed`), and `burstSlow` more for each share of speed below that
    * (the Iron Hauler, 14 % slower, x1.43). The cap is a tenth: at 15 %, on top of a full salvage stack, the simulated
-   * average pilot crashed twice as often in Track 07's dense debris, for no quicker laps than at 10 %.
+   * average pilot crashed twice as often in Track 07's dense debris, for no quicker laps than at 10 %. (In 1.29.0 `surge`
+   * takes it to 15 % for a second at a time, and a crash costs the salvage: that pilot crashes there as often as before.)
    */
   burstKick: 0.04, burstKickCombo: 0.015, burstCap: 0.1, burstRefSpeed: 304, burstSlow: 3, burstSlowMax: 1.6,
   /** how quickly the burst fades (1/s): slowly while the combo is alive, quickly once it has ended */
   burstHold: 0.15, burstFade: 1.2,
+  /** and for the first `surgeTime` seconds after each near miss it is `surge` times as strong, kick and top speed both (1.29.0) */
+  surge: 1.5, surgeTime: 1,
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
@@ -69,9 +72,10 @@ export const FLIGHT = {
 
 /**
  * Salvage pods (the gold ones): besides their credits, each one carried makes the ship `per` faster at the top end, up
- * to `max` of them (1.26.0). They come back every lap; a hull breach spills the lot.
+ * to `max` of them (20 since 1.29.0; 10 before). They come back every lap. A crash spills the lot: any hit on debris that
+ * isn't a scrape, unless a Shield Mk II takes it. So does a hull breach, which was the only thing that did before 1.29.0.
  */
-export const SALVAGE_SPEED = { per: 0.01, max: 10 };
+export const SALVAGE_SPEED = { per: 0.01, max: 20 };
 
 /**
  * Gate rings charge the boost bar, by the share `base` (and `perfect` more through the middle). The further back you
@@ -90,8 +94,14 @@ export const times = (n: number) => ['once', 'twice', 'three times'][n - 1] ?? `
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
   towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
-  /** Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you */
-  phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5 },
+  /**
+   * Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you, but the ship barely steers (1.29.0), so
+   * it's one for the straights. `turnMul` multiplies its turn rate, the share of a bend it follows by itself, and how well
+   * it turns back from the wall. The turn rate alone did next to nothing: ships follow about half of every bend unasked,
+   * and a dash in a hard bend still gained 284 units to a straight's 305. As it is, a pilot a quarter of a second late
+   * runs 85 % of the way out to the wall there and mostly misses the gate; on a straight, 17 %.
+   */
+  phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
    *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard */
   ramCharge: { time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
@@ -154,8 +164,8 @@ export class Ship {
   aiSpeed = 1;
   /** near-miss burst: units/s added to the top speed (see FLIGHT.burstKick) */
   burst = 0;
-  /** salvage pods carried this race, each worth SALVAGE_SPEED.per more top speed, up to SALVAGE_SPEED.max; a hull
-   *  breach spills them */
+  /** salvage pods carried this race, each worth SALVAGE_SPEED.per more top speed, up to SALVAGE_SPEED.max; a crash or
+   *  a hull breach spills them */
   podStack = 0;
   private shortcutDist = 0;
   private inReactor = false;
@@ -280,6 +290,10 @@ export class Ship {
   /** the ability can be fired: a charge left, and the last one has run out */
   get abilityReady() { return this.abilityLeft > 0 && this.abilityT <= 0 && this.abilityWait <= 0 && !this.finished && this.respawn <= 0; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
+  /** how well the ship steers now: heavy while a Phase Dash runs */
+  get steerMul() { return this.phasing ? ABILITY.phaseDash.turnMul : 1; }
+  /** turn rate at full stick now, rad/s */
+  get turn() { return this.st.turn * this.steerMul; }
   get ramming() { return this.abilityT > 0 && this.racer.ability === 'ramCharge'; }
   /** sideways speed in the cross-section: where the nose points plus any slide */
   get latVx() { return this.v * Math.sin(this.yaw) * Math.cos(this.pitch) + this.vx; }
@@ -291,7 +305,7 @@ export class Ship {
 }
 
 export type RaceEvent =
-  | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean }
+  | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean; spilled?: number }
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
   | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number; kick: number }
@@ -432,7 +446,7 @@ export class Race {
       const [topMul, accelMul] = this.abilityDrive(sh);
       // near-miss burst: holds while the combo is alive, fades once it ends
       sh.burst = Math.max(0, sh.burst - sh.burst * (this.time - sh.comboTime < FLIGHT.comboWindow ? FLIGHT.burstHold : FLIGHT.burstFade) * dt);
-      const top = sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul + sh.burst;
+      const top = sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul + sh.burst * this.surge(sh);
       if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * accelMul * (1 - 0.6 * sh.v / top) * dt;
       else sh.v -= (sh.v - top) * 1.2 * dt;
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
@@ -513,7 +527,7 @@ export class Race {
       }
       if (sh.hull <= 0 && sh.respawn <= 0) {
         sh.hull = 0; sh.respawn = RESPAWN_TIME; sh.v = 0; sh.burst = 0;
-        this.events.push({ type: 'destroyed', ship: sh, spilled: sh.podStack }); sh.podStack = 0; // a breach spills the salvage carried
+        this.events.push({ type: 'destroyed', ship: sh, spilled: this.spill(sh) });
       }
     }
     this.shipContacts();
@@ -537,8 +551,8 @@ export class Race {
   private fly(sh: Ship, c: Controls, dt: number) {
     const F = FLIGHT, sx = clamp(c.steerX, -1, 1), sy = clamp(c.steerY, -1, 1);
     const resp = 1 - Math.exp(-F.turnResponse * dt);
-    sh.yawRate += (sx * sh.st.turn - sh.yawRate) * resp;
-    sh.pitchRate += (sy * sh.st.turn * F.pitchRate - sh.pitchRate) * resp;
+    sh.yawRate += (sx * sh.turn - sh.yawRate) * resp;
+    sh.pitchRate += (sy * sh.turn * F.pitchRate - sh.pitchRate) * resp;
     const alignY = F.alignHeld + (F.alignFree - F.alignHeld) * (1 - Math.abs(sx));
     const alignP = F.alignHeld + (F.alignFree - F.alignHeld) * (1 - Math.abs(sy));
     const [dX, dY] = curveDrift(this.track, sh);
@@ -887,7 +901,7 @@ export class Race {
     const nx = sh.x / rr, ny = sh.y / rr, pen = Math.min(1, (rr - soft) / (hard - soft));
     sh.edge = pen;
     let out = sh.yaw * nx + sh.pitch * ny; // outward part of the nose direction (rad)
-    const turn = F.edgeTurn * pen * pen * dt + Math.max(0, out) * Math.min(1, F.edgeDamp * pen * dt);
+    const turn = F.edgeTurn * sh.steerMul * pen * pen * dt + Math.max(0, out) * Math.min(1, F.edgeDamp * pen * dt);
     sh.yaw -= nx * turn; sh.pitch -= ny * turn;
     let vr = sh.vx * nx + sh.vy * ny;
     if (vr > 0) { const k = Math.min(1, 8 * pen * dt); sh.vx -= vr * nx * k; sh.vy -= vr * ny * k; }
@@ -1002,6 +1016,12 @@ export class Race {
     return top * (FLIGHT.burstKick + FLIGHT.burstKickCombo * (Math.min(FLIGHT.maxCombo, combo) - 1)) * slow;
   }
 
+  /** the near-miss burst's strength now: FLIGHT.surge for the first second after a near miss, then 1 */
+  private surge(sh: Ship) { return this.time - sh.comboTime < FLIGHT.surgeTime ? FLIGHT.surge : 1; }
+
+  /** a crash (or a breach) spills the salvage carried, and the top speed it was worth; returns how many pods */
+  private spill(sh: Ship) { const n = sh.podStack; sh.podStack = 0; return n; }
+
   private collideDebris(sh: Ship) {
     if (sh.phasing) { this.phaseThrough(sh); return; } // out of phase: nothing to hit
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
@@ -1026,7 +1046,7 @@ export class Race {
         // and a burst of speed: threading debris is the fast way through it
         const was = sh.v, kick = Race.burstKick(sh, sh.combo);
         sh.burst = Math.min(sh.st.maxSpeed * sh.aiSpeed * FLIGHT.burstCap, sh.burst + kick);
-        sh.v += kick;
+        sh.v += kick * FLIGHT.surge;
         this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
@@ -1050,13 +1070,15 @@ export class Race {
       const scrape = dl > reach * FLIGHT.scrapeFraction;
       const strength = clamp(sh.v / 260, 0.2, 1.4) * (o.r / 7) * (scrape ? 0.4 : 1);
       let dmg = (6 + sh.v * 0.075) * sh.st.damageMult * (0.55 + o.r / 12) * (scrape ? FLIGHT.scrapeDamage : 1);
-      if (sh.shield > 0 && !scrape) { sh.shield--; dmg = 0; }
+      const shielded = sh.shield > 0 && !scrape;
+      if (shielded) { sh.shield--; dmg = 0; }
+      const spilled = scrape || shielded ? 0 : this.spill(sh);
       sh.hull -= dmg; sh.hits++; sh.combo = 0; sh.burst = 0;
       sh.v *= scrape ? sh.st.scrapeKeep : sh.st.crashKeep;
       const knock = scrape ? FLIGHT.scrapeKnock : FLIGHT.crashKnock;
       sh.vx += (dx / d) * knock; sh.vy += (dy / d) * knock;
       sh.grace = FLIGHT.graceSeconds;
-      this.events.push({ type: 'hit', ship: sh, strength, smashed: false, obstacle: o, scrape });
+      this.events.push({ type: 'hit', ship: sh, strength, smashed: false, obstacle: o, scrape, spilled });
     }
     // forget near-miss bookkeeping for obstacles well behind
     if (sh.nearSeen.size > 40) for (const [id, t] of sh.nearSeen) if (this.time - t > 3) sh.nearSeen.delete(id);
@@ -1198,7 +1220,7 @@ function autoPilot(tr: Track, sh: Ship): Controls {
 /** How fast the track bending under a ship swings its nose (rad/s, yaw and pitch), after what the ship carries itself. */
 export function curveDrift(tr: Track, sh: Ship): [number, number] {
   const F = FLIGHT, [kx, ky] = tr.curveAt(sh.progress);
-  const keep = 1 - (sh.assist ? F.curveCarryAssist : F.curveCarry), m = F.maxCurveDrift;
+  const keep = 1 - (sh.assist ? F.curveCarryAssist : F.curveCarry) * sh.steerMul, m = F.maxCurveDrift;
   const fwd = sh.v * Math.cos(sh.yaw) * Math.cos(sh.pitch);
   return [clamp(kx * keep, -m, m) * fwd, clamp(ky * keep, -m, m) * fwd];
 }
@@ -1218,7 +1240,7 @@ export function steerToward(tr: Track, sh: Ship, tx: number, ty: number, react =
   const [dX, dY] = curveDrift(tr, sh);
   // stick that would hold the target angle against the nose settling back and the bend, plus a correction term
   const hold = (a: number, drift: number, turn: number) => (F.alignFree * a + drift) / (turn + (F.alignFree - F.alignHeld) * Math.abs(a));
-  const sx = hold(yawT, dX, sh.st.turn) + (yawT - sh.yaw) * gain;
-  const sy = hold(pitchT, dY, sh.st.turn * F.pitchRate) + (pitchT - sh.pitch) * gain;
+  const sx = hold(yawT, dX, sh.turn) + (yawT - sh.yaw) * gain;
+  const sy = hold(pitchT, dY, sh.turn * F.pitchRate) + (pitchT - sh.pitch) * gain;
   return [clamp(sx, -1, 1), clamp(sy, -1, 1)];
 }
