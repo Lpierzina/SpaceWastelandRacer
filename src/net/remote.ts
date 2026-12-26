@@ -1,4 +1,4 @@
-import { ABILITY, jam, type Ship } from '../game/race';
+import { jam, type Ship } from '../game/race';
 import { FLAG, type NetState } from './protocol';
 
 interface Sample { t: number; d: NetState }
@@ -50,7 +50,7 @@ export class RemoteShips {
     // wrecked: drawn blinking out (the view hides a ship while respawn is high and blinks it below 2.6)
     ship.respawn = f & FLAG.wrecked ? Math.max(ship.respawn, 2) : 0;
     ship.jammed = f & FLAG.jammed ? Math.max(ship.jammed, 0.2) : 0;
-    if (f & FLAG.jammed) ship.jamGuard = Math.max(ship.jamGuard, ABILITY.empPulse.shrug); // whoever jammed it, it shrugs off the next
+    if (f & FLAG.jammed) ship.jamGuard = Math.max(ship.jamGuard, ship.jamShrug); // whoever jammed it, it shrugs off the next
     const active = (f & (FLAG.phasing | FLAG.ramming | FLAG.towing)) !== 0;
     ship.abilityT = active ? Math.max(ship.abilityT, 0.2) : 0;
     ship.vx = ship.vy = 0;

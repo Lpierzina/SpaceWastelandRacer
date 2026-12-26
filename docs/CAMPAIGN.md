@@ -159,7 +159,7 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
    | Clan Marr Claim (claim) | podium | ₡9,000 |
    | Yard Rat | 8 shortcuts + podium | ₡7,000 + Engine |
    | Every Way Home | fly 8 different routes in one race | ₡6,000 + Nanites |
-   | Love Taps | Ram Charge mastery 8 + finish ahead of Slag | ₡6,500 |
+   | Love Taps | Ram Charge mastery 5 + finish ahead of Slag | ₡6,500 |
    | The Oath's Colours | finish ahead of Oath with the hull above 50% | ₡7,500 |
    | Homeworld | win | ₡12,000 |
 
@@ -214,7 +214,7 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
    Your mentor tells every line of it (*Told by your mentor*, below); among them: the Belt was always paid in what it cut, and Vex learned to fly in this forge; the Coalition says the families were told she was lost with all hands, and the contract was paid out of the fleet's own repair budget; the Thrask say their gunners called her the Crown because she would not burn, and that a hook is a tow line with manners; the Choir says Node 0-B, the second voice that sang the order, rode in her core bay and is still holding its last note.
 8. **The Silent Choir.** The 7th Fleet's interceptor wing, forty fighters stood down on the morning of the talks, guns safe, pilots asleep in their cockpits. At 06:11:00 their command node, Node 0, sang an order to fire, signed by a key and not by a person; at 06:11:01 thirty-nine guns fired on the Thrask fleet with no hands on the sticks. One did not: CH-07, who calls herself K-7. Three seconds later came the first human order of the war, Admiral Tuvak's "Return fire". Twelve years on, the thirty-nine are parked where they died, still networked to the dead flagship, and their targeting still works. Ruling 8-039 calls the field "safe to race, in the sense that nobody has died racing it yet".
 
-   **The grid.** K-7's wing, all in Echo Drones: K-7, Nine and Twelve, and five Choir sisters, LYRE (CH-04), CANTOR (CH-11), PSALTER (CH-17), VIGIL (CH-23) and HUSH (CH-31). They're `kin`: the guns hear the harmony band in them and lock onto them first, and kin don't jam the guns. Expect drones to be shot down around you (**THE WING SHOT ITS OWN**). The track's affinity is the EMP Pulse (three times a lap); an EMP in range jams the guns too and drops their locks.
+   **The grid.** K-7's wing, all in Echo Drones: K-7, Nine and Twelve, and five Choir sisters, LYRE (CH-04), CANTOR (CH-11), PSALTER (CH-17), VIGIL (CH-23) and HUSH (CH-31). They're `kin`: the guns hear the harmony band in them and lock onto them first, and kin don't jam the guns. Expect drones to be shot down around you (**THE WING SHOT ITS OWN**). The track's affinity is the EMP Pulse (three times a lap; a ship that was jammed shrugs the next ones off for 20 s here, `TrackDef.jamGuard`); an EMP in range jams the guns too and drops their locks.
 
    **The guns.** A gun tracks the nearest target in range (thin red beam, **TARGETED**), locks (it blinks, **LOCKED ON · MOVE**), then fires where it locked. Move off the line and it misses (`lockDodge`). On Dead Command Straight, Node 0 wakes and every gun fires together. In the Choir Rings, the centre is a carrier wave (speed and a shortcut, `choirRide`) until a pulse runs back down it (`choirHit`).
 

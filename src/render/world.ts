@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Track, type Obstacle, type Beam } from '../game/track';
-import { RING_BOOST, Race, type Ship } from '../game/race';
+import { ABILITY, RING_BOOST, Race, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import { rng } from '../core/rng';
 import { bannerTexture, checkerTexture, flagTexture, hallMaterial, windowTexture, type HallStyle } from './textures';
@@ -398,7 +398,7 @@ export class World {
     for (const r of this.dangerLit) { r.danger.setX(r.index, 0); r.danger.needsUpdate = true; }
     this.dangerLit.length = 0;
     this.dangerPulse.value = 0.7 + 0.3 * Math.sin(time * 14);
-    if (player.finished || player.respawn > 0 || player.phasing || player.ramming) return;
+    if (player.finished || player.respawn > 0 || player.phasing || (player.ramming && player.abilityT > ABILITY.ramCharge.warn)) return; // (lit again as a ram shield runs out)
     const tr = this.track, sw = tr.wrap(player.progress), fwd = Math.max(60, player.v * Math.cos(player.yaw) * Math.cos(player.pitch));
     const look = Math.max(110, fwd * 1.8), noseX = player.v * Math.sin(player.yaw) * Math.cos(player.pitch), noseY = player.v * Math.sin(player.pitch);
     for (const o of tr.obstaclesNear(player.progress + look / 2, look / 2 + 6, this.nearPath)) {
