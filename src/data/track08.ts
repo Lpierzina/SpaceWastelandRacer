@@ -23,6 +23,7 @@ export const TRACK08: TrackDef = {
   gateSpacing: 470,
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.7, (y - 480) * SCALE]),
   affinity: 'empPulse',
+  jamGuard: 20, // seven drones with three EMPs a lap each: jammed about once a lap, not once every 20 seconds
   affinityWhy: 'An EMP jams every gun in range as well as the racers: the turrets drop their locks. The Echo Drone hears the choir, and the choir hears it back.',
   sections: [
     { kind: 'formation', name: 'The Final Formation', from: 1.0, to: 2.6 },

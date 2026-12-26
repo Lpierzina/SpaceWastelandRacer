@@ -508,6 +508,12 @@ export class AudioSys {
       this.osc(o, 'sawtooth', 2400, t, 0.005, 0.05, 0.5, 120); this.crackle(o, t + 0.05, 0.6, 18, 0.12, 4000);
     }
   }
+  /** the ram shield about to drop: two falling notes over a growl winding down */
+  shieldLow() {
+    if (!this.ctx) return; const t = this.now, o = this.out(1, 0.25);
+    for (const [i, f] of [660, 495].entries()) this.osc(o, 'triangle', f, t + i * 0.18, 0.005, 0.11, 0.16, f * 0.94);
+    this.osc(o, 'sawtooth', 150, t, 0.05, 0.05, 0.7, 60);
+  }
   /** caught by an EMP: crackling static that chops in and out */
   jammed() {
     if (!this.ctx) return; const t = this.now, o = this.out(1, 0.1);

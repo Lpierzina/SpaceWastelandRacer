@@ -7,6 +7,13 @@ import { comfort } from './comfort';
 const BEADS = 28;
 interface Per { ship: Ship; color: THREE.Color; aura: THREE.Sprite; shield: THREE.Mesh; cable: THREE.Line; beads: THREE.Points; hookHead: THREE.Sprite }
 
+/** how solid the ram shield looks with `left` seconds to go */
+export function shieldOpacity(left: number, calm: boolean) {
+  const R = ABILITY.ramCharge, up = Math.min(1, Math.max(0, 1 - (R.time - left) / 0.7));
+  if (left >= R.warn) return 0.26 + 0.22 * up;
+  return calm ? 0.08 + 0.18 * (left / R.warn) : Math.floor(left * 5) % 2 ? 0.3 : 0.07;
+}
+
 /**
  * Visuals for the racers' abilities: the Tow Hook cable, the Phase Dash aura, the Ram Charge shield bubble,
  * the EMP shockwave and the static crackle on jammed ships.
@@ -62,12 +69,13 @@ export class AbilityFx {
         if (phasing) { m.color.copy(p.color); m.opacity = 0.55 + Math.sin(time * 30) * 0.25; p.aura.scale.setScalar(20 + Math.sin(time * 12) * 3); }
         else { m.color.setHex(0x6ad8ff); m.opacity = comfort.calm ? 0.4 : Math.random() < 0.45 ? 0.8 : 0.1; p.aura.scale.setScalar(12 + Math.random() * 8); }
       }
-      // ram charge: a spinning shield bubble that fades out as the charge runs down
+      // ram charge: a spinning shield bubble, bright as it goes up, then see-through enough to fly behind for 10 s; in its last
+      // seconds it flickers (fades, with Reduce flashing), so it doesn't drop with debris in front of you unseen
       p.shield.visible = ramming;
       if (ramming && pos) {
         p.shield.position.copy(pos); p.shield.scale.setScalar(ABILITY.ramCharge.reach * 0.62 + Math.sin(time * 18) * 0.4);
         p.shield.rotation.set(time * 1.3, time * 2.1, 0);
-        (p.shield.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.3 * Math.min(1, sh.abilityT);
+        (p.shield.material as THREE.MeshBasicMaterial).opacity = shieldOpacity(sh.remote ? Infinity : sh.abilityT, comfort.calm); // (another player's time left isn't sent)
       }
       // tow hook: a taut cable to the target
       const t = alive ? sh.hookTarget : null, tp = t ? posOf(t) : null;

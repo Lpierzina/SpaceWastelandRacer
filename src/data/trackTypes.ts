@@ -106,6 +106,9 @@ export interface TrackDef {
   heart?: [number, number, number];
   /** every ability charges three times a lap here, not two (the Veil Heart: the championship final favours no ship) */
   everyAbility?: boolean;
+  /** seconds a ship can't be jammed again after an EMP's jam wears off here, if not ABILITY.empPulse.shrug: longer
+   *  where the whole grid flies Echo Drones */
+  jamGuard?: number;
   /** a name and a line for each lap, shown on the lap banner (the Veil Heart's three laps escalate) */
   lapNames?: [string, string][];
   /** the ability this track suits: it charges three times per lap here, not two, for anyone flying it */

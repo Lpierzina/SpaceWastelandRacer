@@ -92,8 +92,9 @@ export const ABILITY = {
   towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
   /** Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you */
   phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5 },
-  /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line */
-  ramCharge: { time: 3, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70 },
+  /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
+   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard */
+  ramCharge: { time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
    *  after a jam wears off no EMP takes hold (with two a lap from every drone, one ship was jammed again and again) */
   empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
@@ -106,7 +107,7 @@ export const BUMP = 18;
 /** what an EMP does to a ship it takes hold of */
 export function jam(s: Ship) {
   const E = ABILITY.empPulse;
-  s.jammed = E.jam; s.jamGuard = E.jam + E.shrug; s.boost *= E.boostKeep; s.boosting = false;
+  s.jammed = E.jam; s.jamGuard = E.jam + s.jamShrug; s.boost *= E.boostKeep; s.boosting = false;
 }
 const mass = (s: Ship) => 1 + s.st.stats.armor * 0.08;
 /** a missed gate costs you on the spot: speed and boost (the finishing order is the order ships cross the line) */
@@ -230,8 +231,10 @@ export class Ship {
   hookTarget: Ship | null = null;
   /** seconds left of being jammed by an EMP pulse */
   jammed = 0;
-  /** seconds until an EMP can jam this ship again (the jam itself, then ABILITY.empPulse.shrug) */
+  /** seconds until an EMP can jam this ship again (the jam itself, then jamShrug) */
   jamGuard = 0;
+  /** how long it shrugs EMPs off after a jam on this track (TrackDef.jamGuard); set by Race.addShip */
+  jamShrug: number = ABILITY.empPulse.shrug;
   /** knocked by a ram charge recently (one shove per contact) */
   rammedUntil = 0;
   private perkHeld = false;
@@ -372,6 +375,7 @@ export class Race {
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
     s.abilityPerLap = this.track.def.everyAbility || this.track.def.affinity === racer.ability ? SUITED_USES : ABILITY_USES.perLap;
+    s.jamShrug = this.track.def.jamGuard ?? ABILITY.empPulse.shrug;
     this.ships.push(s); this.order.push(s);
     return s;
   }

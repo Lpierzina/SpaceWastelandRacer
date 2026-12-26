@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -128,6 +128,8 @@ class App implements AppApi {
   private presenceT = 0;
   private lastCount = 4;
   private debug: HTMLElement | null = null;
+  /** the player's ram shield is in its last seconds (its warning has played) */
+  private shieldLow = false;
   private fps = 60;
   /** a lighter preset to suggest when a race runs slow and AUTO can do no more, and the preset it is counting for */
   private advice = new PresetAdvice(); private adviceFor: Quality | null = null;
@@ -797,6 +799,10 @@ class App implements AppApi {
       this.intro?.update(this.introT, dt);
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
+      // your ram shield is about to drop: heard and felt once
+      const low = player.ramming && player.abilityT <= ABILITY.ramCharge.warn;
+      if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
+      this.shieldLow = low;
       this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();

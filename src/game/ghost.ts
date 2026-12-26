@@ -230,10 +230,13 @@ export function ghostPose(l: GhostLap, t: number, out: GhostPose): boolean {
   const i = Math.min(n - 2, Math.floor(t * GHOST_HZ)), t0 = tOf(l, i), t1 = tOf(l, i + 1);
   if (l.out[i] || l.out[i + 1]) return false;
   const k = Math.max(0, Math.min(1, (t - t0) / Math.max(1e-6, t1 - t0)));
-  // a smooth curve through the samples; at the ends of the lap the missing neighbour is carried on in a straight line
+  // a smooth curve through the samples; at the ends of the lap the missing neighbour is carried on in a straight line.
+  // The curve takes its neighbours to be as far apart in time as the two samples it joins, but the last sample (the
+  // line) comes sooner than the others, so the neighbours there are stretched or drawn in to match
+  const h = Math.max(1e-6, t1 - t0), back = i > 0 ? h / Math.max(1e-6, t0 - tOf(l, i - 1)) : 1, on = i + 2 < n ? h / Math.max(1e-6, tOf(l, i + 2) - t1) : 1;
   const ch = (c: Float32Array) => {
     const b = c[i], e = c[i + 1];
-    return cr(i > 0 ? c[i - 1] : 2 * b - e, b, e, i + 2 < n ? c[i + 2] : 2 * e - b, k);
+    return cr(i > 0 ? b - (b - c[i - 1]) * back : 2 * b - e, b, e, i + 2 < n ? e + (c[i + 2] - e) * on : 2 * e - b, k);
   };
   out.p = ch(l.p); out.x = ch(l.x); out.y = ch(l.y);
   out.yaw = l.yaw[i] + (l.yaw[i + 1] - l.yaw[i]) * k;

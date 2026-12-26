@@ -40,7 +40,7 @@ export const RACERS: RacerDef[] = [
   {
     id: 'vex', name: 'Vex Corrado', nick: 'SCRAPPER', role: 'Belt-born salvager', color: '#ff8a3a',
     ship: 'scrap', shipName: 'Scrap Comet', shipClass: 'Junker · balanced all-rounder',
-    stats: { speed: 6, armor: 6, handling: 6, boost: 7 },
+    stats: { speed: 6, armor: 6, handling: 6, boost: 8 },
     perk: 'salvageMagnet', perkName: 'Salvage Magnet', perkText: '+25% credits from salvage pods, and a wider pickup radius.',
     ability: 'towHook', abilityName: 'Tow Hook', abilityShort: 'HOOK',
     abilityText: 'Harpoon the racer ahead (in range), reel in on the cable and slingshot past.',
@@ -50,7 +50,7 @@ export const RACERS: RacerDef[] = [
   {
     id: 'nyla', name: 'Nyla Vos', nick: 'STARBREAK', role: 'Ex-Coalition interceptor ace', color: '#ff4fb0',
     ship: 'phantom', shipName: 'Pink Phantom', shipClass: 'Needle · top speed, paper armor',
-    stats: { speed: 9, armor: 2, handling: 7, boost: 8 },
+    stats: { speed: 9, armor: 2, handling: 6, boost: 6 },
     perk: 'slipstream', perkName: 'Slipstream', perkText: 'Boost recharges while drafting close behind another ship.',
     ability: 'phaseDash', abilityName: 'Phase Dash', abilityShort: 'DASH',
     abilityText: 'Shift out of phase for 1.6s: a burst of speed straight through debris, lasers and ships.',
@@ -60,17 +60,17 @@ export const RACERS: RacerDef[] = [
   {
     id: 'grokk', name: 'Grokk Marr', nick: 'BULKHEAD', role: 'Thraskan heavy hauler', color: '#b5d45a',
     ship: 'hauler', shipName: 'Iron Hauler', shipClass: 'Bruiser · ram plow, heavy armor',
-    stats: { speed: 5, armor: 10, handling: 3, boost: 5 },
+    stats: { speed: 5, armor: 10, handling: 3, boost: 7 },
     perk: 'ramPlow', perkName: 'Ram Plow', perkText: 'Smashes small debris with no hull damage and barely slows down.',
     ability: 'ramCharge', abilityName: 'Ram Charge', abilityShort: 'RAM',
-    abilityText: '3s of shields-up charging: smash any debris in the way and shove rivals off their line.',
+    abilityText: '10s of shields-up charging: smash any debris in the way and shove rivals off their line.',
     quote: 'Debris goes around Grokk? No. Grokk goes THROUGH debris.',
     aiSkill: 0.8, aiAggro: 0.5,
   },
   {
     id: 'k7', name: 'K-7', nick: 'WHISPER', role: 'Rogue targeting AI', color: '#3ff0ff',
     ship: 'drone', shipName: 'Echo Drone', shipClass: 'Delta · precision handling',
-    stats: { speed: 7, armor: 4, handling: 10, boost: 6 },
+    stats: { speed: 8, armor: 4, handling: 10, boost: 6 },
     perk: 'ghostLine', perkName: 'Ghost Line', perkText: 'Always sees the ideal racing line through the next gates.',
     ability: 'empPulse', abilityName: 'EMP Pulse', abilityShort: 'EMP',
     abilityText: 'Jam every rival close by: no boost and sluggish engines for 2.6s.',

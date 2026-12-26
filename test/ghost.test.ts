@@ -171,16 +171,26 @@ describe('storing a ghost', () => {
 });
 
 describe('flying the ghost', () => {
-  it('flies the lap where the ship flew it, between the samples too', () => {
-    const lap = flown.session.best!, lapIndex = flown.sh.lapTimes.indexOf(lap.time);
-    const pose = {} as GhostPose;
-    let worstP = 0, worstX = 0;
-    for (const s of flown.steps.filter(st => st.lap === lapIndex)) {
-      expect(ghostPose(lap, s.t, pose)).toBe(true);
-      worstP = Math.max(worstP, Math.abs(pose.p - s.p)); worstX = Math.max(worstX, Math.hypot(pose.x - s.x, pose.y - s.y));
+  it('flies the lap where the ship flew it, between the samples and up to the line', () => {
+    // several flights: how soon the last sample, on the line, comes after the one before depends on the lap time
+    for (const f of [flown, fly(2, 8), fly(2, 9), fly(2, 11), fly(2, 13)]) {
+      const lap = f.session.best!, lapIndex = f.sh.lapTimes.indexOf(lap.time);
+      const pose = {} as GhostPose;
+      let worstP = 0, worstX = 0, worstJump = 0;
+      const steps = f.steps.filter(st => st.lap === lapIndex);
+      // leaving the Reactor's shortcut, a ship's way along the track slows by a third in one step (5 units to 3.45):
+      // between two samples there, the ghost can only be about right
+      const rate = steps.map((s, i) => (i ? s.p - steps[i - 1].p : 0)), jumps = steps.filter((_, i) => i > 1 && Math.abs(rate[i] - rate[i - 1]) > 0.5).map(s => s.t);
+      for (const s of steps) {
+        expect(ghostPose(lap, s.t, pose)).toBe(true);
+        if (jumps.some(t => Math.abs(t - s.t) < 2 / GHOST_HZ)) { worstJump = Math.max(worstJump, Math.abs(pose.p - s.p)); continue; }
+        worstP = Math.max(worstP, Math.abs(pose.p - s.p)); worstX = Math.max(worstX, Math.hypot(pose.x - s.x, pose.y - s.y));
+      }
+      expect(worstP).toBeLessThan(0.5); // units: the ship is ~6 long
+      expect(worstX).toBeLessThan(0.5);
+      expect(worstJump).toBeLessThan(2);
+      expect(jumps.length).toBeLessThan(6);
     }
-    expect(worstP).toBeLessThan(0.5); // units: the ship is ~6 long
-    expect(worstX).toBeLessThan(0.5);
   });
 
   it('is not on the track before its lap starts or once it has crossed the line', () => {
