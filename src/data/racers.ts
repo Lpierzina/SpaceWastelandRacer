@@ -69,9 +69,9 @@ export const RACERS: RacerDef[] = [
   },
   {
     id: 'k7', name: 'K-7', nick: 'WHISPER', role: 'Rogue targeting AI', color: '#3ff0ff',
-    ship: 'drone', shipName: 'Echo Drone', shipClass: 'Delta · precision handling',
+    ship: 'drone', shipName: 'Echo Drone', shipClass: 'Delta · precision handling, keeps hold of its salvage',
     stats: { speed: 8, armor: 4, handling: 10, boost: 6 },
-    perk: 'ghostLine', perkName: 'Ghost Line', perkText: 'Always sees the ideal racing line through the next gates.',
+    perk: 'ghostLine', perkName: 'Ghost Line', perkText: 'Always sees the ideal racing line through the next gates, and flies 5% faster while on it.',
     ability: 'empPulse', abilityName: 'EMP Pulse', abilityShort: 'EMP',
     abilityText: 'Jam every rival close by: no boost and sluggish engines for 2.6s.',
     quote: 'Optimal line calculated. Probability you keep up: 3.2%.',

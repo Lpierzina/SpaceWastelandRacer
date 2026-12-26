@@ -1,4 +1,4 @@
-import { FLIGHT, SALVAGE_SPEED, type Race, type Ship } from '../game/race';
+import { FLIGHT, GHOST_LINE, SALVAGE_SPEED, type Race, type Ship } from '../game/race';
 import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
@@ -384,7 +384,7 @@ export class Hud {
       this.pods.classList.toggle('on', n > 0); this.pods.classList.toggle('full', n >= SALVAGE_SPEED.max);
     }
     const pk = player.st.perk;
-    if (pk === 'ghostLine') { this.perk.textContent = 'GHOST LINE'; this.perk.classList.add('on'); }
+    if (pk === 'ghostLine') { this.perk.textContent = player.onLine ? `ON THE LINE · +${Math.round((GHOST_LINE.speed - 1) * 100)}%` : 'GHOST LINE'; this.perk.classList.toggle('on', player.onLine); }
     else if (pk === 'slipstream') { this.perk.textContent = player.drafting ? 'SLIPSTREAM: DRAFTING' : 'SLIPSTREAM'; this.perk.classList.toggle('on', player.drafting); }
     else if (pk === 'ramPlow') { this.perk.textContent = 'RAM PLOW READY'; this.perk.classList.add('on'); }
     else { this.perk.textContent = `SALVAGE ×1.25 · ${player.salvage} pods`; this.perk.classList.add('on'); }

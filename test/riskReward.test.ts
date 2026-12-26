@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
-import { ABILITY, FLIGHT, Race, SALVAGE_SPEED, idleControls, steerToward, type Ship } from '../src/game/race';
+import { ABILITY, FLIGHT, GHOST_LINE, Race, SALVAGE_SPEED, idleControls, steerToward, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
@@ -17,7 +17,7 @@ function start(tr: Track, ...ids: string[]) {
 const put = (tr: Track, sh: Ship, s: number, x = 0, y = 0) => { sh.progress = s; sh.x = x; sh.y = y; sh.resetHeading(); sh.nextGate = Math.max(0, tr.gates.findIndex(g => g.s > s)); };
 const collide = (race: Race, sh: Ship) => (race as unknown as { collideDebris(s: Ship): void }).collideDebris(sh);
 
-describe('salvage at stake (1.29.0)', () => {
+describe('salvage at stake (1.29.0, gentler since 1.30.0)', () => {
   const tr = track('track01');
   const rock = tr.obstacles.find(o => !o.hidden && !o.pulse && !o.massive && o.r > 6 && o.s > 500 && !tr.obstacles.some(p => p !== o && Math.abs(p.s - o.s) < 18))!;
   /** meet the rock `off` contact distances from its centre, with 14 pods aboard */
@@ -28,10 +28,20 @@ describe('salvage at stake (1.29.0)', () => {
     return { sh, hit: race.drainEvents().find(e => e.type === 'hit') as { smashed: boolean; scrape?: boolean; spilled?: number } | undefined };
   };
 
-  it('a crash spills every pod, and says how many', () => {
-    const { sh, hit } = meet('vex', 0);
-    expect(hit).toMatchObject({ smashed: false, scrape: false, spilled: 14 });
-    expect(sh.podStack).toBe(0);
+  it('a crash spills half the pods, and says how many; an Echo Drone never loses more than 5, nor more than the others', () => {
+    const crash = (id: string, pods: number) => { const { sh, hit } = meet(id, 0, (_, s) => { s.podStack = pods; }); expect(hit).toMatchObject({ smashed: false, scrape: false }); expect(sh.podStack).toBe(pods - hit!.spilled!); return hit!.spilled; };
+    for (const id of ['vex', 'nyla', 'grokk']) expect([20, 13, 6, 1, 0].map(n => crash(id, n)), id).toEqual([10, 6, 3, 0, 0]);
+    expect([20, 13, 10, 6, 1, 0].map(n => crash('k7', n))).toEqual([5, 5, 5, 3, 0, 0]);
+  });
+  it('a crash that breaches the hull counts once; a breach on its own spills the same', () => {
+    for (const [id, kept] of [['vex', 10], ['k7', 15]] as const) {
+      const { race, ships: [sh] } = start(tr, id), [ox, oy] = tr.obstaclePos(rock, race.time);
+      put(tr, sh, rock.s - 3, ox, oy); sh.v = 200; sh.podStack = 20; sh.hull = 1;
+      const ev: string[] = []; for (let i = 0; i < 20 && sh.respawn <= 0; i++) { race.step(1 / 60, [idleControls()]); ev.push(...race.drainEvents().map(e => e.type)); }
+      expect(ev).toContain('hit'); expect(ev).toContain('destroyed'); expect(sh.podStack).toBe(kept);
+      const b = start(tr, id), s2 = b.ships[0]; put(tr, s2, tr.gates[2].s + 5); s2.podStack = 20; s2.hull = 0; b.race.step(1 / 60, [idleControls()]);
+      expect(b.race.drainEvents().find(e => e.type === 'destroyed')).toMatchObject({ spilled: 20 - kept }); expect(s2.podStack).toBe(kept);
+    }
   });
   it('a scrape keeps them', () => {
     const { sh, hit } = meet('vex', (1 + FLIGHT.scrapeFraction) / 2);
@@ -106,5 +116,33 @@ describe('Phase Dash is for the straights (1.29.0)', () => {
       used += uses[0] + uses[1]; had += 2 * tr.def.laps * (tr.def.affinity === 'phaseDash' ? 3 : 2);
     }
     expect(used / had).toBeGreaterThan(0.75);
+  });
+});
+
+describe('the Ghost Line (1.30.0)', () => {
+  it('runs through every gate\'s centre', () => {
+    for (const d of TRACKS) { const tr = track(d.id); for (const g of tr.gates) { const [x, y] = tr.lineAt(g.s - 0.01); expect(Math.hypot(x - g.cx, y - g.cy), `${d.id} gate ${g.index}`).toBeLessThan(0.1); } }
+  });
+
+  /** between two gates, on the line with no debris, salvage or boost pad near */
+  const quiet = (tr: Track) => { for (let i = 2; i < tr.gates.length - 1; i++) { const m = (tr.gates[i].s + tr.gates[i + 1].s) / 2; if (!tr.obstacles.some(o => Math.abs(o.s - m) < 40) && !tr.pickups.some(p => Math.abs(p.s - m) < 40)) return m; } throw new Error('no quiet spot'); };
+  /** fly `secs` held `off` units from the line (no boost), and return the ship */
+  const hold = (id: string, off: number, secs = 3) => {
+    const tr = track('track01'), { race, ships: [sh] } = start(tr, id), at = quiet(tr), [x, y] = tr.lineAt(at); sh.v = sh.st.maxSpeed;
+    for (let i = 0; i < secs * 60; i++) { put(tr, sh, at, x + off, y); sh.podStack = 0; race.step(1 / 60, [{ ...idleControls(), throttle: 1 }]); race.drainEvents(); }
+    return sh;
+  };
+  it('on the line, K-7 is 5% faster; off it, or without the perk, no faster', () => {
+    const on = hold('k7', 0), off = hold('k7', 20), vex = hold('vex', 0);
+    expect(on.onLine).toBe(true); expect(on.v / on.st.maxSpeed).toBeCloseTo(1.05, 2);
+    expect(off.onLine).toBe(false); expect(off.v / off.st.maxSpeed).toBeCloseTo(1, 2);
+    expect(vex.onLine).toBe(false); expect(vex.v / vex.st.maxSpeed).toBeCloseTo(1, 2);
+  });
+  it('takes hold close to the line and lets go a little further out, so it doesn\'t flicker', () => {
+    const mid = (GHOST_LINE.on + GHOST_LINE.off) / 2;
+    expect(hold('k7', mid).onLine).toBe(false);
+    const tr = track('track01'), { race, ships: [sh] } = start(tr, 'k7'), at = quiet(tr), [x, y] = tr.lineAt(at);
+    const step = (off: number) => { put(tr, sh, at, x + off, y); sh.v = 0; race.step(1 / 600, [idleControls()]); return sh.onLine; };
+    expect(step(2)).toBe(true); expect(step(mid)).toBe(true); expect(step(GHOST_LINE.off + 1)).toBe(false); expect(step(mid)).toBe(false);
   });
 });

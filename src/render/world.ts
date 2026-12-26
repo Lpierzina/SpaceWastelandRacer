@@ -1011,18 +1011,14 @@ export class World {
     if (player && player.st.perk === 'ghostLine' && !player.finished) {
       this.ghost.visible = true;
       const arr = (this.ghost.geometry.attributes.position as THREE.BufferAttribute).array as Float32Array;
-      const G = tr.gates;
       for (let k = 0; k < 160; k++) {
-        const s = player.progress + 30 + k * 9, w = tr.wrap(s);
-        let gi = G.findIndex(g => g.s > w); if (gi < 0) gi = 0;
-        const g1 = G[gi], g0 = G[(gi - 1 + G.length) % G.length];
-        const span = tr.delta(g0.s, g1.s), f = span > 0 ? Math.min(1, Math.max(0, tr.delta(g0.s, w) / span)) : 0;
-        const e = f * f * (3 - 2 * f);
-        tr.toWorld(s, g0.cx + (g1.cx - g0.cx) * e, g0.cy + (g1.cy - g0.cy) * e, _p);
-        arr.set([_p.x, _p.y, _p.z], k * 3);
+        const s = player.progress + 30 + k * 9, [x, y] = tr.lineAt(s);
+        tr.toWorld(s, x, y, _p); arr.set([_p.x, _p.y, _p.z], k * 3);
       }
       this.ghost.geometry.attributes.position.needsUpdate = true;
-      (this.ghost.material as THREE.PointsMaterial).opacity = 0.55 + Math.sin(time * 4) * 0.15;
+      // brighter, whiter and bigger while the ship is on it (and faster for it)
+      const m = this.ghost.material as THREE.PointsMaterial, on = player.onLine;
+      m.opacity = on ? 1 : 0.85 + Math.sin(time * 4) * 0.12; m.size = on ? 5 : 4.6; m.color.setHex(on ? 0xf4ffff : 0x3ff0ff);
     } else this.ghost.visible = false;
   }
 

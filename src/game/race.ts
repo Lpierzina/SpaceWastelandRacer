@@ -72,10 +72,18 @@ export const FLIGHT = {
 
 /**
  * Salvage pods (the gold ones): besides their credits, each one carried makes the ship `per` faster at the top end, up
- * to `max` of them (20 since 1.29.0; 10 before). They come back every lap. A crash spills the lot: any hit on debris that
- * isn't a scrape, unless a Shield Mk II takes it. So does a hull breach, which was the only thing that did before 1.29.0.
+ * to `max` of them (20 since 1.29.0; 10 before). They come back every lap. A crash spills the share `spill` of them, rounded
+ * down (1.30.0; all of them in 1.29.0), and at most `droneSpill` from an Echo Drone. A crash is any hit on debris that isn't
+ * a scrape, unless a Shield Mk II takes it, or a hull breach; one that breaches the hull too counts once.
  */
-export const SALVAGE_SPEED = { per: 0.01, max: 20 };
+export const SALVAGE_SPEED = { per: 0.01, max: 20, spill: 0.5, droneSpill: 5 };
+
+/**
+ * The Ghost Line perk (K-7's): its pilots see the ideal line (Track.lineAt), and holding it makes the ship `speed` times as
+ * fast at the top end (1.30.0). It takes effect within `on` units of the line, about a ship's length, and lasts until the
+ * ship is `off` away, so it doesn't flicker at the edge. A simulated person is within 6 units about half the time.
+ */
+export const GHOST_LINE = { speed: 1.05, on: 6, off: 9 };
 
 /**
  * Gate rings charge the boost bar, by the share `base` (and `perfect` more through the middle). The further back you
@@ -165,8 +173,10 @@ export class Ship {
   /** near-miss burst: units/s added to the top speed (see FLIGHT.burstKick) */
   burst = 0;
   /** salvage pods carried this race, each worth SALVAGE_SPEED.per more top speed, up to SALVAGE_SPEED.max; a crash or
-   *  a hull breach spills them */
-  podStack = 0;
+   *  a hull breach spills some (Race.spill) */
+  podStack = 0; spillTime = -1;
+  /** on the ideal line, with the perk that shows it: GHOST_LINE.speed faster */
+  onLine = false;
   private shortcutDist = 0;
   private inReactor = false;
   /** the fork the ship is in and the route it is on (Thrask Minor), and every route it has flown (`fork:route`) */
@@ -424,7 +434,7 @@ export class Race {
       if (sh.jammed > 0) sh.jammed -= dt;
       if (sh.abilityWait > 0) sh.abilityWait -= dt;
       if (sh.respawn > 0) {
-        sh.respawn -= dt; sh.abilityT = 0; sh.hookTarget = null; sh.hookAnchor = null;
+        sh.respawn -= dt; sh.abilityT = 0; sh.onLine = false; sh.hookTarget = null; sh.hookAnchor = null;
         if (sh.respawn <= 0) {
           sh.progress = sh.lastGateProgress; sh.x = sh.lastGateX; sh.y = sh.lastGateY; sh.resetHeading();
           sh.v = sh.st.maxSpeed * 0.35; sh.hull = sh.st.maxHull; sh.boost = Math.max(sh.boost, 0.3);
@@ -446,7 +456,8 @@ export class Race {
       const [topMul, accelMul] = this.abilityDrive(sh);
       // near-miss burst: holds while the combo is alive, fades once it ends
       sh.burst = Math.max(0, sh.burst - sh.burst * (this.time - sh.comboTime < FLIGHT.comboWindow ? FLIGHT.burstHold : FLIGHT.burstFade) * dt);
-      const top = sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul + sh.burst * this.surge(sh);
+      if (sh.st.perk === 'ghostLine') { const [lx, ly] = tr.lineAt(sh.progress); sh.onLine = Math.hypot(sh.x - lx, sh.y - ly) <= (sh.onLine ? GHOST_LINE.off : GHOST_LINE.on); }
+      const top = sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul + sh.burst * this.surge(sh);
       if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * accelMul * (1 - 0.6 * sh.v / top) * dt;
       else sh.v -= (sh.v - top) * 1.2 * dt;
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
@@ -1019,8 +1030,12 @@ export class Race {
   /** the near-miss burst's strength now: FLIGHT.surge for the first second after a near miss, then 1 */
   private surge(sh: Ship) { return this.time - sh.comboTime < FLIGHT.surgeTime ? FLIGHT.surge : 1; }
 
-  /** a crash (or a breach) spills the salvage carried, and the top speed it was worth; returns how many pods */
-  private spill(sh: Ship) { const n = sh.podStack; sh.podStack = 0; return n; }
+  /** a crash (or a breach) spills some of the salvage carried, and the top speed it was worth; returns how many pods */
+  private spill(sh: Ship) {
+    if (sh.spillTime === this.time) return 0; // the crash that breached the hull: once is enough
+    const n = Math.min(Math.floor(sh.podStack * SALVAGE_SPEED.spill), sh.racer.ship === 'drone' ? SALVAGE_SPEED.droneSpill : Infinity);
+    sh.podStack -= n; sh.spillTime = this.time; return n;
+  }
 
   private collideDebris(sh: Ship) {
     if (sh.phasing) { this.phaseThrough(sh); return; } // out of phase: nothing to hit

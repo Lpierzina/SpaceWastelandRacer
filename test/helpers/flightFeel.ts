@@ -124,11 +124,10 @@ export const flightFeel = (tracks: TrackDef[]) => describe.each(tracks.map(t => 
   it('a new player is not punished every few seconds', () => {
     expect(newcomer.crashes).toBeLessThan(3);
   });
-  // A crash costs the salvage carried since 1.29.0, so a pilot who never dodges is slower for the rest of the race, and
-  // meets less debris: over 40 races on Track 07 it crashed 1.10 times a lap more than the average pilot (1.39 before),
-  // and lost 6 % on the race (5 % before). So it's the time that has to tell, as well as the crashes.
+  // A crash costs salvage too since 1.29.0 (half of it since 1.30.0), and so top speed: not dodging must cost time as well.
+  // The nearest to the limits is Track 07: over 40 races, 1.27 crashes a lap more than the average pilot and 5.4 % on the race
   it('dodging still matters: not steering around debris costs crashes, and time', () => {
-    expect(noDodge.crashes).toBeGreaterThan(average.crashes + 0.7);
+    expect(noDodge.crashes).toBeGreaterThan(average.crashes + 1);
     expect(noDodge.time).toBeGreaterThan(average.time * 1.035);
   });
   it('threading debris is rewarded with regular near misses', () => {

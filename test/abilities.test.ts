@@ -199,9 +199,9 @@ describe('flying rewards', () => {
 });
 
 describe('salvage speed', () => {
-  it('each pod carried adds top speed, up to 20; a hull breach spills them', () => {
+  it('each pod carried adds top speed, up to 20; a hull breach spills some', () => {
     expect(SALVAGE_SPEED.max * SALVAGE_SPEED.per).toBeCloseTo(0.2);
-    const { race, ships: [sh] } = startRace('k7');
+    const { race, ships: [sh] } = startRace('vex');
     const collect = (s: Ship) => (race as unknown as { collectPickups(s: Ship): void }).collectPickups(s);
     const pods = track.pickups.filter(p => p.kind === 'salvage').slice(0, SALVAGE_SPEED.max + 2);
     expect(pods.length).toBe(SALVAGE_SPEED.max + 2);
@@ -221,12 +221,12 @@ describe('salvage speed', () => {
     const keep = sh.podStack; sh.podStack = 0;
     expect(after()).toBeLessThan(over);
     sh.podStack = keep;
-    // a breach spills the lot
+    // a breach spills half
     sh.hull = 0; park(sh, at);
     race.step(1 / 60, [ctl({ throttle: 1 })]);
     const breach = race.drainEvents().find(e => e.type === 'destroyed');
-    expect(breach).toMatchObject({ spilled: SALVAGE_SPEED.max });
-    expect(sh.podStack).toBe(0);
+    expect(breach).toMatchObject({ spilled: SALVAGE_SPEED.max / 2 });
+    expect(sh.podStack).toBe(SALVAGE_SPEED.max / 2);
     expect(sh.burst).toBe(0);
   });
 
