@@ -96,12 +96,12 @@ export const GHOST_LINE = { speed: 1.05, on: 6, off: 9 };
  * Gate rings charge the boost bar, by the share `base` (and `perfect` more through the middle). The further back you
  * are, the more (1.27.0): the whole charge is multiplied by 1 for the leader and up to `last` for last place, in even
  * steps by place (Race.ringMul). Every racer gets it, rivals and online players too. Alone on the track (a Time Trial)
- * you lead. The charge is half what it was before 1.31.0.
+ * you lead. Halved twice, from 0.07 and 0.03: in 1.31.0 and in 1.32.0.
  */
-export const RING_BOOST = { base: 0.035, perfect: 0.015, last: 4 };
+export const RING_BOOST = { base: 0.0175, perfect: 0.0075, last: 4 };
 
-/** Boost pads (the arrows): charge for the bar (half what it was before 1.31.0), and a shove up to `cap` x top speed */
-export const BOOST_PAD = { boost: 0.15, shove: 70, cap: 1.45 };
+/** Boost pads (the arrows): charge for the bar (halved twice, from 0.3: in 1.31.0 and in 1.32.0), and a shove up to `cap` x top speed */
+export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
 
 /** charges a lap for a signature ability, and one more on a track that suits it (1.27.0; before, 1 and 2) */
 export const ABILITY_USES = { perLap: 2, suited: 1 };

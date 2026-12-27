@@ -109,12 +109,12 @@ describe('the boost bar (1.31.0)', () => {
     fly(true, 0.1); const again = sh.boost; // a tap starts the wait again
     fly(false, 2.9); expect(sh.boost).toBe(again);
   });
-  it('rings and pads give half of what they did', () => {
-    expect(RING_BOOST).toMatchObject({ base: 0.07 / 2, perfect: 0.03 / 2, last: 4 });
+  it('rings and pads give a quarter of what they did before 1.31.0', () => {
+    expect(RING_BOOST).toMatchObject({ base: 0.07 / 4, perfect: 0.03 / 4, last: 4 });
     const tr = track('track01'), { race, ships: [sh] } = start(tr, 'vex'), pad = tr.pickups.find(p => p.kind === 'boostPad')!;
     put(tr, sh, pad.s); sh.x = pad.x; sh.y = pad.y; sh.boost = 0.2;
     (race as unknown as { collectPickups(s: Ship): void }).collectPickups(sh);
-    expect(sh.pads).toBe(1); expect(sh.boost).toBeCloseTo(0.2 + 0.3 / 2);
+    expect(sh.pads).toBe(1); expect(sh.boost).toBeCloseTo(0.2 + 0.3 / 4, 4);
   });
   it('AI pilots save it up and spend it in one go', () => {
     const tr = track('track02'), race = new Race(tr), pilots = RACERS.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 11 + i));
