@@ -96,10 +96,11 @@ describe('the boost bar (1.31.0)', () => {
     const fly = (held: boolean, t: number) => { for (let i = 0; i < Math.round(t * 60); i++) { put(tr, sh, s); sh.grace = 1; race.step(1 / 60, [{ ...idleControls(), throttle: 1, boost: held }]); race.drainEvents(); } };
     fly(on, secs); return { sh, fly };
   };
-  it('lasts a third longer: it drains a quarter slower', () => {
+  it('drains a quarter slower than before 1.31.0, and 10 % slower again since 1.33.0', () => {
+    expect(FLIGHT.boostBurn).toBeCloseTo(0.75 * 0.9, 6);
     for (const id of ['vex', 'nyla', 'grokk', 'k7']) {
       const { sh } = hold(id, 1, true, 1);
-      expect(1 - sh.boost, id).toBeCloseTo(0.75 / sh.st.boostSeconds, 3);
+      expect(1 - sh.boost, id).toBeCloseTo(0.675 / sh.st.boostSeconds, 3);
     }
   });
   it('refills a little by itself, but only three seconds after the last boost', () => {
@@ -127,11 +128,11 @@ describe('the boost bar (1.31.0)', () => {
       return me.boost - 0.6;
     };
     expect(SLIPSTREAM.boost).toBe(0.07); expect(draft('nyla', false, 60)).toBeCloseTo(0.07, 3); expect(draft('nyla', false, 400)).toBe(0); expect(draft('vex', false, 60)).toBe(0);
-    expect(draft('nyla', true, 60)).toBeCloseTo(0.07 - 0.75 / shipStats(racer('nyla')).boostSeconds, 3);
+    expect(draft('nyla', true, 60)).toBeCloseTo(0.07 - 0.675 / shipStats(racer('nyla')).boostSeconds, 3);
   });
-  it('each point of the boost stat is 3 % more top speed and a third of a second more (1.33.0)', () => {
+  it('each point of the boost stat is 3 % more top speed and 0.37 seconds more (1.33.0)', () => {
     const at = (boost: number) => shipStats({ ...racer('vex'), stats: { ...racer('vex').stats, boost } });
-    expect(at(9).boostPower - at(8).boostPower).toBeCloseTo(0.03, 6); expect((at(9).boostSeconds - at(8).boostSeconds) / FLIGHT.boostBurn).toBeCloseTo(1 / 3, 6);
+    expect(at(9).boostPower - at(8).boostPower).toBeCloseTo(0.03, 6); expect((at(9).boostSeconds - at(8).boostSeconds) / FLIGHT.boostBurn).toBeCloseTo(0.37, 3);
     for (const [id, power] of [['vex', 0.52], ['nyla', 0.46], ['grokk', 0.49], ['k7', 0.46]] as const) {
       expect(shipStats(racer(id)).boostPower, id).toBeCloseTo(power, 6);
       const { sh, fly } = hold(id, 1, false, 0); sh.v = sh.st.maxSpeed; fly(true, 3); expect(sh.v / sh.st.maxSpeed, id).toBeGreaterThan(1 + power - 0.01); expect(sh.v / sh.st.maxSpeed, id).toBeLessThan(1 + power + 0.01);

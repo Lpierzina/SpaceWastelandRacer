@@ -50,8 +50,8 @@ export const FLIGHT = {
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
   perfectGate: 0.3, perfectGateCredits: 15,
   /** boost bar: the charge needed to start a boost (no flicker on an empty bar), and how fast a boost drains it: `boostBurn`
-   *  of the bar over ShipStats.boostSeconds (1.31.0: a quarter slower than before, so a bar lasts a third longer) */
-  boostMinStart: 0.12, boostBurn: 0.75,
+   *  of the bar over ShipStats.boostSeconds (1 before 1.31.0, 0.75 until 1.33.0: 10 % slower again) */
+  boostMinStart: 0.12, boostBurn: 0.675,
   /** it refills by itself, per second, once the boost has been off for `boostWait` seconds (1.31.0; at once before). 0.045 before 1.33.0 */
   boostRecharge: 0.08, boostWait: 3,
 
