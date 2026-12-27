@@ -91,7 +91,7 @@ float scNoise(vec3 x) {
              mix(mix(scHash(i + vec3(0,0,1)), scHash(i + vec3(1,0,1)), f.x), mix(scHash(i + vec3(0,1,1)), scHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`;
 const SC_FRAG = `
-  float scR = 0.0, scC = 0.0, scE = 0.0; vec3 scN = normalize(vScNrm);
+  float scR = 0.0, scC = 0.0, scE = 0.0; vec3 scN = vScNrm / max(length(vScNrm), 1e-6);
   float scJ = (scNoise(vScPos / uNoise) - 0.5) * 0.5 + (scNoise(vScPos / (uNoise * 0.37) + 3.0) - 0.5) * 0.22; // ragged edges
   // unrolled (three's pragma): fixed indices into the arrays and no loop to run, which a software renderer does about
   // twice as fast; each mark is worked out exactly as in the loop it replaced

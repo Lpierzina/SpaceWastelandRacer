@@ -3,6 +3,7 @@ import type { Ship } from '../game/race';
 import type { ShipKind } from '../data/racers';
 import type { Quality } from '../core/save';
 import type { ShipModel } from './shipMesh';
+import { lens, LENS_PARS, LENS_FADE } from './lens';
 
 /**
  * Each hull's own engines, boost and wear in a race (visual only: the race never reads any of this).
@@ -53,12 +54,13 @@ void main() {
   gl_PointSize = alpha <= 0.0 ? 0.0 : min(480.0, size * scale / max(0.5, -mv.z));
 }`;
 const FRAG = /* glsl */ `
-uniform sampler2D map;
+uniform sampler2D map; ${LENS_PARS}
 varying vec3 vC; varying float vA;
 void main() {
   float a = texture2D(map, gl_PointCoord).a * vA;
   if (a < 0.004) discard;
   gl_FragColor = vec4(vC, a);
+  ${LENS_FADE}
 }`;
 
 /** pooled particles with their own size, colour and fade (no allocations per frame) */
@@ -79,7 +81,7 @@ class Particles {
     g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, scale: { value: 400 } }, vertexShader: VERT, fragmentShader: FRAG,
+      uniforms: { map: { value: tex }, scale: { value: 400 }, uLens: lens }, vertexShader: VERT, fragmentShader: FRAG,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false;

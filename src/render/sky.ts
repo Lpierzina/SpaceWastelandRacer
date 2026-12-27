@@ -9,6 +9,8 @@ const frag = /* glsl */`
 varying vec3 vDir;
 uniform vec3 uCore;
 float h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float sq(float x) { return x * x; } // (pow of a negative number isn't a number)
+vec3 dirOf(vec3 v) { return v / max(length(v), 1e-6); } // (nor is the direction of nothing)
 float n(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
@@ -25,7 +27,7 @@ float star(vec3 d, float res, float thresh) {
 #if THEME == 1
 vec3 goldSky(vec3 d) {
   vec3 col = vec3(0.010, 0.008, 0.016);
-  float band = exp(-pow(dot(d, normalize(vec3(-0.3, 1.0, 0.25))), 2.0) / 0.06);
+  float band = exp(-sq(dot(d, normalize(vec3(-0.3, 1.0, 0.25)))) / 0.06);
   vec3 q = vec3(fbm(d * 3.0), fbm(d * 3.0 + 4.1), fbm(d * 3.0 + 8.3));
   float dust = fbm(d * 4.0 + q * 2.2);
   float dv = max(0.0, dust - 0.40) * 3.2 * (0.18 + band * 1.25);
@@ -97,7 +99,7 @@ vec3 gasSky(vec3 d) {
     pc = mix(pc, mix(vec3(0.78, 0.92, 0.6), vec3(0.12, 0.3, 0.22), smoothstep(0.35, 0.0, sr)) * (0.8 + swirl * 0.4), smoothstep(0.75, 0.45, sr));
     float lam = dot(N, S);
     float day = smoothstep(-0.12, 0.45, lam);
-    float mu = max(0.0, dot(N, -d));
+    float mu = clamp(dot(N, -d), 0.0, 1.0);
     vec3 lit = pc * (0.06 + 1.25 * day) * (0.45 + 0.55 * pow(mu, 0.35));
     lit += vec3(0.25, 0.9, 0.55) * pow(1.0 - mu, 3.0) * (0.15 + 0.85 * day) * 0.8;   // atmosphere at the limb
     lit += vec3(0.02, 0.07, 0.05) * (1.0 - day);                                   // faint night glow
@@ -110,7 +112,7 @@ vec3 gasSky(vec3 d) {
     // atmosphere halo outside the disc
     float ang = acos(clamp(b, -1.0, 1.0)), edge = asin(PR);
     float halo = exp(-max(0.0, ang - edge) * 22.0) * step(edge, ang) * step(0.0, b);
-    vec3 dirToEdge = normalize(d - C * b);
+    vec3 dirToEdge = dirOf(d - C * b);
     float litSide = 0.25 + 0.75 * smoothstep(-0.4, 0.6, dot(dirToEdge, S));
     col += vec3(0.3, 1.0, 0.6) * halo * 0.55 * litSide;
     if (ring.a > 0.0) col = mix(col, ring.rgb, ring.a);
@@ -171,7 +173,7 @@ vec3 corvaneSky(vec3 d) {
     vec3 sea = mix(vec3(0.02, 0.10, 0.28), vec3(0.05, 0.22, 0.45), fbm(N * 12.0));
     vec3 pc = mix(sea, mix(vec3(0.22, 0.3, 0.2), vec3(0.6, 0.62, 0.58), fbm(N * 16.0)), land);
     pc = mix(pc, vec3(0.92, 0.95, 1.0), cloud * 0.85);
-    float lam = dot(N, S), day = smoothstep(-0.1, 0.4, lam), mu = max(0.0, dot(N, -d));
+    float lam = dot(N, S), day = smoothstep(-0.1, 0.4, lam), mu = clamp(dot(N, -d), 0.0, 1.0);
     vec3 lit = pc * (0.03 + 1.2 * day) * (0.5 + 0.5 * pow(mu, 0.4));
     float city = star(N, 260.0, 0.93) * land * (1.0 - cloud) * (1.0 - day);
     lit += vec3(1.0, 0.75, 0.45) * city * 0.9;
@@ -208,7 +210,7 @@ vec3 thraskSky(vec3 d) {
     pc = mix(pc, vec3(0.85, 0.72, 0.52), smoothstep(0.75, 1.0, t) * 0.6);
     float storm = smoothstep(0.62, 0.8, fbm(N * 9.0 + vec3(fbm(N * 4.0) * 3.0)));
     pc = mix(pc, vec3(0.9, 0.78, 0.6), storm * 0.5);
-    float lam = dot(N, S), day = smoothstep(-0.15, 0.35, lam), mu = max(0.0, dot(N, -d));
+    float lam = dot(N, S), day = smoothstep(-0.15, 0.35, lam), mu = clamp(dot(N, -d), 0.0, 1.0);
     vec3 lit = pc * (0.05 + 1.1 * day) * (0.55 + 0.45 * pow(mu, 0.5));
     float city = star(N, 220.0, 0.9) * smoothstep(0.4, 0.6, fbm(N * 6.0 + 5.0)) * (1.0 - day);
     lit += vec3(1.0, 0.55, 0.2) * city * 1.1;
@@ -244,7 +246,7 @@ vec3 cinderSky(vec3 d) {
     col = surf * 1.2;
   } else {
     float e = ang - SR;
-    vec3 P = normalize(cross(d, S));
+    vec3 P = dirOf(cross(d, S));
     float streak = fbm(P * 7.0 + vec3(e * 3.0)) * 0.7 + 0.3;
     col += vec3(1.0, 0.55, 0.2) * exp(-e * 9.0) * 0.95 * streak + vec3(1.0, 0.3, 0.08) * exp(-e * 2.6) * 0.35 + vec3(0.6, 0.12, 0.03) * exp(-e * 0.8) * 0.25;
     // prominences: bright looping filaments just off the limb
@@ -262,7 +264,7 @@ vec3 choirSky(vec3 d) {
   vec3 col = vec3(0.006, 0.010, 0.026);
   vec3 q = vec3(fbm(d * 1.8 + 2.0), fbm(d * 1.8 + 7.3), fbm(d * 1.8 + 12.1));
   float dens = fbm(d * 2.3 + q * 2.8);
-  float band = exp(-pow(dot(d, normalize(vec3(-0.35, 1.0, 0.25))), 2.0) / 0.12);
+  float band = exp(-sq(dot(d, normalize(vec3(-0.35, 1.0, 0.25)))) / 0.12);
   float veil = max(0.0, dens - 0.34) * 2.4 * (0.35 + 1.1 * band);
   float lane = smoothstep(0.5, 0.72, fbm(d * 4.5 + 21.0));
   vec3 neb = mix(vec3(0.05, 0.16, 0.42), vec3(0.32, 0.72, 1.0), smoothstep(0.2, 0.9, fbm(d * 3.1 + 5.0)));
@@ -283,7 +285,7 @@ uniform vec3 uYard; uniform vec3 uYardSun;
 #if THEME == 8
 vec3 halcyonSky(vec3 d) {
   vec3 col = vec3(0.004, 0.008, 0.022);
-  float mw = exp(-pow(dot(d, normalize(vec3(0.35, 1.0, -0.25))), 2.0) / 0.05);
+  float mw = exp(-sq(dot(d, normalize(vec3(0.35, 1.0, -0.25)))) / 0.05);
   col += vec3(0.18, 0.2, 0.36) * mw * smoothstep(0.35, 0.8, fbm(d * 5.0 + 3.0)) * 0.6;
   col += vec3(0.03, 0.06, 0.14) * smoothstep(0.45, 0.85, fbm(d * 1.7 + 50.0));
   col += vec3(0.85, 0.92, 1.0) * star(d, 320.0, 0.9962);
@@ -298,7 +300,7 @@ vec3 halcyonSky(vec3 d) {
     vec3 sea = mix(vec3(0.01, 0.12, 0.16), vec3(0.04, 0.34, 0.38), fbm(N * 10.0));
     vec3 pc = mix(sea, mix(vec3(0.10, 0.16, 0.10), vec3(0.32, 0.30, 0.22), fbm(N * 14.0)), land);
     pc = mix(pc, vec3(0.9, 0.95, 1.0), cloud * 0.8);
-    float lam = dot(N, S), day = smoothstep(-0.12, 0.45, lam), mu = max(0.0, dot(N, -d));
+    float lam = dot(N, S), day = smoothstep(-0.12, 0.45, lam), mu = clamp(dot(N, -d), 0.0, 1.0);
     vec3 lit = pc * (0.02 + 1.25 * day) * (0.5 + 0.5 * pow(mu, 0.4));
     // the yards' cities: dense gold lights on the land and the coasts, on the night side
     float city = (star(N, 300.0, 0.86) + star(N, 640.0, 0.9) * 0.6) * smoothstep(0.45, 0.62, fbm(N * 3.6 + 9.0)) * (1.0 - cloud * 0.8) * (1.0 - day);
@@ -340,7 +342,7 @@ void main() {
 #else
   vec3 q = vec3(fbm(d * 2.2), fbm(d * 2.2 + 5.2), fbm(d * 2.2 + 9.7));
   float dens = fbm(d * 2.6 + q * 2.6);
-  float band = exp(-pow(dot(d, normalize(vec3(0.25, 1.0, 0.15))), 2.0) / 0.09);
+  float band = exp(-sq(dot(d, normalize(vec3(0.25, 1.0, 0.15)))) / 0.09);
   float core = pow(max(0.0, dot(d, normalize(uCore))), 6.0);
   float dust = smoothstep(0.52, 0.72, fbm(d * 5.0 + 11.0));
   float m = smoothstep(0.3, 0.7, fbm(d * 1.4 + 3.0));
@@ -359,7 +361,7 @@ void main() {
     col = mix(col, vec3(col.b * 0.55, col.g * 0.4, col.b * 1.15), 0.55) * 0.8;
     float haze = smoothstep(0.45, 0.8, fbm(d * 3.4 + 40.0)) * band;
     col += vec3(0.45, 0.18, 0.75) * haze * 0.35;
-    float streak = exp(-pow(fract(dot(d, normalize(vec3(0.7, 0.2, -0.5))) * 9.0 + fbm(d * 2.0) * 1.5) - 0.5, 2.0) * 900.0);
+    float streak = exp(-sq(fract(dot(d, normalize(vec3(0.7, 0.2, -0.5))) * 9.0 + fbm(d * 2.0) * 1.5) - 0.5) * 900.0);
     // in patches, not combed across the whole sky
     col += vec3(0.9, 0.55, 1.0) * streak * band * 0.09 * smoothstep(0.5, 0.72, fbm(d * 1.7 + 23.0));
   }

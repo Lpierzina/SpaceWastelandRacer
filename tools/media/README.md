@@ -69,6 +69,11 @@ That films every shot, renders their sound, mixes the music and cuts the result 
   respawning): `node tools/media/scan.mjs --port 5173 track07 vex 2`. The same track, racer and seed give the same
   race when it is filmed on the same preset (`--quality`, Ultra by default, like the trailer).
 
+- **Broken pixels.** `badpixels.mjs` looks for colours that aren't numbers in the picture the glow is made from; one of
+  them spreads into a black block over much of the screen. It makes the shaders' maths as strict as a graphics card's
+  first, because SwiftShader forgives a power or a root of a number just below zero, and puts comets in view on the
+  tracks that have them: `node tools/media/badpixels.mjs --port 5173 track02 track03`. Run it after changing a shader.
+
 ### How it works
 
 - `capture.mjs` films a job one segment at a time, each in a fresh page on a **virtual clock**: performance.now,

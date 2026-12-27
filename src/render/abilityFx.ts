@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Ship } from '../game/race';
 import { ABILITY } from '../game/race';
 import { comfort } from './comfort';
+import { lensFade } from './lens';
 
 /** glowing beads along a tow cable */
 const BEADS = 28;
@@ -32,7 +33,7 @@ export class AbilityFx {
     for (const ship of ships) {
       const color = new THREE.Color(ship.racer.color);
       const sprite = (c: THREE.Color, size: number) => {
-        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        const s = new THREE.Sprite(lensFade(new THREE.SpriteMaterial({ map: this.glow, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
         s.scale.setScalar(size); s.visible = false; this.group.add(s); return s;
       };
       const aura = sprite(color, 22);
@@ -42,7 +43,7 @@ export class AbilityFx {
       const cable = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffc080, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       cable.frustumCulled = false; cable.visible = false; this.group.add(cable);
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BEADS * 3), 3));
-      const beads = new THREE.Points(bg, new THREE.PointsMaterial({ color: 0xffb060, size: 2.6, map: this.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const beads = new THREE.Points(bg, lensFade(new THREE.PointsMaterial({ color: 0xffb060, size: 2.6, map: this.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
       beads.frustumCulled = false; beads.visible = false; this.group.add(beads);
       const hookHead = sprite(new THREE.Color(0xffb060), 12);
       this.per.push({ ship, color, aura, shield, cable, beads, hookHead });

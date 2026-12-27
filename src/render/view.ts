@@ -3,6 +3,8 @@ import { detail } from './surfaceDetail';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { guardBloom } from './pixelGuard';
+import { lens, LENS } from './lens';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Track } from '../game/track';
 import type { Race, RaceEvent, Ship } from '../game/race';
@@ -66,13 +68,13 @@ function ghostMaterial() {
         #include <defaultnormal_vertex>
         #include <begin_vertex>
         #include <project_vertex>
-        vN = normalize(transformedNormal); vV = normalize(-mvPosition.xyz);
+        vN = transformedNormal / max(length(transformedNormal), 1e-6); vV = normalize(-mvPosition.xyz);
       }`,
     fragmentShader: `
       uniform vec3 tint; uniform float opacity;
       varying vec3 vN; varying vec3 vV;
       void main() {
-        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        float f = 1.0 - abs(dot(vN / max(length(vN), 1e-6), normalize(vV)));
         gl_FragColor = vec4(tint * (0.55 + 0.9 * f), opacity * (0.22 + 0.78 * f * f));
       }`,
     transparent: true, depthWrite: false,
@@ -254,7 +256,7 @@ export class GameView {
       // Ultra draws the scene itself, in two parts around the occlusion (see ultraAo.ts)
       if (ultra) { this.renderPass.enabled = false; this.ao = new UltraAO(this.scene, this.camera, innerWidth, innerHeight); this.composer.addPass(this.ao); }
       const half = opts.quality === 'medium' ? 0.5 : 1;
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72);
+      this.bloom = guardBloom(new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72));
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
@@ -386,6 +388,7 @@ export class GameView {
   }
   /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping; `bloom`: the scene's own strength. */
   renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloom?: number) {
+    lens.value = 0;
     this.plate(scene);
     if (Math.abs(camera.aspect - this.camera.aspect) > 1e-3) { camera.aspect = this.camera.aspect; camera.updateProjectionMatrix(); }
     this.renderer.info.reset();
@@ -695,6 +698,9 @@ export class GameView {
     const fov = 70 + Math.min(8, Math.max(0, (player.v - 200) / 16)) + boostK * 4; // less fish-eye at speed: easier to judge what is coming
     this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
     if (intro !== undefined) this.introCam(race, player, intro, _b); else this.finishCam(player, dt, _b);
+    // the chase view: what goes through the camera doesn't fill the screen (render/lens.ts)
+    lens.value = intro === undefined && this.outroW < 0.05 ? 1 : 0;
+    if (lens.value) for (const v of this.ships) if (v.ship !== player && v.model.group.position.distanceTo(this.camera.position) < LENS.hull) v.model.group.visible = false;
     // Pink Veil fog, Ash Storm murk (thicker); in the storm the ash streams past on the wind
     const fogKind = tr.sectionAt(player.progress)?.kind, inVeil = fogKind === 'veil' || fogKind === 'storm' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
@@ -806,7 +812,7 @@ export class GameView {
   /** Slow fly-through of the track for menus. */
   renderAttract(dt: number, time: number) {
     if (!this.track) return;
-    const tr = this.track;
+    const tr = this.track; lens.value = 0;
     this.attractS += dt * 70;
     for (const v of this.ships) v.model.group.visible = false;
     this.world?.update(time, null, null, []);

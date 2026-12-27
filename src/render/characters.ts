@@ -467,9 +467,9 @@ function mat(color: number, rough = 0.7, metal = 0.05, extra?: THREE.MeshStandar
 function painted(m: THREE.MeshStandardMaterial, cap = true) {
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWN;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvCWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvCWN = mat3(modelMatrix) * objectNormal; vCWN /= max(length(vCWN), 1e-6);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWN;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.6, 1.08, smoothstep(-0.75, 0.9, normalize(vCWN).y));')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.6, 1.08, smoothstep(-0.75, 0.9, vCWN.y / max(length(vCWN), 1e-6)));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.07;');
     // keep lit surfaces under the bloom threshold (0.72): a soft knee from 0.42 that never passes 0.62, so white
     // suits, hair, tusks and steel read as bright paint instead of glowing; only real lights (glow materials) bloom

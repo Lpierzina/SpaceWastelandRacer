@@ -1,5 +1,6 @@
 import { disposeTree } from './dispose';
 import { greeble } from './greeble';
+import { lensFade } from './lens';
 import * as THREE from 'three';
 import { SH, SHIPS } from './art/ships.js';
 import type { ShipKind } from '../data/racers';
@@ -398,13 +399,13 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   if (kind === 'drone') flameGeo.scale(1, 0.45, 1);
   const flames: THREE.Mesh[] = [], glows: THREE.Sprite[] = [], baseFlame: number[] = [], nozzles: THREE.Vector3[] = [];
   // a white-hot core inside each flame (it scales with the flame), and the Phantom's shock diamonds down its length
-  const coreMat = new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
-  const diamond = new THREE.SpriteMaterial({ map: glowTex, color: color.clone().lerp(new THREE.Color(0xffffff), 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 });
+  const coreMat = lensFade(new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+  const diamond = lensFade(new THREE.SpriteMaterial({ map: glowTex, color: color.clone().lerp(new THREE.Color(0xffffff), 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
   for (const [ex, ey, sz, eh] of shape.engines) {
     const y = eh * K;
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const glow = new THREE.Sprite(lensFade(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     glow.position.set(ex * K, y, ey * K + 0.4); glow.scale.setScalar(sz * (kind === 'drone' ? 6 : 4)); group.add(glow); glows.push(glow);
-    const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 }));
+    const flame = new THREE.Mesh(flameGeo, lensFade(new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 })));
     flame.position.set(ex * K, y, ey * K + 0.5); flame.scale.set(sz, sz, 1); group.add(flame); flames.push(flame); baseFlame.push(sz);
     const core = new THREE.Mesh(flameGeo, coreMat); core.scale.set(0.42, 0.42, 0.55); flame.add(core);
     if (kind === 'phantom') for (const z of [0.22, 0.42, 0.62]) { const d = new THREE.Sprite(diamond); d.position.z = z; d.scale.setScalar(0.9 - z * 0.6); flame.add(d); }
