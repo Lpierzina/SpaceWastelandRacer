@@ -1,4 +1,4 @@
-import { FLIGHT, GHOST_LINE, SALVAGE_SPEED, type Race, type Ship } from '../game/race';
+import { ABILITY, FLIGHT, GHOST_LINE, RING_RUSH, Race, SALVAGE_SPEED, type Ship } from '../game/race';
 import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
@@ -375,7 +375,8 @@ export class Hud {
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
     this.boostMeter.classList.toggle('on', player.boosting);
     // the further back you are, the more boost each ring gives (alone in a Time Trial there's no place to fall back to)
-    const mul = race.ringMul(player), rk = this.trial || player.finished ? '' : `RING BOOST <b>×${+mul.toFixed(1)}</b>${this.ringGained ? ` ${this.ringGained}` : ''}`;
+    // (and a Boost Junky's rings give half as much again wherever they are, in a Time Trial too)
+    const mul = race.ringMul(player), junky = player.st.perk === 'ringRush' ? RING_RUSH.ring : 1, rk = (this.trial && junky === 1) || player.finished ? '' : `RING BOOST <b>×${+(mul * junky).toFixed(1)}</b>${this.ringGained ? ` ${this.ringGained}` : ''}`;
     if (rk !== this.ringsKey) { this.ringsKey = rk; this.rings.innerHTML = rk; this.rings.classList.toggle('on', mul > 1.05); }
     this.hull.style.width = `${Math.max(0, player.hullFrac) * 100}%`;
     this.shield.textContent = player.shield > 0 ? `SHIELD ${'◆'.repeat(player.shield)}` : '';
@@ -390,6 +391,8 @@ export class Hud {
     if (pk === 'ghostLine') { this.perk.textContent = player.onLine ? `ON THE LINE · +${Math.round((GHOST_LINE.speed - 1) * 100)}%` : 'GHOST LINE'; this.perk.classList.toggle('on', player.onLine); }
     else if (pk === 'slipstream') { this.perk.textContent = player.drafting ? 'SLIPSTREAM: DRAFTING' : 'SLIPSTREAM'; this.perk.classList.toggle('on', player.drafting); }
     else if (pk === 'ramPlow') { this.perk.textContent = 'RAM PLOW READY'; this.perk.classList.add('on'); }
+    else if (pk === 'daredevil') { const on = player.combo > 0 && race.time - player.comboTime < FLIGHT.rushTime; this.perk.textContent = on ? `DAREDEVIL · +${Math.round(Race.rushShare(player, player.combo) * 100)}% SPEED` : 'DAREDEVIL · CUT IT CLOSE'; this.perk.classList.toggle('on', on); }
+    else if (pk === 'ringRush') { const on = !player.boosting && player.boost < 1 && player.boostIdle > FLIGHT.boostWait; this.perk.textContent = on ? 'RING RUSH: REFILLING' : 'RING RUSH'; this.perk.classList.toggle('on', on); }
     else { this.perk.textContent = `SALVAGE ×1.25 · ${player.salvage} pods`; this.perk.classList.add('on'); }
     // Warnings you fly with stay off the flight path (1.26.0: HULL CRITICAL sat across the gates in mid-screen): a low hull
     // flashes its own meter, a jam marks the boost meter, and the screen's edges glow red. The middle of the screen only
@@ -515,7 +518,7 @@ export class Hud {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
-    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : 'ACTIVE'; cls = 'active'; }
+    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' ? `+${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
     else if (p.abilityLeft > 0) { state = `READY · ${p.abilityLeft} LEFT`; cls = p.abilityReady ? 'ready' : ''; }
     else { state = final ? 'ALL USED' : 'RECHARGES NEXT LAP'; cls = ''; }
     const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';

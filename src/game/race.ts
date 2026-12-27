@@ -100,6 +100,15 @@ export const GHOST_LINE = { speed: 1.05, on: 6, off: 9 };
  */
 export const RING_BOOST = { base: 0.0175, perfect: 0.0075, last: 4 };
 
+/** Ring Rush, the Boost Junky's perk (1.35.0): what a ring charges, and how fast the bar refills by itself, times these */
+export const RING_RUSH = { ring: 1.5, refill: 1.5 };
+/**
+ * Daredevil, the Asteroid Bomber's perk (1.35.0). Near misses count from `margin` units past contact (FLIGHT.nearMissMargin,
+ * 6, for everyone else), and the speed they give is bigger: `rush` times the rush (+50 % for that first second, not
+ * +25 %), `burst` times the burst that follows, and its cap.
+ */
+export const DAREDEVIL = { margin: 9, rush: 2, burst: 1.6 };
+
 /** Boost pads (the arrows): charge for the bar (halved twice, from 0.3: in 1.31.0 and in 1.32.0), and a shove up to `cap` x top speed */
 export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
 /** a kick of speed (units/s), up to `cap` x top speed. A ship already faster (boosting, since 1.33.0 a stock one too) keeps
@@ -129,6 +138,16 @@ export const ABILITY = {
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
    *  after a jam wears off no EMP takes hold (with two a lap from every drone, one ship was jammed again and again) */
   empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
+  /**
+   * The Asteroid Bomber (1.35.0): a mining charge rolls out of the tail and hangs where it was dropped. It goes off when a
+   * racer comes within `touch` of it, or after `fuse` seconds, and hits every racer within `blast` but the one who dropped
+   * it: all of `damage` (hull) and `knock` (a shove), and `keep` of its speed left, right on top of it, down to the share
+   * `edge` of that at the rim. Out of phase or shields up, nothing happens to you. Dropping it, the ship is `topMul`
+   * times as fast at the top end for `time` seconds.
+   */
+  bombDrop: { time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
+  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: the charge is kept) */
+  juiceUp: { boost: 0.75 },
 };
 /** at least this long between two uses, s */
 const ABILITY_GAP = 1;
@@ -339,7 +358,8 @@ export type RaceEvent =
   | { type: 'shipBump'; a: Ship; b: Ship }
   | { type: 'wall'; ship: Ship }
   | { type: 'nearMiss'; ship: Ship; obstacle: Obstacle; combo: number; credits: number; kick: number }
-  | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number; mul: number }
+  /** `mul`: what the ship's place makes of the ring; `gain`: the share of the bar it gave, perk and all */
+  | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number; mul: number; gain: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number; faster?: boolean }
   | { type: 'lap'; ship: Ship; lap: number; time: number }
@@ -378,8 +398,13 @@ export type RaceEvent =
   /** boost pressed with too little charge to fire */
   | { type: 'boostEmpty'; ship: Ship }
   | { type: 'hookSling'; ship: Ship; target: Ship }
+  /** a dropped bomb went off: who ran into it (null: its fuse ran out), and who was hurt */
+  | { type: 'bomb'; bomb: Bomb; by: Ship | null; victims: Ship[] }
   | { type: 'rammed'; ship: Ship; victim: Ship }
   | { type: 'go' };
+
+/** a mining charge hanging on the track (ABILITY.bombDrop): where, whose, and the seconds until its fuse runs out */
+export interface Bomb { id: number; owner: Ship; progress: number; x: number; y: number; fuse: number }
 
 export type RacePhase = 'countdown' | 'racing' | 'done';
 
@@ -402,6 +427,9 @@ export class Race {
   private near: Obstacle[] = [];
   /** obstacles smashed by a ram plow stay gone for the rest of the race */
   readonly smashed = new Set<number>();
+  /** bombs dropped and not yet gone off */
+  readonly bombs: Bomb[] = [];
+  private bombsDropped = 0;
   private doneTimer = -1;
   /** multiplayer: the server ends the race (see main.ts), not the last finisher or the player's finish timer */
   net = false;
@@ -471,7 +499,7 @@ export class Race {
       sh.boostHeld = c.boost;
       sh.boosting = c.boost && sh.jammed <= 0 && charge && c.throttle > 0.1;
       if (sh.boosting) { sh.boost = Math.max(0, sh.boost - dt * FLIGHT.boostBurn / sh.st.boostSeconds); sh.boostIdle = 0; }
-      else { sh.boostIdle += dt; if (sh.boostIdle > FLIGHT.boostWait) sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge); }
+      else { sh.boostIdle += dt; if (sh.boostIdle > FLIGHT.boostWait) sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge * (sh.st.perk === 'ringRush' ? RING_RUSH.refill : 1)); }
       // speed along the nose
       const accelMul = this.abilityDrive(sh)[1];
       // near-miss burst: holds while the combo is alive, fades once it ends
@@ -528,8 +556,9 @@ export class Race {
           const credits = perfect ? FLIGHT.perfectGateCredits : 0;
           if (perfect) { sh.perfectGates++; sh.credits += credits; sh.styleCredits += credits; }
           const mul = this.ringMul(sh);
-          sh.boost = Math.min(1, sh.boost + (RING_BOOST.base + (perfect ? RING_BOOST.perfect : 0)) * mul);
-          this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits, mul });
+          const gain = (RING_BOOST.base + (perfect ? RING_BOOST.perfect : 0)) * mul * (sh.st.perk === 'ringRush' ? RING_RUSH.ring : 1);
+          sh.boost = Math.min(1, sh.boost + gain);
+          this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits, mul, gain });
         } else { sh.v *= GATE_MISS.speed; sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
         sh.lastGateProgress = gp; sh.lastGateX = g.cx; sh.lastGateY = g.cy;
         sh.nextGate++;
@@ -562,6 +591,7 @@ export class Race {
       }
     }
     this.shipContacts();
+    if (this.bombs.length) this.tickBombs(dt);
     this.updateOrder();
     if (this.phase === 'racing' && !this.net) {
       const player = this.ships.find(s => s.isPlayer);
@@ -949,7 +979,7 @@ export class Race {
     if (this.time - sh.wallTime > 0.5) { sh.wallTime = this.time; this.events.push({ type: 'wall', ship: sh }); }
   }
 
-  /** Fire a ship's ability. Tow Hook and EMP need a rival in range: with none, nothing is used up. */
+  /** Fire a ship's ability. Tow Hook and EMP need a rival in range, and Juice Up some room in the bar: without, nothing is used up. */
   useAbility(sh: Ship): boolean {
     if (!sh.abilityReady || this.phase !== 'racing') return false;
     const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished && !o.gone);
@@ -985,11 +1015,54 @@ export class Race {
       }
       case 'phaseDash': sh.abilityT = ABILITY.phaseDash.time; break;
       case 'ramCharge': sh.abilityT = ABILITY.ramCharge.time; sh.grace = 0; break;
+      case 'bombDrop': {
+        const B = ABILITY.bombDrop;
+        this.bombs.push({ id: ++this.bombsDropped, owner: sh, progress: sh.progress - B.behind, x: sh.x, y: sh.y, fuse: B.fuse });
+        sh.abilityT = B.time;
+        break;
+      }
+      case 'juiceUp':
+        if (sh.boost >= 0.995) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
+        sh.boost = Math.min(1, sh.boost + ABILITY.juiceUp.boost); sh.abilityHits++;
+        break;
     }
     if (sh.abilityLap !== sh.lap) { sh.abilityLap = sh.lap; sh.abilitySpent = 0; }
     sh.abilitySpent++; sh.abilityUses++; sh.abilityWait = ABILITY_GAP;
     this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims });
     return true;
+  }
+
+  /** how far a ship is from a bomb, in every direction */
+  private bombDistance(b: Bomb, sh: Ship) { return Math.hypot(sh.progress - b.progress, sh.x - b.x, sh.y - b.y); }
+
+  /** bombs: the fuse burns down, a racer runs into one, it goes off (ABILITY.bombDrop) */
+  private tickBombs(dt: number) {
+    const B = ABILITY.bombDrop;
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const b = this.bombs[i]; b.fuse -= dt;
+      let by: Ship | null = null;
+      for (const s of this.ships) {
+        if (s === b.owner || s.respawn > 0 || s.gone || s.finished || s.phasing || this.bombDistance(b, s) > B.touch) continue;
+        by = s; break;
+      }
+      if (!by && b.fuse > 0) continue;
+      this.bombs.splice(i, 1);
+      const victims: Ship[] = [];
+      for (const s of this.ships) {
+        if (s === b.owner || s.respawn > 0 || s.gone || s.finished || s.remote || s.phasing || s.ramming) continue;
+        const d = this.bombDistance(b, s); if (d > B.blast) continue;
+        const k = 1 - (1 - B.edge) * clamp((d - B.touch) / (B.blast - B.touch), 0, 1);
+        if (s.shield > 0) s.shield--; else s.hull -= B.damage * k * s.st.damageMult;
+        // thrown off its line, away from the charge (straight out from the middle if it flew right through it)
+        let dx = s.x - b.x, dy = s.y - b.y, l = Math.hypot(dx, dy);
+        if (l < 0.5) { dx = s.x || 1; dy = s.y; l = Math.hypot(dx, dy); }
+        s.v *= 1 - (1 - B.keep) * k; s.vx += dx / l * B.knock * k; s.vy += dy / l * B.knock * k;
+        s.combo = 0; s.burst = 0; s.hits++; s.grace = Math.max(s.grace, FLIGHT.graceSeconds);
+        victims.push(s);
+      }
+      b.owner.abilityHits += victims.length;
+      this.events.push({ type: 'bomb', bomb: b, by, victims });
+    }
   }
 
   private updateAbility(sh: Ship, dt: number) {
@@ -1032,6 +1105,7 @@ export class Race {
       if (sh.ability === 'towHook' && (sh.hookTarget || sh.hookAnchor)) { top = ABILITY.towHook.topMul; acc = ABILITY.towHook.accelMul; }
       else if (sh.ability === 'phaseDash') { top = ABILITY.phaseDash.topMul; acc = ABILITY.phaseDash.accelMul; }
       else if (sh.ability === 'ramCharge') { top = ABILITY.ramCharge.topMul; acc = ABILITY.ramCharge.accelMul; }
+      else if (sh.ability === 'bombDrop') { top = ABILITY.bombDrop.topMul; acc = ABILITY.bombDrop.accelMul; }
     }
     if (sh.jammed > 0) top *= ABILITY.empPulse.slow;
     return [top, acc];
@@ -1044,11 +1118,13 @@ export class Race {
   static burstKick(sh: Ship, combo: number) {
     const top = sh.st.maxSpeed * sh.aiSpeed;
     const slow = clamp(1 + FLIGHT.burstSlow * (1 - sh.st.maxSpeed / FLIGHT.burstRefSpeed), 1, FLIGHT.burstSlowMax);
-    return top * (FLIGHT.burstKick + FLIGHT.burstKickCombo * (Math.min(FLIGHT.maxCombo, combo) - 1)) * slow;
+    return top * (FLIGHT.burstKick + FLIGHT.burstKickCombo * (Math.min(FLIGHT.maxCombo, combo) - 1)) * slow * (sh.st.perk === 'daredevil' ? DAREDEVIL.burst : 1);
   }
 
-  /** the speed (units/s) a near miss at `combo` adds for its first second: the same share of top speed for every ship (FLIGHT.rush) */
-  static rush(sh: Ship, combo: number) { return sh.st.maxSpeed * sh.aiSpeed * (FLIGHT.rush + FLIGHT.rushCombo * (clamp(combo, 1, FLIGHT.maxCombo) - 1)); }
+  /** the share of its top speed a near miss at `combo` adds for its first second: the same for every ship (FLIGHT.rush) but a Daredevil's */
+  static rushShare(sh: Ship, combo: number) { return (FLIGHT.rush + FLIGHT.rushCombo * (clamp(combo, 1, FLIGHT.maxCombo) - 1)) * (sh.st.perk === 'daredevil' ? DAREDEVIL.rush : 1); }
+  /** ... in units/s */
+  static rush(sh: Ship, combo: number) { return sh.st.maxSpeed * sh.aiSpeed * Race.rushShare(sh, combo); }
 
   /** what the ship can hold right now: salvage, the Ghost Line, boost and ability, all but the speed from near misses */
   private topSpeed(sh: Ship) {
@@ -1065,7 +1141,7 @@ export class Race {
   private collideDebris(sh: Ship) {
     if (sh.phasing) { this.phaseThrough(sh); return; } // out of phase: nothing to hit
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
-    const sw = tr.wrap(sh.progress);
+    const sw = tr.wrap(sh.progress), dare = sh.st.perk === 'daredevil', margin = dare ? DAREDEVIL.margin : FLIGHT.nearMissMargin;
     for (const o of near) {
       if (this.smashed.has(o.id) || !(o.echo !== undefined ? Track.echoLive(o, sh.lap, this.time) : Track.solid(o, this.time))) continue;
       const key = o.group ?? o.id; // pieces of one shape (a cannon barrel) count once
@@ -1075,7 +1151,7 @@ export class Race {
       const reach = Race.reach(o);
       const dl = Math.hypot(dx, dy);
       // near miss: the obstacle passes alongside, inside the margin, without contact
-      if (Math.abs(dz) < 3 && dl >= reach && dl < reach + FLIGHT.nearMissMargin && !sh.nearSeen.has(key)) {
+      if (Math.abs(dz) < 3 && dl >= reach && dl < reach + margin && !sh.nearSeen.has(key)) {
         sh.nearSeen.set(key, this.time); sh.nearMisses++;
         // chain near misses into a combo: each one pays more credits and a little more boost
         sh.combo = this.time - sh.comboTime < FLIGHT.comboWindow ? Math.min(FLIGHT.maxCombo, sh.combo + 1) : 1;
@@ -1085,7 +1161,7 @@ export class Race {
         sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost * (1 + 0.15 * (sh.combo - 1)));
         // and a burst of speed: threading debris is the fast way through it
         const was = sh.v, rush = Race.rush(sh, sh.combo);
-        sh.burst = Math.min(sh.st.maxSpeed * sh.aiSpeed * FLIGHT.burstCap, sh.burst + Race.burstKick(sh, sh.combo));
+        sh.burst = Math.min(sh.st.maxSpeed * sh.aiSpeed * FLIGHT.burstCap * (dare ? DAREDEVIL.burst : 1), sh.burst + Race.burstKick(sh, sh.combo));
         sh.v = Math.max(sh.v, Math.min(sh.v + rush, this.topSpeed(sh) + rush)); // a chain keeps the rush up; it doesn't pile up
         this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }

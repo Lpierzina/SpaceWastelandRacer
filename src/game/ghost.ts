@@ -13,7 +13,7 @@ import type { ShipKind } from '../data/racers';
 /** samples a second (one in six of the 120 Hz sim steps) */
 export const GHOST_HZ = 20;
 const FILE_VERSION = 1;
-const KINDS: readonly ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone'];
+const KINDS: readonly ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone', 'bomber', 'junky'];
 /** quantization of the 16-bit channels: cross-section in 1/50 unit, angles in 1/10000 rad, turn rate in 1/1000 rad/s */
 const QX = 50, QA = 10000, QT = 1000;
 

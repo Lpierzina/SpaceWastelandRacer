@@ -359,6 +359,151 @@ function drawEchoDrone(c) {
   c.font = '700 9px "DejaVu Sans Mono"'; c.fillStyle = 'rgba(63,240,255,0.9)'; c.textAlign = 'center'; c.fillText('K-7', 0, 30); c.textAlign = 'left';
 }
 
+// ------------------------------------------------------------------ ASTEROID BOMBER
+// A Belt rock breaker turned racer: a fat barrel of a hull with asteroid slabs chained on for armour, an engine boom each
+// side, mining charges on the wings and a drop cage in the tail. Bomb red over bare steel, hazard yellow at the business end.
+const W_BOMB = [
+  { c: [120, 118, 112], f: 0.075, lo: 0.6, hi: 0.63, a: 0.95, s: 21 },         // paint knocked off to bare steel
+  { c: [58, 18, 10], f: 0.05, sx: 1.6, sy: 0.25, lo: 0.45, hi: 0.8, a: 0.7, s: 22 }, // grime streaks flowing aft
+  { c: [150, 82, 44], f: 0.14, lo: 0.63, hi: 0.78, a: 0.5, s: 23 },            // rust
+  { c: [26, 20, 18], f: 0.03, lo: 0.42, hi: 0.95, a: 0.5, s: 24 },             // soot
+];
+const W_ROCK = [
+  { c: [58, 50, 46], f: 0.12, lo: 0.35, hi: 0.7, a: 0.8, s: 25 },
+  { c: [176, 160, 142], f: 0.2, lo: 0.6, hi: 0.74, a: 0.6, s: 26 },
+  { c: [24, 20, 20], f: 0.07, lo: 0.5, hi: 0.8, a: 0.6, s: 27 },
+];
+SH.bomb = (c, x, y, r) => { // a mining charge from above: a dull iron ball, a hazard band, its fuse lit
+  c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(x + 1.5, y + 2, r * 1.08, 0, 7); c.fill();
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r); g.addColorStop(0, '#8a8c92'); g.addColorStop(0.5, '#3a3c44'); g.addColorStop(1, '#121318');
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+  c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); SH.hazard(c, [[x - r, y - r * 0.24], [x + r, y - r * 0.24], [x + r, y + r * 0.24], [x - r, y + r * 0.24]], r * 0.3); c.restore();
+  c.fillStyle = '#ff5030'; c.beginPath(); c.arc(x, y - r * 0.6, r * 0.2, 0, 7); c.fill();
+};
+function drawAsteroidBomber(c) {
+  const BODY = [[0, -114], [16, -106], [27, -86], [33, -46], [33, 34], [27, 78], [22, 90], [-22, 90], [-27, 78], [-33, 34], [-33, -46], [-27, -86], [-16, -106]];
+  const WING = s => [[s * 28, -24], [s * 118, 4], [s * 130, 46], [s * 28, 50]];
+  const TAIL = [[-62, 82], [62, 82], [58, 102], [-58, 102]];
+  const P = p => cc => SW.poly(cc, p);
+  SH.shadow(c, 118, 108);
+  SH.flame(c, -60, 108, 28, 70, 'rgba(255,120,40,0.9)'); SH.flame(c, 60, 108, 28, 70, 'rgba(255,120,40,0.9)');
+  c.lineWidth = 1.5; c.strokeStyle = '#220a06';
+  // the tailplane, bare steel, joining the booms
+  c.fillStyle = SH.grad(c, 82, 102, ['#7c8086', '#4a4e54']); SW.poly(c, TAIL); c.fill();
+  SH.texture(c, P(TAIL), [-62, 82, 124, 20], W_GREY, 131); SH.rivetLine(c, -56, 86, 56, 86, 7); SW.poly(c, TAIL); c.stroke();
+  [1, -1].forEach(s => { // the wings: port red, starboard a steel replacement never painted
+    const w = WING(s);
+    c.fillStyle = s < 0 ? SH.hgrad(c, -130, -28, ['#7a1e12', '#c83a22']) : SH.hgrad(c, 28, 130, ['#c83a22', '#8a2416']); SW.poly(c, w); c.fill();
+    SH.texture(c, P(w), [s > 0 ? 26 : -132, -26, 106, 78], W_BOMB, 140 + s);
+    SH.panelLines(c, P(w), [[s * 44, -20, s * 44, 52], [s * 82, -8, s * 84, 52], [s * 104, 0, s * 106, 50], [s * 28, 26, s * 128, 30]]);
+    c.save(); SW.poly(c, w); c.clip(); SH.hazard(c, [[s * 28, 38], [s * 130, 34], [s * 131, 47], [s * 28, 51]], 6); c.restore();
+    SH.texture(c, P([[s * 28, 38], [s * 130, 34], [s * 131, 47], [s * 28, 51]]), [s > 0 ? 26 : -132, 32, 106, 20], [{ c: [50, 40, 34], f: 0.22, lo: 0.48, hi: 0.6, a: 0.85 }], 33);
+    SH.rivetLine(c, s * 32, -18, s * 116, 9, 7); SH.chips(c, P(w), [s > 0 ? 28 : -130, -20, 102, 60], 16, 9 + s, '#a4a6a8', 2);
+    c.strokeStyle = '#220a06'; SW.poly(c, w); c.stroke();
+    // the engine boom over the wing: steel, two red bands, soot at the back
+    const BOOM = cc => { cc.beginPath(); cc.roundRect(s * 60 - 15, -40, 30, 138, 9); };
+    c.fillStyle = SH.hgrad(c, s * 60 - 15, s * 60 + 15, ['#3e4248', '#a0a4aa', '#4a4e54']); BOOM(c); c.fill();
+    SH.texture(c, BOOM, [s * 60 - 16, -40, 32, 138], W_GREY, 150 + s, 4);
+    c.save(); BOOM(c); c.clip(); c.fillStyle = 'rgba(200,52,30,0.92)'; c.fillRect(s * 60 - 16, -18, 32, 20); c.fillRect(s * 60 - 16, 8, 32, 5);
+    c.fillStyle = '#16161a'; c.fillRect(s * 60 - 16, -41, 32, 8); c.restore();
+    [-24, 20, 44, 68].forEach(y => { c.strokeStyle = 'rgba(12,12,14,0.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(s * 60 - 15, y); c.lineTo(s * 60 + 15, y); c.stroke(); SH.rivetLine(c, s * 60 - 12, y + 2.5, s * 60 + 12, y + 2.5, 5); });
+    SH.scorch(c, s * 60, 94, 18, 12, 0.85);
+    c.strokeStyle = '#220a06'; c.lineWidth = 1.5; BOOM(c); c.stroke();
+    SH.bomb(c, s * 101, 22, 11.5); // a charge in its cradle on each wing
+  });
+  // the hull
+  c.fillStyle = SH.hgrad(c, -34, 34, ['#5e140c', '#e0482c', '#7a1c10']); SW.poly(c, BODY); c.fill();
+  SH.texture(c, P(BODY), [-34, -116, 68, 208], W_BOMB, 160);
+  SH.panelLines(c, P(BODY), [[-34, -46, 34, -46], [-34, -10, 34, -10], [-34, 26, 34, 26], [-34, 58, 34, 58], [0, 30, 0, 58]]);
+  [-46, -10, 26, 58].forEach(y => SH.rivetLine(c, -29, y + 3, 29, y + 3, 6));
+  SH.chips(c, P(BODY), [-32, -110, 64, 70], 26, 17, '#a4a6a8', 2);
+  // asteroid slabs chained over the shoulders
+  [[-24, -26, 15, 3], [25, -14, 14, 5], [-25, 14, 12, 8], [22, 22, 11, 12], [-6, -34, 10, 15]].forEach(([x, y, r, sd]) => {
+    const rr = SW.rng(sd * 77), pts = []; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, d = r * (0.8 + rr() * 0.4); pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d]); }
+    c.fillStyle = 'rgba(0,0,0,0.4)'; c.save(); c.translate(1.5, 2); SW.poly(c, pts); c.fill(); c.restore();
+    const g = c.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#a29282'); g.addColorStop(0.5, '#6c6056'); g.addColorStop(1, '#362e2a');
+    c.fillStyle = g; SW.poly(c, pts); c.fill(); SH.texture(c, P(pts), [x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6], W_ROCK, 170 + sd, 4);
+    c.strokeStyle = '#1c1614'; c.lineWidth = 1.2; SW.poly(c, pts); c.stroke();
+  });
+  // the bomb-bay doors, and the crew's warning
+  SH.hazard(c, [[-20, 60], [20, 60], [18, 82], [-18, 82]], 6); c.fillStyle = '#1a1a1e'; c.fillRect(-13, 64, 26, 14);
+  c.strokeStyle = '#220a06'; c.strokeRect(-13, 64, 26, 14); c.beginPath(); c.moveTo(0, 64); c.lineTo(0, 78); c.stroke();
+  // nose art: the one open eye that gave the ship's pilot a name
+  c.save(); c.translate(0, 42); c.fillStyle = '#f2e8d2'; c.beginPath(); c.moveTo(-13, 0); c.quadraticCurveTo(0, -11, 13, 0); c.quadraticCurveTo(0, 11, -13, 0); c.fill(); c.strokeStyle = '#1c0a06'; c.lineWidth = 1.4; c.stroke();
+  c.fillStyle = '#e8a020'; c.beginPath(); c.arc(0, 0, 5, 0, 7); c.fill(); c.fillStyle = '#120a08'; c.beginPath(); c.arc(0, 0, 2.4, 0, 7); c.fill(); c.restore();
+  // the round canopy
+  c.fillStyle = SH.grad(c, -82, -48, ['#fff2cc', '#f0a838', '#5a2c08']); c.beginPath(); c.ellipse(0, -65, 16, 17, 0, 0, 7); c.fill();
+  c.strokeStyle = '#2a2a2e'; c.lineWidth = 3; c.stroke(); c.lineWidth = 1.4; c.beginPath(); c.moveTo(-15, -65); c.lineTo(15, -65); c.moveTo(0, -81); c.lineTo(0, -49); c.stroke();
+  // the bow lens
+  c.fillStyle = '#2a2a2e'; c.beginPath(); c.ellipse(0, -104, 13, 8, 0, 0, 7); c.fill(); c.fillStyle = '#ffb648'; c.beginPath(); c.ellipse(0, -107, 8, 5, 0, 0, 7); c.fill();
+  c.lineWidth = 1.5; c.strokeStyle = '#220a06'; SW.poly(c, BODY); c.stroke();
+  // the next charge, waiting in the drop cage
+  c.strokeStyle = '#5c6066'; c.lineWidth = 3; c.beginPath(); c.moveTo(-14, 86); c.lineTo(-14, 116); c.moveTo(14, 86); c.lineTo(14, 116); c.stroke();
+  SH.bomb(c, 0, 102, 12);
+  c.save(); c.font = '900 13px "DejaVu Sans Mono"'; c.textAlign = 'center'; c.fillStyle = 'rgba(248,232,206,0.85)'; c.fillText('13', -101, 6 + 40); c.restore();
+}
+
+// ------------------------------------------------------------------ BOOST JUNKY
+// A Pro Circuit dragster: a needle of a nose with a front wing, the pilot sat hard against one enormous engine, two bottles
+// of boost strapped to its ribs and a rear wing like a billboard. Candy purple and acid lime, and every sponsor paid.
+const W_PRO = [
+  { c: [255, 250, 255], f: 0.24, lo: 0.77, hi: 0.8, a: 0.5, s: 31 },           // stone chips
+  { c: [40, 14, 60], f: 0.05, sx: 1.8, sy: 0.22, lo: 0.6, hi: 0.86, a: 0.35, s: 32 }, // a little soot
+];
+SH.decal = (c, x, y, w, h, text, bg, fg, rot = 0, size = h * 0.72) => { // a sponsor's sticker
+  c.save(); c.translate(x, y); c.rotate(rot); c.fillStyle = bg; c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, h * 0.22); c.fill();
+  c.font = `900 ${size}px "DejaVu Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = fg; c.fillText(text, 0, h * 0.04, w * 0.9); c.restore();
+};
+function drawBoostJunky(c) {
+  const BODY = [[0, -152], [5, -130], [9, -90], [13, -46], [18, -8], [24, 30], [28, 66], [28, 108], [-28, 108], [-28, 66], [-24, 30], [-18, -8], [-13, -46], [-9, -90], [-5, -130]];
+  const DELTA = s => [[s * 22, 26], [s * 82, 80], [s * 88, 104], [s * 26, 100]];
+  const FRONT = [[-48, -120], [48, -120], [52, -102], [-52, -102]];
+  const REAR = [[-100, 88], [100, 88], [100, 114], [-100, 114]];
+  const P = p => cc => SW.poly(cc, p), LIME = '#b4ff3c';
+  SH.shadow(c, 90, 125);
+  SH.flame(c, 0, 114, 54, 90, 'rgba(170,255,70,0.95)');
+  c.lineWidth = 1.2; c.strokeStyle = '#1c0a34';
+  // the front wing
+  c.fillStyle = SH.grad(c, -120, -102, ['#c8ff66', '#7cc41c']); SW.poly(c, FRONT); c.fill(); SH.texture(c, P(FRONT), [-52, -120, 104, 18], W_PRO, 201); SW.poly(c, FRONT); c.stroke();
+  SH.decal(c, -30, -111, 26, 9, 'GLUG', '#1c0a34', LIME); SH.decal(c, 30, -111, 26, 9, 'GLUG', '#1c0a34', LIME);
+  [1, -1].forEach(s => {
+    const w = DELTA(s);
+    c.fillStyle = SH.hgrad(c, s * 20, s * 88, ['#8a3cf0', '#4a189a']); SW.poly(c, w); c.fill();
+    SH.texture(c, P(w), [s > 0 ? 20 : -90, 24, 70, 82], W_PRO, 210 + s);
+    c.save(); SW.poly(c, w); c.clip(); c.fillStyle = LIME; SW.poly(c, [[s * 30, 34], [s * 80, 80], [s * 66, 82], [s * 58, 72], [s * 46, 74], [s * 40, 58], [s * 28, 58]]); c.fill(); c.restore(); // flames, in lime
+    SH.gloss(c, P(w), s * 24, 30, s * 84, 104, 0.3); c.strokeStyle = '#1c0a34'; SW.poly(c, w); c.stroke();
+    // a bottle of boost
+    const B = cc => { cc.beginPath(); cc.roundRect(s * 38 - 11, -10, 22, 92, 10); };
+    c.fillStyle = SH.hgrad(c, s * 38 - 11, s * 38 + 11, ['#5a9a10', '#e2ffa0', '#6cb018']); B(c); c.fill();
+    c.fillStyle = '#1c0a34'; c.fillRect(s * 38 - 11, 26, 22, 20); c.fillStyle = '#fff'; c.font = '900 8px "DejaVu Sans", sans-serif'; c.textAlign = 'center'; c.fillText('BOOST', s * 38, 39, 20);
+    [8, 64].forEach(y => { c.fillStyle = '#c8ccd4'; c.fillRect(s * 38 - 12, y, 24, 4); }); c.strokeStyle = '#1c0a34'; B(c); c.stroke();
+  });
+  // the hull: candy purple, a lime spear down the nose, a white keyline
+  c.fillStyle = SH.hgrad(c, -28, 28, ['#3c1484', '#a45bff', '#4a1a9c']); SW.poly(c, BODY); c.fill();
+  SH.texture(c, P(BODY), [-30, -152, 60, 262], W_PRO, 220);
+  c.save(); SW.poly(c, BODY); c.clip();
+  c.fillStyle = '#ffffff'; SW.poly(c, [[-4.4, -152], [4.4, -152], [7, -52], [0, -58], [-7, -52]]); c.fill();
+  c.fillStyle = LIME; SW.poly(c, [[-3, -152], [3, -152], [5, -58], [0, -64], [-5, -58]]); c.fill();
+  c.restore();
+  SH.panelLines(c, P(BODY), [[-14, -78, 14, -78], [-18, -14, 18, -14], [-28, 20, 28, 20], [-28, 60, 28, 60]], 'rgba(20,0,50,0.45)', 0.8);
+  SH.gloss(c, P(BODY), -20, -150, 20, 110, 0.3);
+  // the engine: a bare drum full of bolts, the blower ahead of it
+  c.fillStyle = SH.hgrad(c, -28, 28, ['#2e3038', '#c4c8d2', '#363840']); c.fillRect(-28, 66, 56, 42); for (const y of [72, 84, 96]) { c.fillStyle = 'rgba(10,10,16,0.5)'; c.fillRect(-28, y, 56, 2); SH.rivetLine(c, -24, y + 5, 24, y + 5, 6); }
+  c.fillStyle = '#c8ccd4'; c.beginPath(); c.roundRect(-12, 12, 24, 40, 4); c.fill(); c.strokeStyle = '#1c0a34'; c.stroke();
+  [20, 32, 44].forEach(y => { c.fillStyle = '#15161c'; c.beginPath(); c.ellipse(0, y, 8, 4, 0, 0, 7); c.fill(); });
+  // the canopy
+  c.fillStyle = SH.grad(c, -56, -14, ['#fff0d8', '#ff8a20', '#4a1a04']); c.beginPath(); c.ellipse(0, -34, 9, 19, 0, 0, 7); c.fill(); c.strokeStyle = '#1c0a34'; c.lineWidth = 1.8; c.stroke();
+  // stickers: somebody has to pay for all this
+  SH.decal(c, -9, 57, 16, 6, 'FIZZ', '#ffffff', '#6a22d0'); SH.decal(c, 9, 57, 16, 6, 'VRRM', '#ff7a1a', '#ffffff');
+  c.lineWidth = 1.4; c.strokeStyle = '#1c0a34'; SW.poly(c, BODY); c.stroke();
+  // the rear wing, over everything
+  c.fillStyle = SH.grad(c, 88, 114, ['#a45bff', '#5a20b8']); SW.poly(c, REAR); c.fill(); SH.texture(c, P(REAR), [-100, 88, 200, 26], W_PRO, 230);
+  c.fillStyle = LIME; c.fillRect(-100, 88, 200, 2.6); c.fillStyle = '#ffffff'; c.fillRect(-100, 111.5, 200, 2.5);
+  c.save(); c.font = '900 19px "DejaVu Sans", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = LIME; c.fillText('BOOST JUNKY', 0, 101.5, 116); c.restore();
+  SH.decal(c, -80, 101, 26, 10, 'GLUG', '#1c0a34', LIME); SH.decal(c, 80, 101, 26, 10, 'ZAPP', '#ff7a1a', '#ffffff');
+  c.strokeStyle = '#1c0a34'; c.lineWidth = 1.4; SW.poly(c, REAR); c.stroke();
+}
+
 const SHIPS = {
   scrap: { draw: drawScrapComet, notes: [
     [-98, 50, 'Left wing torn off a Coalition fighter. The old roundel still bleeds through the orange paint.'],
@@ -385,6 +530,16 @@ const SHIPS = {
     [58, 30, 'Old military serial, scratched out by K-7 itself.'],
     [-100, 62, 'Burned wingtip, rebuilt with a glowing nanoweld seam.'],
     [0, 52, 'One wide ion slit instead of separate engines.'],
+  ] },
+  bomber: { draw: drawAsteroidBomber, notes: [
+    [-24, -26, 'Asteroid slabs, chained on. Cheaper than armor, and there are always more.'],
+    [0, 102, 'The next charge, already in the drop cage.'],
+    [0, 42, 'The eye that never blinks. Oggo painted it from memory.'],
+  ] },
+  junky: { draw: drawBoostJunky, notes: [
+    [38, 36, 'Two bottles of boost. The label says one a day.'],
+    [0, 32, 'A blower off a freighter, four sizes too big.'],
+    [0, 101, 'The rear wing pays for the fuel.'],
   ] },
 };
 

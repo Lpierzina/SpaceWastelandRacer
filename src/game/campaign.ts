@@ -1,6 +1,6 @@
 import { DEMO, circuitInEdition } from '../edition';
 import { CIRCUITS, LOGS, MISSIONS, circuitById, logById, missionById, missionsIn, type CircuitDef, type LogDef, type MissionDef, type Objective } from '../data/campaign';
-import { RACERS, type AbilityId, type RacerDef, type ShipKind, type Stats } from '../data/racers';
+import { NEWCOMERS, RACERS, type AbilityId, type RacerDef, type ShipKind, type Stats } from '../data/racers';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
 import { FACTIONS, FACTION_LOGS, factionById, type FactionId, type FactionLog } from '../data/factions';
 import { partLine } from '../data/parts';
@@ -84,6 +84,9 @@ export function masteryText(ability: AbilityId | undefined, n: number): string {
     case 'empPulse': return `Jam ${n} rivals with EMP Pulse`;
     case 'ramCharge': return `Smash or shove ${n} things with Ram Charge`;
     case 'phaseDash': return `Phase Dash through ${n} obstacles`;
+    // (Quick Race only so far: no mission asks for these)
+    case 'bombDrop': return `Catch ${n} rivals with Bomb Drop`;
+    case 'juiceUp': return `Use Juice Up ${n} times`;
     default: return `Make your ability count ${n} times`;
   }
 }
@@ -393,6 +396,19 @@ export function gridFor(trackId: string, meId: string): RacerDef[] {
   const field = circuitForTrack(trackId)?.field, hull = trackById(trackId).hull;
   const list = field ? field.map(id => anyRacer(id)).filter((r): r is RacerDef => !!r) : RACERS;
   return list.filter(r => r.id !== meId).map(r => (hull ? inHull(r, hull) : r));
+}
+
+/**
+ * The rivals for a Quick Race: the circuit's own field, with the newcomers (the Asteroid Bomber and the Boost Junky, who
+ * race for the fun of it and stay out of the campaign) in the last two seats that aren't a legend's, one of them yours if
+ * you fly one. The grid is as long as it always was. A track with a hull rule keeps its own field.
+ */
+export function quickGrid(trackId: string, meId: string): RacerDef[] {
+  const field = gridFor(trackId, '');
+  if (trackById(trackId).hull) return gridFor(trackId, meId);
+  const seats = field.map((r, i) => (RACERS.includes(r) ? -1 : i)).filter(i => i >= 0).slice(-NEWCOMERS.length);
+  NEWCOMERS.forEach((r, i) => { if (seats[i] !== undefined) field[seats[i]] = r; else field.push(r); });
+  return field.filter(r => r.id !== meId);
 }
 
 /**

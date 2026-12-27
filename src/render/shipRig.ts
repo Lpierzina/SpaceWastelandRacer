@@ -9,7 +9,7 @@ import type { ShipModel } from './shipMesh';
  *   and the Drone's vectoring vanes with the turn, the Phantom's canards with the pitch. Eased, never snapping.
  * - The engine bells glow with the throttle and flare on boost; the throats burn brighter.
  * - The hull shakes with its engines, each kind its own way (the Scrap Comet rattles, the Hauler thrums slow and heavy,
- *   the Phantom barely hums, the Drone floats still).
+ *   the Phantom barely hums, the Drone floats still, the Bomber shudders like a rock drill, the Boost Junky buzzes).
  * - Damage shows on the hull as it is lost (a panel sprung loose, then a breach), and goes again when it is mended.
  * - The white tail light blinks; the Drone's sensor ring turns.
  */
@@ -28,6 +28,8 @@ const SHAKE: Record<ShipKind, [number, number, number]> = {
   phantom: [0.003, 41, 0],
   hauler: [0.022, 9, 0.5],
   drone: [0, 0, 0],
+  bomber: [0.02, 13, 0.4],
+  junky: [0.012, 34, 0.05],
 };
 
 const _q = new THREE.Quaternion();

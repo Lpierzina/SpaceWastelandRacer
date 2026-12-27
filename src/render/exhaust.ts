@@ -15,6 +15,8 @@ import { lens, LENS_PARS, LENS_FADE } from './lens';
  * - Iron Hauler: four short, fat plumes and heavy smoke; on boost a shock ring kicks out behind it and the flames burn
  *   blue-white.
  * - Echo Drone: three short ion jets that shed rings; on boost the rings come fast and its lit edges flare.
+ * - Asteroid Bomber: two wide furnace flames, soot, and grit shaken off its rocks; on boost it sheds embers.
+ * - Boost Junky: one great lime torch that licks out of its headers too; on boost they all spit fire.
  *
  * Every ship shows its damage: sparks from about 70% hull, smoke from 50%, fire and a coughing engine from 25%, the
  * paint scorched darker as it goes, and a hot flash where it's hit.
@@ -28,6 +30,8 @@ export const STYLE: Record<ShipKind, FlightStyle> = {
   phantom: { w: 0.7, l: 1.4, flicker: 0.05, roll: 0.62, rollMax: 1.25, rollRate: 11, bob: 0 },
   hauler: { w: 1.3, l: 0.78, flicker: 0.14, roll: 0.24, rollMax: 0.42, rollRate: 3.5, bob: 0.08 },
   drone: { w: 0.8, l: 0.55, flicker: 0.04, roll: 0.13, rollMax: 0.26, rollRate: 6, bob: 0.22 },
+  bomber: { w: 1.15, l: 0.85, flicker: 0.24, roll: 0.42, rollMax: 0.85, rollRate: 7, bob: 0.06 },
+  junky: { w: 0.7, l: 0.82, flicker: 0.12, roll: 0.36, rollMax: 0.7, rollRate: 6, bob: 0 },
 };
 
 /** a soft, lumpy puff for smoke */
@@ -126,9 +130,9 @@ interface Per {
 }
 
 const _w = new THREE.Vector3(), _v = new THREE.Vector3(), _r = new THREE.Vector3(), _a = new THREE.Vector3(), _back = new THREE.Vector3(), _up = new THREE.Vector3(), _c = new THREE.Color();
-const SMOKE = new THREE.Color(0x9a8c80), OILY = new THREE.Color(0x4a423c), BLACK = new THREE.Color(0x0e0a08), FIRE = new THREE.Color(0xff7a20);
+const SMOKE = new THREE.Color(0x9a8c80), OILY = new THREE.Color(0x4a423c), BLACK = new THREE.Color(0x0e0a08), FIRE = new THREE.Color(0xff7a20), EMBER = new THREE.Color(0xd83a10);
 /** the manoeuvring thrusters' puffs, per hull */
-const RCS: Record<ShipKind, number> = { scrap: 0xfff0d8, phantom: 0xffe0f4, hauler: 0xfff4e0, drone: 0x7ff0ff };
+const RCS: Record<ShipKind, number> = { scrap: 0xfff0d8, phantom: 0xffe0f4, hauler: 0xfff4e0, drone: 0x7ff0ff, bomber: 0xffe8c8, junky: 0xe6ffc0 };
 const SPARK = new THREE.Color(0xffd070), WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xbfe4ff), FLASH = new THREE.Color(0xff6020), SCORCH = new THREE.Color(0x1c1612);
 
 export class ShipFx {
@@ -173,6 +177,14 @@ export class ShipFx {
 
   /** a hit: the hull flashes hot where it was struck */
   hit(ship: Ship, strength: number) { const p = this.per.find(q => q.ship === ship); if (p) p.flash = Math.min(1, p.flash + 0.45 + strength * 0.5); }
+
+  /** a mining charge going off (the Bomber's Bomb Drop): balls of fire rolling out, then black smoke that hangs where it was */
+  bomb(at: THREE.Vector3) {
+    const dir = () => { _v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5); if (_v.lengthSq() < 1e-6) _v.set(0, 1, 0); return _a.copy(at).addScaledVector(_v.normalize(), 2 + Math.random() * 4); };
+    const out = (v: number) => _v.multiplyScalar(v * (0.35 + Math.random() * 0.65));
+    for (let k = 0; k < 34 * this.rate; k++) this.glow.emit(dir(), out(62), k % 3 ? FIRE : EMBER, 5 + Math.random() * 6, 0.45 + Math.random() * 0.45, 0.9, 0.55, 3.2);
+    for (let k = 0; k < 24 * this.rate; k++) this.smoke.emit(dir(), out(44), k % 4 ? BLACK : OILY, 6 + Math.random() * 5, 1.1 + Math.random() * 0.9, 1.6, 0.8, 2.6);
+  }
 
   /** after the ships are placed for this frame. `thrust`: how hard the engines burn (0..~2.5) */
   update(dt: number, camera: THREE.PerspectiveCamera, viewHeight: number, thrustOf: (s: Ship) => number) {
@@ -284,6 +296,25 @@ export class ShipFx {
           r.position.copy(at); g.add(r); p.rings.push({ mesh: r, t: 0, at: at.clone() });
         }
         if (boost) for (let k = many('spark', 30); k > 0; k--) this.glow.emit(from(m.nozzles[1] ?? m.nozzles[0]), carry(0.9, 6, 14), m.engineColor, 0.5, 0.35, 0, 1, 0.4);
+        break;
+      }
+      case 'bomber': {
+        // soot off both engines, a little grit off the rocks; embers by the shovelful on boost
+        for (let k = many('puff', 12); k > 0; k--) this.smoke.emit(from(any()), carry(0.89, 5, 11), OILY, 1.9, 0.9, 2.6, 0.5);
+        for (let k = many('grit', boost ? 9 : 2.5); k > 0; k--) this.smoke.emit(from(_a.set((Math.random() - 0.5) * 2.4, 1.3, (Math.random() - 0.5) * 3)), carry(0.95, 4, 3), SMOKE, 0.32, 0.8, 0.4, 0.9);
+        if (started) for (const n of m.nozzles) for (let k = 0; k < 7 * rate; k++) this.glow.emit(from(n), carry(0.85, 26, 22), FIRE, 0.7, 0.5, 0, 1, 0.4);
+        if (boost) for (let k = many('spark', 60); k > 0; k--) this.glow.emit(from(any()), carry(0.86, 13, 24), Math.random() < 0.5 ? FIRE : SPARK, 0.42, 0.55, 0, 1, 0.4);
+        break;
+      }
+      case 'junky': {
+        // the headers (four a side, render/shipDetail.ts) lick flame in turn, and all spit at once when the boost is hit
+        const lick = (hot: number) => {
+          const s = Math.random() < 0.5 ? -1 : 1, i = (Math.random() * 4) | 0;
+          this.glow.emit(from(_a.set(s * 1.6, 1.5, 1.98 + i * 0.5)), carry(0.96, 2, 8).addScaledVector(_up, 7 + hot * 6), Math.random() < 0.6 ? m.engineColor : FIRE, 0.42 + hot * 0.4, 0.16 + hot * 0.08, 0.6, 0.9);
+        };
+        for (let k = many('lick', boost ? 120 : 14 + thrust * 14); k > 0; k--) lick(boost ? 1 : 0);
+        if (started) { p.bang = 0.12; for (let k = 0; k < 20 * rate; k++) lick(1.4); this.glow.emit(from(m.nozzles[0]), carry(0.9, 0, 4), m.engineColor, 6, 0.2, 1, 1); }
+        if (boost) for (let k = many('spark', 50); k > 0; k--) this.glow.emit(from(m.nozzles[0]), carry(0.86, 14, 30), m.engineColor, 0.45, 0.4, 0, 1, 0.4);
         break;
       }
     }

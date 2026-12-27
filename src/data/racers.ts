@@ -1,7 +1,7 @@
-export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone';
-export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine';
+export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone' | 'bomber' | 'junky';
+export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine' | 'daredevil' | 'ringRush';
 /** Each racer's signature move: fired with the ability button, twice per lap (see Race.useAbility). */
-export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse';
+export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse' | 'bombDrop' | 'juiceUp';
 
 export interface Stats { speed: number; armor: number; handling: number; boost: number }
 
@@ -36,6 +36,7 @@ export interface RacerDef {
   kin?: boolean;
 }
 
+/** the four legends: the campaign's ships and mentors, the default grid, and the racers the online server knows */
 export const RACERS: RacerDef[] = [
   {
     id: 'vex', name: 'Vex Corrado', nick: 'SCRAPPER', role: 'Belt-born salvager', color: '#ff8a3a',
@@ -79,4 +80,33 @@ export const RACERS: RacerDef[] = [
   },
 ];
 
-export const racerById = (id: string): RacerDef => RACERS.find(r => r.id === id) ?? RACERS[0];
+/**
+ * Racers for Quick Race and Time Trial only (1.35.0): the campaign neither sells their ships nor grids them, and the
+ * online lobby still offers the four legends (its server knows no other racers).
+ */
+export const NEWCOMERS: RacerDef[] = [
+  {
+    id: 'bomber', name: 'Oggo Blink', nick: 'BOMBER', role: 'One-eyed Belt scrapper', color: '#ff4a32',
+    ship: 'bomber', shipName: 'Asteroid Bomber', shipClass: 'Rock breaker · lives for near misses',
+    stats: { speed: 4, armor: 7, handling: 8, boost: 10 },
+    perk: 'daredevil', perkName: 'Daredevil', perkText: 'Near misses count from half as far again, and kick twice as hard: +50% speed for a second.',
+    ability: 'bombDrop', abilityName: 'Bomb Drop', abilityShort: 'BOMB',
+    abilityText: 'Roll a mining charge out of the tail: it blows when a rival runs into it, or after 3s. You get +10% speed for 3s.',
+    quote: 'Two eyes just means twice as much to blink. I only need the one to see you behind me.',
+    aiSkill: 0.88, aiAggro: 0.75,
+  },
+  {
+    id: 'junky', name: 'Fizz Nackle', nick: 'JUNKY', role: 'Pro Circuit goblin', color: '#a45bff',
+    ship: 'junky', shipName: 'Boost Junky', shipClass: 'Pro dragster · one big engine, always thirsty',
+    stats: { speed: 7, armor: 5, handling: 5, boost: 3 },
+    perk: 'ringRush', perkName: 'Ring Rush', perkText: 'Rings give 50% more boost, and the bar refills itself 50% faster.',
+    ability: 'juiceUp', abilityName: 'Juice Up', abilityShort: 'JUICE',
+    abilityText: 'Crack a reserve bottle: 75% of your boost back at once.',
+    quote: 'The doctors said less boost. So I got new doctors.',
+    aiSkill: 0.88, aiAggro: 0.9,
+  },
+];
+/** everyone you can fly in Quick Race and Time Trial */
+export const QUICK_RACERS: RacerDef[] = [...RACERS, ...NEWCOMERS];
+
+export const racerById = (id: string): RacerDef => QUICK_RACERS.find(r => r.id === id) ?? RACERS[0];

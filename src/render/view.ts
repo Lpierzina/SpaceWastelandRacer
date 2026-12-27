@@ -644,11 +644,18 @@ export class GameView {
       else if (e.type === 'ability') {
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), col = new THREE.Color(e.ship.racer.color);
         this.sparks.burst(p, 30, col, 40);
+        if (e.ability === 'juiceUp') { this.fx.juice(e.ship); this.sparks.burst(p, 26, new THREE.Color(0xb4ff3c), 34); }
         if (e.ability === 'empPulse') {
           this.fx.emp(p);
           for (const o of e.victims ?? []) this.sparks.burst(tr.toWorld(o.progress, o.x, o.y, _b), 24, new THREE.Color(0x6ad8ff), 30);
           if (e.victims?.some(o => o.isPlayer)) this.shake = Math.min(1.2, this.shake + 0.5);
         }
+      } else if (e.type === 'bomb') {
+        const b = e.bomb, p = tr.toWorld(b.progress, b.x, b.y, _a);
+        this.fx.blast(p); this.shipFx.bomb(p); this.sparks.burst(p, 70, new THREE.Color(0xff8a30), 95);
+        for (const v of e.victims) this.shipFx.hit(v, 0.8);
+        const me = race.ships.find(s => s.isPlayer), d = me ? Math.hypot(tr.delta(me.progress, b.progress), me.x - b.x, me.y - b.y) : 999;
+        this.shake = Math.max(this.shake, e.victims.some(v => v.isPlayer) ? 1.35 : 0.6 * Math.max(0, 1 - d / 220));
       } else if (e.type === 'hookSling') this.sparks.burst(tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), 30, new THREE.Color(0xffb060), 50);
       else if (e.type === 'rammed') {
         this.sparks.burst(tr.toWorld(e.victim.progress, e.victim.x, e.victim.y, _a), 40, new THREE.Color(0xd8ff7a), 50);
@@ -717,6 +724,7 @@ export class GameView {
     for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }
     this.placeGhost(dt, player);
     this.fx.update(dt, time, this.posOf);
+    this.fx.drawBombs(race.bombs, dt, (b, at) => tr.toWorld(b.progress, b.x, b.y, at));
     this.world?.update(time, race, player, []);
     // chase camera: behind the ship along where it is flying (heading smoothed, so turns swing the view),
     // lagging a touch sideways, banking slightly into turns

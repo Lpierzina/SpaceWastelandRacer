@@ -1,5 +1,5 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
-import { RACERS } from '../data/racers';
+import { QUICK_RACERS, RACERS, racerById } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
 import { GAME_VERSION } from '../version';
 import { ExtraScreens } from './extraScreens';
@@ -232,10 +232,10 @@ export class Screens {
   /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets an extra charge a lap. */
   racerSelect() {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
-    const wrap = h('div', 'cards');
+    const wrap = h('div', 'cards six');
     const track = trackById(this.save.lastTrack), sc = this.app.showcase;
-    const specs: StageSpec[] = RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
-    const items: Item[] = RACERS.map((r, i) => {
+    const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
+    const items: Item[] = QUICK_RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       const suits = r.ability === track.affinity || !!track.everyAbility;
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
@@ -246,7 +246,7 @@ export class Screens {
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
     el.append(wrap, h('div', 'tag', this.save.quickMode === 'trial' ? 'Time Trial · garage upgrades apply to every ship' : 'Garage upgrades apply to every ship'));
-    const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
+    const focus = Math.max(0, QUICK_RACERS.findIndex(r => r.id === this.save.lastRacer));
     this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'],
       onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
   }
@@ -255,7 +255,7 @@ export class Screens {
     const el = h('div', 'screen solid');
     const stock = partStock(this.save);
     const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'tag', `Shipyard stock: up to ${markLabel(stock)}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
-    const racer = RACERS.find(r => r.id === this.save.lastRacer) ?? RACERS[0];
+    const racer = racerById(this.save.lastRacer);
     const split = h('div', 'split');
     const rows = h('div', 'rows garage-rows');
     const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);

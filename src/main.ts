@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, FLIGHT, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -33,7 +33,7 @@ import { PadKeyboard, type KeyboardOpts } from './ui/padKeyboard';
 import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData, type TrialResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip } from './game/campaign';
+import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip, quickGrid } from './game/campaign';
 import { captionsFor, endingCaptionsFor, factionById, sceneCaptionsFor } from './data/factions';
 import { debriefFor } from './data/mentorScenes';
 import { MentorScene } from './render/mentorScene';
@@ -66,6 +66,8 @@ import { RACE_SPEEDS } from './core/save';
 import type { RacerDef, ShipKind } from './data/racers';
 
 const SIM_DT = 1 / 120;
+/** each hull's number in the leaderboard details: the campaign's four in Hangar order, then the newcomers (add at the end only) */
+const HULL_NO: ShipKind[] = [...SHIPS.map(s => s.kind), 'bomber', 'junky'];
 
 /** an online player's racer: their pick (in the track's hull if it has a rule), named and coloured for them */
 function netRacer(p: NetPlayer, hull?: ShipKind): RacerDef {
@@ -367,7 +369,7 @@ class App implements AppApi {
     const diff = this.save.settings.difficulty;
     // a Time Trial (Quick Race): nobody else on the grid, you start in the middle of the front row
     this.trial = !this.mission && this.save.quickMode === 'trial';
-    const rivals = this.trial ? [] : gridFor(this.track.def.id, me.id).map(r => rivalAt(r, diff));
+    const rivals = this.trial ? [] : (this.mission ? gridFor : quickGrid)(this.track.def.id, me.id).map(r => rivalAt(r, diff));
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
     const mine = race.addShip(me, paced(shipStats(me, this.save)), true);
     mine.assist = this.save.settings.steeringAssist;
@@ -854,7 +856,7 @@ class App implements AppApi {
     if (!steam || !player.finished || this.mpRace || race.laps !== race.track.def.laps) return undefined;
     const speed = this.save.settings.raceSpeed || 1, names = leaderboardNames(race.track.def.id, speed);
     // kept with each time: which hull, and how many part marks were fitted
-    const details = [SHIPS.findIndex(sd => sd.kind === player.racer.ship), Object.values(this.save.owned).reduce((a, n) => a + n, 0)];
+    const details = [HULL_NO.indexOf(player.racer.ship), Object.values(this.save.owned).reduce((a, n) => a + n, 0)];
     const total = toMs(player.totalTime), lap = toMs(Math.min(...player.lapTimes));
     const label = RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL';
     return Promise.all([total ? steam.submitTime(names.race, total, details) : null, lap ? steam.submitTime(names.lap, lap, details) : null])
@@ -979,10 +981,11 @@ class App implements AppApi {
           // the combo (before 1.26.0, one faint tick on the light motor that could pass for nothing)
           { const c = Math.min(6, e.combo); this.buzz(0.38 + 0.06 * c, 0.15, 70);
             window.setTimeout(() => this.buzz(0.06, 0.5 + 0.08 * c, 90 + 18 * c), 75); }
-          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round((FLIGHT.rush + FLIGHT.rushCombo * (Math.min(FLIGHT.maxCombo, e.combo) - 1)) * 100)}% SPEED` : ''}`, '#7dffb0');
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round(Race.rushShare(e.ship, e.combo) * 100)}% SPEED` : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
-        case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(`${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(e.ship.racer.ability === 'juiceUp' ? 'BOOST ALREADY FULL' : `${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        case 'bomb': this.onBomb(e, race); break;
         case 'hookSling':
           if (e.ship.isPlayer) { this.audio.sling(); this.hud.toast(`SLINGSHOT PAST ${e.target.racer.nick}!`, e.ship.racer.color); }
           else if (e.target.isPlayer) this.hud.toast(`${e.ship.racer.nick} SLINGSHOTS PAST`, e.ship.racer.color);
@@ -997,7 +1000,7 @@ class App implements AppApi {
         case 'gate': if (e.ship.isPlayer) {
           const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place
           this.audio.gate(k); if (k > 0.05) this.buzz(0.1 * k, 0.15 + 0.45 * k, 90 + 60 * k);
-          this.hud.ringBoost((RING_BOOST.base + (e.perfect ? RING_BOOST.perfect : 0)) * e.mul, k > 0.05);
+          this.hud.ringBoost(e.gain, k > 0.05);
           if (e.perfect) this.hud.toast(`PERFECT GATE${this.pay(e.credits)}`, '#9ffcff'); } break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
@@ -1076,12 +1079,24 @@ class App implements AppApi {
         if (to.length) this.mp.net.send({ t: 'fx', kind: 'emp', to });
       }
       this.audio.ability(e.ability);
-      this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED` : r.abilityName.toUpperCase(), r.color);
+      this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED`
+        : e.ability === 'bombDrop' ? `BOMB AWAY  ▲ +${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : e.ability === 'juiceUp' ? `JUICE UP  +${Math.round(ABILITY.juiceUp.boost * 100)}% BOOST` : r.abilityName.toUpperCase(), r.color);
+      if (e.ability === 'bombDrop') this.buzz(0.35, 0.15, 90); else if (e.ability === 'juiceUp') this.buzz(0.15, 0.6, 200);
       return;
     }
     if (e.victims?.includes(player) && !player.phasing && !player.ramming) { this.audio.jammed(); this.hud.toast(`JAMMED BY ${r.nick}`, '#6ad8ff'); return; }
     if (e.target === player) { this.audio.ability('towHook'); this.hud.toast(`${r.nick} HOOKED YOU`, r.color); return; }
     if (Math.abs(e.ship.progress - player.progress) < 500) { this.audio.ability(e.ability); this.hud.toast(`${r.nick}: ${r.abilityName.toUpperCase()}`, r.color); }
+  }
+
+  /** a mining charge goes off: under you, behind you (yours), or somewhere down the track */
+  private onBomb(e: Extract<RaceEvent, { type: 'bomb' }>, race: Race) {
+    const player = race.ships.find(s => s.isPlayer)!, owner = e.bomb.owner, hit = e.victims.includes(player);
+    const far = Math.abs(race.track.delta(player.progress, e.bomb.progress));
+    this.audio.bomb(hit ? 1 : 0.85 * Math.max(0, 1 - far / 700));
+    if (hit) { this.buzz(1, 0.7, 340); this.hud.toast(player.hull > 0 ? `BOMBED BY ${owner.racer.nick}` : `BLOWN UP BY ${owner.racer.nick}`, '#ff6a30'); }
+    else if (e.by === player) this.hud.toast(player.ramming ? 'BOMB · RAM SHIELD HOLDS' : 'BOMB SET OFF', '#ffb060');
+    else if (owner === player && e.victims.length) { this.buzz(0.25, 0.4, 160); this.hud.toast(e.victims.length > 1 ? `BOMB CAUGHT ${e.victims.length}` : `BOMBED ${e.victims[0].racer.nick}`, owner.racer.color); }
   }
 
   private finishRace(race: Race) {

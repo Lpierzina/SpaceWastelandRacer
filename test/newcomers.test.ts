@@ -1,0 +1,196 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Track } from '../src/game/track';
+import { TRACKS } from '../src/data/tracks';
+import { ABILITY, DAREDEVIL, FLIGHT, RING_BOOST, RING_RUSH, Race, idleControls, type Bomb, type Ship } from '../src/game/race';
+import { AiPilot } from '../src/game/ai';
+import { NEWCOMERS, QUICK_RACERS, RACERS, racerById, type RacerDef } from '../src/data/racers';
+import { SHIPS, shipOwner } from '../src/data/ships';
+import { CIRCUITS } from '../src/data/campaign';
+import { RIVALS } from '../src/data/rivals';
+import { gridFor, quickGrid } from '../src/game/campaign';
+import { shipStats } from '../src/game/stats';
+import { FIZZ, OGGO, VEX, animateCharacter, character, restPose, rigOf } from '../src/render/characters';
+import { blinkRate } from '../src/render/abilityFx';
+import * as THREE from 'three';
+
+/*
+ * The Asteroid Bomber and the Boost Junky (1.35.0): Quick Race only. Their numbers, their perks and abilities, and that
+ * the campaign, its grids and the online lobby don't know them.
+ */
+const tracks = new Map<string, Track>();
+const track = (id: string) => { if (!tracks.has(id)) tracks.set(id, new Track(TRACKS.find(t => t.id === id)!)); return tracks.get(id)!; };
+const tr = track('track01');
+function start(...ids: string[]) {
+  const race = new Race(tr, 3), ships = ids.map((id, i) => race.addShip(racerById(id), shipStats(racerById(id)), i === 0));
+  race.countdown = 0.01; race.step(0.02, ships.map(() => idleControls())); race.drainEvents();
+  return { race, ships };
+}
+const put = (sh: Ship, s: number, x = 0, y = 0) => { sh.progress = s; sh.x = x; sh.y = y; sh.v = 0; sh.resetHeading(); sh.nextGate = Math.max(0, tr.gates.findIndex(g => g.s > s)); };
+/** between two gates, nothing close by */
+const quiet = (() => { for (let i = 2; i < tr.gates.length - 1; i++) { const m = (tr.gates[i].s + tr.gates[i + 1].s) / 2; if (!tr.obstacles.some(o => Math.abs(o.s - m) < 40) && !tr.pickups.some(p => Math.abs(p.s - m) < 40)) return m; } throw new Error('no quiet spot'); })();
+/** the bombs and their fuses alone, everyone held where they are */
+const fuse = (race: Race, secs: number) => { const r = race as unknown as { tickBombs(dt: number): void }; for (let t = 0; t < secs - 1e-6 && race.bombs.length; t += 1 / 60) r.tickBombs(1 / 60); return race.drainEvents().filter(e => e.type === 'bomb') as { bomb: Bomb; by: Ship | null; victims: Ship[] }[]; };
+
+describe('who they are', () => {
+  it('fly with the numbers asked for', () => {
+    const [bomber, junky] = NEWCOMERS;
+    expect(bomber).toMatchObject({ id: 'bomber', ship: 'bomber', shipName: 'Asteroid Bomber', stats: { speed: 4, armor: 7, handling: 8, boost: 10 }, perk: 'daredevil', ability: 'bombDrop' });
+    expect(junky).toMatchObject({ id: 'junky', ship: 'junky', shipName: 'Boost Junky', stats: { speed: 7, armor: 5, handling: 5, boost: 3 }, perk: 'ringRush', ability: 'juiceUp' });
+    expect(QUICK_RACERS.map(r => r.id)).toEqual(['vex', 'nyla', 'grokk', 'k7', 'bomber', 'junky']);
+    for (const r of NEWCOMERS) { expect(racerById(r.id)).toBe(r); expect(shipOwner(r.ship)).toBe(r); }
+  });
+
+  it('stay out of the campaign: no hull in the Hangar, no seat on a grid, and the four legends are still four (the lobby\'s list)', () => {
+    expect(RACERS.map(r => r.id)).toEqual(['vex', 'nyla', 'grokk', 'k7']);
+    expect(SHIPS.map(s => s.kind).sort()).toEqual(['drone', 'hauler', 'phantom', 'scrap']);
+    const out = new Set(['bomber', 'junky']);
+    for (const c of CIRCUITS) expect((c.field ?? []).some(id => out.has(id)), c.id).toBe(false);
+    for (const r of RIVALS) expect(out.has(r.ship), r.id).toBe(false);
+    for (const t of TRACKS) expect(gridFor(t.id, 'you').some(r => out.has(r.id)), t.id).toBe(false);
+  });
+
+  it('take two rivals\' seats in a Quick Race: the grid is as long as it was, the legends keep theirs', () => {
+    for (const t of TRACKS) {
+      const field = gridFor(t.id, ''), legends = field.filter(r => RACERS.includes(r)).map(r => r.id);
+      const ids = (me: string) => quickGrid(t.id, me).map(r => r.id);
+      if (t.hull) { expect(ids('vex')).toEqual(gridFor(t.id, 'vex').map(r => r.id)); continue; } // Thrask Minor: its own haulers
+      expect(quickGrid(t.id, '')).toHaveLength(field.length);
+      for (const me of ['vex', 'bomber', 'junky']) {
+        const g = ids(me); expect(g).not.toContain(me); expect(new Set(g).size).toBe(g.length);
+        for (const id of [...legends, 'bomber', 'junky']) if (id !== me) expect(g, `${t.id} as ${me}`).toContain(id);
+      }
+      expect(ids('bomber')).toHaveLength(field.length - 1); // you sit in one of the seats
+    }
+  });
+});
+
+describe('Asteroid Bomber: Daredevil', () => {
+  const rock = tr.obstacles.find(o => !o.hidden && !o.pulse && !o.massive && o.r > 6 && o.s > 500 && !tr.obstacles.some(p => p !== o && Math.abs(p.s - o.s) < 18))!;
+  const pass = (id: string, gap: number) => {
+    const { race, ships: [sh] } = start(id), [ox, oy] = tr.obstaclePos(rock, race.time);
+    put(sh, rock.s, ox + Race.reach(rock) + gap, oy); sh.v = 200;
+    (race as unknown as { collideDebris(s: Ship): void }).collideDebris(sh);
+    return { sh, near: race.drainEvents().some(e => e.type === 'nearMiss') };
+  };
+  it('a near miss counts from half as far again, and is no easier to crash out of', () => {
+    expect(DAREDEVIL.margin).toBe(FLIGHT.nearMissMargin * 1.5);
+    const between = (FLIGHT.nearMissMargin + DAREDEVIL.margin) / 2;
+    expect(pass('vex', between).near).toBe(false); expect(pass('bomber', between).near).toBe(true);
+    expect(pass('vex', 2).near).toBe(true); expect(pass('bomber', 2).near).toBe(true);
+    expect(pass('bomber', DAREDEVIL.margin + 1).near).toBe(false);
+  });
+  it('and its rush is twice as fast: +50% for a second, not +25%', () => {
+    const { ships: [b, v] } = start('bomber', 'vex');
+    expect(Race.rushShare(v, 1)).toBeCloseTo(0.25); expect(Race.rushShare(b, 1)).toBeCloseTo(0.5);
+    expect(Race.rush(b, 1)).toBeCloseTo(b.st.maxSpeed * 0.5);
+    for (const c of [1, 3, 9]) expect(Race.rushShare(b, c)).toBeCloseTo(2 * Race.rushShare(v, c));
+    const { sh } = pass('bomber', 2), w = pass('vex', 2).sh;
+    expect(sh.burst / Race.burstKick(sh, 1)).toBeCloseTo(1); expect(sh.burst / sh.st.maxSpeed).toBeGreaterThan(w.burst / w.st.maxSpeed);
+  });
+});
+
+describe('Asteroid Bomber: Bomb Drop', () => {
+  const B = ABILITY.bombDrop;
+  const drop = (...ids: string[]) => { const s = start('bomber', ...ids); s.ships.forEach((q, i) => put(q, i ? quiet - 400 : quiet)); expect(s.race.useAbility(s.ships[0])).toBe(true); s.race.drainEvents(); return s; };
+
+  it('leaves a bomb behind the ship and gives it +10% top speed for 3 seconds', () => {
+    const { race, ships: [b] } = start('bomber'); put(b, quiet, 5, -3);
+    const top = () => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(b), was = top();
+    expect(race.useAbility(b)).toBe(true); expect(b.abilityLeft).toBe(1);
+    expect(race.bombs).toHaveLength(1); expect(race.bombs[0]).toMatchObject({ owner: b, x: 5, y: -3, fuse: 3 });
+    expect(race.bombs[0].progress).toBeLessThan(b.progress);
+    expect(B.time).toBe(3); expect(b.abilityT).toBe(3); expect(top() / was).toBeCloseTo(1.1);
+    b.abilityT = 0; expect(top()).toBeCloseTo(was);
+  });
+  it('goes off by itself after 3 seconds, wherever everyone is', () => {
+    const { race } = drop('vex');
+    expect(fuse(race, 2.9)).toEqual([]); expect(race.bombs).toHaveLength(1);
+    const [e] = fuse(race, 0.2); expect(e).toMatchObject({ by: null, victims: [] }); expect(race.bombs).toHaveLength(0);
+  });
+  it('goes off at once when a racer runs into it: hull, speed and line gone, and anyone near is caught too', () => {
+    const { race, ships: [b, vex, grokk, k7] } = drop('vex', 'grokk', 'k7'), at = race.bombs[0].progress;
+    put(vex, at, 4); vex.v = 200; put(grokk, at - 30); grokk.v = 200; put(k7, at - B.blast - 20); k7.v = 200;
+    const [e] = fuse(race, 1 / 60);
+    expect(e.by).toBe(vex); expect(e.victims).toEqual([vex, grokk]); expect(b.abilityHits).toBe(2);
+    expect(vex.v).toBeCloseTo(100); expect(vex.vx).toBeGreaterThan(60); expect(vex.st.maxHull - vex.hull).toBeCloseTo(B.damage * vex.st.damageMult);
+    expect(grokk.v).toBeGreaterThan(vex.v); expect(grokk.v).toBeLessThan(200); // further out: less
+    expect(k7.v).toBe(200); expect(k7.hull).toBe(k7.st.maxHull);
+  });
+  it('never hurts the one who dropped it, nor a ship out of phase; a raised ram shield sets it off and shrugs', () => {
+    const a = drop('nyla'), at = a.race.bombs[0].progress; put(a.ships[0], at); put(a.ships[1], at); a.ships[1].abilityT = 1; expect(a.ships[1].phasing).toBe(true);
+    expect(fuse(a.race, 1)).toEqual([]);
+    expect(fuse(a.race, 3)[0].victims).toEqual([]); expect(a.ships[0].hull).toBe(a.ships[0].st.maxHull);
+    const g = drop('grokk'); put(g.ships[1], g.race.bombs[0].progress); g.ships[1].abilityT = 5; expect(g.ships[1].ramming).toBe(true);
+    const [e] = fuse(g.race, 1 / 60); expect(e.by).toBe(g.ships[1]); expect(e.victims).toEqual([]); expect(g.ships[1].hull).toBe(g.ships[1].st.maxHull);
+  });
+  it('blinks faster as the fuse burns, and never faster than ten a second', () => {
+    let last = 0; for (let f = B.fuse; f >= 0; f -= 0.25) { const r = blinkRate(f); expect(r).toBeGreaterThanOrEqual(last); expect(r).toBeLessThan(10); last = r; }
+  });
+});
+
+describe('Boost Junky', () => {
+  const gate = tr.gates[3];
+  const through = (id: string) => {
+    const { race, ships: [sh] } = start(id); put(sh, gate.s - 2, gate.cx, gate.cy); sh.v = 240; sh.boost = 0; sh.nextGate = tr.gates.indexOf(gate);
+    for (let i = 0; i < 10; i++) { race.step(1 / 120, [idleControls()]); const g = race.drainEvents().find(e => e.type === 'gate') as { gain: number; perfect: boolean; mul: number } | undefined; if (g) return { ...g, boost: sh.boost }; }
+    throw new Error('missed');
+  };
+  it('Ring Rush: a ring fills half as much again', () => {
+    const v = through('vex'), j = through('junky');
+    expect(v.gain).toBeCloseTo((RING_BOOST.base + (v.perfect ? RING_BOOST.perfect : 0)) * v.mul); expect(j.perfect).toBe(v.perfect);
+    expect(RING_RUSH.ring).toBe(1.5); expect(j.gain).toBeCloseTo(v.gain * 1.5); expect(j.boost).toBeCloseTo(j.gain, 2);
+  });
+  it('Ring Rush: the bar refills itself 50% faster, after the same wait', () => {
+    const refill = (id: string, idle: number) => { const { race, ships: [sh] } = start(id); put(sh, quiet); sh.boost = 0.2; sh.boostIdle = idle; race.step(1 / 60, [idleControls()]); return sh.boost - 0.2; };
+    expect(refill('vex', 9)).toBeCloseTo(FLIGHT.boostRecharge / 60, 6); expect(refill('junky', 9)).toBeCloseTo(1.5 * FLIGHT.boostRecharge / 60, 6);
+    expect(refill('junky', 1)).toBe(0);
+  });
+  it('Juice Up: 75% of a full bar back at once, no more than full; with a full bar it is kept for later', () => {
+    const { race, ships: [j] } = start('junky');
+    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.75); expect(j.abilityLeft).toBe(1);
+    j.boost = 1; race.drainEvents(); j.abilityWait = 0; expect(race.useAbility(j)).toBe(false); expect(j.abilityLeft).toBe(1);
+    expect(race.drainEvents().map(e => e.type)).toEqual(['abilityFail']);
+    j.boost = 0.6; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBe(1); expect(j.abilityLeft).toBe(0);
+  });
+});
+
+describe('as rivals', () => {
+  it('the AI flies both to the finish and uses what they have', () => {
+    const race = new Race(tr, 1), defs = ['bomber', 'junky', 'vex', 'k7'].map(racerById), used = new Map<string, number>(); let bombs = 0, caught = 0;
+    const pilots = defs.map((r: RacerDef, i) => new AiPilot(race.addShip(r, shipStats(r), false), 40 + i));
+    for (let i = 0; i < 60 * 150 && race.ships.some(s => !s.finished); i++) {
+      race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60)));
+      for (const e of race.drainEvents()) { if (e.type === 'ability') used.set(e.ability, (used.get(e.ability) ?? 0) + 1); if (e.type === 'bomb') { bombs++; caught += e.victims.length; expect(e.victims).not.toContain(e.bomb.owner); } }
+    }
+    expect(race.ships.every(s => s.finished)).toBe(true);
+    expect(used.get('bombDrop')).toBeGreaterThan(0); expect(used.get('juiceUp')).toBeGreaterThan(0); expect(bombs).toBe(used.get('bombDrop')); expect(caught).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('their pilots', () => {
+  beforeAll(() => {
+    const ctx: object = new Proxy({}, {
+      get: (t: Record<string | symbol, unknown>, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 100 }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : () => ctx),
+      set: (t: Record<string | symbol, unknown>, k, v) => { t[k] = v; return true; },
+    });
+    (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+  });
+  it('one eye in the middle of an alien\'s face; a goblin half Vex\'s height, two eyes and two long ears', () => {
+    const tall = (g: THREE.Object3D) => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).max.y; };
+    const o = character(OGGO), f = character(FIZZ), v = character(VEX), of = rigOf(o).face!, ff = rigOf(f).face!;
+    expect(of.lids).toHaveLength(1); expect(of.eyes).toHaveLength(1); expect(Math.abs(of.eyes![0].parent!.position.x)).toBeLessThan(0.005);
+    expect(ff.lids).toHaveLength(2); expect(ff.ears).toHaveLength(2);
+    expect(tall(f) / tall(v)).toBeGreaterThan(0.45); expect(tall(f) / tall(v)).toBeLessThan(0.7); expect(tall(o)).toBeGreaterThan(tall(v) * 0.92);
+    expect(rigOf(f).manner).toBe('twitchy'); expect(rigOf(o).manner).toBe('heavy');
+  });
+  it('move from their rest pose without drifting, the same for the same times', () => {
+    for (const look of [OGGO, FIZZ]) {
+      const pose = (g: THREE.Object3D) => { const r = rigOf(g); return [r.hips, r.spine, r.head, r.shL, r.shR, r.elL, r.elR].flatMap(j => [j.rotation.x, j.rotation.y, j.rotation.z, j.position.y]); };
+      const a = character(look), b = character(look);
+      for (let t = 0; t < 20; t += 1 / 15) animateCharacter(a, t, { talk: 0.6 });
+      for (let t = 0; t < 20; t += 1 / 15) animateCharacter(b, t, { talk: 0.6 });
+      expect(pose(a)).toEqual(pose(b)); expect(pose(a).every(n => Number.isFinite(n) && Math.abs(n) < 4)).toBe(true);
+      restPose(a); restPose(b); expect(pose(a)).toEqual(pose(b));
+    }
+  });
+});

@@ -386,6 +386,151 @@ function drone({ far, near, pr, engines, d }: Ctx) {
   d.rcs.push(port(pr.top(-140, 66), 'pitch'), port(pr.top(140, 66), 'pitch'), port(pr.flank(-1, -6, -60), 'yaw'), port(pr.flank(1, -6, -60), 'yaw'));
 }
 
+/** a lump of asteroid: a roughened ball, squashed flat (r, h art units), with its middle at the origin */
+function rock(r: number, h: number, seed: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i); // (corners shared by faces move together: the roughness is by place)
+    const k = 0.86 + 0.28 * Math.abs(Math.sin(x * 5.1 + seed) * Math.cos(z * 4.3 - seed * 1.7) + 0.4 * Math.sin(y * 7 + seed * 3));
+    p.setXYZ(i, x * r * K * k, y * h * K * k, z * r * K * k);
+  }
+  g.computeVertexNormals(); return g;
+}
+/** a mining charge (r art units) round the origin: an iron ball, a steel band, six studs, a lit fuse on top */
+function charge(add: (m: DMat, g: THREE.BufferGeometry) => void, x: number, h: number, y: number, r: number) {
+  add('dark', new THREE.SphereGeometry(r * K, 18, 12).translate(x * K, h * K, y * K));
+  add('accent2', new THREE.TorusGeometry(r * 0.99 * K, r * 0.13 * K, 5, 24).rotateX(Math.PI / 2).translate(x * K, h * K, y * K));
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; add('accent2', drum(x + Math.cos(a) * r * 0.6, h + r * 0.8, y + Math.sin(a) * r * 0.6, r * 0.09, r * 0.16, 6)); }
+  add('metal', drum(x, h + r, y, r * 0.26, r * 0.3, 10)); add('lit', drum(x, h + r * 1.18, y, r * 0.16, r * 0.14, 10));
+}
+
+/**
+ * Asteroid Bomber: a rock breaker's barrel with slabs of asteroid chained over its shoulders, a searchlight in the bow
+ * inside a ring of breaker teeth, a porthole of a canopy in a bolted frame, an engine boom each side with its feed pipes, a
+ * charge in a cradle on each wing and the next one waiting in the drop cage under the tail.
+ */
+function bomber({ far, near, pr, engines, d }: Ctx) {
+  for (const e of engines) {
+    const zm = engineBell(far, d.throats, e, 0.66, 0.98, 1.4, 0.07), x = e[0] * K, y = e[3] * K;
+    far.add('metal', new THREE.TorusGeometry(0.74, 0.075, 6, 22).translate(x, y, 4.55));
+    for (let i = 0; i < 12; i++) near.add('dark', new THREE.BoxGeometry(0.05, 0.13, 0.5).translate(0, 0.78, 4.15).rotateZ((i / 12) * Math.PI * 2).translate(x, y, 0));
+    far.add('lit', new THREE.TorusGeometry(0.52, 0.03, 4, 20).translate(x, y, zm - 0.86)); // lit on boost
+  }
+  // slabs of asteroid over the shoulders, bedded in the hull, with a chain across each
+  const slabs: [number, number, number, number][] = [[-24, -26, 15, 3], [25, -14, 14, 5], [-25, 14, 12, 8], [22, 22, 11, 12], [-6, -34, 10, 15]];
+  for (const [x, y, r, seed] of slabs) {
+    const h = pr.top(x, y);
+    far.add('accent', stand(rock(r, r * 0.55, seed), off(h, r * 0.12), h.n));
+    for (let i = -4; i <= 4; i++) { // links: every other one on its edge
+      const f = i / 4, up = Math.sqrt(Math.max(0, 1 - f * f)) * r * 0.62;
+      near.add('metal', stand(new THREE.TorusGeometry(1.7 * K, 0.5 * K, 4, 8).scale(1.35, 1, 1).rotateX(i % 2 ? 0 : Math.PI / 2).translate(f * r * 1.15 * K, up * K, 0), off(h, 1), h.n, 0.5 + seed));
+    }
+  }
+  // the bow: a searchlight in a steel collar, five breaker teeth round it
+  far.add('metal', tube(0, 0, -117, -107, 12.5, 15, 20)); far.add('dark', tube(0, 0, -118.5, -116, 10.5, 10.5, 20)); far.add('lit', tube(0, 0, -119.4, -118.4, 8, 8, 20));
+  for (let i = 0; i < 9; i++) {
+    const a = ((i + 0.5) / 9) * Math.PI * 2;
+    far.add('chrome', new THREE.ConeGeometry(3.6 * K, 14 * K, 5).rotateX(-Math.PI / 2).translate(Math.cos(a) * 14.6 * K, Math.sin(a) * 14.6 * K, -117 * K));
+  }
+  // the canopy's frame: a bolted ring, a bar each way over the dome
+  far.add('metal', new THREE.TorusGeometry(17 * K, 1.9 * K, 6, 28).rotateX(Math.PI / 2).translate(0, 21.5 * K, -65 * K));
+  for (const turn of [0, Math.PI / 2]) far.add('metal', new THREE.TorusGeometry(1, 0.05, 5, 20, Math.PI).scale(16.3 * K, 15.3 * K, 16.3 * K).rotateY(turn).translate(0, 21 * K, -65 * K));
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; near.add('dark', drum(Math.cos(a) * 17 * 1, 23.4, -65 + Math.sin(a) * 17, 0.8, 1.2, 6)); }
+  for (const s of [1, -1]) {
+    // feed pipes from the hull to the boom, clamped; a grab rail along the boom
+    far.add('dark', pipe([[s * 28, 18, 34], [s * 38, 24, 34], [s * 48, 22, 36], [s * 56, 16, 40]], 2, 7)); far.add('metal', pipe([[s * 28, 16, 44], [s * 38, 22, 45], [s * 48, 20, 48], [s * 56, 16, 52]], 1.4, 6));
+    near.add('metal', pipe([[s * 60, 17, -20], [s * 60, 21, -16], [s * 60, 21, 34], [s * 60, 17, 38]], 0.7, 5));
+    for (const y of [-10, 30]) near.add('dark', boltRowTop(pr, [s * 48, y], [s * 72, y], 4, 0.6));
+    far.add('dark', tube(s * 60, 2, -41, -39, 5, 5, 12)); // the intake's hub
+    // a mining charge in its cradle on the wing
+    const ch = pr.topH(s * 101, 22);
+    far.add('metal', slab(s * 101, ch + 0.6, 22, 22, 2.4, 22, 0.8));
+    charge((m, g) => far.add(m, g), s * 101, ch + 9.5, 22, 10.5);
+    for (const v of [1, -1]) far.add('metal', pipe([[s * 101 + v * 11.5, ch, 22], [s * 101 + v * 11.6, ch + 8, 22], [s * 101 + v * 8, ch + 17, 22]], 1.1, 5, 10));
+  }
+  // the drop cage under the tail, and the charge waiting in it: four rails and a gate
+  for (const [x, h] of [[-14, 12], [14, 12], [-14, -12], [14, -12]] as const) far.add('metal', pipe([[x, h, 84], [x, h, 100], [x * 0.94, h * 0.94, 118]], 1.4, 5, 10));
+  far.add('metal', new THREE.TorusGeometry(17.4 * K, 1.4 * K, 5, 24).translate(0, 0, 118 * K));
+  charge((m, g) => far.add(m, g), 0, -1, 103, 11.5);
+  // rivet rows across the barrel
+  for (const y of [-46, -10, 26, 58]) near.add('metal', boltRowTop(pr, [-28, y], [28, y], 5, 0.5));
+  // a stack of an exhaust on the port shoulder, bent back
+  const sh = pr.topH(-14, 66); far.add('dark', pipe([[-14, sh - 2, 62], [-14, sh + 12, 64], [-15, sh + 17, 74]], 2.6, 8, 14)); near.add('metal', new THREE.TorusGeometry(3 * K, 0.6 * K, 5, 12).rotateX(Math.PI / 2).translate(-14 * K, (sh + 6) * K, 63 * K));
+  // control surfaces: an aileron on each wing, a rudder on each boom's fin
+  for (const s of [1, -1]) {
+    const al: Poly = [[84, 37.8], [122, 36.3], [122, 47.8], [84, 49.3]];
+    d.surfaces.push({ geo: wing(s > 0 ? al : mirror(al), 12 * 1.12, 0, s * 28, 0.6, 0.02, 102), mat: 'paint', pivot: at(s * 84, wingMid(84, 0, 28, 0.02), 37.8), axis: at(s * 122, wingMid(122, 0, 28, 0.02), 36.3), gain: [1, s > 0 ? -0.5 : 0.5, 0], max: 0.36 });
+    const ru: Poly = [[90, 2], [99.6, 2], [114.4, 32.5], [106, 32.5]], c = s * 0.16;
+    d.surfaces.push({ geo: fin(ru, 4 * 1.15, s * 60, 15, c), mat: 'paint', pivot: finPoint(90, 2, s * 60, 15, c), axis: finPoint(106, 32.5, s * 60, 15, c), gain: [0, 0, 1], max: 0.4 });
+  }
+  d.hurt.push(off(pr.top(-60, 30), 0.5), off(pr.top(12, 50), 0.5));
+  d.damage.push({ at: 0.35, parts: sprung(pr.top(12, 50), 14, 16, 0.2) }, { at: 0.6, parts: breach(pr.top(-60, 30), 8, 4.2) });
+  d.rcs.push(port(pr.flank(-1, 2, -84), 'yaw'), port(pr.flank(1, 2, -84), 'yaw'), port(pr.top(-124, 24), 'pitch'), port(pr.top(124, 24), 'pitch'));
+}
+
+/**
+ * Boost Junky: a Pro Circuit dragster. One enormous engine with four polished headers swept up out of each side, a
+ * belt-driven blower standing proud of the hull ahead of it, two bottles of boost strapped to its ribs, a roll hoop
+ * behind the canopy, a rear wing on struts with a flap that works, and a parachute pack nobody has ever pulled.
+ */
+function junky({ far, near, pr, engines, d }: Ctx) {
+  const e = engines[0], zm = engineBell(far, d.throats, e, 0.6, 0.98, 1.05, 0.05);
+  far.add('heat', petals(0.98 * e[2] * 1.02, 0.36, 18, 0.1).translate(0, e[3] * K, zm - 0.08));
+  for (const [r, z] of [[0.86, 0.95], [0.95, 0.62]] as const) far.add('lit', new THREE.TorusGeometry(e[2] * r * 0.82, 0.03, 4, 30).translate(0, e[3] * K, zm - z)); // lit on boost
+  // the engine's drum: bands of bolts, cooling fins close up
+  for (const y of [74, 86, 98]) { far.add('chrome', new THREE.TorusGeometry(27.9 * K, 0.9 * K, 5, 36).translate(0, 0, y * K)); }
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; near.add('dark', new THREE.BoxGeometry(0.05, 0.1, 0.42).translate(0, 28.6 * K, 80 * K).rotateZ(a)); near.add('chrome', new THREE.CylinderGeometry(0.035, 0.035, 0.08, 6).translate(0, 28.8 * K, 92 * K).rotateZ(a + 0.13)); }
+  // the headers: four a side, out of the hull and swept up and back
+  for (const s of [1, -1]) for (let i = 0; i < 4; i++) {
+    const y = 30 + i * 11;
+    far.add('chrome', pipe([[s * 17, 9, y], [s * 27, 12, y + 1], [s * 33, 21, y + 6], [s * 35, 31, y + 14]], 2.7, 9, 14));
+    far.add('dark', stand(new THREE.CylinderGeometry(2.1 * K, 2.1 * K, 0.6 * K, 10), at(s * 35.1, 31.3, y + 14.3), new THREE.Vector3(s * 0.12, 0.76, 0.64)));
+  }
+  // the blower: a finned case on the spine, an intake scoop with three throats, the belt and its pulleys in front
+  const bh = pr.topH(0, 34);
+  far.add('chrome', slab(0, bh + 5, 34, 21, 12, 36, 2)); for (let i = 0; i < 8; i++) near.add('dark', slab(0, bh + 5, 19.5 + i * 4.2, 22, 8, 0.9, 0.2));
+  far.add('accent', slab(0, bh + 15.5, 32, 17, 9, 24, 3)); far.add('dark', slab(0, bh + 16, 19.4, 14, 6, 1.4, 0.4));
+  for (const x of [-4.6, 0, 4.6]) far.add('metal', tube(x, bh + 16, 18, 20.4, 1.9, 1.9, 10));
+  far.add('dark', slab(0, bh + 1, 13.2, 6, 20, 2.6, 0.8)); // the belt
+  for (const h of [bh - 6, bh + 7]) far.add('metal', tube(0, h, 11, 14.6, 5, 5, 16));
+  const hub: THREE.BufferGeometry[] = []; for (let i = 0; i < 5; i++) hub.push(slab(0, 3, 0, 1.3, 4.4, 0.9, 0.2).rotateZ((i / 5) * Math.PI * 2));
+  d.spinners.push({ geo: mergeAll(hub)!, mat: 'accent', pivot: at(0, bh + 7, 10.6), axis: new THREE.Vector3(0, 0, 1), rate: 14 });
+  for (const s of [1, -1]) {
+    // a bottle of boost each side: domed ends, straps, a valve and a braided hose into the engine
+    const x = s * 38, h = -1;
+    far.add('accent', tube(x, h, 0, 72, 10, 10, 20)); far.add('accent', new THREE.SphereGeometry(10 * K, 18, 10).translate(x * K, h * K, 0)); far.add('accent', new THREE.SphereGeometry(10 * K, 18, 10).translate(x * K, h * K, 72 * K));
+    far.add('dark', tube(x, h, 26, 46, 10.25, 10.25, 20)); // the label
+    for (const y of [10, 62]) { far.add('chrome', new THREE.TorusGeometry(10.4 * K, 0.9 * K, 5, 22).scale(1, 1, 2).translate(x * K, h * K, y * K)); far.add('metal', slab(s * 25, h, y, 10, 3, 4, 0.6)); }
+    far.add('metal', tube(x, h, -14, -9, 2.4, 2.8, 10)); near.add('chrome', new THREE.TorusGeometry(3.4 * K, 0.7 * K, 5, 14).translate(x * K, h * K, -14 * K));
+    far.add('dark', pipe([[x, h, -13], [s * 33, 5, -19], [s * 24, 9, -8], [s * 13, bh + 2, 18]], 1.3, 6)); near.add('chrome', pipe([[x, h, -13], [s * 33, 5, -19], [s * 24, 9, -8], [s * 13, bh + 2, 18]], 1.45, 4, 6));
+    // the rear wing's struts, off the engine, with a brace between
+    far.add('metal', pipe([[s * 12, 24, 82], [s * 20, 36, 90], [s * 24, 47, 95]], 1.7, 6, 12)); far.add('metal', pipe([[s * 14, 23, 98], [s * 22, 35, 99], [s * 26, 47, 100]], 1.4, 6, 12));
+    near.add('chrome', rod(at(s * 14, 27, 86), at(s * 24, 45, 100), 0.7 * K, 5));
+    // the front wing's stays; a lit line along the rear wing's end plates
+    far.add('metal', rod(at(s * 5, 1, -114), at(s * 20, -4.5, -111), 0.9 * K, 6)); far.add('lit', rod(at(s * 101.8, 33.5, 82), at(s * 101.8, 33.5, 114), 0.5 * K, 4));
+  }
+  // the canopy's frame and a roll hoop behind it; the parachute pack at the tail
+  near.add('chrome', pipe(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI; return [0, 11.5 + 10 * Math.sin(a) * 1.03, -34 - 19 * Math.cos(a) * 1.03] as [number, number, number]; }), 0.4, 5, 24));
+  far.add('chrome', pipe([[-11, 10, -10], [-10, 22, -9], [0, 28, -8], [10, 22, -9], [11, 10, -10]], 1.3, 7, 20));
+  for (const s of [1, -1]) far.add('chrome', rod(at(s * 7, 25, -8.6), at(s * 10, 16, 8), 0.9 * K, 6));
+  far.add('accent2', slab(0, 32, 92, 17, 10, 15, 3)); near.add('dark', slab(0, 32, 92, 17.6, 2, 15.6, 0.4)); near.add('dark', slab(0, 32, 92, 2, 10.6, 15.6, 0.4));
+  // flush fasteners along the panel lines
+  for (const y of [-78, -14, 60]) { const w = y < -50 ? 7 : y < 0 ? 12 : 20; near.add('chrome', boltRowTop(pr, [-w, y], [w, y], 4, 0.4)); }
+  // control surfaces: the rear wing's flap, the front wing's, a small rudder on each end plate, elevons on the deltas
+  d.surfaces.push({ geo: wing([[-94, 107.5], [94, 107.5], [94, 116], [-94, 116]], 3.4, 49, 0, 0.9, 0), mat: 'paint', pivot: at(-94, 49, 107.5), axis: at(94, 49, 107.5), gain: [0, -1, 0], max: 0.5 });
+  for (const s of [1, -1]) {
+    const f: Poly = [[12, -101], [46, -101], [46, -94], [12, -94]];
+    d.surfaces.push({ geo: wing(s > 0 ? f : mirror(f), 2.2, -4, 0, 0.9, 0), mat: 'accent', pivot: at(s * 12, -4, -101), axis: at(s * 46, -4, -101), gain: [0, s * 0.8, 0], max: 0.4 });
+    const ru: Poly = [[112, -12], [118, -12], [119, 10], [113.5, 10]];
+    d.surfaces.push({ geo: fin(ru, 3, s * 100, 47, 0), mat: 'accent', pivot: finPoint(112, -12, s * 100, 47, 0), axis: finPoint(113.5, 10, s * 100, 47, 0), gain: [0, 0, 1], max: 0.45 });
+    const ev: Poly = [[40, 94.5], [80, 97], [80, 106], [40, 103.5]], a = at(s * 40, wingMid(40, -6, 22, -0.04), 94.5), b = at(s * 80, wingMid(80, -6, 22, -0.04), 97);
+    d.surfaces.push({ geo: wing(s > 0 ? ev : mirror(ev), 6 * 1.15, -6, s * 22, 0.35, -0.04, 66), mat: 'paint', pivot: a, axis: b, gain: [1, s > 0 ? -0.5 : 0.5, 0], max: 0.4 });
+  }
+  d.hurt.push(off(pr.top(-52, 76), 0.5), off(pr.top(14, 60), 0.5));
+  d.damage.push({ at: 0.35, parts: sprung(pr.top(8, -2), 9, 13, 0.1) }, { at: 0.6, parts: breach(pr.top(-52, 76), 6, 3.4) });
+  d.rcs.push(port(pr.flank(-1, 1, -100), 'yaw'), port(pr.flank(1, 1, -100), 'yaw'), port(pr.top(-96, 96), 'pitch'), port(pr.top(96, 96), 'pitch'));
+}
+
 /** a flat strip lying on a face (normal n) from a to b, `w` wide, lifted `lift` (world units) */
 function ribbon(a: THREE.Vector3, b: THREE.Vector3, n: THREE.Vector3, w: number, lift: number): THREE.BufferGeometry {
   const dir = new THREE.Vector3().subVectors(b, a), side = new THREE.Vector3().crossVectors(dir, n).normalize().multiplyScalar(w / 2);
@@ -406,7 +551,7 @@ export function shipDetail(kind: ShipKind, hull: THREE.BufferGeometry[], engines
   const hit = cache.get(kind); if (hit) return hit;
   const d: Detail = { far: [], near: [], surfaces: [], spinners: [], damage: [], hurt: [], rcs: [], throats: [], rest: [] };
   const far = new Bin(), near = new Bin(), ctx: Ctx = { far, near, pr: new Probe(hull), engines, d };
-  ({ scrap, phantom, hauler, drone })[kind](ctx);
+  ({ scrap, phantom, hauler, drone, bomber, junky })[kind](ctx);
   d.far = far.merged(); d.near = near.merged();
   const rest = new Bin(); for (const s of d.surfaces) rest.add(s.mat, s.geo.clone()); d.rest = rest.merged();
   // a surface turns about its own hinge: its geometry is kept relative to the hinge's first point

@@ -50,7 +50,7 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math
  *  shot, its height over the ship (below is heroic), its distance at the start and at the end */
 export interface CrashAngle { a: number; swing: number; h: number; r0: number; r1: number }
 /** how much further back it stands for each hull (the Hauler is half as big again as the others) */
-export const STAND: Record<ShipKind, number> = { scrap: 1, phantom: 1, hauler: 1.42, drone: 1.12 };
+export const STAND: Record<ShipKind, number> = { scrap: 1, phantom: 1, hauler: 1.42, drone: 1.12, bomber: 1.08, junky: 1.1 };
 const stand = (g: CrashAngle, k: number): CrashAngle => ({ ...g, h: g.h * k, r0: g.r0 * k, r1: g.r1 * k });
 const both = (a: Omit<CrashAngle, 'a' | 'swing'> & { a: number; swing: number }): CrashAngle[] => [a, { ...a, a: -a.a, swing: -a.swing }];
 /** in the order they are wanted: low off the bow first, then what is left when something is in the way */
@@ -356,7 +356,7 @@ export class CrashCam {
   }
 
   /** the hull's main colour, for its splinters */
-  private paintOf(model: ShipModel) { return new THREE.Color({ scrap: 0xa8683a, phantom: 0xe0409a, hauler: 0x9a8a3a, drone: 0x2a2f3c }[model.kind]).multiply(model.paint[0].color); }
+  private paintOf(model: ShipModel) { return new THREE.Color({ scrap: 0xa8683a, phantom: 0xe0409a, hauler: 0x9a8a3a, drone: 0x2a2f3c, bomber: 0xb83a24, junky: 0x7a34d8 }[model.kind]).multiply(model.paint[0].color); }
 
   /** steer any piece that would hit this shot's camera past it (a near miss is what makes the shot) */
   private clearLens() {

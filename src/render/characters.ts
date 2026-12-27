@@ -14,22 +14,25 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
  *   big pointed ears, an olive armoured vest with hazard straps and the Thrask sigil on his chest plate, pouches and a
  *   wrench; Admiral Tuvak in red and gold);
  * - K-7: slim and dark, a helmet head with a cyan visor band, cyan light lines down the body, "K-7" on the chest, an
- *   antenna and a cracked forehead.
+ *   antenna and a cracked forehead;
+ * - two who race for the fun of it (Quick Race only): Fizz Nackle, a goblin half a human's height, in a pro racing suit
+ *   covered in sponsors, never without a drink; Oggo Blink, one-eyed, in a rock breaker's patched coveralls with a
+ *   bandolier of charges and one more in hand.
  *
  * Faces are drawn on a canvas wrapped round the head: a point at yaw `a` (radians toward the character's right) and
  * pitch `e` lands at canvas x = W (0.75 - a / 2pi), y = H (1/2 - e / pi), the way Three's sphere UVs run. The front
  * of every character is -Z, like the old silhouettes they replace.
  */
 
-export type People = 'human' | 'thrask' | 'k7';
+export type People = 'human' | 'thrask' | 'k7' | 'goblin' | 'oneeye';
 export type HairStyle = 'swept' | 'short' | 'messy' | 'bun' | 'buzz' | 'none';
-export type Outfit = 'flight' | 'jacket' | 'uniform' | 'work' | 'vest' | 'robe' | 'eva' | 'k7';
+export type Outfit = 'flight' | 'jacket' | 'uniform' | 'work' | 'vest' | 'robe' | 'eva' | 'k7' | 'racer';
 /**
  * How someone moves (animateCharacter): easy (Vex: loose, expressive, a brow up), poised (Nyla: controlled, small,
  * watchful), heavy (Grokk and the Thraskan crews: slow, big, grounded), precise (K-7: still, exact head tilts, its
- * fingers and its light doing the talking), formal (Tuvak: restrained, upright).
+ * fingers and its light doing the talking), formal (Tuvak: restrained, upright), twitchy (Fizz: never still, all sugar).
  */
-export type Manner = 'easy' | 'poised' | 'heavy' | 'precise' | 'formal';
+export type Manner = 'easy' | 'poised' | 'heavy' | 'precise' | 'formal' | 'twitchy';
 
 export interface Look {
   people: People;
@@ -57,7 +60,7 @@ export interface Look {
   /** a lead's figure without the hero's pose: taller, longer in the leg, a smaller head; stands with a thumb in the belt (Vex) */ lead?: boolean;
   /** how they move; by people when not given */ manner?: Manner;
   /** headgear: a hard hat, a cap (in capColor), or a comms headset */ cap?: 'hard' | 'cap' | 'headset'; capColor?: number;
-  /** something they carry: a tablet in the left hand, or tools hung at the belt */ kit?: 'tablet' | 'tools';
+  /** something they carry: a tablet in the left hand, tools hung at the belt, a bandolier of charges and one in the hand (Oggo), a can of something fizzy (Fizz) */ kit?: 'tablet' | 'tools' | 'charges' | 'can';
   /** Coalition rank: pips on the collar, 1..3 */ rank?: number;
 }
 
@@ -73,6 +76,7 @@ export interface Rig {
   /** the face's moving parts (animateFace) */ face?: Face;
   /** how they move (animateCharacter) */ manner: Manner;
   /** a lead stands with a thumb hooked in the belt */ lead?: boolean;
+  /** holds something up in the right hand while standing; `sips`: and drinks from it */ holds?: boolean; sips?: boolean;
   /** how far seated when built (0 standing, 1 seated) */ sit: number;
   /** a machine hand's fingers, joint by joint, and how far each joint is curled at rest */
   fingers?: { s: number; joints: THREE.Group[][]; curl: number[][]; wrist: THREE.Group }[];
@@ -113,6 +117,16 @@ export const TUVAK: Look = {
 };
 export const K7: Look = {
   people: 'k7', skin: 0x2c2f37, eyes: 0x3ff0ff, hair: 0, style: 'none', outfit: 'k7', main: 0x24262d, accent: 0x3ff0ff, legs: 0x24262d, boots: 0x17181c, manner: 'precise',
+};
+/** the Boost Junky's pilot: a goblin off the Pro Circuit */
+export const FIZZ: Look = {
+  people: 'goblin', skin: 0x86b83c, eyes: 0xffc020, hair: 0xff7a1a, style: 'none', outfit: 'racer', main: 0x7a30d8, accent: 0xb4ff3c, legs: 0x7a30d8, boots: 0xf0ecf4, trim: 0x1c1626,
+  lens: 0xff8a20, build: 0.86, kit: 'can', manner: 'twitchy',
+};
+/** the Asteroid Bomber's pilot: a one-eyed rock breaker from the Belt */
+export const OGGO: Look = {
+  people: 'oneeye', skin: 0x3f938c, eyes: 0xffa020, hair: 0, style: 'none', outfit: 'work', main: 0xb04a26, accent: 0xf0d040, legs: 0x4a3c30, boots: 0x33261c, trim: 0x9a9890,
+  harness: 0x33241a, build: 1.16, kit: 'charges', manner: 'heavy',
 };
 /** someone in a pressure suit: helmet on, gold visor */
 export const EVA = (main = 0xd8d0c2, accent = 0xff8a30, crewNo = 'R9-07'): Look => ({
@@ -698,7 +712,21 @@ function torsoTexture(l: Look) {
         x.fillStyle = css(l.main, 0.7); x.fillRect(U(0.35), Vy(0.85), U(0.3), H * 0.25); // the bib
         x.fillStyle = '#2a2a2a'; x.fillRect(U(0.42), Vy(0.8), U(0.16), 14);
         for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(20,14,8,${r() * 0.3})`; x.beginPath(); x.arc(r() * W, r() * H, 2 + r() * 7, 0, 7); x.fill(); }
+        if (l.kit === 'charges') for (const [u, v, w, hh, col] of [[0.3, 0.42, 44, 40, 0x5a6a72], [0.62, 0.36, 36, 44, 0x8a6a3a], [0.05, 0.6, 60, 40, 0x5a6a72], [0.82, 0.4, 40, 50, 0x7a2e1c]] as const) { // patched, more than once
+          x.fillStyle = css(col); x.fillRect(U(u), Vy(v), w, hh); x.strokeStyle = 'rgba(240,226,190,0.75)'; x.lineWidth = 2; x.setLineDash([5, 4]); x.strokeRect(U(u) + 3, Vy(v) + 3, w - 6, hh - 6); x.setLineDash([]);
+        }
         collar(css(l.main, 0.6), 0.92);
+        break;
+      }
+      case 'racer': {
+        // a pro's suit: his colours in chevrons down the front, dark flanks, and every inch that's left sold to somebody
+        x.fillStyle = css(l.trim ?? 0x1c1626); for (const o of [0.2, 0.68]) x.fillRect(U(o), 0, U(0.12), H);
+        x.fillStyle = css(l.accent); for (const o of [0.32, 0.68]) x.fillRect(U(o) - 3, 0, 6, H);
+        for (const [v, w, c] of [[0.66, 22, css(l.accent)], [0.52, 9, '#ffffff']] as const) for (const c0 of [0.5, 0, 1]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.moveTo(U(c0 - 0.17), Vy(v + 0.16)); x.lineTo(U(c0), Vy(v)); x.lineTo(U(c0 + 0.17), Vy(v + 0.16)); x.stroke(); }
+        const patch = (u: number, v: number, w: number, hh: number, t: string, bg: string, fg: string) => { x.fillStyle = bg; x.fillRect(U(u) - w / 2, Vy(v) - hh / 2, w, hh); x.fillStyle = fg; x.font = `900 ${Math.round(hh * 0.78)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, U(u), Vy(v) + 1, w - 4); };
+        patch(0.4, 0.86, 44, 16, 'GLUG', '#1c0a34', css(l.accent)); patch(0.6, 0.86, 44, 16, 'ZAPP', '#ff7a1a', '#ffffff'); patch(0.41, 0.36, 40, 15, 'FIZZ', '#ffffff', '#6a22d0'); patch(0.6, 0.34, 44, 15, 'VRRM', '#ffd23a', '#1c0a34'); patch(0.5, 0.21, 34, 13, '88', '#ffffff', '#1c0a34');
+        patch(0.02, 0.34, 90, 26, 'NACKLE', '#ffffff', '#6a22d0'); patch(0.98, 0.34, 90, 26, '', 'rgba(0,0,0,0)', '#fff');
+        zip('#c8ccd4'); collar(css(l.accent, 0.9), 0.92);
         break;
       }
       case 'eva': {
@@ -802,6 +830,11 @@ function k7Emissive(l: Look) {
 function legTexture(l: Look, shin: boolean) {
   return canvasTex(`leg${shin}` + JSON.stringify(l), 256, 256, (x, W, H) => {
     x.fillStyle = css(l.legs ?? l.main); x.fillRect(0, 0, W, H);
+    if (l.outfit === 'racer') { // a stripe down each side, a sponsor round the thigh, dark into the boot
+      for (const u of [0.25, 0.75]) { x.fillStyle = '#ffffff'; x.fillRect(W * u - 17, 0, 34, H); x.fillStyle = css(l.accent); x.fillRect(W * u - 13, 0, 26, H); }
+      if (shin) { x.fillStyle = css(l.trim ?? 0x1c1c24); x.fillRect(0, H * 0.72, W, H * 0.28); } else { x.fillStyle = '#ffffff'; x.font = '900 28px sans-serif'; x.textAlign = 'center'; x.fillText('GLUG', W * 0.5, H * 0.5, 74); x.fillText('ZAPP', 2, H * 0.5, 74); x.fillText('ZAPP', W - 2, H * 0.5, 74); }
+      return;
+    }
     const band = (v: number, col: string, w: number) => { x.fillStyle = col; x.save(); x.translate(0, H * (1 - v)); x.rotate(0.5); x.fillRect(-20, -w / 2, W * 1.3, w); x.restore(); };
     if (shin) { band(0.75, css(l.accent), 10); x.fillStyle = css(l.trim ?? 0x1c1c24); x.fillRect(0, H * 0.72, W, H * 0.28); }
     else { band(0.95, css(l.trim ?? 0x1c1c24), 44); band(0.62, css(l.accent), 34); band(0.4, css(l.trim ?? 0x1c1c24), 12); }
@@ -1004,6 +1037,167 @@ function head(l: Look, h: THREE.Group, lo = false) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ the odd ones
+/** a mining charge at (x, y, z), radius r: an iron ball, a yellow band, a cap with its lamp lit (`big`: studded, as the one in Oggo's hand) */
+function charge(parent: THREE.Object3D, x: number, y: number, z: number, r: number, big = false) {
+  const iron = mat(0x2c2e34, 0.45, 0.6, undefined, 'charge'), band = mat(0xe8b42a, 0.5, 0.2, undefined, 'chargeband'), g = joint(parent, x, y, z);
+  part(SPH(), iron, g, 0, 0, 0, r); part(RING(), band, g, 0, 0, 0, r * 0.93, r * 1.1, r * 0.93);
+  if (big) g.rotation.x = -1.28; // (upright, with the arm held out)
+  part(CYL(), mat(0x9a9ea6, 0.35, 0.6, undefined, 'chargecap'), g, 0, r, 0, r * 0.32, r * 0.34, r * 0.32); part(SPH_LO(), glowMat(0xff4a20), g, 0, r * 1.22, 0, r * 0.2);
+  if (big) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; part(SPH_LO(), band, g, Math.cos(a) * r * 0.72, r * 0.68, Math.sin(a) * r * 0.72, r * 0.1); }
+}
+/** GLUG, by the can */
+function canTexture() {
+  return canvasTex('glug', 256, 128, (x, W, H) => {
+    x.fillStyle = '#b4ff3c'; x.fillRect(0, 0, W, H); x.fillStyle = '#6a22d0'; x.beginPath(); x.moveTo(0, H * 0.7); for (let i = 0; i <= 16; i++) x.lineTo((i / 16) * W, H * (i % 2 ? 0.58 : 0.8)); x.lineTo(W, H); x.lineTo(0, H); x.fill();
+    x.fillStyle = '#1c0a34'; x.font = '900 40px sans-serif'; x.textAlign = 'center'; for (const u of [0.25, 0.75]) x.fillText('GLUG', W * u, H * 0.45, W * 0.44);
+  });
+}
+/** the goblin's mouth, ear to ear: its middle at each angle, and how far it stands open there */
+const GRIN = (a: number): [number, number] => { const u = Math.min(1, Math.abs(a) / 0.86); return [-0.5 + 0.42 * u * u, 0.1 * Math.max(0, 1 - u * u) ** 0.7]; };
+/** a goblin's skull (wide and low, the jaw running to a sharp chin) or a one-eyed one (a tall dome over heavy jowls), on a unit sphere */
+function oddShape(v: THREE.Vector3, gob: boolean) {
+  const d = Math.max(0, -v.y), u = Math.max(0, v.y);
+  if (gob) { v.x *= 1.2 * (1 - 0.34 * d * d); if (v.z < 0) v.z *= 1 + 0.16 * d; v.y *= v.y < 0 ? 1.02 : 0.82; }
+  else { v.x *= 1 - 0.16 * u + 0.2 * d * (1 - 0.35 * d); v.z *= 1 - 0.06 * u + 0.1 * d; v.y *= v.y > 0 ? 1.16 : 0.92; }
+  return v;
+}
+/** the face carved into it, as carve() does for the others */
+function oddCarve(a: number, e: number, gob: boolean) {
+  if (Math.abs(a) > 1.5) return 1;
+  let d = 0;
+  if (gob) {
+    d += Math.exp(-((a / 0.72) ** 4)) * Math.exp(-(((e - (0.27 + 0.16 * Math.abs(a))) / 0.08) ** 2)) * 0.075; // the brow, up at the ends: always up to something
+    for (const s of [-1, 1]) { d -= bump(a, e, s * 0.4, 0.1, 0.23, 0.17) * 0.075; d += bump(a, e, s * 0.82, -0.12, 0.22, 0.17) * 0.085; } // sockets; cheeks shoved up by the grin
+    const [m] = GRIN(a); d -= Math.exp(-(((e - m) / 0.075) ** 2)) * Math.exp(-((a / 0.85) ** 6)) * 0.03;
+    d += bump(a, e, 0, -0.98, 0.24, 0.16) * 0.16; // the chin
+  } else {
+    const r = Math.hypot(a, (e - 0.16) / 0.92);
+    d += Math.exp(-(((r - 0.55) / 0.1) ** 2)) * 0.055 - Math.exp(-((r / 0.44) ** 4)) * 0.09; // one socket, a fleshy rim round it
+    for (const s of [-1, 1]) d += bump(a, e, s * 0.62, -0.58, 0.3, 0.2) * 0.07; // jowls
+    d += bump(a, e, 0, -0.5, 0.45, 0.07) * 0.045; // the lips
+  }
+  return 1 + d;
+}
+const ODDHEAD = (gob: boolean, lo: boolean) => geo(`oddhead${gob}${lo}`, () => {
+  const g = new THREE.SphereGeometry(1, lo ? 48 : 96, lo ? 36 : 72), p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const [a, e] = angles(v); oddShape(v, gob).multiplyScalar(oddCarve(a, e, gob)); p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals(); return g;
+});
+/** their skin, painted: mottled and spotted, darker round the eyes, warts on the goblin, a pale muzzle on the other */
+function oddFace(l: Look, gob: boolean) {
+  return canvasTex('odd' + JSON.stringify(l), 1024, 512, (x, W, H) => {
+    const P = (a: number, e: number): [number, number] => [W * (0.75 - a / (Math.PI * 2)), H * (0.5 - e / Math.PI)], r = lcg(l.skin);
+    const blob = (a: number, e: number, rx: number, ry: number, col: string, alpha: number) => {
+      const [cx, cy] = P(a, e), gr = x.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      x.save(); x.translate(cx, cy); x.scale(rx * W / (Math.PI * 2), ry * H / Math.PI); x.globalAlpha = alpha; x.fillStyle = gr; x.beginPath(); x.arc(0, 0, 1, 0, Math.PI * 2); x.fill(); x.restore();
+    };
+    x.fillStyle = css(l.skin); x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 200; i++) blob((r() - 0.5) * 6, (r() - 0.5) * 2.8, 0.05 + r() * 0.16, 0.05 + r() * 0.13, css(l.skin, r() < 0.5 ? 0.82 : 1.14), 0.3);
+    if (gob) {
+      for (const s of [-1, 1]) { blob(s * 0.4, 0.1, 0.3, 0.24, css(l.skin, 0.5), 0.65); blob(s * 0.85, -0.12, 0.24, 0.18, 'rgb(214,120,70)', 0.35); }
+      x.strokeStyle = css(l.skin, 0.55); x.lineWidth = 3; x.lineCap = 'round'; // creases off the grin and across the forehead
+      for (const s of [-1, 1]) for (const k of [0, 1]) { x.globalAlpha = 0.7 - k * 0.25; x.beginPath(); x.moveTo(...P(s * (0.93 + k * 0.1), 0.02 - k * 0.04)); x.quadraticCurveTo(...P(s * (1.04 + k * 0.1), -0.14), ...P(s * (0.94 + k * 0.1), -0.3)); x.stroke(); }
+      x.globalAlpha = 0.5; for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(...P(-0.45, 0.56 + k * 0.09)); x.quadraticCurveTo(...P(0, 0.5 + k * 0.09), ...P(0.45, 0.56 + k * 0.09)); x.stroke(); }
+      x.globalAlpha = 1; blob(0, -1.0, 0.5, 0.35, css(l.skin, 1.18), 0.5);
+    } else {
+      blob(0, -0.6, 0.9, 0.42, css(l.skin, 1.45), 0.75); // a paler muzzle
+      blob(0, 0.16, 0.66, 0.6, css(l.skin, 0.55), 0.55);
+      for (let i = 0; i < 46; i++) { const a = (r() - 0.5) * 6, e = 0.35 + r() * 1.05; if (Math.hypot(a, e - 0.16) < 0.68) continue; const k = 0.04 + r() * 0.09; x.fillStyle = css(0xd8703a, 0.85); x.globalAlpha = 0.5; x.beginPath(); x.ellipse(...P(a, e), k * W / 7, k * H / 3.4, 0, 0, 7); x.fill(); } // rust-coloured spots over the crown
+      x.globalAlpha = 1; x.lineCap = 'round';
+      for (const s of [-1, 1]) { x.strokeStyle = css(l.skin, 0.3); x.lineWidth = 5; x.beginPath(); x.moveTo(...P(s * 0.05, -0.3)); x.lineTo(...P(s * 0.09, -0.35)); x.stroke(); } // two slits for a nose
+      x.strokeStyle = css(l.skin, 0.28); x.lineWidth = 5; x.beginPath(); x.moveTo(...P(-0.46, -0.53)); x.quadraticCurveTo(...P(0.05, -0.55), ...P(0.44, -0.43)); x.stroke(); // a dry half smile
+      x.lineWidth = 2; x.beginPath(); x.moveTo(...P(0.44, -0.43)); x.quadraticCurveTo(...P(0.52, -0.4), ...P(0.5, -0.33)); x.stroke();
+    }
+  });
+}
+/**
+ * Fizz Nackle's head: long ears, a long nose, a grin full of teeth (one of them gold), racing goggles shoved up under a
+ * tuft of orange hair. Or Oggo Blink's: one great amber eye under a heavy lid, a miner's lamp strapped over it, two
+ * bottom teeth that stick up, a crest down the back.
+ */
+function oddHead(l: Look, h: THREE.Group, lo = false) {
+  const gob = l.people === 'goblin', S = gob ? new THREE.Vector3(0.104, 0.112, 0.108) : new THREE.Vector3(0.116, 0.128, 0.118), cy = gob ? 0.1 : 0.115;
+  const at = (a: number, e: number, out = 1) => oddShape(dirOf(a, e), gob).multiplyScalar(oddCarve(a, e, gob)).multiply(S).multiplyScalar(out).add(new THREE.Vector3(0, cy, 0));
+  const skin = mat(0xffffff, 0.6, 0, { map: oddFace(l, gob) }, 'odd' + JSON.stringify(l)), plain = mat(l.skin, 0.6, 0), ivory = mat(0xf0e6c8, 0.35, 0), dark = mat(0x2a0b0e, 0.9, 0, undefined, 'mouth');
+  part(ODDHEAD(gob, lo), skin, h, 0, cy, 0, S.x, S.y, S.z);
+  const face: Face = { lids: [], mouth: null, jaw: null, jawY: 0, band: null, bandBase: null, eyes: [], brows: [], ears: [], unit: S.y, seed: (l.skin % 997) / 97 };
+  h.userData.face = face;
+  /** an eye in its lids; `droop`: how far the upper lid hangs at rest */
+  const eyeAt = (c: THREE.Vector3, er: number, white: number, droop: number, tilt: number, slit: boolean) => {
+    const eye = new THREE.Group(), ball = new THREE.Group(); eye.position.copy(c); h.add(eye); eye.add(ball); face.eyes!.push(ball);
+    part(SPH(), mat(white, 0.22, 0), ball, 0, 0, 0, er);
+    part(SPH(), mat(l.eyes, 0.2, 0, { emissive: l.eyes, emissiveIntensity: 0.3 }, 'oddiris'), ball, 0, 0, -er * 0.62, er * 0.62, er * 0.62, er * 0.46);
+    part(SPH(), mat(new THREE.Color(l.eyes).multiplyScalar(0.45).getHex(), 0.3, 0, undefined, 'oddring'), ball, 0, 0, -er * 0.76, er * 0.42, er * 0.42, er * 0.3);
+    part(SPH(), mat(0x060606, 0.1, 0), ball, 0, 0, -er * 0.94, er * (slit ? 0.13 : 0.24), er * (slit ? 0.34 : 0.24), er * 0.16);
+    part(SPH_LO(), mat(0xffffff, 0.05, 0, { emissive: 0xffffff, emissiveIntensity: 0.25 }, 'catch'), ball, -er * 0.22, er * (slit ? 0.28 : 0.14), -er * 0.98, er * 0.1, er * 0.1, er * 0.05);
+    const lid = new THREE.Mesh(geo('lid', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3)), plain), low = new THREE.Mesh(geo('lidlow', () => new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.32)), plain);
+    lid.scale.setScalar(er * 1.1); lid.rotation.set(-droop, 0, tilt); low.scale.setScalar(er * 1.08); low.rotation.x = Math.PI + 0.3; eye.add(lid, low);
+    const blink = new THREE.Mesh(geo('blink', () => new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), plain);
+    blink.scale.setScalar(er * 1.14); blink.rotation.x = 0.75; blink.visible = false; eye.add(blink); face.lids.push(blink);
+  };
+  /** a band round the head at height e (the front) to e1 (the back) */
+  const strap = (e: number, e1: number, lift: number, thick: number, m: THREE.Material) => {
+    const path = new THREE.CatmullRomCurve3(Array.from({ length: 36 }, (_, i) => { const a = (i / 36) * Math.PI * 2 - Math.PI; return at(a, (e + e1) / 2 + ((e - e1) / 2) * Math.cos(a), lift); }), true);
+    h.add(new THREE.Mesh(new THREE.TubeGeometry(path, 72, thick, 6, true), m));
+  };
+  if (gob) {
+    eyeAt(at(-0.4, 0.1, 0.93), 0.0265, 0xf4e8a0, 0.25, -0.22, true); eyeAt(at(0.4, 0.11, 0.93), 0.029, 0xf4e8a0, 0.12, 0.22, true); // one a little wider than the other
+    // the mouth: a dark band across the face, and the teeth in it
+    const pos: number[] = [], idx: number[] = [], N = 26;
+    for (let i = 0; i <= N; i++) { const a = -0.86 + (1.72 * i) / N, [m, o] = GRIN(a); for (const e of [m + o, m - o]) { const q = at(a, e, 1.012); pos.push(q.x, q.y, q.z); } if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+    const mouth = new THREE.BufferGeometry(); mouth.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mouth.setIndex(idx); mouth.computeVertexNormals();
+    h.add(new THREE.Mesh(mouth, mat(0x3a0e12, 0.9, 0, { side: THREE.DoubleSide }, 'gmouth')));
+    const gold = mat(0xe8b840, 0.25, 0.6, { emissive: 0x3a2808 }, 'gold'), rn = lcg(41);
+    for (const up of [true, false]) for (let i = 0; i < (up ? 11 : 10); i++) {
+      const a = (up ? -0.7 : -0.63) + i * 0.14, [m, o] = GRIN(a), q = at(a, up ? m + o * 0.95 : m - o * 0.95, 1.018), len = (0.011 + rn() * 0.006) * (0.45 + (0.55 * o) / 0.1);
+      part(CONE(), up && i === 7 ? gold : ivory, h, q.x, q.y + (up ? -len * 0.42 : len * 0.42), q.z, 0.0068, len, 0.005, up ? Math.PI : 0, up ? a : -a, 0);
+    }
+    { const m = at(0, -0.62, 0.99); face.mouth = part(SPH_LO(), dark, h, m.x, m.y, m.z, S.x * 0.34, 0.002, 0.012); face.mouth.visible = false; }
+    // the nose: long, bent, a wart on it
+    const root = at(0, 0.12, 0.96), nose = new THREE.CatmullRomCurve3([root, root.clone().add(new THREE.Vector3(0, -0.012, -0.03)), root.clone().add(new THREE.Vector3(0.002, -0.03, -0.066)), root.clone().add(new THREE.Vector3(0.005, -0.055, -0.084))]);
+    const ng = geo('gobnose', () => { const g = new THREE.TubeGeometry(nose, 18, 1, 12, false), p = g.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3(), W = [0.013, 0.016, 0.0175, 0.0165, 0.0145, 0.0135, 0.0125];
+      for (let i = 0; i < p.count; i++) { const u = Math.floor(i / 13) / 18, f = u * 5.999, k = Math.floor(f), rad = (W[k] + (W[k + 1] - W[k]) * (f - k)); nose.getPointAt(u, c); v.fromBufferAttribute(p, i).sub(c).multiplyScalar(rad).add(c); p.setXYZ(i, v.x, v.y, v.z); }
+      g.computeVertexNormals(); return g; });
+    const red = mat(new THREE.Color(l.skin).lerp(new THREE.Color(0xd8643a), 0.35).getHex(), 0.5, 0); h.add(new THREE.Mesh(ng, plain));
+    const tip = nose.getPointAt(1); part(SPH(), red, h, tip.x, tip.y, tip.z, 0.0145, 0.0155, 0.0145); part(SPH_LO(), red, h, tip.x + 0.011, tip.y + 0.024, tip.z + 0.004, 0.0042);
+    for (const s of [-1, 1]) part(SPH(), plain, h, tip.x + s * 0.011, tip.y + 0.008, tip.z + 0.006, 0.0085, 0.008, 0.0105);
+    // brows, up at the outside ends
+    const browM = mat(new THREE.Color(l.hair).multiplyScalar(0.55).getHex(), 0.9, 0, undefined, 'brow');
+    for (const s of [-1, 1]) { const p = at(s * 0.42, 0.36, 1.03), g = new THREE.Group(); g.position.copy(p); h.add(g); part(SPH(), browM, g, 0, 0, 0, 0.026, 0.0062, 0.007, 0, -s * 0.4, s * 0.38); face.brows!.push(g); }
+    // the ears: long and swept up, pink inside, a ring in one and a bite out of the other (each on its pivot, so it twitches)
+    const pink = mat(0xc87a5a, 0.7, 0);
+    for (const s of [-1, 1]) {
+      const e = at(s * 1.42, 0.06, 0.95), root = new THREE.Group(); root.position.copy(e); h.add(root); face.ears!.push(root);
+      const len = 0.205, rz = -s * 1.12; part(CONE_FLAT(), plain, root, s * len * 0.42, len * 0.2, 0.004, 0.046, len, 0.02, 0.15, 0, rz); part(CONE_FLAT(), pink, root, s * len * 0.4, len * 0.19, -0.0045, 0.03, len * 0.78, 0.012, 0.15, 0, rz);
+      if (s > 0) part(RING(), gold, root, s * len * 0.5, len * 0.1, 0, 0.012, 0.1, 0.012, Math.PI / 2); else for (const k of [0.42, 0.58]) part(SPH_LO(), gold, root, s * len * k, len * (k * 0.48 - 0.12), -0.009, 0.0055);
+    }
+    // hair: a tuft, swept back
+    const hm = mat(l.hair, 0.75, 0, undefined, 'gtuft');
+    for (let i = 0; i < 9; i++) { const e = 0.92 + i * 0.13, side = (i % 3 - 1) * 0.35, q = e < Math.PI / 2 ? at(side * 0.7, e, 0.98) : at(Math.PI - side * 0.7, Math.PI - e, 0.98); part(CONE(), hm, h, q.x, q.y + 0.018, q.z + 0.012, 0.015, 0.066 + (i % 2) * 0.016, 0.015, 0.5 + i * 0.13, 0, -side * 0.8); }
+    // the goggles, shoved up on the forehead
+    const frame = mat(0x18181c, 0.4, 0.4, undefined, 'gframe'); strap(0.66, 0.1, 1.045, 0.0066, mat(l.trim ?? 0x1c1626, 0.7, 0, undefined, 'gstrap'));
+    for (const s of [-1, 1]) {
+      const c = at(s * 0.3, 0.7, 1.12), g = new THREE.Group(); g.position.copy(c); g.lookAt(c.clone().multiplyScalar(2).sub(new THREE.Vector3(0, cy + 0.02, 0.06))); h.add(g);
+      part(CYL(), frame, g, 0, 0, 0, 0.0285, 0.022, 0.0285, Math.PI / 2); part(SPH(), mat(l.lens ?? 0xff8a20, 0.08, 0.4, { emissive: l.lens ?? 0xff8a20, emissiveIntensity: 0.45 }, 'lens'), g, 0, 0, 0.0095, 0.0235, 0.0235, 0.008);
+    }
+    const b = at(0, 0.7, 1.12); part(BOX(), frame, h, b.x, b.y, b.z, 0.022, 0.008, 0.01);
+    return;
+  }
+  // ---- one eye
+  eyeAt(at(0, 0.16, 0.8), 0.056, 0xf0ead8, 0.42, 0.05, false);
+  { const m = at(0.02, -0.52, 0.985); face.mouth = part(SPH_LO(), dark, h, m.x, m.y, m.z, S.x * 0.34, 0.002, 0.014); face.mouth.visible = false; }
+  for (const [a, k] of [[-0.24, 1], [0.26, 0.8]] as const) { const q = at(a, -0.5, 1.015); part(CONE(), ivory, h, q.x, q.y + 0.004, q.z, 0.0085 * k, 0.028 * k, 0.007, -0.1, 0, -a * 0.4); } // two bottom teeth
+  // a crest of soft fins from the crown down the back, and a frill where ears would be
+  const crest = mat(new THREE.Color(l.skin).lerp(new THREE.Color(0xd8703a), 0.55).getHex(), 0.65, 0);
+  for (let i = 0; i < 6; i++) { const e = 1.25 + i * 0.3, q = e < Math.PI / 2 ? at(0, e, 0.97) : at(Math.PI, Math.PI - e, 0.97), k = [0.7, 1, 1.1, 1, 0.8, 0.55][i]; part(SPH(), crest, h, q.x, q.y, q.z, 0.0075, 0.038 * k, 0.026 * k, -(e - Math.PI / 2) - 0.35); }
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const q = at(s * (1.5 + i * 0.12), 0.12 - i * 0.24, 0.98), root = new THREE.Group(); root.position.copy(q); h.add(root); part(SPH(), i === 1 ? crest : plain, root, s * 0.016, 0, 0.008, 0.028 - i * 0.003, 0.012, 0.018, 0, -s * 0.5, s * (0.5 - i * 0.45)); if (i === 1) face.ears!.push(root); }
+  // the miner's lamp, strapped on over the eye
+  strap(0.86, 0.3, 1.035, 0.0075, mat(0x2a221c, 0.8, 0, undefined, 'lampstrap'));
+  const c = at(0, 0.92, 1.1), lamp = new THREE.Group(); lamp.position.copy(c); lamp.rotation.x = 0.12; h.add(lamp);
+  part(BOX(), mat(0x3a3c42, 0.5, 0.4, undefined, 'lamp'), lamp, 0, -0.004, 0.008, 0.06, 0.044, 0.026); part(CYL(), mat(0xe8b42a, 0.45, 0.2, undefined, 'lampring'), lamp, 0, 0, -0.012, 0.026, 0.022, 0.026, Math.PI / 2); part(CYL(), glowMat(0xfff0c8), lamp, 0, 0, -0.0235, 0.02, 0.003, 0.02, Math.PI / 2);
+}
+
 // ------------------------------------------------------------------------------------------------ the body
 /**
  * A character, standing at the origin facing -Z (`seated`: sitting on something 0.48 high). The returned group's
@@ -1011,9 +1205,9 @@ function head(l: Look, h: THREE.Group, lo = false) {
  */
 export function character(l: Look, opts: { seated?: boolean; scale?: number; crowd?: boolean; helmet?: 'carried' | 'on' | 'off' } = {}): THREE.Group {
   const root = new THREE.Group();
-  const thrask = l.people === 'thrask', k7 = l.people === 'k7', eva = l.outfit === 'eva', fem = !!l.feminine, flight = l.outfit === 'flight';
+  const thrask = l.people === 'thrask', k7 = l.people === 'k7', eva = l.outfit === 'eva', fem = !!l.feminine, flight = l.outfit === 'flight' || l.outfit === 'racer', gob = l.people === 'goblin', odd = gob || l.people === 'oneeye';
   // heroic proportions: a big chest and shoulders, thick arms, big hands and boots, short legs; Thraskans more so; K-7 tall and spare
-  const hero = !!l.hero && !thrask, lead = !!l.lead && !thrask && !k7, H = thrask ? 1.2 : hero ? 1.06 : lead ? 1.05 : k7 ? 1.05 : 1;
+  const hero = !!l.hero && !thrask, lead = !!l.lead && !thrask && !k7, H = gob ? 0.7 : thrask ? 1.2 : hero ? 1.06 : lead ? 1.05 : k7 ? 1.05 : 1;
   const W = (l.build ?? 1) * (thrask ? 1.42 : k7 ? 0.9 : 1), T = (l.build ?? 1) * (thrask ? 1.55 : k7 ? 0.66 : 1) * (eva ? 1.22 : 1);
   const LT = Math.min(T, 1.45);
   const body = new THREE.Group(); body.scale.setScalar(H); root.add(body);
@@ -1042,7 +1236,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   /** K-7's lit seams: a thin glowing strip */
   const strip = (parent: THREE.Object3D, x: number, y: number, z: number, len: number, rz = 0) => part(BOX(), lit, parent, x, y, z, 0.006, len, 0.006, 0, 0, rz);
 
-  const thigh = hero || lead ? 0.45 : k7 ? 0.44 : 0.4, shin = hero || lead ? 0.42 : k7 ? 0.41 : 0.38, stand = 0.86 + (thigh - 0.4) + (shin - 0.38);
+  const thigh = hero || lead ? 0.45 : k7 ? 0.44 : gob ? 0.29 : 0.4, shin = hero || lead ? 0.42 : k7 ? 0.41 : gob ? 0.29 : 0.38, stand = 0.86 + (thigh - 0.4) + (shin - 0.38);
   const hips = joint(body, 0, stand);
   if (k7) { part(HEXT(), plate, hips, 0, -0.03, 0, 0.15 * W, 0.11, 0.1 * LT); part(BOX(), plate, hips, 0, -0.085, -0.05, 0.07, 0.07, 0.018, 0.2); strip(hips, 0, -0.085, -0.061, 0.05); }
   else part(SPH(), legsM, hips, 0, -0.01, 0, 0.165 * W * (hero ? 1.12 : 1), 0.115, 0.12 * LT * (hero ? 1.08 : 1));
@@ -1130,9 +1324,14 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     }
   }
 
-  if (flight) { // the flight harness: two straps from the shoulders down to the belt, close over the suit
+  if (l.outfit === 'flight') { // the flight harness: two straps from the shoulders down to the belt, close over the suit
     const sx = 1.34 * W * (fem ? 0.94 : 1), sz = 0.8 * Math.min(T * 1.05, 1.5), m = mat(l.trim ?? 0x1c1c24, 0.6, 0.1, { side: THREE.DoubleSide }, 'fharness');
     for (const s of [-1, 1]) for (const back of [false, true]) strapOver(spine, m, hero ? TORSO_R.hero : TORSO_R.fem, hero, sx, sz, [s * 0.5, 0.43], [s * 0.36, 0.05], 0.018, 0.006, back);
+  }
+  if (l.kit === 'charges') { // a bandolier from the right shoulder to the left hip, a row of little charges on it; the strap again behind
+    const sx = 1.34 * W, sz = 0.8 * Math.min(T * 1.05, 1.5), a: [number, number] = [0.62, 0.41], b: [number, number] = [-0.56, 0.07], strapM = mat(l.harness ?? 0x33241a, 0.7, 0.05, { side: THREE.DoubleSide }, 'strap');
+    for (const back of [false, true]) strapOver(spine, strapM, TORSO_R.man, false, sx, sz, a, b, 0.05, 0.012, back);
+    for (let i = 0; i < 5; i++) { const u = 0.12 + i * 0.185, [c] = onTorso(TORSO_R.man, false, sx, sz, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 0.034); charge(spine, c.x, c.y, c.z, 0.027); }
   }
   if (eva) { // a harness over the suit: straps down the front to the belt, one across the chest with a quick-release plate
     const sx = 1.34 * W, sz = 0.8 * Math.min(T * 1.05, 1.5), m = mat(0x2a2c30, 0.6, 0.2, { side: THREE.DoubleSide }, 'evaharness');
@@ -1160,7 +1359,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     for (let i = 0; i < 3; i++) part(RING(), plate, neck, 0, 0.01 + i * 0.035, 0, 0.034, 0.25, 0.03);
   } else part(CYL(), skinM, neck, 0, thrask ? 0.02 : 0.04, 0, 0.05 * (thrask ? 1.8 : 1), thrask ? 0.07 : 0.1, 0.052 * (thrask ? 1.6 : 1));
   if (flight || eva) part(RING(), mat(0x2e323c, 0.5, 0.4, undefined, 'neckring'), neck, 0, 0.0, 0, 0.068, 0.3, 0.068);
-  const hd = joint(neck, 0, thrask ? 0.0 : 0.06);
+  const hd = joint(neck, 0, thrask ? 0.0 : odd ? 0.012 : 0.06);
   if (eva) { // the helmet: a shell with a gold visor across the face, a ridge and a band in the crew's colour, lamps at the temples, a chin guard
     const shell = mat(l.main, 0.5, 0.15, undefined, 'helmet'), lampBox = mat(0x3a3c42, 0.5, 0.4, undefined, 'lamp');
     part(SPH(), shell, hd, 0, 0.13, 0.01, 0.172, 0.182, 0.184);
@@ -1177,7 +1376,8 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     }
     part(BOX(), lampBox, hd, 0, -0.01, -0.12, 0.09, 0.05, 0.05, -0.35); // the chin guard
     part(CYL(), lampBox, hd, -0.12, 0.33, 0.06, 0.004, 0.14, 0.004); part(SPH_LO(), glowMat(l.accent), hd, -0.12, 0.40, 0.06, 0.008); // the antenna
-  } else head(l, hd, !!opts.crowd);
+  } else if (odd) { oddHead(l, hd, !!opts.crowd); hd.scale.setScalar(gob ? 1.72 : 1.22); } // (a goblin is mostly head)
+  else head(l, hd, !!opts.crowd);
 
   /** a shoulder plate: a low shell over the top of the shoulder, tilted out, a second lame under it, trimmed and riveted */
   const pauldron = (parent: THREE.Object3D, s: number, size: number, rivets = true) => {
@@ -1191,8 +1391,9 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     }
     if (rivets) for (let i = 0; i < 5; i++) { const a = Math.PI * (0.65 + i * 0.175); part(SPH_LO(), edge, g, Math.cos(a) * size * 0.95 * s, size * 0.14, Math.sin(a) * size * 0.9, size * 0.06); }
   };
+  const holds = l.kit === 'charges' || l.kit === 'can';
   // hands: Grokk's are fists; Nyla's right holds her helmet and her left sits on her hip
-  const gripOf = (s: number): Grip => l.sigil ? 'fist' : l.helmet !== undefined ? (s > 0 ? 'grip' : 'flat') : 'relaxed';
+  const gripOf = (s: number): Grip => l.sigil ? 'fist' : l.helmet !== undefined ? (s > 0 ? 'grip' : 'flat') : s > 0 && holds ? 'grip' : 'relaxed';
   const hand = (parent: THREE.Object3D, s: number, m: THREE.Material, k: number, fingers: 'thick' | 'slim' | 'normal' = 'normal', knuckles?: THREE.Material) => {
     const wr = joint(parent, 0, -FA);
     part(HAND(s, gripOf(s), fingers), m, wr, 0, 0, 0, k);
@@ -1305,7 +1506,13 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
       if (l.outfit === 'jacket') part(RING(), mat(l.main, 0.7, 0, undefined, 'cuff'), el, 0, -FA + 0.025, 0, 0.051 * T, 0.6, 0.051 * T); // knitted cuffs
       if (flight) over(WRAP, gloves, 0.11, 0.125, 0.057); // gauntlets
       if (l.outfit === 'work') part(RING(), mat(l.accent, 0.4, 0, undefined, 'hivisr'), el, 0, -0.12, 0, 0.051 * T, 0.4, 0.051 * T);
-      hand(el, s, gloves, thrask ? T * 0.86 : eva ? 1.18 : fem ? 0.92 : 1, thrask || eva ? 'thick' : 'normal');
+      const wr = hand(el, s, gloves, thrask ? T * 0.86 : eva ? 1.18 : gob ? 1.45 : odd ? 1.2 : fem ? 0.92 : 1, thrask || eva || odd ? 'thick' : 'normal');
+      if (s > 0 && l.kit === 'charges') charge(wr, -0.082, -0.085, -0.004, 0.066, true);
+      if (s > 0 && l.kit === 'can') { // a tall can of GLUG, a bent straw in it (its top toward the thumb)
+        const can = joint(wr, -0.056, -0.088, 0); can.rotation.x = -Math.PI / 2;
+        part(CYL(), mat(0xffffff, 0.3, 0.4, { map: canTexture() }, 'can'), can, 0, 0, 0, 0.034, 0.15, 0.034); const tin = mat(0xc8ccd4, 0.25, 0.8, undefined, 'tin');
+        for (const y of [-0.077, 0.077]) part(CYL(), tin, can, 0, y, 0, 0.0325, 0.008, 0.0325); part(CYL(), mat(0xff7a1a, 0.5, 0, undefined, 'straw'), can, 0.01, 0.11, 0, 0.0045, 0.08, 0.0045, 0, 0, -0.15);
+      }
     }
     sh.rotation.z = s * 0.1; el.rotation.x = 0.2;
     return { sh, el };
@@ -1375,13 +1582,13 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
     } else part(tight ? LIMB_SHAPES.shin() : LIMB_SHAPES.cargoShin(), shinM, kn, 0, 0, 0, (tight ? 0.07 : 0.085) * LT, shin, (tight ? 0.07 : 0.085) * LT);
     const ft = joint(kn, 0, -shin);
     // boots: a shaft up the shin (a flight suit's to mid-calf), a cuff, the foot and its sole
-    const sh = tight ? 0.27 : k7 ? 0.08 : 0.15, br = (tight ? 0.066 : k7 ? 0.05 : 0.079) * LT;
+    const sh = gob ? 0.17 : tight ? 0.27 : k7 ? 0.08 : 0.15, br = (tight ? 0.066 : k7 ? 0.05 : 0.079) * LT;
     const heavy = l.outfit === 'jacket' || l.outfit === 'work' || eva;
     if (!k7) part(LIMB_SHAPES.shaft(), heavy ? mat(0xffffff, 0.6, 0.1, { map: bootTexture(l.boots ?? 0x222222) }, 'bootshaft' + l.boots) : bootM, ft, 0, sh - 0.02, 0, br, sh + 0.02, br * 1.02);
     part(RING_THIN(), k7 ? lit : flight ? accent : mat(l.boots ?? 0x222222, 0.5, 0.3, undefined, 'bootcuff'), ft, 0, sh - 0.02, 0, br * 1.12, k7 ? 0.3 : 2.2, br * 1.14);
     if (l.outfit === 'jacket') part(RING(), bootM, ft, 0, sh - 0.035, 0, br * 1.06, 0.35, br * 1.08); // the cuff turned down
     if (l.sigil) for (const y of [0.02, 0.08]) part(RING(), leather, ft, 0, y, 0, br * 1.06, 0.3, br * 1.08); // straps
-    const fl = 0.27 * Math.min(LT, 1.3) * (fem ? 0.92 : 1), fw = (k7 ? 0.075 : 0.098) * Math.min(LT, 1.35) * (fem ? 0.9 : 1);
+    const fl = (gob ? 0.36 : 0.27) * Math.min(LT, 1.3) * (fem ? 0.92 : 1), fw = (k7 ? 0.075 : gob ? 0.135 : 0.098) * Math.min(LT, 1.35) * (fem ? 0.9 : 1);
     part(FOOT(), bootM, ft, 0, -0.072, -0.055 * Math.min(LT, 1.3), fw, 0.115, fl);
     part(FOOT(), mat(0x17140f, 0.9, 0, undefined, 'sole'), ft, 0, heavy ? -0.09 : -0.082, -0.055 * Math.min(LT, 1.3), fw * 1.08, heavy ? 0.036 : 0.022, fl * 1.04);
     if (k7) strip(ft, 0, -0.01, -0.12, 0.08, Math.PI / 2);
@@ -1390,7 +1597,7 @@ export function character(l: Look, opts: { seated?: boolean; scale?: number; cro
   const LR = leg(1), LL = leg(-1);
 
   const rig: Rig = { hips, spine, neck, head: hd, shL: L.sh, shR: R.sh, elL: L.el, elR: R.el, hipL: LL.hp, hipR: LR.hp, knL: LL.kn, knR: LR.kn, stand, hero, helmet, face: hd.userData.face,
-    stance: hero ? undefined : l.sigil ? 'brute' : k7 ? 'stiff' : 'relaxed', manner: l.manner ?? (k7 ? 'precise' : thrask ? 'heavy' : 'easy'), lead,
+    stance: hero ? undefined : l.sigil ? 'brute' : k7 ? 'stiff' : 'relaxed', manner: l.manner ?? (k7 ? 'precise' : thrask ? 'heavy' : 'easy'), lead, holds, sips: l.kit === 'can',
     sit: opts.seated ? 1 : 0, fingers: fingers.length ? fingers : undefined, channels: k7 ? { mat: lit, base: lit.color.clone() } : undefined };
   root.userData.rig = rig;
   pose(root, opts.seated ? 1 : 0);
@@ -1427,6 +1634,9 @@ export function pose(g: THREE.Object3D, sit: number) {
   } else if (r.stance === 'stiff') { // upright, arms straight at its sides
     r.shL.rotation.z = -0.07; r.shR.rotation.z = 0.07;
     for (const e of [r.elL, r.elR]) e.rotation.x = 0.06 + 0.67 * k;
+  }
+  if (r.holds) { // what they carry held up in front, to be seen
+    r.shR.rotation.x = 0.35 * k + 0.12 * st; r.shR.rotation.z = 0.1 + 0.12 * st; r.elR.rotation.x = 0.73 * k + 1.28 * st; r.elR.rotation.y = 0.35 * st;
   }
   if (r.lead) { // the right thumb hooked in the belt, the elbow out
     r.shR.rotation.z = 0.1 + 0.26 * st; r.shR.rotation.x = 0.35 * k - 0.04 * st;
@@ -1528,6 +1738,7 @@ const MANNERS: Record<Manner, { breath: number; rate: number; sway: number; lean
   poised: { breath: 0.009, rate: 1.25, sway: 0.45, lean: 0.015, hands: 0.3, pace: 1.0, wander: 0.5, turn: 7, raise: 0.1, knit: 0.15, lift: 0.4 },
   heavy: { breath: 0.02, rate: 0.95, sway: 0.7, lean: 0.06, hands: 1.1, pace: 0.8, wander: 0.7, turn: 3, raise: 0, knit: 0.55, lift: 0.6 },
   precise: { breath: 0.002, rate: 0.8, sway: 0, lean: 0.01, hands: 0.35, pace: 1.6, wander: 0.35, turn: 12, raise: 0, knit: 0, lift: 0 },
+  twitchy: { breath: 0.016, rate: 3.4, sway: 1.5, lean: 0.05, hands: 1.2, pace: 2.6, wander: 1.7, turn: 14, raise: 0.5, knit: 0, lift: 1.1 },
   formal: { breath: 0.008, rate: 1.1, sway: 0.25, lean: 0.015, hands: 0.35, pace: 0.9, wander: 0.4, turn: 4, raise: 0.05, knit: 0.25, lift: 0.4 },
 };
 
@@ -1630,6 +1841,10 @@ export function animateCharacter(g: THREE.Object3D, t: number, o: Motion = {}) {
   else r.head.rotation.z += (r.manner === 'easy' ? 0.07 : 0.03) * talk * Math.sin(t * 0.9 + seed);
   // the hands, with the words
   const ga = hands * Math.max(0, Math.sin(t * M.pace + 0.6 + seed)) ** 2, gb = hands * Math.max(0, Math.sin(t * M.pace * 0.73 + 2.4 + seed)) ** 2;
+  if (r.manner === 'twitchy') { // up on his toes, the head jerking round to look at nothing, a swig when he remembers
+    const [jx, jy] = steps(t, 0.7, seed, 0.06); r.hips.position.y += 0.008 * Math.abs(Math.sin(t * 5.2)) * body; r.head.rotation.y += 0.22 * jx * body; r.head.rotation.z += 0.16 * jy * body; r.elL.rotation.x += (0.35 + 0.25 * Math.sin(t * 7.3)) * body;
+  }
+  if (r.sips && !seated) { const s = now(t, 6.5, 1.5, seed * 2) * body; r.shR.rotation.x += 0.45 * s; r.elR.rotation.x += 0.85 * s; r.elR.rotation.y += 0.3 * s; r.head.rotation.x += 0.16 * s; }
   const free = !r.hero && !r.helmet; // (Nyla's left hand stays on her hip, her right on her helmet)
   if (r.manner === 'easy') {
     r.shR.rotation.x += 0.32 * ga; r.elR.rotation.x += 0.95 * ga; r.shR.rotation.z += 0.1 * ga; r.elR.rotation.y += 0.35 * ga;

@@ -45,6 +45,14 @@ export const SEEDS: Record<ShipKind, [number, number, number][]> = {
     [0, 0, -92], [0, 0, -48], [-34, 6, -4], [34, 6, -4], [0, 18, 22], [-14, 0, 64], [22, 0, 66], // the pyramid
     [-72, 0, 28], [72, 0, 28], [-122, 0, 60], [122, 0, 60], [-60, 0, 68], [62, 0, 70], // the wing
   ],
+  bomber: [
+    [0, 0, -104], [0, 16, -66], [-16, 6, -18], [18, 6, -4], [-10, 4, 42], [12, 4, 48], [0, 0, 102], // lamp, cab, barrel, cage
+    [-60, 2, -20], [60, 2, -20], [-60, 2, 74], [60, 2, 74], [-102, 6, 20], [102, 6, 20], [-62, 30, 96], [62, 30, 96], // booms, wings, fins
+  ],
+  junky: [
+    [0, 0, -124], [0, 0, -76], [0, 8, -30], [0, 14, 26], [-38, 0, 34], [38, 0, 34], // the needle, the blower, the bottles
+    [-12, -6, 66], [12, 8, 70], [0, 0, 112], [-68, -6, 86], [68, -6, 86], [-64, 46, 100], [64, 46, 100], // the engine, the wings
+  ],
 };
 
 /** how small the plates are split so they can tear, how far the cuts wander, how thick the plates are (world units) */

@@ -58,6 +58,12 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
 /* racer select */
 .cards { display: flex; gap: calc(var(--u) * 2); width: 100%; overflow-x: auto; overflow-y: visible; scroll-snap-type: x mandatory; padding: calc(var(--u) * 1.6) calc(var(--u) * 1); scrollbar-width: none; }
 .cards::-webkit-scrollbar { display: none; }
+/* six racers: all in view where the screen is big enough for readable cards, else the row scrolls */
+@media (min-height: 521px) and (min-aspect-ratio: 3/2) {
+  .cards.six { gap: calc(var(--u) * 1.4); }
+  .cards.six .card { width: clamp(calc(var(--u) * 24), calc((100% - var(--u) * 7) / 6), calc(var(--u) * 34)); padding: calc(var(--u) * 1.4); }
+  .cards.six .sh { letter-spacing: .03em; }
+}
 .cards > :first-child { margin-left: auto; } .cards > :last-child { margin-right: auto; }
 .card { flex: 0 0 auto; scroll-snap-align: center; width: min(calc(var(--u) * 34), 78vw); padding: calc(var(--u) * 1.8); border: 2px solid rgba(255, 140, 220, .25); border-radius: calc(var(--u) * 1.5); background: var(--panel); cursor: pointer; transition: transform .1s; }
 .card.focus { transform: translateY(calc(var(--u) * -1.2)); border-color: var(--c) !important; box-shadow: 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--c) 50%, transparent); }
@@ -406,7 +412,7 @@ body.touch .hud .meter em.bk { display: none; }
 .hud .stand em { font-style: normal; color: #ffd04a; font-size: max(var(--min-text), .85em); margin-left: 4px; }
 .hud .stand em.j { color: #6ad8ff; }
 .hud .ability { font-size: calc(var(--t) * 1.75); text-align: right; color: var(--dim); margin-bottom: calc(var(--u) * .5); min-height: 1.2em; }
-.hud .ability b { color: var(--c); letter-spacing: .06em; }
+.hud .ability b { color: color-mix(in srgb, var(--c) 72%, #fff); letter-spacing: .06em; }
 .hud .ability.ready { color: #fff; }
 .hud .ability.ready b { text-shadow: 0 0 10px var(--c); }
 .hud .ability.active { color: #fff; animation: flicker .3s steps(2) infinite; }

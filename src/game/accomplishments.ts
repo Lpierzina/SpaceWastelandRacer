@@ -1,6 +1,7 @@
 import { installParts, partStock } from './economy';
 import { ACCOMPLISHMENTS, CAREER, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
+import { SHIPS } from '../data/ships';
 import type { SaveData } from '../core/save';
 
 export interface RaceSummary {
@@ -100,7 +101,8 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       case 'grandTour': if (finished) mp.progress = addFound(mp, r.trackId); break;
       case 'podiumTour': if (finished && r.place <= 3) mp.progress = addFound(mp, r.trackId); break;
       case 'tenForTen': if (finished && r.place === 1) mp.progress = addFound(mp, r.trackId); break;
-      case 'everyHull': if (finished && r.place === 1 && r.ship) mp.progress = addFound(mp, r.ship); break;
+      // (the four campaign ships: a newcomer's is not one of them)
+      case 'everyHull': if (finished && r.place === 1 && r.ship && SHIPS.some(s => s.kind === r.ship)) mp.progress = addFound(mp, r.ship); break;
       case 'untouchable': mp.progress = finished && r.place === 1 && r.hits === 0 ? 1 : mp.progress; break;
       case 'closeShaves': mp.progress += r.nearMisses ?? 0; break;
       case 'salvageBaron': mp.progress += r.salvage; break;
