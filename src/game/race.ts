@@ -132,7 +132,7 @@ export const ABILITY = {
 };
 /** at least this long between two uses, s */
 const ABILITY_GAP = 1;
-const RESPAWN_TIME = 3;
+export const RESPAWN_TIME = 3;
 /** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */
 export const BUMP = 18;
 /** what an EMP does to a ship it takes hold of */

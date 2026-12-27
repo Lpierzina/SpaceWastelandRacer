@@ -25,9 +25,14 @@ interface FlyNodes {
 }
 const BIG_F = [41.2, 41.5, 55, 20.6];
 
+/** a low-pass filter this high lets everything through */
+const OPEN = 20000;
+
 export class AudioSys {
   private ctx: AudioContext | null = null;
   private master!: GainNode; private music!: GainNode; private sfx!: GainNode;
+  /** the music passes through this on its way out: wide open, but for `muffle` */
+  private under!: BiquadFilterNode;
   private verbIn!: GainNode; private delayIn!: GainNode;
   private buf = {} as Record<NoiseKind, AudioBuffer>;
   private eng!: EngineNodes;
@@ -49,7 +54,8 @@ export class AudioSys {
     const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -18; glue.knee.value = 12; glue.ratio.value = 3; glue.attack.value = 0.01; glue.release.value = 0.25;
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
     this.master = ctx.createGain(); this.master.connect(glue); glue.connect(lim); lim.connect(ctx.destination);
-    this.music = ctx.createGain(); this.music.connect(this.master);
+    this.under = ctx.createBiquadFilter(); this.under.type = 'lowpass'; this.under.frequency.value = OPEN; this.under.Q.value = 0.5; this.under.connect(this.master);
+    this.music = ctx.createGain(); this.music.connect(this.under);
     this.sfx = ctx.createGain(); this.sfx.connect(this.master);
     for (const k of ['white', 'pink', 'brown'] as NoiseKind[]) this.buf[k] = this.makeNoise(k, 3);
     // reverb: a generated hall, sent to by both buses
@@ -398,6 +404,34 @@ export class AudioSys {
     this.osc(o, 'sine', 75, t, 0.005, 0.75, 2.1, 22);
     this.nz(o, 'brown', 'lowpass', t + 0.1, 0.25, 0.8, 3.2, 160, 50, 0.6);
     this.crackle(o, t + 0.15, 2.2, 28, 0.18, 2200);
+  }
+  /**
+   * Your ship going, heard with time slowed down (render/crashCam.ts): the hull groaning for `hold` seconds, then the
+   * blast, its body and its sub drop stretched out and falling, torn plates ringing lower and lower; the engines at
+   * `engines`; and a rush of air drawn back in that ends on the cut to the race, `total` seconds after the crash.
+   */
+  crash(hold: number, engines: number, total: number) {
+    if (!this.ctx) return; const t = this.now, o = this.out(1, 0.4), b = t + hold, e = t + engines;
+    // the hull giving way
+    this.metal(o, t, 170, 0.12, 0.7); this.nz(o, 'white', 'bandpass', t, hold * 0.9, 0.22, 0.05, 700, 3600, 1.4);
+    this.osc(o, 'sawtooth', 58, t, hold * 0.8, 0.12, 0.12, 128); this.crackle(o, t, hold, 9, 0.14, 3200);
+    // the blast
+    this.nz(o, 'white', 'highpass', b, 0.002, 0.75, 0.1, 1800, 900, 0.5);
+    const sh = this.shaper(2.5); sh.connect(o);
+    this.nz(sh, 'pink', 'lowpass', b, 0.01, 1.2, 2.4, 3000, 75, 0.8);
+    this.osc(o, 'sine', 82, b, 0.005, 0.8, 2.5, 18);
+    this.nz(o, 'brown', 'lowpass', b + 0.1, 0.3, 0.8, 2.2, 170, 45, 0.6);
+    this.crackle(o, b + 0.12, total - hold - 0.4, 24, 0.12, 1500);
+    for (const [d, f, v] of [[0.28, 190, 0.07], [0.8, 128, 0.055], [1.55, 94, 0.045]] as const) { this.metal(o, b + d, f, v, 1.5); this.osc(o, 'triangle', f * 1.5, b + d, 0.02, v * 0.6, 0.9, f * 0.7); }
+    // the engines
+    this.nz(sh, 'pink', 'lowpass', e, 0.01, 0.55, 1.2, 1600, 70, 0.8); this.osc(o, 'sine', 64, e, 0.006, 0.45, 1.3, 20);
+    // and back
+    const air = this.nz(o, 'pink', 'bandpass', t + total - 0.55, 0.52, 0.5, 0.09, 260, 260, 0.8).frequency; air.exponentialRampToValueAtTime(2600, t + total - 0.02);
+  }
+  /** the music as if under water (time slowed down), or back as it was */
+  muffle(on: boolean) {
+    if (!this.ctx) return; const f = this.under.frequency, t = this.now;
+    f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.exponentialRampToValueAtTime(on ? 420 : OPEN, t + (on ? 0.12 : 0.25));
   }
   /** a distant capital-ship explosion: a long low roll, quieter and darker with distance (v 0..1) */
   boom(v: number) {

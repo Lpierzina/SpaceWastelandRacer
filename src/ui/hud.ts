@@ -97,6 +97,8 @@ export class Hud {
   /** corner calls and hazard heads-ups can be switched off in Settings */
   calls = true;
   private aheadKey = '';
+  /** the crash cam is on (main.ts sets it every frame): the picture gets black bars, and the HUD goes but for the count */
+  crashing = false; private crashShown = false; private bars = h('div', 'cbars');
   /** the Veil Heart: its beat (always on screen there), and the transmission from the first battle on the final lap */
   private beat = h('div', 'line beat'); private tx = h('div', 'transmission'); private txTimers: number[] = [];
   /** the minimap and the meters: edge arrows keep out of them */
@@ -119,7 +121,7 @@ export class Hud {
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
     this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
-    this.el.append(this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare, this.tx);
+    this.el.append(this.bars, this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare, this.tx);
   }
 
   /** Crossed the line into lap `lap` (1-based). The last one gets a gold FINAL LAP banner. */
@@ -267,6 +269,7 @@ export class Hud {
   }
 
   update(race: Race, player: Ship, dt: number) {
+    if (this.crashing !== this.crashShown) { this.crashShown = this.crashing; this.el.classList.toggle('crash', this.crashing); this.acc = 1; } // (the count with it, at once)
     // countdown + section banner every frame (cheap), the rest at ~20 Hz
     if (race.phase === 'countdown') this.center.textContent = race.countdown > 3 ? '' : String(Math.ceil(race.countdown));
     else if (race.time < 1) this.center.textContent = 'GO!';

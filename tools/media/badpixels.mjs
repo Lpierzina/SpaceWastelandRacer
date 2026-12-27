@@ -3,10 +3,11 @@
 //
 // The software renderer used here forgives maths that a real card does not: pow, sqrt or log of a number a hair below zero
 // gives a small number here and "not a number" on a graphics card. So every shader is made as strict as a card first.
-// Then a seeded race is stepped by hand and drawn at a few moments, with comets put in view where the track has them.
+// Then a seeded race is stepped by hand and drawn at a few moments, with comets put in view where the track has them, and
+// your ship destroyed once (the crash cam; --crash: at every moment).
 //
 //   node tools/media/badpixels.mjs --port 5173 <track> [<track> ...] [--at 2,9,20,34] [--racer k7] [--seed 5]
-//        [--quality ultra] [--size 480x300] [--lax]        (--lax: the renderer as it is, without the strict maths)
+//        [--quality ultra] [--size 480x300] [--crash] [--lax]        (--lax: the renderer as it is, without the strict maths)
 import { args, usage, launch, open, close, SIM } from './lib.mjs';
 
 /** in the page, before the game: shaders whose pow, sqrt, log... give NaN out of range, as graphics cards do */
@@ -55,7 +56,7 @@ const WATCH = () => {
   };
 };
 
-const LOOK = ({ comets }) => {
+const LOOK = ({ comets, crash }) => {
   const v = app.view, race = app.race, p = race.ships.find(s => s.isPlayer), out = [];
   const draw = name => { v.renderRace(race, p, 1, 0, app.time); out.push({ name, ...window.__bad }); };
   draw('race');
@@ -71,11 +72,19 @@ const LOOK = ({ comets }) => {
       draw(`comets ${k + 1}`);
     }
   }
+  // the crash cam, moment by moment (render/crashCam.ts)
+  const K = v.crash;
+  if (crash && K) {
+    for (let n = 0; n < 900 && K.state !== 'ready'; n++) { v.prepareCrash(); if (K.state === 'built') { v.crashWarm = 1; v.renderRace(race, p, 1, 0, app.time); } }
+    p.respawn = 3; let t = 0; v.renderRace(race, p, 1, 0, app.time);
+    for (const at of [0.15, 0.32, 0.36, 0.6, 1.2, 2.4]) { v.renderRace(race, p, 1, at - t, app.time); t = at; out.push({ name: `crash cam ${at}s${K.on ? '' : ' (OFF)'}`, ...window.__bad }); }
+    p.respawn = 0; v.renderRace(race, p, 1, 0, app.time);
+  }
   return out;
 };
 
 const o = args(), tracks = o._;
-if (!o.port || !tracks.length) usage('node tools/media/badpixels.mjs --port <dev server port> <track> [...] [--at 2,9,20,34] [--racer k7] [--seed 5] [--quality ultra] [--size 480x300] [--lax]');
+if (!o.port || !tracks.length) usage('node tools/media/badpixels.mjs --port <dev server port> <track> [...] [--at 2,9,20,34] [--racer k7] [--seed 5] [--quality ultra] [--size 480x300] [--crash] [--lax]');
 const [w, h] = (o.size ?? '480x300').split('x').map(Number), times = String(o.at ?? '2,9,20,34').split(',').map(Number);
 const browser = await launch(), make = browser.newContext.bind(browser);
 if (!o.lax) browser.newContext = async opts => { const c = await make(opts); await c.addInitScript(STRICT); return c; };
@@ -87,7 +96,7 @@ for (const track of tracks) {
     await page.evaluate(a => window.__SIM(a), { track, racer: o.racer ?? 'k7', seed: Number(o.seed ?? 5) + i, until: at });
     if (!i) await page.evaluate(WATCH);
     await page.evaluate(() => { app.frame = () => {}; });
-    for (const r of await page.evaluate(LOOK, { comets: i < 2 ? 2 : 0 })) {
+    for (const r of await page.evaluate(LOOK, { comets: i < 2 ? 2 : 0, crash: !i || !!o.crash })) {
       if (r.nan || r.over) bad++;
       console.log([track, `${at}s`, r.name, `nan ${r.nan}`, `over ${r.over}`, r.at.length ? JSON.stringify(r.at) : ''].join('\t'));
     }

@@ -370,6 +370,16 @@ body.touch .hud .meter em.bk { display: none; }
 .hud .callout.lv3.near .chev, .hud .callout.lv3.now .chev { animation: flicker .22s steps(2) infinite; }
 .hud .callout.now .dist { color: #fff; }
 .hud .warn { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-family: var(--sans); font-weight: 900; font-size: calc(var(--t) * 4); color: #ff6070; text-shadow: 0 0 20px #ff2040; }
+/* the crash cam (render/crashCam.ts): black bars like a film, and only the count to the respawn, in the lower one */
+.hud .cbars { position: fixed; inset: 0; overflow: hidden; visibility: hidden; }
+.hud .cbars::before, .hud .cbars::after { content: ""; position: absolute; left: 0; right: 0; height: 9%; background: #000; transition: transform .16s ease-out; }
+.hud .cbars::before { top: 0; transform: translateY(-100%); }
+.hud .cbars::after { bottom: 0; transform: translateY(100%); }
+.hud.crash .cbars { visibility: visible; } .hud.crash .cbars::before, .hud.crash .cbars::after { transform: none; }
+.hud.crash > *:not(.cbars):not(.warn):not(.toasts) { visibility: hidden; }
+.hud.crash .toasts { position: fixed; top: 0; left: 0; right: 0; height: 9vh; flex-direction: row; justify-content: center; align-items: center; gap: calc(var(--u) * 3); overflow: hidden; }
+.hud.crash .toast { flex: none; font-size: min(calc(var(--t) * 1.9), 3.6vh); padding: 0; background: none; }
+.hud.crash .warn { position: fixed; top: auto; bottom: 0; height: 9vh; display: grid; place-items: center; font-size: min(calc(var(--t) * 2.4), 4.6vh); letter-spacing: .28em; text-indent: .28em; text-shadow: 0 0 14px rgba(255, 32, 64, .7); }
 .hud .vignette { position: absolute; inset: 0; box-shadow: inset 0 0 calc(var(--u) * 20) rgba(255, 30, 60, 0); transition: box-shadow .2s; }
 .hud.flicker .tl, .hud.flicker .tr, .hud.flicker .br { animation: flicker .16s steps(2) infinite; }
 @keyframes flicker { 0% { opacity: 1; } 50% { opacity: .55; transform: translateX(1px); } }

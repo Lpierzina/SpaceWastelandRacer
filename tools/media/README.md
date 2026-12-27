@@ -71,8 +71,8 @@ That films every shot, renders their sound, mixes the music and cuts the result 
 
 - **Broken pixels.** `badpixels.mjs` looks for colours that aren't numbers in the picture the glow is made from; one of
   them spreads into a black block over much of the screen. It makes the shaders' maths as strict as a graphics card's
-  first, because SwiftShader forgives a power or a root of a number just below zero, and puts comets in view on the
-  tracks that have them: `node tools/media/badpixels.mjs --port 5173 track02 track03`. Run it after changing a shader.
+  first, because SwiftShader forgives a power or a root of a number just below zero, puts comets in view on the
+  tracks that have them, and destroys your ship once (the crash cam): `node tools/media/badpixels.mjs --port 5173 track02 track03`. Run it after changing a shader.
 
 ### How it works
 

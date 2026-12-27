@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, FLIGHT, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, FLIGHT, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -21,6 +21,7 @@ import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { leaderboardNames, presenceFor, standingText, toMs, type PresenceState } from './platform/steamText';
 import { SHIPS } from './data/ships';
+import { CRASH } from './render/crashCam';
 import { GameView, INTRO, INTRO_LEN, type AutoPhase, type ScreenPos } from './render/view';
 import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
@@ -183,7 +184,7 @@ class App implements AppApi {
     // stalling on the loading line
     if (!webglAvailable()) { loading.remove(); showGpuError(document.body, 'unavailable'); return; }
     try {
-      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
+      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, crashCam: s.crashCam, handheld: this.handheld() });
     } catch (e) { loading.remove(); showGpuError(document.body, 'unavailable', String((e as Error)?.message ?? e)); return; }
     // a lost context normally comes back within a second or two (three.js restores it); if it never does, explain
     let lostTimer = 0;
@@ -276,7 +277,7 @@ class App implements AppApi {
     const s = this.save.settings;
     if (s.quality !== this.adviceFor) { this.adviceFor = s.quality; this.advice.reset(); }
     this.audio.setVolumes(s.master, s.music, s.sfx);
-    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
+    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, crashCam: s.crashCam, handheld: this.handheld() });
     this.platform.info.setFullscreen(s.fullscreen);
     this.input.tilt.sensitivity = s.tiltSensitivity;
     this.input.bindings = s.bindings; this.hud.setBindings(s.bindings);
@@ -743,6 +744,7 @@ class App implements AppApi {
     if (this.mode === 'cutscene') return 'scene';
     if (!race || (this.mode !== 'race' && this.mode !== 'paused' && this.mode !== 'results')) return 'menu';
     if (this.mode !== 'race' || race.phase === 'done' || race.ships.find(s => s.isPlayer)?.finished) return 'hold';
+    if (this.view.crashing) return 'hold'; // (the crash cam: three seconds of another picture, no guide to how fast a race draws)
     return this.intro || race.phase === 'countdown' ? 'start' : 'race';
   }
 
@@ -797,6 +799,7 @@ class App implements AppApi {
       if (!mr) this.placeGhost(race, player, intro ? 1 : this.acc / SIM_DT);
       this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
       this.intro?.update(this.introT, dt);
+      this.hud.crashing = this.view.crashing;
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
       // your ram shield is about to drop: heard and felt once
@@ -819,6 +822,7 @@ class App implements AppApi {
       this.view.renderAttract(dt, this.time);
       this.stage?.update(dt);
     }
+    this.crashAudio(); // (here, so that it ends whatever ended the shot)
     this.view.frameEnd();
     // Steam: what your friends see you doing (once a second; Steam only hears about changes)
     if (this.platform.steam && (this.presenceT -= dt) <= 0) { this.presenceT = 1; this.platform.steam.presence(presenceFor(this.presenceState())); }
@@ -945,7 +949,7 @@ class App implements AppApi {
     window.setTimeout(() => this.audio.musicFade(1, 3.5), 1800);
   }
   /** back to normal (a new race, the menus): no transmission, the music at full volume and the track's own loop */
-  private resetRaceAudio() { this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
+  private resetRaceAudio() { this.slowed = false; this.audio.muffle(false); this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
 
   private handleEvents(events: RaceEvent[], race: Race) {
     if (!events.length) return;
@@ -1026,7 +1030,7 @@ class App implements AppApi {
           if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
         } break;
         case 'destroyed':
-          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); }
+          if (e.ship.isPlayer) { this.crashSound(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;
@@ -1048,6 +1052,12 @@ class App implements AppApi {
       }
     }
   }
+
+  /** your ship is destroyed: the crash cam has its own sound, slowed down with the picture */
+  private crashSound() { if (this.view.crashReady) this.audio.crash(CRASH.hold, CRASH.engines, RESPAWN_TIME); else this.audio.explode(); }
+  /** the crash cam: the music goes under water while time is slowed */
+  private slowed = false;
+  private crashAudio() { const on = this.view.crashing; if (on !== this.slowed) { this.slowed = on; this.audio.muffle(on); } }
 
   /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {
