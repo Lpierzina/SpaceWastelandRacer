@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, FLIGHT, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -970,12 +970,12 @@ class App implements AppApi {
         } break;
         case 'nearMiss':
           if (!e.ship.isPlayer) break;
-          this.audio.nearMiss(e.combo);
+          { const [ox] = race.track.obstaclePos(e.obstacle, race.time); this.audio.nearMiss(e.combo, Math.max(-1, Math.min(1, (ox - e.ship.x) / 8))); }
           // the burst, felt: a thump on the heavy motor as the speed kicks in, then a buzz on the light one that grows up
           // the combo (before 1.26.0, one faint tick on the light motor that could pass for nothing)
           { const c = Math.min(6, e.combo); this.buzz(0.38 + 0.06 * c, 0.15, 70);
             window.setTimeout(() => this.buzz(0.06, 0.5 + 0.08 * c, 90 + 18 * c), 75); }
-          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? '  ▲ SPEED' : ''}`, '#7dffb0');
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round((FLIGHT.rush + FLIGHT.rushCombo * (Math.min(FLIGHT.maxCombo, e.combo) - 1)) * 100)}% SPEED` : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(`${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;

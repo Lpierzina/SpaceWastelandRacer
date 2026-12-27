@@ -19,12 +19,12 @@ function fly(laps = 2, seed = 7, at = 1000) {
   const ai = new AiPilot(sh, seed);
   const session = new GhostSession(null, meta, track.length, () => at);
   const fresh: GhostLap[] = [];
-  const steps: { lap: number; t: number; p: number; x: number; y: number; yaw: number }[] = [];
+  const steps: { lap: number; t: number; p: number; x: number; y: number; yaw: number; near: boolean }[] = [];
   let n = 0;
   while (!sh.finished && n < 120 * 400) {
-    race.step(DT, [ai.update(race, DT)]); race.drainEvents(); n++;
+    race.step(DT, [ai.update(race, DT)]); const near = race.drainEvents().some(e => e.type === 'nearMiss'); n++;
     const f = session.step(race, sh); if (f) fresh.push(f);
-    if (race.phase === 'racing' && !sh.finished) steps.push({ lap: sh.lap, t: race.time - sh.lapStart, p: sh.progress - sh.lap * track.length, x: sh.x, y: sh.y, yaw: sh.yaw });
+    if (race.phase === 'racing' && !sh.finished) steps.push({ lap: sh.lap, t: race.time - sh.lapStart, p: sh.progress - sh.lap * track.length, x: sh.x, y: sh.y, yaw: sh.yaw, near });
   }
   return { race, sh, session, fresh, steps };
 }
@@ -176,20 +176,25 @@ describe('flying the ghost', () => {
     for (const f of [flown, fly(2, 8), fly(2, 9), fly(2, 11), fly(2, 13)]) {
       const lap = f.session.best!, lapIndex = f.sh.lapTimes.indexOf(lap.time);
       const pose = {} as GhostPose;
-      let worstP = 0, worstX = 0, worstJump = 0;
+      let worstP = 0, worstX = 0, worstJump = 0, worstNear = 0;
       const steps = f.steps.filter(st => st.lap === lapIndex);
       // leaving the Reactor's shortcut, a ship's way along the track slows by a third in one step (5 units to 3.45):
-      // between two samples there, the ghost can only be about right
-      const rate = steps.map((s, i) => (i ? s.p - steps[i - 1].p : 0)), jumps = steps.filter((_, i) => i > 1 && Math.abs(rate[i] - rate[i - 1]) > 0.5).map(s => s.t);
+      // between two samples there, the ghost can only be about right. A near miss (1.31.0) speeds it up by a quarter at once
+      // (0.56 units a step), and is seen on the step after
+      const rate = steps.map((s, i) => (i ? s.p - steps[i - 1].p : 0)), sudden = steps.filter((_, i) => i > 1 && Math.abs(rate[i] - rate[i - 1]) > 0.3);
+      const near = steps.filter(s => s.near).map(s => s.t), byNear = (t: number) => near.some(n => Math.abs(t - n) < 2.5 * DT);
+      const jumps = sudden.map(s => s.t);
       for (const s of steps) {
         expect(ghostPose(lap, s.t, pose)).toBe(true);
-        if (jumps.some(t => Math.abs(t - s.t) < 2 / GHOST_HZ)) { worstJump = Math.max(worstJump, Math.abs(pose.p - s.p)); continue; }
+        const j = jumps.filter(t => Math.abs(t - s.t) < 2 / GHOST_HZ), off = Math.abs(pose.p - s.p);
+        if (j.length) { if (j.every(byNear)) worstNear = Math.max(worstNear, off); else worstJump = Math.max(worstJump, off); continue; }
         worstP = Math.max(worstP, Math.abs(pose.p - s.p)); worstX = Math.max(worstX, Math.hypot(pose.x - s.x, pose.y - s.y));
       }
       expect(worstP).toBeLessThan(0.5); // units: the ship is ~6 long
       expect(worstX).toBeLessThan(0.5);
       expect(worstJump).toBeLessThan(2);
-      expect(jumps.length).toBeLessThan(6);
+      expect(worstNear).toBeLessThan(1); // a tenth of a ship, as measured
+      expect(jumps.filter(t => !byNear(t)).length).toBeLessThan(6);
     }
   });
 
@@ -203,7 +208,7 @@ describe('flying the ghost', () => {
 
   it('knows when it reached each point of the lap, so the gap to it is right', () => {
     const lap = flown.session.best!, lapIndex = flown.sh.lapTimes.indexOf(lap.time);
-    for (const s of flown.steps.filter(st => st.lap === lapIndex)) expect(Math.abs(ghostTimeAt(lap, s.p) - s.t)).toBeLessThan(0.01);
+    for (const s of flown.steps.filter(st => st.lap === lapIndex)) expect(Math.abs(ghostTimeAt(lap, s.p) - s.t)).toBeLessThan(s.t < 1 / GHOST_HZ ? 0.02 : 0.01); // (from a standing start, the first 1/20 s covers next to no ground)
     expect(ghostTimeAt(lap, -1e6)).toBe(0);
     expect(ghostTimeAt(lap, 1e9)).toBe(lap.time);
   });

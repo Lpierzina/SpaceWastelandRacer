@@ -440,15 +440,20 @@ export class AudioSys {
     for (let k = 0; k < 0.24; k += 0.02) f.frequency.setValueAtTime(rnd(2400, 4800), t + k);
     this.osc(o, 'sawtooth', 170, t, 0.01, 0.045, 0.2, 120);
   }
-  /** a near miss: a whoosh that sweeps across you, and a rising chirp (rewarding, not alarming) */
-  nearMiss(combo: number) {
-    if (!this.ctx) return; const ctx = this.ctx, t = this.now, side = Math.random() < 0.5 ? -1 : 1, k = Math.min(combo, 6);
-    const pan = ctx.createStereoPanner(), g = ctx.createGain(); g.connect(pan); pan.connect(this.sfx);
-    pan.pan.setValueAtTime(-side * 0.9, t); pan.pan.linearRampToValueAtTime(side * 0.9, t + 0.3);
-    this.nz(g, 'pink', 'bandpass', t, 0.12, 0.35, 0.22, 700, 2600 + k * 200, 1.4);
-    const c = this.out(1, 0.25);
-    this.osc(c, 'triangle', 700 + k * 90, t + 0.05, 0.005, 0.06, 0.12, 1400 + k * 120);
-    this.osc(c, 'sine', 1400 + k * 180, t + 0.08, 0.005, 0.03, 0.15, 2800 + k * 240);
+  /** a near miss: a big whoosh past you on the wreck's side (`side` -1 left .. 1 right), with a soft climbing note up the combo */
+  nearMiss(combo: number, side = Math.random() < 0.5 ? -1 : 1) {
+    if (!this.ctx) return; const ctx = this.ctx, t = this.now, k = (Math.min(combo, 6) - 1) / 5;
+    // WHOOSH: the wreck tears past on its own side. Air that rushes up to it and falls away behind (the pitch climbs, then
+    // drops), a hiss right at the pass, and a push from underneath as the speed comes
+    const pan = ctx.createStereoPanner(); pan.connect(this.sfx); pan.pan.setValueAtTime(side * 0.45, t); pan.pan.linearRampToValueAtTime(side * 0.95, t + 0.14);
+    const air = this.nz(pan, 'pink', 'bandpass', t, 0.1, 0.62 + 0.16 * k, 1.6, 420, 420, 0.9).frequency;
+    air.exponentialRampToValueAtTime(1900 + 900 * k, t + 0.13); air.exponentialRampToValueAtTime(230, t + 0.75);
+    const hiss = this.nz(pan, 'white', 'bandpass', t, 0.08, 0.13 + 0.05 * k, 0.6, 2200, 2200, 0.7).frequency;
+    hiss.exponentialRampToValueAtTime(5600, t + 0.11); hiss.exponentialRampToValueAtTime(700, t + 0.5);
+    const o = this.out(1, 0.2);
+    this.osc(o, 'sine', 128, t, 0.06, 0.24, 0.7, 44);
+    // up the combo, a soft note over it that climbs
+    if (combo > 1) this.osc(o, 'triangle', 700 + k * 450, t + 0.05, 0.01, 0.05, 0.16, 1400 + k * 600);
   }
   /** brushing the corridor's force wall */
   wall() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.1); this.nz(o, 'white', 'bandpass', t, 0.005, 0.12, 0.14, 5000, 3000, 4); this.osc(o, 'square', 60, t, 0.005, 0.03, 0.12); this.osc(o, 'sawtooth', 120, t, 0.005, 0.02, 0.1); }

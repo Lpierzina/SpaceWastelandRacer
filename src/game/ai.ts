@@ -121,7 +121,8 @@ export class AiPilot {
     [this.c.steerX, this.c.steerY] = steerToward(tr, sh, tx, ty, 0.36 + (1 - skill) * 0.4);
     this.c.throttle = 1; this.c.brake = 0;
     const straight = tr.curvature(sh.progress, 220) < 0.08;
-    this.c.boost = sh.boost > 0.35 - aggro * 0.2 && (straight || sh.boosting) && sh.hullFrac > 0.25;
+    // save up, then spend it in one go: a bar that isn't being used refills only after a pause (FLIGHT.boostWait)
+    this.c.boost = (sh.boosting ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && sh.hullFrac > 0.25;
     // ability: a press is one step of the button going down
     const want = this.wantAbility(race);
     this.c.perk = want && !this.perkWas; this.perkWas = want;
