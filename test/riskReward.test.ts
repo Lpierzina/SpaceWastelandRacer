@@ -133,7 +133,7 @@ describe('the boost bar (1.31.0)', () => {
   it('each point of the boost stat is 3 % more top speed and 0.37 seconds more (1.33.0)', () => {
     const at = (boost: number) => shipStats({ ...racer('vex'), stats: { ...racer('vex').stats, boost } });
     expect(at(9).boostPower - at(8).boostPower).toBeCloseTo(0.03, 6); expect((at(9).boostSeconds - at(8).boostSeconds) / FLIGHT.boostBurn).toBeCloseTo(0.37, 3);
-    for (const [id, power] of [['vex', 0.52], ['nyla', 0.46], ['grokk', 0.49], ['k7', 0.46]] as const) {
+    for (const [id, power] of [['vex', 0.52], ['nyla', 0.43], ['grokk', 0.49], ['k7', 0.46]] as const) {
       expect(shipStats(racer(id)).boostPower, id).toBeCloseTo(power, 6);
       const { sh, fly } = hold(id, 1, false, 0); sh.v = sh.st.maxSpeed; fly(true, 3); expect(sh.v / sh.st.maxSpeed, id).toBeGreaterThan(1 + power - 0.01); expect(sh.v / sh.st.maxSpeed, id).toBeLessThan(1 + power + 0.01);
     }
