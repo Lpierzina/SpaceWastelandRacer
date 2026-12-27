@@ -30,23 +30,30 @@ export const FLIGHT = {
    * A near miss is a burst of speed: a kick, and a raised top speed that holds while the combo is alive and fades once it
    * ends, so threading debris one piece after another keeps you fast. Each one adds this share of the ship's top speed
    * (more up the combo), up to `burstCap` of it. Before 1.26.0 it was a flat 10 units/s that faded within a second
-   * (about 0.03 s gained per near miss). Slower ships get more of it, so a skilled pilot can race a slow ship: x1 at
+   * (about 0.03 s gained per near miss; one is worth about 0.55 s since 1.31.0, most of it from `rush`). Slower ships get more of it, so a skilled pilot can race a slow ship: x1 at
    * the Pink Phantom's stock top speed (`burstRefSpeed`), and `burstSlow` more for each share of speed below that
    * (the Iron Hauler, 14 % slower, x1.43). The cap is a tenth: at 15 %, on top of a full salvage stack, the simulated
-   * average pilot crashed twice as often in Track 07's dense debris, for no quicker laps than at 10 %. (In 1.29.0 `surge`
-   * takes it to 15 % for a second at a time, and a crash costs the salvage: that pilot crashes there as often as before.)
+   * average pilot crashed twice as often in Track 07's dense debris, for no quicker laps than at 10 %. (`rush` goes over
+   * it for a second at a time.)
    */
   burstKick: 0.04, burstKickCombo: 0.015, burstCap: 0.1, burstRefSpeed: 304, burstSlow: 3, burstSlowMax: 1.6,
   /** how quickly the burst fades (1/s): slowly while the combo is alive, quickly once it has ended */
   burstHold: 0.15, burstFade: 1.2,
-  /** and for the first `surgeTime` seconds after each near miss it is `surge` times as strong, kick and top speed both (1.29.0) */
-  surge: 1.5, surgeTime: 1,
+  /**
+   * The rush: for `rushTime` seconds after a near miss the ship flies this share of its stock top speed faster, whatever
+   * the ship, and `rushCombo` more for each step up the combo; the speed comes at once. Then the burst above takes over
+   * (1.31.0; in 1.29.0 the burst was half as strong again for that second, and one near miss peaked at 8 % over top speed).
+   */
+  rush: 0.25, rushCombo: 0.02, rushTime: 1,
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
   perfectGate: 0.3, perfectGateCredits: 15,
-  /** boost bar: passive recharge per second, and the charge needed to start a boost (no flicker on an empty bar) */
-  boostRecharge: 0.045, boostMinStart: 0.12,
+  /** boost bar: the charge needed to start a boost (no flicker on an empty bar), and how fast a boost drains it: `boostBurn`
+   *  of the bar over ShipStats.boostSeconds (1.31.0: a quarter slower than before, so a bar lasts a third longer) */
+  boostMinStart: 0.12, boostBurn: 0.75,
+  /** it refills by itself, per second, once the boost has been off for `boostWait` seconds (1.31.0; at once before) */
+  boostRecharge: 0.045, boostWait: 3,
 
   // ---- free flight. The ship flies where its nose points; the nose is steered, not the position.
   /** how quickly the turn rate follows the stick (1/s) */
@@ -89,9 +96,12 @@ export const GHOST_LINE = { speed: 1.05, on: 6, off: 9 };
  * Gate rings charge the boost bar, by the share `base` (and `perfect` more through the middle). The further back you
  * are, the more (1.27.0): the whole charge is multiplied by 1 for the leader and up to `last` for last place, in even
  * steps by place (Race.ringMul). Every racer gets it, rivals and online players too. Alone on the track (a Time Trial)
- * you lead, so laps there are what they were.
+ * you lead. The charge is half what it was before 1.31.0.
  */
-export const RING_BOOST = { base: 0.07, perfect: 0.03, last: 4 };
+export const RING_BOOST = { base: 0.035, perfect: 0.015, last: 4 };
+
+/** Boost pads (the arrows): charge for the bar (half what it was before 1.31.0), and a shove up to `cap` x top speed */
+export const BOOST_PAD = { boost: 0.15, shove: 70, cap: 1.45 };
 
 /** charges a lap for a signature ability, and one more on a track that suits it (1.27.0; before, 1 and 2) */
 export const ABILITY_USES = { perLap: 2, suited: 1 };
@@ -260,6 +270,8 @@ export class Ship {
   private perkHeld = false;
   /** boost button held last step (to report a press on an empty bar once) */
   boostHeld = false;
+  /** seconds since the ship last boosted (the bar refills by itself after FLIGHT.boostWait) */
+  boostIdle = FLIGHT.boostWait;
   /** multiplayer: another player's ship, flown on their machine and drawn from their snapshots (no physics here) */
   remote = false;
   /** multiplayer: that player left the race (hidden, last in the order) */
@@ -450,14 +462,14 @@ export class Race {
       if (c.boost && !sh.boostHeld && !charge && sh.jammed <= 0) this.events.push({ type: 'boostEmpty', ship: sh });
       sh.boostHeld = c.boost;
       sh.boosting = c.boost && sh.jammed <= 0 && charge && c.throttle > 0.1;
-      if (sh.boosting) sh.boost = Math.max(0, sh.boost - dt / sh.st.boostSeconds);
-      else sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge);
+      if (sh.boosting) { sh.boost = Math.max(0, sh.boost - dt * FLIGHT.boostBurn / sh.st.boostSeconds); sh.boostIdle = 0; }
+      else { sh.boostIdle += dt; if (sh.boostIdle > FLIGHT.boostWait) sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge); }
       // speed along the nose
-      const [topMul, accelMul] = this.abilityDrive(sh);
+      const accelMul = this.abilityDrive(sh)[1];
       // near-miss burst: holds while the combo is alive, fades once it ends
       sh.burst = Math.max(0, sh.burst - sh.burst * (this.time - sh.comboTime < FLIGHT.comboWindow ? FLIGHT.burstHold : FLIGHT.burstFade) * dt);
       if (sh.st.perk === 'ghostLine') { const [lx, ly] = tr.lineAt(sh.progress); sh.onLine = Math.hypot(sh.x - lx, sh.y - ly) <= (sh.onLine ? GHOST_LINE.off : GHOST_LINE.on); }
-      const top = sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower : 1) * topMul + sh.burst * this.surge(sh);
+      const top = this.topSpeed(sh) + (sh.combo > 0 && this.time - sh.comboTime < FLIGHT.rushTime ? Math.max(sh.burst, Race.rush(sh, sh.combo)) : sh.burst);
       if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * accelMul * (1 - 0.6 * sh.v / top) * dt;
       else sh.v -= (sh.v - top) * 1.2 * dt;
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
@@ -1020,15 +1032,20 @@ export class Race {
   /** contact distance between a ship and an obstacle */
   static reach(o: Obstacle) { return o.r * FLIGHT.obstacleHitScale + FLIGHT.shipHitRadius; }
 
-  /** a near miss's kick (units/s) at `combo`: a share of the ship's top speed, more for a slower ship (FLIGHT.burstKick) */
+  /** what a near miss at `combo` adds to the burst (units/s): a share of the ship's top speed, more for a slower ship (FLIGHT.burstKick) */
   static burstKick(sh: Ship, combo: number) {
     const top = sh.st.maxSpeed * sh.aiSpeed;
     const slow = clamp(1 + FLIGHT.burstSlow * (1 - sh.st.maxSpeed / FLIGHT.burstRefSpeed), 1, FLIGHT.burstSlowMax);
     return top * (FLIGHT.burstKick + FLIGHT.burstKickCombo * (Math.min(FLIGHT.maxCombo, combo) - 1)) * slow;
   }
 
-  /** the near-miss burst's strength now: FLIGHT.surge for the first second after a near miss, then 1 */
-  private surge(sh: Ship) { return this.time - sh.comboTime < FLIGHT.surgeTime ? FLIGHT.surge : 1; }
+  /** the speed (units/s) a near miss at `combo` adds for its first second: the same share of top speed for every ship (FLIGHT.rush) */
+  static rush(sh: Ship, combo: number) { return sh.st.maxSpeed * sh.aiSpeed * (FLIGHT.rush + FLIGHT.rushCombo * (clamp(combo, 1, FLIGHT.maxCombo) - 1)); }
+
+  /** what the ship can hold right now: salvage, the Ghost Line, boost and ability, all but the speed from near misses */
+  private topSpeed(sh: Ship) {
+    return sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower : 1) * this.abilityDrive(sh)[0];
+  }
 
   /** a crash (or a breach) spills some of the salvage carried, and the top speed it was worth; returns how many pods */
   private spill(sh: Ship) {
@@ -1059,9 +1076,9 @@ export class Race {
         sh.credits += credits; sh.styleCredits += credits;
         sh.boost = Math.min(1, sh.boost + FLIGHT.nearMissBoost * (1 + 0.15 * (sh.combo - 1)));
         // and a burst of speed: threading debris is the fast way through it
-        const was = sh.v, kick = Race.burstKick(sh, sh.combo);
-        sh.burst = Math.min(sh.st.maxSpeed * sh.aiSpeed * FLIGHT.burstCap, sh.burst + kick);
-        sh.v += kick * FLIGHT.surge;
+        const was = sh.v, rush = Race.rush(sh, sh.combo);
+        sh.burst = Math.min(sh.st.maxSpeed * sh.aiSpeed * FLIGHT.burstCap, sh.burst + Race.burstKick(sh, sh.combo));
+        sh.v = Math.max(sh.v, Math.min(sh.v + rush, this.topSpeed(sh) + rush)); // a chain keeps the rush up; it doesn't pile up
         this.events.push({ type: 'nearMiss', ship: sh, obstacle: o, combo: sh.combo, credits, kick: sh.v - was });
       }
       if (dl * dl + dz * dz * 1.6 > reach * reach) continue;
@@ -1151,7 +1168,7 @@ export class Race {
         value = Math.round(SALVAGE_VALUE * (sh.st.perk === 'salvageMagnet' ? 1.25 : 1)); sh.credits += value; sh.salvage++;
         faster = sh.podStack < SALVAGE_SPEED.max; if (faster) sh.podStack++;
       }
-      else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + 0.3); sh.v = Math.min(sh.v + 70, sh.st.maxSpeed * 1.45); }
+      else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + BOOST_PAD.boost); sh.v = Math.min(sh.v + BOOST_PAD.shove, sh.st.maxSpeed * BOOST_PAD.cap); }
       else if (p.kind === 'blackBox') sh.blackBoxes.push(p.tag!);
       else if (p.kind === 'relic') { value = Math.round(RELIC.value * (sh.st.perk === 'salvageMagnet' ? RELIC.magnet : 1)); sh.credits += value; sh.relics++; }
       this.events.push({ type: 'pickup', ship: sh, pickup: p, value, faster });

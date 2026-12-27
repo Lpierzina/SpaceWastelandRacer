@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
-import { ABILITY, FLIGHT, GHOST_LINE, Race, SALVAGE_SPEED, idleControls, steerToward, type Ship } from '../src/game/race';
+import { ABILITY, FLIGHT, GHOST_LINE, RING_BOOST, Race, SALVAGE_SPEED, idleControls, steerToward, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
@@ -59,16 +59,71 @@ describe('salvage at stake (1.29.0, gentler since 1.30.0)', () => {
   });
 });
 
-describe('near-miss burst (1.29.0)', () => {
-  it('raises top speed half as much again for one second, then settles', () => {
-    const tr = track('track01'), { race, ships: [sh] } = start(tr, 'vex');
-    const at = tr.gates[2].s + 5, base = sh.st.maxSpeed, burst = base * 0.08;
-    /** the ship's change of speed in one step, `since` seconds after a near miss, flying at `v` */
-    const dv = (since: number, v: number) => { put(tr, sh, at); sh.podStack = 0; sh.burst = burst; sh.comboTime = race.time - since; sh.v = v; race.step(1 / 60, [{ ...idleControls(), throttle: 1 }]); race.drainEvents(); return sh.v - v; };
-    const v = base + burst * 1.25; // between the settled top speed and the first second's
-    expect(dv(0.1, v)).toBeGreaterThan(0); expect(dv(0.9, v)).toBeGreaterThan(0);
-    expect(dv(1.1, v)).toBeLessThan(0);
-    expect(FLIGHT.surge).toBe(1.5); expect(FLIGHT.surgeTime).toBe(1);
+describe('the rush from a near miss (1.31.0)', () => {
+  const at = (tr: Track) => tr.gates[2].s + 5;
+  it('flies 25% over top speed for a second, in every ship, then settles', () => {
+    const tr = track('track01');
+    for (const id of ['vex', 'nyla', 'grokk', 'k7']) {
+      const { race, ships: [sh] } = start(tr, id), top = sh.st.maxSpeed;
+      /** the ship's change of speed in one step, `since` seconds after a near miss, flying at `v` */
+      const dv = (since: number, v: number, combo = 1) => { put(tr, sh, at(tr)); const [lx, ly] = tr.lineAt(at(tr)); sh.x = lx > 0 ? lx - 25 : lx + 25; sh.y = ly; /* off K-7's line */ sh.podStack = 0; sh.burst = 0; sh.combo = combo; sh.comboTime = race.time - since; sh.v = v; race.step(1 / 60, [{ ...idleControls(), throttle: 1 }]); race.drainEvents(); return sh.v - v; };
+      expect(dv(0.1, top * 1.24), id).toBeGreaterThan(0); expect(dv(0.9, top * 1.24), id).toBeGreaterThan(0);
+      expect(dv(0.1, top * 1.26), id).toBeLessThan(0); // and no more than that
+      expect(dv(1.1, top * 1.24), id).toBeLessThan(0);
+      expect(dv(0.1, top * 1.24, 0), id).toBeLessThan(0); // a crash (combo 0) ends it at once
+    }
+  });
+  /** near misses with the first `n` pieces of debris that stand alone, `gap` seconds apart, from top speed */
+  const chain = (id: string, n: number) => {
+    const tr = track('track01'), { race, ships: [sh] } = start(tr, id);
+    const alone = tr.obstacles.filter(o => !o.hidden && !o.pulse && o.s > 300 && !tr.obstacles.some(p => p !== o && Math.abs(p.s - o.s) < 18)).slice(0, n);
+    expect(alone.length).toBe(n); sh.v = sh.st.maxSpeed; const v: number[] = [];
+    for (const o of alone) {
+      const [ox, oy] = tr.obstaclePos(o, race.time); put(tr, sh, o.s); sh.x = ox + Race.reach(o) + FLIGHT.nearMissMargin / 2; sh.y = oy;
+      collide(race, sh); v.push(sh.v / sh.st.maxSpeed); race.time += 0.3;
+    }
+    expect(sh.nearMisses).toBe(n); return v;
+  };
+  it('the speed comes at once, and a chain keeps it up instead of piling it on', () => {
+    for (const id of ['vex', 'grokk']) chain(id, 6).forEach((v, i) => expect(v).toBeCloseTo(1.25 + 0.02 * i));
+  });
+});
+
+describe('the boost bar (1.31.0)', () => {
+  /** fly on the spot (nothing near) for `secs`, with the boost held or not */
+  const hold = (id: string, boost: number, on: boolean, secs: number) => {
+    const tr = track('track01'), { race, ships: [sh] } = start(tr, id), s = tr.gates[2].s + 5; sh.boost = boost;
+    const fly = (held: boolean, t: number) => { for (let i = 0; i < Math.round(t * 60); i++) { put(tr, sh, s); sh.grace = 1; race.step(1 / 60, [{ ...idleControls(), throttle: 1, boost: held }]); race.drainEvents(); } };
+    fly(on, secs); return { sh, fly };
+  };
+  it('lasts a third longer: it drains a quarter slower', () => {
+    for (const id of ['vex', 'nyla', 'grokk', 'k7']) {
+      const { sh } = hold(id, 1, true, 1);
+      expect(1 - sh.boost, id).toBeCloseTo(0.75 / sh.st.boostSeconds, 3);
+    }
+  });
+  it('refills a little by itself, but only three seconds after the last boost', () => {
+    const { sh, fly } = hold('vex', 0.6, true, 0.5), left = sh.boost;
+    fly(false, 2.9); expect(sh.boost).toBe(left);
+    fly(false, 2.1); expect(sh.boost - left).toBeCloseTo(2 * FLIGHT.boostRecharge, 2);
+    fly(true, 0.1); const again = sh.boost; // a tap starts the wait again
+    fly(false, 2.9); expect(sh.boost).toBe(again);
+  });
+  it('rings and pads give half of what they did', () => {
+    expect(RING_BOOST).toMatchObject({ base: 0.07 / 2, perfect: 0.03 / 2, last: 4 });
+    const tr = track('track01'), { race, ships: [sh] } = start(tr, 'vex'), pad = tr.pickups.find(p => p.kind === 'boostPad')!;
+    put(tr, sh, pad.s); sh.x = pad.x; sh.y = pad.y; sh.boost = 0.2;
+    (race as unknown as { collectPickups(s: Ship): void }).collectPickups(sh);
+    expect(sh.pads).toBe(1); expect(sh.boost).toBeCloseTo(0.2 + 0.3 / 2);
+  });
+  it('AI pilots save it up and spend it in one go', () => {
+    const tr = track('track02'), race = new Race(tr), pilots = RACERS.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 11 + i));
+    race.countdown = 0.01; const was = pilots.map(() => false), goes = pilots.map(() => 0), secs = pilots.map(() => 0);
+    for (let i = 0; i < 60 * 60; i++) {
+      race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60))); race.drainEvents();
+      race.ships.forEach((s, k) => { if (s.boosting) { secs[k] += 1 / 60; if (!was[k]) goes[k]++; } was[k] = s.boosting; });
+    }
+    goes.forEach((n, k) => { expect(n).toBeGreaterThan(1); expect(secs[k] / n).toBeGreaterThan(1.5); }); // before, about 0.2 s at a time
   });
 });
 

@@ -155,10 +155,10 @@ describe('flying rewards', () => {
       race.time += 0.5;
     }
     expect(pays).toEqual([1, 2, 3].map(n => n * FLIGHT.nearMissCredits));
-    // each near miss is also a burst of speed, bigger up the combo
+    // each near miss is also a burst of speed, bigger up the combo: 25 % of top speed at once, 27 %, 29 % (or as much of it
+    // as takes the ship that far over its top speed), and a share that lasts
     const F = FLIGHT, base = [1, 2, 3].map(c => Race.burstKick(sh, c));
-    base.forEach((k, i) => expect(kicks[i]).toBeCloseTo(k * F.surge));
-    expect(kicks[2]).toBeGreaterThan(kicks[0] * 1.5);
+    [0.25, 0.27, 0.29].forEach((k, i) => { expect(Race.rush(sh, i + 1)).toBeCloseTo(sh.st.maxSpeed * k); expect(kicks[i]).toBeCloseTo(Math.min(200 + sh.st.maxSpeed * k, sh.st.maxSpeed * (1 + k)) - 200); });
     expect(sh.burst).toBeCloseTo(Math.min(sh.st.maxSpeed * F.burstCap, base[0] + base[1] + base[2]));
     expect(sh.combo).toBe(3);
     expect(sh.styleCredits).toBe(6 * FLIGHT.nearMissCredits);
@@ -272,7 +272,10 @@ describe('boost', () => {
     while (sh.boosting && n++ < 600) step(true);
     expect(sh.boost).toBeLessThan(0.01);
     expect(n).toBeGreaterThan(5);
-    // letting go recharges it
+    // let go, and after a pause it recharges by itself
+    const left = sh.boost;
+    for (let i = 0; i < FLIGHT.boostWait * 60; i++) step(false);
+    expect(sh.boost).toBeCloseTo(left, 2);
     for (let i = 0; i < 60; i++) step(false);
     expect(sh.boost).toBeGreaterThan(FLIGHT.boostRecharge * 0.95);
     expect(sh.boost).toBeLessThan(FLIGHT.boostRecharge + 0.012);
