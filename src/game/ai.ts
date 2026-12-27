@@ -2,6 +2,9 @@ import { ABILITY, steerToward, type Controls, type Race, type Ship } from './rac
 import { CHOIR, FORK, LOCK, PLASMA, Track, WELL, type Obstacle, type Route } from './track';
 import { clamp, rng } from '../core/rng';
 
+/** the sharpest bend (rad per unit) an AI pilot will start a Phase Dash into: the ship barely steers while it runs */
+const DASH_BEND = 0.0015;
+
 /**
  * Per-ship AI brain: follows gate centres, dodges debris, boosts on straights, spreads its ability charges over the
  * lap (each at a sensible moment), and rubber-bands lightly. Flies the same free-flight model as the player.
@@ -266,6 +269,13 @@ export class AiPilot {
     }
   }
 
+  /** nothing worse than an easy bend for as far as a Phase Dash started now would go */
+  private straight(race: Race): boolean {
+    const sh = this.ship, D = ABILITY.phaseDash, far = Math.max(sh.v, sh.st.maxSpeed) * D.topMul * D.time;
+    for (let d = 0; d <= far; d += 60) { const [kx, ky] = race.track.curveAt(sh.progress + d); if (Math.hypot(kx, ky) > DASH_BEND) return false; }
+    return true;
+  }
+
   /** Phase Dash timing on the Veil Heart: a pulse within half a second, and we're where it hits (corridor or inner lane). */
   private pulseDue(race: Race): boolean {
     const sh = this.ship, tr = race.track, hs = Track.heartState(sh.lap, race.time);
@@ -310,10 +320,11 @@ export class AiPilot {
           const nf = tr.nextFork(sh.progress, 2500);
           if (nf && (nf.dist > 0 || Track.routeAt(nf.fork, sh.x, sh.y).style === 'pulse')) return false;
         }
-        if (rivals.some(o => gap(o) > 0 && gap(o) < 40 && Math.hypot(o.x - sh.x, o.y - sh.y) < 16)) return true; // blocked: phase through
         const k = tr.sectionAt(sh.progress + 120)?.kind;
-        if (k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'launch') return true; // made for this
-        return late && tr.curvature(sh.progress, 250) < 0.1;
+        const want = rivals.some(o => gap(o) > 0 && gap(o) < 40 && Math.hypot(o.x - sh.x, o.y - sh.y) < 16) // blocked: phase through
+          || k === 'doors' || k === 'tractor' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'launch' // made for this
+          || late;
+        return want && this.straight(race); // it barely steers while it runs
       }
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove

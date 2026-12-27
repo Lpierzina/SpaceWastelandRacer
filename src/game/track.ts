@@ -597,6 +597,14 @@ export class Track {
     return null;
   }
 
+  /** The ideal line (K-7's Ghost Line) at s: smoothly from each gate's centre to the next one's, across the tunnel. */
+  lineAt(s: number): [number, number] {
+    const w = this.wrap(s), G = this.gates; let i = G.findIndex(g => g.s > w); if (i < 0) i = 0;
+    const g1 = G[i], g0 = G[(i - 1 + G.length) % G.length], span = this.delta(g0.s, g1.s);
+    const f = span > 0 ? clampN(this.delta(g0.s, w) / span, 0, 1) : 0, e = f * f * (3 - 2 * f);
+    return [g0.cx + (g1.cx - g0.cx) * e, g0.cy + (g1.cy - g0.cy) * e];
+  }
+
   /** The next bulkhead frame in a fork route from s within `range`, or null. */
   nextBulkhead(s: number, range: number, fork: number, route: number): { bh: Bulkhead; dist: number } | null {
     for (const b of this.bulkheads) { if (b.fork !== fork || b.route !== route) continue; const k = this.delta(s, b.s); if (k > -2 && k < range) return { bh: b, dist: k }; }
