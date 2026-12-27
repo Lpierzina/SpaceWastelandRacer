@@ -52,8 +52,8 @@ export const FLIGHT = {
   /** boost bar: the charge needed to start a boost (no flicker on an empty bar), and how fast a boost drains it: `boostBurn`
    *  of the bar over ShipStats.boostSeconds (1.31.0: a quarter slower than before, so a bar lasts a third longer) */
   boostMinStart: 0.12, boostBurn: 0.75,
-  /** it refills by itself, per second, once the boost has been off for `boostWait` seconds (1.31.0; at once before) */
-  boostRecharge: 0.045, boostWait: 3,
+  /** it refills by itself, per second, once the boost has been off for `boostWait` seconds (1.31.0; at once before). 0.045 before 1.33.0 */
+  boostRecharge: 0.08, boostWait: 3,
 
   // ---- free flight. The ship flies where its nose points; the nose is steered, not the position.
   /** how quickly the turn rate follows the stick (1/s) */
@@ -102,6 +102,9 @@ export const RING_BOOST = { base: 0.0175, perfect: 0.0075, last: 4 };
 
 /** Boost pads (the arrows): charge for the bar (halved twice, from 0.3: in 1.31.0 and in 1.32.0), and a shove up to `cap` x top speed */
 export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
+/** a kick of speed (units/s), up to `cap` x top speed. A ship already faster (boosting, since 1.33.0 a stock one too) keeps
+ *  its speed: before, a pad or a slingshot pulled it back to the cap */
+const shove = (sh: Ship, by: number, cap: number) => { sh.v = Math.max(sh.v, Math.min(sh.v + by, sh.st.maxSpeed * cap)); };
 
 /** charges a lap for a signature ability, and one more on a track that suits it (1.27.0; before, 1 and 2) */
 export const ABILITY_USES = { perLap: 2, suited: 1 };
@@ -138,8 +141,13 @@ export function jam(s: Ship) {
   s.jammed = E.jam; s.jamGuard = E.jam + s.jamShrug; s.boost *= E.boostKeep; s.boosting = false;
 }
 const mass = (s: Ship) => 1 + s.st.stats.armor * 0.08;
-/** a missed gate costs you on the spot: speed and boost (the finishing order is the order ships cross the line) */
-export const GATE_MISS = { speed: 0.8, boost: 0.2 };
+/** a missed gate costs you on the spot: the share of its speed a ship keeps (the finishing order is the order ships cross
+ *  the line). The boost bar is left alone since 1.33.0; before, a miss took a fifth of it */
+export const GATE_MISS = { speed: 0.8 };
+
+/** Slipstream (Nyla; in the campaign, the Coalition): the share of the bar a second it fills while drafting: `near` to `far`
+ *  units behind another ship and within `side` of its line, boosting or not. 0.14 before 1.33.0 */
+export const SLIPSTREAM = { boost: 0.07, near: 8, far: 150, side: 20 };
 
 export class Ship {
   readonly id: number;
@@ -522,7 +530,7 @@ export class Race {
           const mul = this.ringMul(sh);
           sh.boost = Math.min(1, sh.boost + (RING_BOOST.base + (perfect ? RING_BOOST.perfect : 0)) * mul);
           this.events.push({ type: 'gate', ship: sh, index: g.index, perfect, credits, mul });
-        } else { sh.v *= GATE_MISS.speed; sh.boost = Math.max(0, sh.boost - GATE_MISS.boost); sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
+        } else { sh.v *= GATE_MISS.speed; sh.missedGates++; this.events.push({ type: 'missGate', ship: sh, index: g.index }); }
         sh.lastGateProgress = gp; sh.lastGateX = g.cx; sh.lastGateY = g.cy;
         sh.nextGate++;
         if (sh.nextGate >= tr.gates.length) { sh.nextGate = 0; sh.gateLap++; }
@@ -546,7 +554,7 @@ export class Race {
       sh.drafting = false;
       if (sh.st.perk === 'slipstream') for (const o of this.ships) {
         if (o === sh) continue; const d = o.progress - sh.progress;
-        if (d > 8 && d < 150 && Math.hypot(o.x - sh.x, o.y - sh.y) < 20) { sh.drafting = true; sh.boost = Math.min(1, sh.boost + 0.14 * dt); break; }
+        if (d > SLIPSTREAM.near && d < SLIPSTREAM.far && Math.hypot(o.x - sh.x, o.y - sh.y) < SLIPSTREAM.side) { sh.drafting = true; sh.boost = Math.min(1, sh.boost + SLIPSTREAM.boost * dt); break; }
       }
       if (sh.hull <= 0 && sh.respawn <= 0) {
         sh.hull = 0; sh.respawn = RESPAWN_TIME; sh.v = 0; sh.burst = 0;
@@ -993,7 +1001,7 @@ export class Race {
       const H = ABILITY.towHook, gap = this.track.delta(sh.progress, an.s);
       if (gap < H.catchGap || sh.abilityT <= 0) {
         if (gap < H.catchGap && gap > -40) {
-          sh.v = Math.min(sh.v + H.sling, sh.st.maxSpeed * 1.5); sh.abilityHits++; sh.anchorSlings++;
+          shove(sh, H.sling, 1.5); sh.abilityHits++; sh.anchorSlings++;
           this.events.push({ type: 'anchorSling', ship: sh, anchor: an });
         }
         sh.hookAnchor = null; sh.abilityT = 0;
@@ -1004,7 +1012,7 @@ export class Race {
       if (t.respawn > 0 || t.finished || gap < H.catchGap || sh.abilityT <= 0) {
         // caught up: slingshot off the cable and pass (off to one side so the ships don't collide)
         if (gap < H.catchGap && gap > -10 && t.respawn <= 0) {
-          sh.v = Math.min(sh.v + H.sling, sh.st.maxSpeed * 1.5); sh.abilityHits++;
+          shove(sh, H.sling, 1.5); sh.abilityHits++;
           this.events.push({ type: 'hookSling', ship: sh, target: t });
         }
         sh.hookTarget = null; sh.abilityT = 0;
@@ -1168,7 +1176,7 @@ export class Race {
         value = Math.round(SALVAGE_VALUE * (sh.st.perk === 'salvageMagnet' ? 1.25 : 1)); sh.credits += value; sh.salvage++;
         faster = sh.podStack < SALVAGE_SPEED.max; if (faster) sh.podStack++;
       }
-      else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + BOOST_PAD.boost); sh.v = Math.min(sh.v + BOOST_PAD.shove, sh.st.maxSpeed * BOOST_PAD.cap); }
+      else if (p.kind === 'boostPad') { sh.pads++; sh.boost = Math.min(1, sh.boost + BOOST_PAD.boost); shove(sh, BOOST_PAD.shove, BOOST_PAD.cap); }
       else if (p.kind === 'blackBox') sh.blackBoxes.push(p.tag!);
       else if (p.kind === 'relic') { value = Math.round(RELIC.value * (sh.st.perk === 'salvageMagnet' ? RELIC.magnet : 1)); sh.credits += value; sh.relics++; }
       this.events.push({ type: 'pickup', ship: sh, pickup: p, value, faster });

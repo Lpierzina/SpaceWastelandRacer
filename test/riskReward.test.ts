@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
-import { ABILITY, FLIGHT, GHOST_LINE, RING_BOOST, Race, SALVAGE_SPEED, idleControls, steerToward, type Ship } from '../src/game/race';
+import { ABILITY, BOOST_PAD, FLIGHT, GATE_MISS, GHOST_LINE, RING_BOOST, Race, SALVAGE_SPEED, SLIPSTREAM, idleControls, steerToward, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
@@ -108,6 +108,47 @@ describe('the boost bar (1.31.0)', () => {
     fly(false, 2.1); expect(sh.boost - left).toBeCloseTo(2 * FLIGHT.boostRecharge, 2);
     fly(true, 0.1); const again = sh.boost; // a tap starts the wait again
     fly(false, 2.9); expect(sh.boost).toBe(again);
+  });
+  it('refills 8% a second, and a missed gate leaves it alone (1.33.0)', () => {
+    expect(FLIGHT.boostRecharge).toBe(0.08);
+    const tr = track('track01'), g = tr.gates[2], pass = (off: number) => {
+      const { race, ships: [sh] } = start(tr, 'vex'); put(tr, sh, g.s - 1); sh.nextGate = 2; sh.grace = 1; sh.x = g.cx + off; sh.y = g.cy; sh.boost = 0.5; sh.boostIdle = 0; sh.v = 200;
+      race.step(1 / 60, [{ ...idleControls(), throttle: 1 }]); return sh;
+    };
+    const miss = pass(tr.def.gateRadius + 5), hit = pass(0);
+    expect(miss.missedGates).toBe(1); expect(miss.boost).toBe(0.5); expect(hit.missedGates).toBe(0); expect(hit.boost).toBeGreaterThan(0.5);
+    expect(miss.v / hit.v).toBeCloseTo(GATE_MISS.speed, 2); // the speed it costs is as before
+  });
+  it('Slipstream fills it 7% a second behind another ship, mid-boost too (1.33.0)', () => {
+    const tr = track('track01'), s = tr.gates[2].s + 5, draft = (id: string, on: boolean, gap: number) => {
+      const race = new Race(tr), me = race.addShip(racer(id), shipStats(racer(id)), true), other = race.addShip(racer('grokk'), shipStats(racer('grokk')), false);
+      race.countdown = 0.01; race.step(0.02, [idleControls(), idleControls()]); me.boost = 0.6; me.boostIdle = 0;
+      for (let i = 0; i < 60; i++) { put(tr, me, s); put(tr, other, s + gap); me.grace = other.grace = 1; race.step(1 / 60, [{ ...idleControls(), throttle: 1, boost: on }, idleControls()]); race.drainEvents(); }
+      return me.boost - 0.6;
+    };
+    expect(SLIPSTREAM.boost).toBe(0.07); expect(draft('nyla', false, 60)).toBeCloseTo(0.07, 3); expect(draft('nyla', false, 400)).toBe(0); expect(draft('vex', false, 60)).toBe(0);
+    expect(draft('nyla', true, 60)).toBeCloseTo(0.07 - 0.75 / shipStats(racer('nyla')).boostSeconds, 3);
+  });
+  it('each point of the boost stat is 3 % more top speed and a third of a second more (1.33.0)', () => {
+    const at = (boost: number) => shipStats({ ...racer('vex'), stats: { ...racer('vex').stats, boost } });
+    expect(at(9).boostPower - at(8).boostPower).toBeCloseTo(0.03, 6); expect((at(9).boostSeconds - at(8).boostSeconds) / FLIGHT.boostBurn).toBeCloseTo(1 / 3, 6);
+    for (const [id, power] of [['vex', 0.52], ['nyla', 0.46], ['grokk', 0.49], ['k7', 0.46]] as const) {
+      expect(shipStats(racer(id)).boostPower, id).toBeCloseTo(power, 6);
+      const { sh, fly } = hold(id, 1, false, 0); sh.v = sh.st.maxSpeed; fly(true, 3); expect(sh.v / sh.st.maxSpeed, id).toBeGreaterThan(1 + power - 0.01); expect(sh.v / sh.st.maxSpeed, id).toBeLessThan(1 + power + 0.01);
+    }
+  });
+  it('a boost arrow or a slingshot never slows a ship that is faster than it can push', () => {
+    const tr = track('track01'), pad = tr.pickups.find(p => p.kind === 'boostPad')!;
+    const arrow = (v: number) => {
+      const { race, ships: [sh] } = start(tr, 'vex'); put(tr, sh, pad.s); sh.x = pad.x; sh.y = pad.y; sh.v = sh.st.maxSpeed * v;
+      (race as unknown as { collectPickups(s: Ship): void }).collectPickups(sh); expect(sh.pads).toBe(1); return sh.v / sh.st.maxSpeed;
+    };
+    expect(arrow(1)).toBeCloseTo(1 + BOOST_PAD.shove / shipStats(racer('vex')).maxSpeed, 4); expect(arrow(1.4)).toBeCloseTo(BOOST_PAD.cap, 4); expect(arrow(1.52)).toBeCloseTo(1.52, 4);
+    const sling = (v: number) => {
+      const { race, ships: [me, prey] } = start(tr, 'vex', 'grokk'); put(tr, me, 600); put(tr, prey, 610); me.v = me.st.maxSpeed * v; me.hookTarget = prey; me.abilityT = 1; race.drainEvents();
+      (race as unknown as { updateAbility(s: Ship, dt: number): void }).updateAbility(me, 1 / 60); expect(race.drainEvents().map(e => e.type)).toContain('hookSling'); return me.v / me.st.maxSpeed;
+    };
+    expect(sling(1.4)).toBeCloseTo(1.5, 4); expect(sling(1.9)).toBeCloseTo(1.9, 4);
   });
   it('rings and pads give a quarter of what they did before 1.31.0', () => {
     expect(RING_BOOST).toMatchObject({ base: 0.07 / 4, perfect: 0.03 / 4, last: 4 });
