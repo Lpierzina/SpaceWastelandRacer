@@ -100,8 +100,19 @@ export const GHOST_LINE = { speed: 1.05, on: 6, off: 9 };
  */
 export const RING_BOOST = { base: 0.0175, perfect: 0.0075, last: 4 };
 
-/** Ring Rush, the Boost Junky's perk (1.35.0): what a ring charges, and how fast the bar refills by itself, times these */
-export const RING_RUSH = { ring: 1.5, refill: 1.5 };
+/**
+ * A hand up for whoever is last (1.36.0), until they aren't: a boost adds `power` more of the ship's top speed (10 points
+ * on top of its own 43 to 52 %), and burns the bar at `burn` times the usual rate. Every racer gets it, rivals and online
+ * players too; with nobody else on the track (a Time Trial) there is no last place.
+ */
+export const LAST_PLACE = { power: 0.1, burn: 0.9 };
+
+/**
+ * Ring Rush, the Boost Junky's perk (1.35.0; stronger since 1.36.0: 1.5, 1.5 and the usual wait before). What a ring
+ * charges and how fast the bar refills by itself, times these; and the refill starts after `wait` seconds off the boost,
+ * not FLIGHT.boostWait.
+ */
+export const RING_RUSH = { ring: 1.75, refill: 1.75, wait: 2 };
 /**
  * Daredevil, the Asteroid Bomber's perk (1.35.0). Near misses count from `margin` units past contact (FLIGHT.nearMissMargin,
  * 6, for everyone else), and the speed they give is bigger: `rush` times the rush (+50 % for that first second, not
@@ -297,7 +308,9 @@ export class Ship {
   private perkHeld = false;
   /** boost button held last step (to report a press on an empty bar once) */
   boostHeld = false;
-  /** seconds since the ship last boosted (the bar refills by itself after FLIGHT.boostWait) */
+  /** how long the boost must be off before the bar refills by itself, in seconds: less for a Boost Junky */
+  get boostWait() { return this.st.perk === 'ringRush' ? RING_RUSH.wait : FLIGHT.boostWait; }
+  /** seconds since the ship last boosted (the bar refills by itself after `boostWait`) */
   boostIdle = FLIGHT.boostWait;
   /** multiplayer: another player's ship, flown on their machine and drawn from their snapshots (no physics here) */
   remote = false;
@@ -456,6 +469,12 @@ export class Race {
 
   placeOf(ship: Ship): number { return this.order.indexOf(ship) + 1; }
 
+  /** in last place, with someone to catch */
+  isLast(ship: Ship): boolean {
+    let n = 0; for (const s of this.ships) if (!s.gone) n++;
+    return n > 1 && !ship.finished && !ship.gone && this.placeOf(ship) === n;
+  }
+
   /** what a ring's boost is multiplied by for this ship now: 1 in the lead, RING_BOOST.last in last place */
   ringMul(ship: Ship): number {
     let n = 0; for (const s of this.ships) if (!s.gone) n++;
@@ -498,8 +517,8 @@ export class Race {
       if (c.boost && !sh.boostHeld && !charge && sh.jammed <= 0) this.events.push({ type: 'boostEmpty', ship: sh });
       sh.boostHeld = c.boost;
       sh.boosting = c.boost && sh.jammed <= 0 && charge && c.throttle > 0.1;
-      if (sh.boosting) { sh.boost = Math.max(0, sh.boost - dt * FLIGHT.boostBurn / sh.st.boostSeconds); sh.boostIdle = 0; }
-      else { sh.boostIdle += dt; if (sh.boostIdle > FLIGHT.boostWait) sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge * (sh.st.perk === 'ringRush' ? RING_RUSH.refill : 1)); }
+      if (sh.boosting) { sh.boost = Math.max(0, sh.boost - dt * FLIGHT.boostBurn * (this.isLast(sh) ? LAST_PLACE.burn : 1) / sh.st.boostSeconds); sh.boostIdle = 0; }
+      else { sh.boostIdle += dt; if (sh.boostIdle > sh.boostWait) sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge * (sh.st.perk === 'ringRush' ? RING_RUSH.refill : 1)); }
       // speed along the nose
       const accelMul = this.abilityDrive(sh)[1];
       // near-miss burst: holds while the combo is alive, fades once it ends
@@ -1128,7 +1147,7 @@ export class Race {
 
   /** what the ship can hold right now: salvage, the Ghost Line, boost and ability, all but the speed from near misses */
   private topSpeed(sh: Ship) {
-    return sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower : 1) * this.abilityDrive(sh)[0];
+    return sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower + (this.isLast(sh) ? LAST_PLACE.power : 0) : 1) * this.abilityDrive(sh)[0];
   }
 
   /** a crash (or a breach) spills some of the salvage carried, and the top speed it was worth; returns how many pods */

@@ -35,7 +35,7 @@ describe('who they are', () => {
   it('fly with the numbers asked for', () => {
     const [bomber, junky] = NEWCOMERS;
     expect(bomber).toMatchObject({ id: 'bomber', ship: 'bomber', shipName: 'Asteroid Bomber', stats: { speed: 4, armor: 7, handling: 8, boost: 10 }, perk: 'daredevil', ability: 'bombDrop' });
-    expect(junky).toMatchObject({ id: 'junky', ship: 'junky', shipName: 'Boost Junky', stats: { speed: 7, armor: 5, handling: 5, boost: 3 }, perk: 'ringRush', ability: 'juiceUp' });
+    expect(junky).toMatchObject({ id: 'junky', ship: 'junky', shipName: 'Boost Junky', stats: { speed: 7, armor: 5, handling: 5, boost: 4 }, perk: 'ringRush', ability: 'juiceUp' });
     expect(QUICK_RACERS.map(r => r.id)).toEqual(['vex', 'nyla', 'grokk', 'k7', 'bomber', 'junky']);
     for (const r of NEWCOMERS) { expect(racerById(r.id)).toBe(r); expect(shipOwner(r.ship)).toBe(r); }
   });
@@ -135,15 +135,15 @@ describe('Boost Junky', () => {
     for (let i = 0; i < 10; i++) { race.step(1 / 120, [idleControls()]); const g = race.drainEvents().find(e => e.type === 'gate') as { gain: number; perfect: boolean; mul: number } | undefined; if (g) return { ...g, boost: sh.boost }; }
     throw new Error('missed');
   };
-  it('Ring Rush: a ring fills half as much again', () => {
+  it('Ring Rush: a ring fills 75% more', () => {
     const v = through('vex'), j = through('junky');
     expect(v.gain).toBeCloseTo((RING_BOOST.base + (v.perfect ? RING_BOOST.perfect : 0)) * v.mul); expect(j.perfect).toBe(v.perfect);
-    expect(RING_RUSH.ring).toBe(1.5); expect(j.gain).toBeCloseTo(v.gain * 1.5); expect(j.boost).toBeCloseTo(j.gain, 2);
+    expect(RING_RUSH.ring).toBe(1.75); expect(j.gain).toBeCloseTo(v.gain * 1.75); expect(j.boost).toBeCloseTo(j.gain, 2);
   });
-  it('Ring Rush: the bar refills itself 50% faster, after the same wait', () => {
+  it('Ring Rush: the bar refills itself 75% faster, and starts after 2 seconds off the boost, not 3', () => {
     const refill = (id: string, idle: number) => { const { race, ships: [sh] } = start(id); put(sh, quiet); sh.boost = 0.2; sh.boostIdle = idle; race.step(1 / 60, [idleControls()]); return sh.boost - 0.2; };
-    expect(refill('vex', 9)).toBeCloseTo(FLIGHT.boostRecharge / 60, 6); expect(refill('junky', 9)).toBeCloseTo(1.5 * FLIGHT.boostRecharge / 60, 6);
-    expect(refill('junky', 1)).toBe(0);
+    expect(refill('vex', 9)).toBeCloseTo(FLIGHT.boostRecharge / 60, 6); expect(refill('junky', 9)).toBeCloseTo(1.75 * FLIGHT.boostRecharge / 60, 6);
+    expect(refill('junky', 1.9)).toBe(0); expect(refill('junky', 2.1)).toBeGreaterThan(0); expect(refill('vex', 2.9)).toBe(0); expect(refill('vex', 3.1)).toBeGreaterThan(0);
   });
   it('Juice Up: 75% of a full bar back at once, no more than full; with a full bar it is kept for later', () => {
     const { race, ships: [j] } = start('junky');

@@ -98,8 +98,8 @@ export const NEWCOMERS: RacerDef[] = [
   {
     id: 'junky', name: 'Fizz Nackle', nick: 'JUNKY', role: 'Pro Circuit goblin', color: '#a45bff',
     ship: 'junky', shipName: 'Boost Junky', shipClass: 'Pro dragster · one big engine, always thirsty',
-    stats: { speed: 7, armor: 5, handling: 5, boost: 3 },
-    perk: 'ringRush', perkName: 'Ring Rush', perkText: 'Rings give 50% more boost, and the bar refills itself 50% faster.',
+    stats: { speed: 7, armor: 5, handling: 5, boost: 4 },
+    perk: 'ringRush', perkName: 'Ring Rush', perkText: 'Rings give 75% more boost. The bar refills itself 75% faster, and starts after 2s, not 3.',
     ability: 'juiceUp', abilityName: 'Juice Up', abilityShort: 'JUICE',
     abilityText: 'Crack a reserve bottle: 75% of your boost back at once.',
     quote: 'The doctors said less boost. So I got new doctors.',

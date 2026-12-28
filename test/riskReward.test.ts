@@ -123,8 +123,9 @@ describe('the boost bar (1.31.0)', () => {
   it('Slipstream fills it 7% a second behind another ship, mid-boost too (1.33.0)', () => {
     const tr = track('track01'), s = tr.gates[2].s + 5, draft = (id: string, on: boolean, gap: number) => {
       const race = new Race(tr), me = race.addShip(racer(id), shipStats(racer(id)), true), other = race.addShip(racer('grokk'), shipStats(racer('grokk')), false);
-      race.countdown = 0.01; race.step(0.02, [idleControls(), idleControls()]); me.boost = 0.6; me.boostIdle = 0;
-      for (let i = 0; i < 60; i++) { put(tr, me, s); put(tr, other, s + gap); me.grace = other.grace = 1; race.step(1 / 60, [{ ...idleControls(), throttle: 1, boost: on }, idleControls()]); race.drainEvents(); }
+      const rear = race.addShip(racer('grokk'), shipStats(racer('grokk')), false); // (someone else is last: last place burns slower, 1.36.0)
+      race.countdown = 0.01; race.step(0.02, [idleControls(), idleControls(), idleControls()]); me.boost = 0.6; me.boostIdle = 0;
+      for (let i = 0; i < 60; i++) { put(tr, me, s); put(tr, other, s + gap); put(tr, rear, s - 600); me.grace = other.grace = rear.grace = 1; race.updateOrder(); race.step(1 / 60, [{ ...idleControls(), throttle: 1, boost: on }, idleControls(), idleControls()]); race.drainEvents(); }
       return me.boost - 0.6;
     };
     expect(SLIPSTREAM.boost).toBe(0.07); expect(draft('nyla', false, 60)).toBeCloseTo(0.07, 3); expect(draft('nyla', false, 400)).toBe(0); expect(draft('vex', false, 60)).toBe(0);
