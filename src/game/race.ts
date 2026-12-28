@@ -157,8 +157,9 @@ export const ABILITY = {
    * times as fast at the top end for `time` seconds.
    */
   bombDrop: { time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
-  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: the charge is kept) */
-  juiceUp: { boost: 0.75 },
+  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: the charge is kept), and
+   *  the ship is `topMul` times as fast at the top end for `time` seconds, boosting or not (1.36.1) */
+  juiceUp: { boost: 0.75, time: 4, topMul: 1.05 },
 };
 /** at least this long between two uses, s */
 const ABILITY_GAP = 1;
@@ -350,7 +351,8 @@ export class Ship {
   /** charges left this lap (they refill at the line; what you didn't use is gone) */
   get abilityLeft() { return this.abilityPerLap - (this.abilityLap === this.lap ? this.abilitySpent : 0); }
   /** the ability can be fired: a charge left, and the last one has run out */
-  get abilityReady() { return this.abilityLeft > 0 && this.abilityT <= 0 && this.abilityWait <= 0 && !this.finished && this.respawn <= 0; }
+  /** (a second bottle needn't wait for the speed of the first to run out: it starts the four seconds again) */
+  get abilityReady() { return this.abilityLeft > 0 && (this.abilityT <= 0 || this.racer.ability === 'juiceUp') && this.abilityWait <= 0 && !this.finished && this.respawn <= 0; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
   /** how well the ship steers now: heavy while a Phase Dash runs */
   get steerMul() { return this.phasing ? ABILITY.phaseDash.turnMul : 1; }
@@ -1042,7 +1044,7 @@ export class Race {
       }
       case 'juiceUp':
         if (sh.boost >= 0.995) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
-        sh.boost = Math.min(1, sh.boost + ABILITY.juiceUp.boost); sh.abilityHits++;
+        sh.boost = Math.min(1, sh.boost + ABILITY.juiceUp.boost); sh.abilityT = ABILITY.juiceUp.time; sh.abilityHits++;
         break;
     }
     if (sh.abilityLap !== sh.lap) { sh.abilityLap = sh.lap; sh.abilitySpent = 0; }
@@ -1125,6 +1127,7 @@ export class Race {
       else if (sh.ability === 'phaseDash') { top = ABILITY.phaseDash.topMul; acc = ABILITY.phaseDash.accelMul; }
       else if (sh.ability === 'ramCharge') { top = ABILITY.ramCharge.topMul; acc = ABILITY.ramCharge.accelMul; }
       else if (sh.ability === 'bombDrop') { top = ABILITY.bombDrop.topMul; acc = ABILITY.bombDrop.accelMul; }
+      else if (sh.ability === 'juiceUp') top = ABILITY.juiceUp.topMul;
     }
     if (sh.jammed > 0) top *= ABILITY.empPulse.slow;
     return [top, acc];

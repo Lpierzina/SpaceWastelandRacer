@@ -518,7 +518,7 @@ export class Hud {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
-    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' ? `+${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
+    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' || p.ability === 'juiceUp' ? `+${Math.round((ABILITY[p.ability].topMul - 1) * 100)}% SPEED${p.abilityReady ? ` · ${p.abilityLeft} LEFT` : ''}` : 'ACTIVE'; cls = 'active'; }
     else if (p.abilityLeft > 0) { state = `READY · ${p.abilityLeft} LEFT`; cls = p.abilityReady ? 'ready' : ''; }
     else { state = final ? 'ALL USED' : 'RECHARGES NEXT LAP'; cls = ''; }
     const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';

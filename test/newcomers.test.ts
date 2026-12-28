@@ -152,6 +152,15 @@ describe('Boost Junky', () => {
     expect(race.drainEvents().map(e => e.type)).toEqual(['abilityFail']);
     j.boost = 0.6; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBe(1); expect(j.abilityLeft).toBe(0);
   });
+  it('Juice Up: 5% faster for 4 seconds, boosting or not; the second one starts the 4 seconds again (1.36.1)', () => {
+    const { race, ships: [j] } = start('junky'), top = () => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(j);
+    const fly = (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) { put(j, quiet); j.grace = 1; race.step(1 / 60, [idleControls()]); } };
+    const was = top(); j.boosting = true; const boosted = top(); j.boosting = false; j.boost = 0;
+    expect(race.useAbility(j)).toBe(true); expect(j.abilityT).toBe(4); expect(top() / was).toBeCloseTo(1.05); j.boosting = true; expect(top() / boosted).toBeCloseTo(1.05);
+    fly(3.9); expect(top() / was).toBeCloseTo(1.05); fly(0.2); expect(j.abilityT).toBe(0); expect(top()).toBeCloseTo(was);
+    const two = start('junky'), k = two.ships[0]; k.boost = 0; expect(two.race.useAbility(k)).toBe(true); expect(k.abilityReady).toBe(false); // (a second between two, as for everyone)
+    k.abilityWait = 0; k.abilityT = 1; k.boost = 0; expect(k.abilityReady).toBe(true); expect(two.race.useAbility(k)).toBe(true); expect(k.abilityT).toBe(4); expect(k.abilityLeft).toBe(0);
+  });
 });
 
 describe('as rivals', () => {

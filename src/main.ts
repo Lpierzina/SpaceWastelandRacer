@@ -808,7 +808,7 @@ class App implements AppApi {
       const low = player.ramming && player.abilityT <= ABILITY.ramCharge.warn;
       if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
       this.shieldLow = low;
-      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
+      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 && !player.abilityReady ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -1080,7 +1080,7 @@ class App implements AppApi {
       }
       this.audio.ability(e.ability);
       this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED`
-        : e.ability === 'bombDrop' ? `BOMB AWAY  ▲ +${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : e.ability === 'juiceUp' ? `JUICE UP  +${Math.round(ABILITY.juiceUp.boost * 100)}% BOOST` : r.abilityName.toUpperCase(), r.color);
+        : e.ability === 'bombDrop' ? `BOMB AWAY  ▲ +${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : e.ability === 'juiceUp' ? `JUICE UP  +${Math.round(ABILITY.juiceUp.boost * 100)}% BOOST  ▲ +${Math.round((ABILITY.juiceUp.topMul - 1) * 100)}% SPEED` : r.abilityName.toUpperCase(), r.color);
       if (e.ability === 'bombDrop') this.buzz(0.35, 0.15, 90); else if (e.ability === 'juiceUp') this.buzz(0.15, 0.6, 200);
       return;
     }
