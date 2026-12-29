@@ -1,4 +1,4 @@
-import { installParts, partStock } from './economy';
+import { fitted, installParts, partStock } from './economy';
 import { ACCOMPLISHMENTS, CAREER, RECORDER_ACCOMPLISHMENTS, type AccomplishmentDef } from '../data/accomplishments';
 import type { ShipKind } from '../data/racers';
 import { SHIPS } from '../data/ships';
@@ -46,6 +46,8 @@ export interface RaceSummary {
   gravitySlings?: number;
   /** the ship flown and the hits taken (career accomplishments: Every Hull, Untouchable) */
   ship?: ShipKind;
+  /** the ship free parts go on (economy.fitsTo); the one flown, if not given */
+  fitTo?: ShipKind;
   hits?: number;
 }
 
@@ -58,7 +60,8 @@ const collect = (found: string[] | undefined, got: string[], prefix: string) => 
 /** Apply a finished race to accomplishment progress. Pure: returns a new save and the accomplishments completed this time. */
 export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: SaveData; completed: AccomplishmentDef[] } {
   const accomplishments = structuredClone(save.accomplishments);
-  let credits = save.credits, owned = save.owned;
+  const fitTo = r.fitTo ?? r.ship ?? 'scrap';
+  let credits = save.credits, owned = save.owned[fitTo];
   const specials = [...save.specials];
   const completed: AccomplishmentDef[] = [];
   for (const m of ACCOMPLISHMENTS) {
@@ -120,5 +123,5 @@ export function applyAccomplishments(save: SaveData, r: RaceSummary): { save: Sa
       completed.push(m);
     }
   }
-  return { save: { ...save, accomplishments, credits, owned, specials }, completed };
+  return { save: fitted({ ...save, accomplishments, credits, specials }, fitTo, owned), completed };
 }

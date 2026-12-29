@@ -1,3 +1,4 @@
+import { PART_LINES, PART_MARKS, marksFitted, type Marks } from '../data/parts';
 import type { ShipKind, Stats } from '../data/racers';
 import { shipArt } from '../render/shipMesh';
 import type { Showcase, StageSpec } from '../render/showcase';
@@ -11,6 +12,12 @@ export function shipImg(kind: ShipKind): string {
   if (!u) { u = shipArt(kind, 384).toDataURL(); artCache.set(kind, u); }
   return u;
 }
+
+/** how much of a ship has been upgraded, in a line: "⚙ 6 of 50 parts fitted" */
+export const fittedLine = (m: Marks): string => {
+  const n = marksFitted(m), all = PART_LINES.length * PART_MARKS;
+  return `<div class="fitted${n ? '' : ' none'}">⚙ ${n ? `${n} of ${all} parts fitted` : 'Stock, no parts fitted'}</div>`;
+};
 
 /** Stat bars (1..13). `next` previews an upgrade: the gain shows as a lighter bar and "a → b". */
 export function statBars(s: Stats, next?: Stats): string {

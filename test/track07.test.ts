@@ -184,11 +184,11 @@ describe('Circuit 07: Cinder Crown Forge', () => {
     const s0 = { ...defaultSave(), credits: 0, campaign: { ...defaultSave().campaign, entered: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'] } };
     const out = applyMission(s0, crown, run({ place: 1 }));
     expect(out.met).toBe(true); expect(out.first).toBe(true);
-    expect(out.save.owned).toMatchObject({ engine: 1, thrusters: 1, boost: 1, armor: 0 });
+    expect(out.save.owned.scrap).toMatchObject({ engine: 1, thrusters: 1, boost: 1, armor: 0 });
     expect(out.partNames).toHaveLength(3);
     expect(out.save.credits).toBe(3500);
-    const maxed = applyMission({ ...s0, owned: { ...s0.owned, engine: PART_MARKS } }, crown, run({ place: 1 }));
-    expect(maxed.save.owned.engine).toBe(PART_MARKS);
+    const maxed = applyMission({ ...s0, owned: { ...s0.owned, scrap: { ...s0.owned.scrap, engine: PART_MARKS } } }, crown, run({ place: 1 }));
+    expect(maxed.save.owned.scrap.engine).toBe(PART_MARKS);
     expect(maxed.save.credits).toBe(3500 + MAXED_PART_CREDITS);
   });
 
@@ -225,10 +225,10 @@ describe('Circuit 07: Cinder Crown Forge', () => {
     const base = { trackId: 'track07', place: 4, hullFrac: 0.5, salvage: 0, blackBoxes: ['crown1', 'crown2'], shortcuts: 0, irises: 4, flareBurns: 2, finished: true };
     let r = applyAccomplishments(save, base); save = r.save;
     expect(r.completed.map(m => m.id)).toEqual(['crownEye']);
-    expect(save.owned.thrusters).toBe(1);
+    expect(save.owned.scrap.thrusters).toBe(1);
     r = applyAccomplishments(save, { ...base, blackBoxes: ['crown3'], irises: 0, flareBurns: 0, place: 1 }); save = r.save;
     expect(r.completed.map(m => m.id).sort()).toEqual(['forgeWin', 'inTheShade', 'salvageTags']);
-    expect(save.owned).toMatchObject({ armor: 1, nanites: 1, engine: 1, boost: 1, thrusters: 1 });
+    expect(save.owned.scrap).toMatchObject({ armor: 1, nanites: 1, engine: 1, boost: 1, thrusters: 1 });
   });
 
   it('the cut-scene has its Tow Hook pass, and every people has a line, a log and their own telling', () => {

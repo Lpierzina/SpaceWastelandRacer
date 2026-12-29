@@ -1,6 +1,10 @@
 import type { Stats } from './racers';
 
 export type PartCategory = 'engine' | 'thrusters' | 'armor' | 'boost' | 'nanites';
+/** the marks fitted to one ship: the highest per part line (0 = stock). Every ship has its own (since 1.38.0) */
+export type Marks = Record<PartCategory, number>;
+export const noMarks = (): Marks => ({ engine: 0, thrusters: 0, armor: 0, boost: 0, nanites: 0 });
+export const marksFitted = (m: Marks): number => Object.values(m).reduce((a, n) => a + n, 0);
 
 export interface PartTier { tier: number; name: string; price: number; bonus: Partial<Stats>; regen?: number }
 export interface PartLine { category: PartCategory; label: string; blurb: string; tiers: PartTier[] }
@@ -17,7 +21,7 @@ const line = (category: PartCategory, label: string, blurb: string, mult: number
   ({ category, label, blurb, tiers: names.map((name, i) => ({ tier: i + 1, name, price: price(i + 1, mult), ...mark(i + 1) })) });
 const stat = (key: keyof Stats) => (k: number) => ({ bonus: { [key]: Math.round(k * MARK_BONUS * 10) / 10 } });
 
-/** Garage catalogue. Marks must be bought in order, as they come into stock; the highest owned mark is equipped. */
+/** Garage catalogue. Marks are bought for one ship, in order, as they come into stock; the highest is the one fitted. */
 export const PART_LINES: PartLine[] = [
   line('engine', 'Engine', 'Raises top speed and acceleration.', 1, ['Salvaged Ion Core', 'Rebored Ion Core', 'Ore Barge Drive', 'Fleet Surplus Drive', 'Ring 9 Forge Drive',
     'Thrask Pressure Core', 'Honour Guard Drive', 'Cinder-Tempered Drive', 'Yard Prototype Drive', 'Halcyon Overdrive'], stat('speed')),

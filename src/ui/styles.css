@@ -88,14 +88,22 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
   border: 2px solid rgba(255, 140, 220, .2); border-radius: calc(var(--u) * 1.2); background: rgba(20, 8, 34, .8); cursor: pointer; }
 .row .t { font-weight: 900; font-size: calc(var(--t) * 2.2); }
 .row .d { font-family: var(--mono); font-size: max(var(--min-text), calc(var(--t) * 1.4)); color: var(--dim); }
+.row.grow { grid-template-columns: auto 1fr auto; padding-top: calc(var(--u) * .9); padding-bottom: calc(var(--u) * .9); border-color: color-mix(in srgb, var(--c, var(--cyan)) 45%, transparent); }
+.row.grow > div { text-align: center; } .row.grow .t { color: var(--c, var(--cyan)); font-size: calc(var(--t) * 2.5); }
+.row.grow .arr { color: var(--dim); font-size: calc(var(--t) * 2.4); padding: calc(var(--u) * .8) calc(var(--u) * 1.6); border-radius: 8px; background: rgba(255, 255, 255, .06); }
+.row.grow .arr:hover, .row.grow .arr:active { color: var(--c, var(--cyan)); background: rgba(255, 255, 255, .14); }
+.fitted { font-family: var(--mono); font-size: max(var(--min-text), calc(var(--t) * 1.35)); color: var(--c, var(--cyan)); margin: calc(var(--u) * .5) 0; } .fitted.none { color: var(--dim); }
 .pips { display: flex; gap: 6px; } .pips b { width: calc(var(--u) * 3); height: calc(var(--u) * 1); border-radius: 3px; background: rgba(255, 255, 255, .12); }
 .pips b.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .pips.marks { gap: 3px; } .pips.marks b { width: calc(var(--u) * 1.3); } .pips.marks b.out { background: transparent; outline: 1px dashed rgba(255, 255, 255, .18); outline-offset: -1px; }
 .price { font-family: var(--mono); font-weight: 700; color: var(--gold); font-size: calc(var(--t) * 2); text-align: right; }
 .price.no { color: #ff6a7a; }
 .split { display: flex; gap: calc(var(--u) * 3); align-items: flex-start; justify-content: center; max-width: 100%; }
-.garage-rows { width: min(62vw, calc(var(--u) * 92)); }
-.garage-side { width: calc(var(--u) * 40); flex-shrink: 0; }
+/* the ship gets the room: its parts are there to be seen */
+.garage-rows { width: min(56vw, calc(var(--u) * 86)); }
+.garage-rows .look { display: inline-block; margin-left: .5em; padding: 0 .45em; border: 1px solid var(--amber, #ffb03c); border-radius: 3px; color: var(--amber, #ffb03c); font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+.garage-side { width: min(38vw, calc(var(--u) * 64)); flex-shrink: 0; }
+.garage-side .stat { grid-template-columns: minmax(calc(var(--u) * 21), auto) 1fr; }
 .garage-side img { width: 100%; max-height: 32vh; object-fit: contain; display: block; }
 .mrow { grid-template-columns: 1.5fr 1fr calc(var(--u) * 26); } .mrow > :last-child { text-align: right; }
 .done { color: #8dff9a; font-family: var(--mono); font-weight: 700; }
@@ -590,6 +598,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .split { flex-direction: column; align-items: center; }
   .garage-rows, .garage-side, .crows, .cside, .lrows, .lside, .hrows, .hside { width: min(94vw, calc(var(--u) * 92)); }
   .hside img { max-height: 18vh; }
+  .garage-side { order: -1; } /* (the ship first: you see each part go on) */
   .garage-side .stage, .hside .stage { width: auto; height: 22vh; margin: 0 auto calc(var(--u) * 1); }
   .lside { position: static; }
   .garage-side img { max-height: 22vh; margin: 0 auto; width: auto; max-width: 100%; }

@@ -1,5 +1,5 @@
 import type { RacerDef, Stats, PerkId } from '../data/racers';
-import { PART_LINES } from '../data/parts';
+import { PART_LINES, type Marks } from '../data/parts';
 import type { SaveData } from '../core/save';
 
 export interface ShipStats {
@@ -24,7 +24,8 @@ export interface ShipStats {
   perk: PerkId;
 }
 
-export function effectiveStats(racer: RacerDef, owned?: SaveData['owned']): Stats {
+/** a racer's stats with the parts fitted to their ship */
+export function effectiveStats(racer: RacerDef, owned?: Marks): Stats {
   const s = { ...racer.stats };
   if (owned) for (const line of PART_LINES) {
     const tier = owned[line.category] ?? 0;
@@ -34,10 +35,13 @@ export function effectiveStats(racer: RacerDef, owned?: SaveData['owned']): Stat
   return s;
 }
 
-/** Convert 1..13 racer stats into flight-model numbers. */
+/**
+ * Convert 1..13 racer stats into flight-model numbers. `save`: with the parts you have fitted to this ship (or those the
+ * racer comes with: a ship on loan), and your specials.
+ */
 export function shipStats(racer: RacerDef, save?: Pick<SaveData, 'owned' | 'specials'>): ShipStats {
-  const s = effectiveStats(racer, save?.owned);
-  const nan = save ? PART_LINES.find(l => l.category === 'nanites')!.tiers[(save.owned.nanites ?? 0) - 1] : undefined;
+  const marks = racer.marks ?? save?.owned[racer.ship], s = effectiveStats(racer, marks);
+  const nan = marks && PART_LINES.find(l => l.category === 'nanites')!.tiers[marks.nanites - 1];
   return {
     stats: s,
     maxSpeed: 205 + s.speed * 11,

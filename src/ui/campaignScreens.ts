@@ -10,14 +10,15 @@ import { RACERS, type RacerDef, type ShipKind } from '../data/racers';
 import { anyRacer, rivalById, type RivalDef } from '../data/rivals';
 import { trackById } from '../data/tracks';
 import {
-  buyShip, campaignRacer, circuitProgress, circuitState, enterCircuit, goalTexts, homeBond, logFaction, logTotals, missionBlock, missionShip,
+  buyShip, campaignRacer, circuitProgress, circuitState, enterCircuit, goalTexts, homeBond, loanMark, logFaction, logTotals, missionBlock, missionShip,
   rewardText, selectShip, setFaction, shipState, type CircuitState, type MissionOutcome, type ShipState,
 } from '../game/campaign';
 import { effectiveStats } from '../game/stats';
+import { markLabel } from '../data/parts';
 import { ABILITY_USES, FLIGHT, SALVAGE_SPEED, SUITED_USES, times } from '../game/race';
 import { button, h, type Item } from './menu';
 import { portrait, speakerCard } from './portraits';
-import { shipImg, stageHtml, statBars } from './shipBits';
+import { fittedLine, shipImg, stageHtml, statBars } from './shipBits';
 import { pilotOf, type StageSpec } from '../render/showcase';
 import type { AppApi } from './screens';
 
@@ -102,7 +103,7 @@ export class CampaignScreens {
     const cards: { title: string; color: string; html: string }[] = [
       { title: 'WRECK RACING', color: '#ff6fd0', html: '<p>The fleets call wreck racers <b>wasters</b>. Wear it.</p><p>Every race is three laps through a battlefield. Fly through the gates, keep clear of debris that glows orange in your path, and cross the <b>checkered gate</b> first.</p><p>Amber and red <b>chevrons</b> mark the bends, and the call on your HUD says which way and how far. On the final lap a FINISH bar at the top counts down the distance to the line.</p>' },
       { title: 'CONTROLS', color: '#3ff0ff', html: `<p>Boost burns the bar. Lay off it for ${FLIGHT.boostWait} seconds and it refills by itself. Gate rings and boost pads top it up, and the further back you are, the more each ring gives. In last place your boost is also stronger, and burns slower.</p><p>Skim past debris without touching it and you fly at least <b>${Math.round(FLIGHT.rush * 100)}% faster</b> for a second, more the better your ship handles.</p><div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>` },
-      { title: 'EARN CREDITS', color: '#ffd04a', html: `<p>You get prize money for where you finish, plus credits for salvage pods, near misses and gates flown dead centre.</p><p>Spend it in the <b>Garage</b> on engines, thrusters, armor, boost and nanites. Upgrades fit every ship.</p><p>Each pod you carry in a race also makes you <b>${Math.round(SALVAGE_SPEED.per * 100)}% faster</b>, up to ${Math.round(SALVAGE_SPEED.max * SALVAGE_SPEED.per * 100)}%. Crash, and you lose about half of them; a scrape costs a few. Armor saves some.</p>` },
+      { title: 'EARN CREDITS', color: '#ffd04a', html: `<p>You get prize money for where you finish, plus credits for salvage pods, near misses and gates flown dead centre.</p><p>Spend it in the <b>Garage</b> on engines, thrusters, armor, boost and nanites. Parts stay on the ship you fit them to, and you can see them on its hull. Every new ship starts from stock.</p><p>Each pod you carry in a race also makes you <b>${Math.round(SALVAGE_SPEED.per * 100)}% faster</b>, up to ${Math.round(SALVAGE_SPEED.max * SALVAGE_SPEED.per * 100)}%. Crash, and you lose about half of them; a scrape costs a few. Armor saves some.</p>` },
       { title: 'WIN YOUR SHIPS', color: '#7fc8ff', html: '<p>Everyone starts in a <b>Scrapper</b>. Each legend\'s ship has a <b>trial</b>: fly it on loan and master its ability. Pass, and it is for sale in the <b>Hangar</b>. The Pink Phantom costs the most by far: win her trial at Corvane Station, then save up.</p><p>Every track suits one ability: there it charges <b>three times a lap</b> instead of twice, and some missions need that ship. Your people\'s own ship gives <b>+1 to every stat</b>.</p>' },
       { title: 'BUY YOUR WAY IN', color: '#8dff9a', html: '<p>Each of the ten circuits costs an <b>entry fee</b>, paid to the Veil Court. Finish a circuit\'s claim race on the podium to open the next one. Each circuit has its own grid: some legends, and the crews who race there.</p><p>Side missions pay credits and free parts, and recover <b>Wreck Logs</b>: pieces of what really happened at Lyra\'s Veil, some of them only your people would find.</p>' },
     ];
@@ -263,8 +264,8 @@ export class CampaignScreens {
     const box = h('div', 'brief');
     const log = logById(m.log);
     const hullRule = tr.hull === kind ? ` · ${shipName(kind)}s only on ${tr.name}` : '';
-    const shipLine = m.loaner && this.save.campaign.ships.includes(kind) && hullRule ? `✈ You fly your own ${shipName(kind)}${hullRule}`
-      : m.loaner ? `✈ Loaner: you fly the ${shipName(kind)} for this one${hullRule}`
+    const shipLine = m.loaner && this.save.campaign.ships.includes(kind) && hullRule ? `✈ You fly your own ${shipName(kind)}, tuned to at least ${markLabel(loanMark(m))} all round for this one${hullRule}`
+      : m.loaner ? `✈ Loaner: you fly the ${shipName(kind)} for this one, tuned to ${markLabel(loanMark(m))} all round${hullRule}`
       : block === 'needShip' ? `✈ Needs your own ${shipName(kind)}: pass its trial, then buy it in the Hangar`
         : `✈ You fly your ${shipName(kind)}${m.ship ? '' : ' (change it in the Hangar)'}`;
     const notes = [
@@ -323,10 +324,10 @@ export class CampaignScreens {
           : st === 'trial' ? `Fly the <b>${tm!.name}</b> in circuit ${two(tc!.n)}, ${tc!.name}, to put it up for sale (${credits(d.price)}).`
             : `Its trial, <b>${tm?.name ?? '?'}</b>, opens when you enter circuit ${tc ? `${two(tc.n)}, ${tc.name}` : '?'}. Price ${credits(d.price)}.`;
       // the ship on a turntable (drag it round)
-      const spec: StageSpec = { ship: d.kind, color: o.color };
+      const spec: StageSpec = { ship: d.kind, color: o.color, marks: this.save.owned[d.kind] };
       stage.innerHTML = stageHtml(stg, spec); stg?.attach(stage.querySelector('.stage'), spec);
       info.innerHTML = `<div class="cname">${o.shipName}</div><div class="cplace">${o.shipClass} · ${o.name}'s design</div>
-        ${statBars(effectiveStats(me, this.save.owned))}
+        ${fittedLine(this.save.owned[d.kind])}${statBars(effectiveStats(me, this.save.owned[d.kind]))}
         ${homeBond(this.save, d.kind) ? `<div class="perk bond"><b>Home-ship bond</b> · ${f!.name}: +1 to every stat (included above)</div>` : ''}
         <div class="perk ab"><b>⚡ ${o.abilityName}</b> · ${o.abilityText}</div>
         <div class="perk"><b>Suits ${sc ? `${two(sc.n)} · ${sc.name}` : 'a later circuit'}</b> · ${sc ? trackById(sc.track!).affinityWhy : d.suitedNote}</div>
@@ -398,7 +399,7 @@ export function campaignResultHtml(r: CampaignResult): string {
   const lf = r.factionLog && logFaction(r.factionLog.id);
   const flog = r.factionLog && lf ? `<div class="logrec" style="--c:${lf.color}"><div class="cnum">${lf.name.toUpperCase()} LOG RECOVERED · ${r.factionLog.source}</div><div class="cname">${r.factionLog.title}</div><p class="logtext">${nl(r.factionLog.text)}</p></div>` : '';
   const checks = r.checks.map(c => `<div class="goal ${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${c.text} <span>${c.got}</span></div>`).join('');
-  const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partNames?.length ? ` + <b>${r.partNames.join(', ')}</b> installed free` : r.partName ? ` + <b>${r.partName}</b> installed free` : ''}${r.partCredits ? ` + <b>₡${r.partCredits.toLocaleString()}</b> for parts not in stock yet` : ''}</div>` : '';
+  const reward = r.first ? `<div class="rew1">Reward: <b>₡${m.reward.credits.toLocaleString()}</b>${r.partNames?.length ? ` + <b>${r.partNames.join(', ')}</b> fitted free to your ${shipName(r.partShip ?? 'scrap')}` : ''}${r.partCredits ? ` + <b>₡${r.partCredits.toLocaleString()}</b> for parts not in stock yet` : ''}</div>` : '';
   const claimed = r.claimed ? `<div class="claimed">★ CIRCUIT ${two(r.claimed.n)} CLAIMED · ${r.next && !circuitInEdition(r.next.n) ? `That's the end of the demo. Circuit ${two(r.next.n)}, ${r.next.name}, and the rest of the championship are in the full game` : r.next ? (r.next.track ? `Circuit ${two(r.next.n)}, ${r.next.name}, is open for entry (₡${r.next.fee.toLocaleString()})` : `Circuit ${two(r.next.n)}, ${r.next.name}, is coming in a later update`) : 'THE FINAL · your name goes on the Championship roll. Win it to take the Veil.'}</div>` : '';
   const log = r.first && r.log ? `<div class="logrec"><div class="cnum">WRECK LOG RECOVERED · ${r.log.source}</div><div class="cname">${r.log.title}</div><p class="logtext">${nl(r.log.text)}</p></div>` : '';
   return `<div class="panel campres ${r.met ? 'met' : 'fail'}"><div class="mh">${head} · ${m.name}</div>${checks}${reward}${won}${ship}${claimed}${log}${flog}</div>`;

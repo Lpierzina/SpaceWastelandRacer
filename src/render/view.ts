@@ -540,7 +540,7 @@ export class GameView {
       const finale = this.track?.def.theme === 'veilHeart' ? { color: ship.racer.color, number: raceNumber(ship.racer.id) } : undefined;
       // a liveried hull (a rival, your campaign ship, a player online) wears its people's mark and its own hull number
       const r = ship.racer, look = lookOf(r);
-      const model = buildShip(r.ship as ShipKind, this.glow, this.env, r.livery ? r.color : undefined, finale, look);
+      const model = buildShip(r.ship as ShipKind, this.glow, this.env, r.livery ? r.color : undefined, finale, look, r.marks);
       this.scene.add(model.group);
       return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0, thrust: 0 };
     });
@@ -671,10 +671,11 @@ export class GameView {
   /** the crash cam is on the screen */
   get crashing() { return this.crash.on; }
 
-  /** between setShips and the first crash: cut your ship up a little each frame, then have its shaders and buffers made ready */
-  private prepareCrash() {
+  /** between setShips and the first crash: cut your ship up a little each frame (an eighth of it at most, so a slow
+   *  computer is ready in time too), then have its shaders and buffers made ready */
+  private prepareCrash(dt: number) {
     const c = this.crash;
-    if (c.state !== 'cutting' || this.opts.crashCam === false || !c.prepare()) return;
+    if (c.state !== 'cutting' || this.opts.crashCam === false || !c.prepare(Math.min(24, Math.max(2, dt * 125)))) return;
     const was = this.renderer.getRenderTarget(), shown = c.group.visible; c.group.visible = true;
     try {
       if (this.composer) this.renderer.setRenderTarget(this.composer.readBuffer);
@@ -781,7 +782,7 @@ export class GameView {
     if (warm) this.crash.warm(this.camera);
     this.draw();
     if (warm) { this.crash.warmed(); this.crashWarm = 0; }
-    this.prepareCrash();
+    this.prepareCrash(dt);
   }
 
   /** the crash cam: it takes the camera from the moment your ship goes until it respawns */

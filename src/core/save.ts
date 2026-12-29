@@ -1,11 +1,11 @@
-import { PART_MARKS, type PartCategory } from '../data/parts';
+import { PART_MARKS, noMarks, type Marks, type PartCategory } from '../data/parts';
 import type { Difficulty } from '../game/difficulty';
 import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
-import type { ShipKind } from '../data/racers';
+import { HULLS, QUICK_RACERS, type ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
 import { defaultBindings, sanitizeBindings, type Bindings } from './bindings';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** the graphics presets, lightest first */
@@ -111,14 +111,16 @@ const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir'];
 export interface SaveData {
   version: number;
   credits: number;
-  /** highest owned tier per part line (0 = stock) */
-  owned: Record<PartCategory, number>;
+  /** the part marks on each ship: every ship is upgraded on its own, from stock (one set for all of them before v9) */
+  owned: Record<ShipKind, Marks>;
   specials: string[];
   accomplishments: Record<AccomplishmentId, AccomplishmentProgress>;
   campaign: CampaignSave;
   bestLaps: Record<string, number>;
   bestRaces: Record<string, number>;
   lastRacer: string;
+  /** the ship flown last, in any race (the Garage opens on it) */
+  lastShip: ShipKind;
   lastTrack: string;
   /** Quick Race: a race against the grid, or a Time Trial (you and your ghost); the one picked last */
   quickMode: 'race' | 'trial';
@@ -139,10 +141,13 @@ export const defaultSettings = (): Settings => ({
   bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial',
 });
 
+/** every ship as it comes, no parts fitted */
+export const stockShips = () => Object.fromEntries(HULLS.map(k => [k, noMarks()])) as SaveData['owned'];
+
 export const defaultSave = (): SaveData => ({
   version: SAVE_VERSION,
   credits: 2000,
-  owned: { engine: 0, thrusters: 0, armor: 0, boost: 0, nanites: 0 },
+  owned: stockShips(),
   specials: [],
   accomplishments: {
     blackBox: { progress: 0, done: false, found: [] },
@@ -185,6 +190,7 @@ export const defaultSave = (): SaveData => ({
   bestLaps: {},
   bestRaces: {},
   lastRacer: 'vex',
+  lastShip: 'scrap',
   lastTrack: 'track01',
   quickMode: 'race',
   stats: { races: 0, wins: 0, podiums: 0, debrisHits: 0 },
@@ -203,7 +209,7 @@ export function migrate(raw: unknown): SaveData {
   const r = raw as Record<string, any>;
   // v1 stored parts as a flat list of strings like "engine:2"
   if (r.version === 1 && Array.isArray(r.parts)) {
-    const owned = { ...base.owned };
+    const owned = noMarks();
     for (const p of r.parts as string[]) {
       const [cat, tier] = String(p).split(':');
       if (cat in owned) owned[cat as PartCategory] = Math.max(owned[cat as PartCategory], Number(tier) || 0);
@@ -220,7 +226,7 @@ export function migrate(raw: unknown): SaveData {
     ...r,
     version: SAVE_VERSION,
     credits: Number.isFinite(r.credits) ? Math.max(0, Math.floor(r.credits)) : base.credits,
-    owned: { ...base.owned, ...(r.owned ?? {}) },
+    owned: base.owned,
     specials: Array.isArray(r.specials) ? r.specials.filter((x: unknown) => typeof x === 'string') : [],
     accomplishments: { ...base.accomplishments, ...(r.accomplishments ?? {}) },
     campaign: migrateCampaign(c, strings, Number(r.version) || 0),
@@ -243,11 +249,23 @@ export function migrate(raw: unknown): SaveData {
   const won = Object.entries(WIN_ACCOMPLISHMENTS).filter(([, id]) => acc[id]?.done).map(([t]) => t);
   backfill('tenForTen', won); backfill('podiumTour', won);
   // saves before v8 had three tiers per part line (+1, +2, +3); now ten marks of +0.4: keep at least the stats they had
-  const V8_MARK = [0, 3, 5, 8];
-  for (const cat of Object.keys(out.owned) as PartCategory[]) {
-    const t = Math.max(0, Math.floor(Number(out.owned[cat]) || 0));
-    out.owned[cat] = Math.min(PART_MARKS, (Number(r.version) || 0) < 8 ? V8_MARK[Math.min(3, t)] : t);
-  }
+  const V8_MARK = [0, 3, 5, 8], version = Number(r.version) || 0;
+  const marks = (from: unknown): Marks => {
+    const m = noMarks(), f = (from && typeof from === 'object' ? from : {}) as Record<string, unknown>;
+    for (const cat of Object.keys(m) as PartCategory[]) {
+      const t = Math.max(0, Math.floor(Number(f[cat]) || 0));
+      m[cat] = Math.min(PART_MARKS, version < 8 ? V8_MARK[Math.min(3, t)] : t);
+    }
+    return m;
+  };
+  // v9: every ship has parts of its own. The one set that fitted them all stays on the ship they were bought for: the
+  // campaign's, once it has begun, or the one flown last in a Quick Race. The other ships start from stock.
+  if (version < 9) {
+    const begun = out.campaign.entered.length > 0 || out.campaign.done.length > 0;
+    const ship = begun ? out.campaign.ship : QUICK_RACERS.find(q => q.id === out.lastRacer)?.ship ?? 'scrap';
+    out.owned = { ...stockShips(), [ship]: marks(r.owned) }; out.lastShip = ship;
+  } else out.owned = Object.fromEntries(HULLS.map(k => [k, marks(r.owned?.[k])])) as SaveData['owned'];
+  if (!HULLS.includes(out.lastShip)) out.lastShip = 'scrap';
   // saves from before race speed existed fly at the new default (standard); anything unknown does too
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
