@@ -1,7 +1,8 @@
 import type { Stats } from './racers';
 
 export type PartCategory = 'engine' | 'thrusters' | 'armor' | 'boost' | 'nanites';
-/** the marks fitted to one ship: the highest per part line (0 = stock). Every ship has its own (since 1.38.0) */
+/** the marks fitted to one ship: the highest per part line (0 = stock). Every ship has its own (since 1.38.0). They work in
+ *  the campaign, and online in a Grand Prix, which has parts of its own (since 1.39.0); every other race is flown stock */
 export type Marks = Record<PartCategory, number>;
 export const noMarks = (): Marks => ({ engine: 0, thrusters: 0, armor: 0, boost: 0, nanites: 0 });
 export const marksFitted = (m: Marks): number => Object.values(m).reduce((a, n) => a + n, 0);
@@ -40,5 +41,8 @@ export const SPECIAL_PARTS: Record<string, { name: string; text: string }> = {
   shieldMk2: { name: 'Shield Mk II', text: 'Absorbs the first 3 debris hits each race.' },
   radPlating: { name: 'Rad Plating', text: 'Reactor shortcut drains 60% less hull.' },
 };
+
+/** what a ship's marks cost to buy, all together */
+export const marksPrice = (m: Marks): number => PART_LINES.reduce((a, l) => a + l.tiers.slice(0, m[l.category]).reduce((b, t) => b + t.price, 0), 0);
 
 export const partLine = (c: PartCategory): PartLine => PART_LINES.find(p => p.category === c)!;

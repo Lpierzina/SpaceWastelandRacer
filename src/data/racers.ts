@@ -42,7 +42,7 @@ export interface RacerDef {
   kin?: boolean;
 }
 
-/** the four legends: the campaign's ships and mentors, the default grid, and the racers the online server knows */
+/** the four legends: the campaign's ships and mentors, and the default grid */
 export const RACERS: RacerDef[] = [
   {
     id: 'vex', name: 'Vex Corrado', nick: 'SCRAPPER', role: 'Belt-born salvager', color: '#ff8a3a',
@@ -87,8 +87,8 @@ export const RACERS: RacerDef[] = [
 ];
 
 /**
- * Racers for Quick Race and Time Trial only (1.35.0): the campaign neither sells their ships nor grids them, and the
- * online lobby still offers the four legends (its server knows no other racers).
+ * Racers for Quick Race and Time Trial (1.35.0) and online races (1.39.0): the campaign neither sells their ships nor
+ * grids them.
  */
 export const NEWCOMERS: RacerDef[] = [
   {
@@ -112,7 +112,7 @@ export const NEWCOMERS: RacerDef[] = [
     aiSkill: 0.88, aiAggro: 0.9,
   },
 ];
-/** everyone you can fly in Quick Race and Time Trial */
+/** everyone you can fly in Quick Race, Time Trial and online */
 export const QUICK_RACERS: RacerDef[] = [...RACERS, ...NEWCOMERS];
 
 export const racerById = (id: string): RacerDef => QUICK_RACERS.find(r => r.id === id) ?? RACERS[0];

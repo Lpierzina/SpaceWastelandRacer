@@ -1,6 +1,6 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
 import { QUICK_RACERS, RACERS, type ShipKind } from '../data/racers';
-import { shipOwner } from '../data/ships';
+import { SHIPS, shipOwner } from '../data/ships';
 import { shows, type Fresh } from '../render/shipUpgrades';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
 import { GAME_VERSION } from '../version';
@@ -16,7 +16,7 @@ import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { ABILITY_USES, SUITED_USES, times } from '../game/race';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
-import { fittedLine, stageHtml, statBars } from './shipBits';
+import { fittedLine, partRow, stageHtml, statBars } from './shipBits';
 import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
 import { MenuHost, button, h, type Item } from './menu';
 import type { KeyboardOpts } from './padKeyboard';
@@ -56,7 +56,7 @@ export interface AppApi {
   /** your mentor's debrief after claiming a circuit (1 to 9) */
   playDebrief(circuit: string, done: () => void): void;
   /** Menu sound cues. */
-  cue(sound: 'buy' | 'locked'): void;
+  cue(sound: 'buy' | 'locked' | 'champion'): void;
   persist(): void;
   applySettings(): void;
   onBought(cat: PartCategory, tier: number): void;
@@ -166,8 +166,8 @@ export class Screens {
     const items: Item[] = [
       button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${DEMO ? ` · the demo runs to ${DEMO_CIRCUITS}` : ''}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
       button('Quick Race', `${DEMO ? `${DEMO_TRACKS.length} of ${TRACKS.length} tracks in the demo` : `${TRACKS.length} tracks`} · any racer · race the grid or a Time Trial`, () => this.quickRace()),
-      button('Multiplayer', `Race other pilots online · up to 8 a room${DEMO ? ` · all ${TRACKS.length} tracks` : ''}`, () => this.mp.open()),
-      button('Garage', `${credits(this.save.credits)} available`, () => this.garage()),
+      button('Multiplayer', `Race other pilots online · up to 8 a room · single races or a Grand Prix${DEMO ? ` · all ${TRACKS.length} tracks` : ''}`, () => this.mp.open()),
+      button('Garage', `Upgrade your campaign ships · ${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
       button('Settings', 'Audio, graphics, controls, difficulty, save data', () => this.settings(() => this.title())),
       button('Credits', '', () => this.extra.credits(() => this.title())),
@@ -238,33 +238,34 @@ export class Screens {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards six');
     const track = trackById(this.save.lastTrack), sc = this.app.showcase;
-    const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color, marks: this.save.owned[r.ship] }));
+    const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
     const items: Item[] = QUICK_RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       const suits = r.ability === track.affinity || !!track.everyAbility;
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
-        <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${fittedLine(this.save.owned[r.ship])}${statBars(effectiveStats(r, this.save.owned[r.ship]))}
+        <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(r.stats)}
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? `${capital(times(SUITED_USES))} per lap on this track.` : `${capital(times(ABILITY_USES.perLap))} per lap.`}</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
-    el.append(wrap, h('div', 'tag', this.save.quickMode === 'trial' ? 'Time Trial · each ship flies with the parts you fitted to it' : 'Each ship flies with the parts you fitted to it in the Garage'));
+    el.append(wrap, h('div', 'tag', `${this.save.quickMode === 'trial' ? 'Time Trial' : 'Quick Race'} · every ship flies stock: Garage upgrades are for the campaign`));
     const focus = Math.max(0, QUICK_RACERS.findIndex(r => r.id === this.save.lastRacer));
     this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'],
       onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
   }
 
   /**
-   * The Garage: one ship at a time (left and right change it), its five part lines, and the ship itself on a turntable
-   * wearing what is fitted to it. Parts are bought for that ship and fit no other. `fresh`: the mark just bought, if
-   * it changes the ship's look: it is shown going on.
+   * The Garage: the ships you own in the campaign, one at a time (left and right change it), with the ship itself on a
+   * turntable wearing what is fitted to it. Parts are bought for that ship and fit no other, and work in the campaign
+   * only. `fresh`: the mark just bought, if it changes the ship's look: it is shown going on.
    */
-  garage(focus = 0, ship: ShipKind = this.save.lastShip, onBack: () => void = () => this.title(), fresh?: Fresh) {
+  garage(focus = 0, ship: ShipKind = this.save.campaign.ship, onBack: () => void = () => this.title(), fresh?: Fresh) {
     const el = h('div', 'screen solid');
     const stock = partStock(this.save), marks = this.save.owned[ship];
-    const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'tag', `Shipyard stock: up to ${markLabel(stock)}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
-    const racer = QUICK_RACERS.find(r => r.ship === ship) ?? QUICK_RACERS[0], at = QUICK_RACERS.indexOf(racer);
+    const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'tag', `For the campaign · shipyard stock: up to ${markLabel(stock)}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
+    const fleet = SHIPS.map(s => s.kind).filter(k => this.save.campaign.ships.includes(k)), many = fleet.length > 1;
+    const racer = shipOwner(ship), at = Math.max(0, fleet.indexOf(ship));
     const split = h('div', 'split');
     const rows = h('div', 'rows garage-rows');
     const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);
@@ -280,27 +281,26 @@ export class Screens {
         ${this.save.specials.map(s => `<div class="perk">${SPECIAL_PARTS[s]?.name}: ${SPECIAL_PARTS[s]?.text}</div>`).join('')}`;
     };
     // left and right, on any row, go to the next ship along
-    const turn = (d: number) => () => this.garage(this.app.menu.focused, QUICK_RACERS[(at + d + QUICK_RACERS.length) % QUICK_RACERS.length].ship, onBack);
+    const turn = (d: number) => () => { if (many) this.garage(this.app.menu.focused, fleet[(at + d + fleet.length) % fleet.length], onBack); };
     const pick = h('div', 'row grow'); pick.style.setProperty('--c', racer.color);
-    pick.innerHTML = `<b class="arr" data-dir="-1">◀</b><div><div class="t">${racer.shipName}</div><div class="d">Parts are fitted to this ship only · ship ${at + 1} of ${QUICK_RACERS.length}</div></div><b class="arr" data-dir="1">▶</b>`;
+    const arrow = (d: number, a: string) => (many ? `<b class="arr" data-dir="${d}">${a}</b>` : '<span></span>');
+    pick.innerHTML = `${arrow(-1, '◀')}<div><div class="t">${racer.shipName}</div><div class="d">Parts are fitted to this ship only · ${many ? `ship ${at + 1} of ${fleet.length}` : 'win or buy more ships in the campaign'}</div></div>${arrow(1, '▶')}`;
     rows.append(pick);
     const items: Item[] = [{ el: pick, onLeft: turn(-1), onRight: turn(1), onConfirm: turn(1) }, ...PART_LINES.map((line, li): Item => {
-      const owned = marks[line.category], t = nextTier(this.save, ship, line.category);
+      const t = nextTier(this.save, ship, line.category);
       const row = h('div', 'row');
-      row.innerHTML = `<div><div class="t">${line.label}</div><div class="d">${line.blurb}</div></div>
-        <div class="pips marks">${line.tiers.map(p => `<b class="${p.tier <= owned ? 'on' : p.tier <= stock ? '' : 'out'}"></b>`).join('')}</div>
-        <div class="d">${t ? `Next: ${markLabel(t.tier)} ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}${shows(line.category, t.tier) ? ' <span class="look">NEW LOOK</span>' : ''}${t.tier > stock ? `<br><span class="dim">Arrives at circuit ${t.tier} · or ${(t.tier - 1) * WINS_PER_MARK} wins</span>` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${markLabel(owned)} ${line.tiers[owned - 1].name}` : ''}</div>
-        <div class="price ${t && (t.price > this.save.credits || t.tier > stock) ? 'no' : ''}">${t ? (t.tier > stock ? 'NOT IN STOCK' : credits(t.price)) : 'MAX'}</div>`;
+      row.innerHTML = partRow(line, marks[line.category], t ? credits(t.price) : '', { short: !!t && t.price > this.save.credits, stock,
+        arrives: t ? `Arrives at circuit ${t.tier} · or ${(t.tier - 1) * WINS_PER_MARK} wins` : '' });
       rows.append(row);
       return { el: row, twoTap: true, onLeft: turn(-1), onRight: turn(1), onConfirm: () => {
         const r = buyNext(this.save, ship, line.category);
         if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(li + 1, ship, onBack, shows(line.category, r.part.tier) ? { cat: line.category, mark: r.part.tier } : undefined); }
       } };
     })];
-    const back = button('Back', '', onBack); items.push(back); rows.append(back.el);
+    const back = button('Back', '', onBack); items.push(back); rows.append(back.el, h('div', 'tag', 'Quick Races and online races are flown in stock ships'));
     split.append(rows, side); el.append(split);
     renderSide(PART_LINES[focus - 1]?.category);
-    this.app.menu.show({ el, items, focus, onBack, onFocus: i => renderSide(PART_LINES[i - 1]?.category), prompts: ['buy', 'ship', 'back'] });
+    this.app.menu.show({ el, items, focus, onBack, onFocus: i => renderSide(PART_LINES[i - 1]?.category), prompts: many ? ['buy', 'ship', 'back'] : ['buy', 'back'] });
     sc?.attach(side.querySelector('.stage'), spec);
   }
 

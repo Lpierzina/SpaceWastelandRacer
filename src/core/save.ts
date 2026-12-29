@@ -1,11 +1,11 @@
-import { PART_MARKS, noMarks, type Marks, type PartCategory } from '../data/parts';
+import { PART_MARKS, marksPrice, noMarks, type Marks, type PartCategory } from '../data/parts';
 import type { Difficulty } from '../game/difficulty';
 import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
-import { HULLS, QUICK_RACERS, type ShipKind } from '../data/racers';
+import { HULLS, type ShipKind } from '../data/racers';
 import type { FactionId } from '../data/factions';
 import { defaultBindings, sanitizeBindings, type Bindings } from './bindings';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** the graphics presets, lightest first */
@@ -111,7 +111,8 @@ const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir'];
 export interface SaveData {
   version: number;
   credits: number;
-  /** the part marks on each ship: every ship is upgraded on its own, from stock (one set for all of them before v9) */
+  /** the part marks on each ship: every ship is upgraded on its own, from stock (one set for all of them before v9).
+   *  They work in the campaign only (1.39.0), so only a ship you own there has any */
   owned: Record<ShipKind, Marks>;
   specials: string[];
   accomplishments: Record<AccomplishmentId, AccomplishmentProgress>;
@@ -119,8 +120,6 @@ export interface SaveData {
   bestLaps: Record<string, number>;
   bestRaces: Record<string, number>;
   lastRacer: string;
-  /** the ship flown last, in any race (the Garage opens on it) */
-  lastShip: ShipKind;
   lastTrack: string;
   /** Quick Race: a race against the grid, or a Time Trial (you and your ghost); the one picked last */
   quickMode: 'race' | 'trial';
@@ -129,7 +128,9 @@ export interface SaveData {
   /** one-time cards already shown ('howto': the How to play card before the first race) */
   tips: string[];
   /** multiplayer: your name, the racer you last flew online, and the server address ('' = the hosted server) */
-  net: { name: string; racer: string; server: string; races: number; wins: number };
+  net: { name: string; racer: string; server: string; races: number; wins: number;
+    /** Grands Prix flown to the end, and won */
+    gps: number; gpWins: number };
 }
 
 export const defaultSettings = (): Settings => ({
@@ -190,13 +191,12 @@ export const defaultSave = (): SaveData => ({
   bestLaps: {},
   bestRaces: {},
   lastRacer: 'vex',
-  lastShip: 'scrap',
   lastTrack: 'track01',
   quickMode: 'race',
   stats: { races: 0, wins: 0, podiums: 0, debrisHits: 0 },
   settings: defaultSettings(),
   tips: [],
-  net: { name: '', racer: 'vex', server: '', races: 0, wins: 0 },
+  net: { name: '', racer: 'vex', server: '', races: 0, wins: 0, gps: 0, gpWins: 0 },
 });
 
 /**
@@ -258,14 +258,13 @@ export function migrate(raw: unknown): SaveData {
     }
     return m;
   };
-  // v9: every ship has parts of its own. The one set that fitted them all stays on the ship they were bought for: the
-  // campaign's, once it has begun, or the one flown last in a Quick Race. The other ships start from stock.
-  if (version < 9) {
-    const begun = out.campaign.entered.length > 0 || out.campaign.done.length > 0;
-    const ship = begun ? out.campaign.ship : QUICK_RACERS.find(q => q.id === out.lastRacer)?.ship ?? 'scrap';
-    out.owned = { ...stockShips(), [ship]: marks(r.owned) }; out.lastShip = ship;
-  } else out.owned = Object.fromEntries(HULLS.map(k => [k, marks(r.owned?.[k])])) as SaveData['owned'];
-  if (!HULLS.includes(out.lastShip)) out.lastShip = 'scrap';
+  // v9: every ship has parts of its own. The one set that fitted them all stays on the ship you fly in the campaign, and
+  // the others start from stock.
+  if (version < 9) out.owned = { ...stockShips(), [out.campaign.ship]: marks(r.owned) };
+  else out.owned = Object.fromEntries(HULLS.map(k => [k, marks(r.owned?.[k])])) as SaveData['owned'];
+  // v10: parts work in the campaign only. What was fitted to a ship you don't have there (for Quick Races) is refunded in full.
+  for (const k of HULLS) if (!out.campaign.ships.includes(k)) { out.credits += marksPrice(out.owned[k]); out.owned[k] = noMarks(); }
+  delete (out as { lastShip?: unknown }).lastShip; // (v9: which ship the Garage opened on)
   // saves from before race speed existed fly at the new default (standard); anything unknown does too
   if (!RACE_SPEEDS.some(x => x.value === out.settings.raceSpeed)) out.settings.raceSpeed = base.settings.raceSpeed;
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
@@ -295,7 +294,7 @@ function migrateNet(v: unknown, base: SaveData['net']): SaveData['net'] {
   const n = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '');
   const count = (x: unknown) => (Number.isFinite(x) ? Math.max(0, Math.floor(x as number)) : 0);
-  return { name: str(n.name, 16), racer: str(n.racer, 16) || base.racer, server: str(n.server, 200), races: count(n.races), wins: count(n.wins) };
+  return { name: str(n.name, 16), racer: str(n.racer, 16) || base.racer, server: str(n.server, 200), races: count(n.races), wins: count(n.wins), gps: count(n.gps), gpWins: count(n.gpWins) };
 }
 
 /**

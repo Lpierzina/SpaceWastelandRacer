@@ -53,8 +53,8 @@ describe('multiplayer protocol', () => {
 
   it('saves without multiplayer settings get them; bad values are dropped', () => {
     expect(migrate({ ...defaultSave(), net: undefined }).net).toEqual(defaultSave().net);
-    expect(migrate({ ...defaultSave(), net: { name: 42, racer: '', server: 'x'.repeat(500), races: -3, wins: 2.7 } }).net)
-      .toEqual({ name: '', racer: 'vex', server: 'x'.repeat(200), races: 0, wins: 2 });
+    expect(migrate({ ...defaultSave(), net: { name: 42, racer: '', server: 'x'.repeat(500), races: -3, wins: 2.7, gps: 3, gpWins: 'x' } }).net)
+      .toEqual({ name: '', racer: 'vex', server: 'x'.repeat(200), races: 0, wins: 2, gps: 3, gpWins: 0 });
   });
 });
 
@@ -250,7 +250,7 @@ describe('the connection', () => {
     const c = new NetClient(() => ws, () => t);
     const p = c.connect('ws://x', 'Ana', 'nyla');
     ws.open();
-    expect(ws.sent[0]).toEqual({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ana', racer: 'nyla' });
+    expect(ws.sent[0]).toEqual({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ana', racer: 'nyla', gp: true });
     ws.recv({ t: 'welcome', id: 'p7', name: 'Ana', v: 1, s: 50_000, tracks: [], racers: [], roomSize: 8 });
     await p;
     expect(c.id).toBe('p7');

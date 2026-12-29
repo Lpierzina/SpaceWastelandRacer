@@ -311,6 +311,8 @@ export class Ship {
   jamShrug: number = ABILITY.empPulse.shrug;
   /** knocked by a ram charge recently (one shove per contact) */
   rammedUntil = 0;
+  /** who last knocked this ship about, and until when a wreck is their doing (WRECKER) */
+  hitBy: Ship | null = null; hitUntil = 0;
   private perkHeld = false;
   /** boost button held last step (to report a press on an empty bar once) */
   boostHeld = false;
@@ -373,6 +375,11 @@ export class Ship {
   resetHeading() { this.yaw = this.pitch = this.yawRate = this.pitchRate = 0; this.vx = this.vy = 0; }
 }
 
+/** an overtake (a Grand Prix pays for them): this far behind, then this far ahead, once the start has settled (seconds) */
+export const OVERTAKE = { gap: 4, settle: 5 };
+/** a wreck is a rival's doing for this long (seconds) after their bump, or their ram charge or bomb */
+export const WRECKER = { bump: 2, weapon: 4 };
+
 export type RaceEvent =
   | { type: 'hit'; ship: Ship; strength: number; smashed: boolean; obstacle: Obstacle; scrape?: boolean; spilled?: number }
   | { type: 'shipBump'; a: Ship; b: Ship }
@@ -384,7 +391,10 @@ export type RaceEvent =
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number; faster?: boolean }
   | { type: 'lap'; ship: Ship; lap: number; time: number }
   | { type: 'finish'; ship: Ship; place: number }
-  | { type: 'destroyed'; ship: Ship; spilled?: number }
+  /** `by`: the racer who caused it */
+  | { type: 'destroyed'; ship: Ship; spilled?: number; by?: Ship }
+  /** passed a rival (only while Race.countPasses) */
+  | { type: 'overtake'; ship: Ship; rival: Ship }
   | { type: 'respawned'; ship: Ship }
   | { type: 'shortcut'; ship: Ship }
   /** threaded a Crown Ring's iris (Cinder Crown Forge) */
@@ -413,7 +423,7 @@ export type RaceEvent =
   | { type: 'gravitySling'; ship: Ship }
   | { type: 'anchorSling'; ship: Ship; anchor: Anchor }
   | { type: 'heartWake'; ship: Ship }
-  | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[] }
+  | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[]; bomb?: Bomb }
   | { type: 'abilityFail'; ship: Ship }
   /** boost pressed with too little charge to fire */
   | { type: 'boostEmpty'; ship: Ship }
@@ -613,12 +623,14 @@ export class Race {
       }
       if (sh.hull <= 0 && sh.respawn <= 0) {
         sh.hull = 0; sh.respawn = RESPAWN_TIME; sh.v = 0; sh.burst = 0;
-        this.events.push({ type: 'destroyed', ship: sh, spilled: this.spill(sh) });
+        this.events.push({ type: 'destroyed', ship: sh, spilled: this.spill(sh), ...(sh.hitBy && sh.hitUntil > this.time ? { by: sh.hitBy } : {}) });
+        sh.hitBy = null;
       }
     }
     this.shipContacts();
     if (this.bombs.length) this.tickBombs(dt);
     this.updateOrder();
+    if (this.countPasses && this.phase === 'racing') this.watchPasses();
     if (this.phase === 'racing' && !this.net) {
       const player = this.ships.find(s => s.isPlayer);
       if (this.finishedCount === this.ships.length) this.phase = 'done';
@@ -1009,7 +1021,7 @@ export class Race {
   useAbility(sh: Ship): boolean {
     if (!sh.abilityReady || this.phase !== 'racing') return false;
     const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished && !o.gone);
-    let target: Ship | undefined, victims: Ship[] | undefined;
+    let target: Ship | undefined, victims: Ship[] | undefined, bomb: Bomb | undefined;
     switch (sh.ability) {
       case 'towHook': {
         const H = ABILITY.towHook;
@@ -1043,7 +1055,7 @@ export class Race {
       case 'ramCharge': sh.abilityT = ABILITY.ramCharge.time; sh.grace = 0; break;
       case 'bombDrop': {
         const B = ABILITY.bombDrop;
-        this.bombs.push({ id: ++this.bombsDropped, owner: sh, progress: sh.progress - B.behind, x: sh.x, y: sh.y, fuse: B.fuse });
+        bomb = this.dropBomb(sh, sh.progress - B.behind, sh.x, sh.y);
         sh.abilityT = B.time;
         break;
       }
@@ -1054,8 +1066,41 @@ export class Race {
     }
     if (sh.abilityLap !== sh.lap) { sh.abilityLap = sh.lap; sh.abilitySpent = 0; }
     sh.abilitySpent++; sh.abilityUses++; sh.abilityWait = ABILITY_GAP;
-    this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims });
+    this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims, bomb });
     return true;
+  }
+
+  /** a bomb on the track, its fuse lit (online, also one dropped by a ship flown elsewhere: its game says where) */
+  dropBomb(owner: Ship, progress: number, x: number, y: number): Bomb {
+    const b: Bomb = { id: ++this.bombsDropped, owner, progress, x, y, fuse: ABILITY.bombDrop.fuse };
+    this.bombs.push(b);
+    return b;
+  }
+
+  /** `sh` was knocked about by `by`: if it breaks up within `t` seconds, that was their doing */
+  private blame(sh: Ship, by: Ship, t: number) { if (!sh.remote) { sh.hitBy = by; sh.hitUntil = this.time + t; } }
+
+  /** count overtakes (a Grand Prix pays for them): off everywhere else */
+  countPasses = false;
+  /** by pair (`a.id * 64 + b.id`): whether a was last clearly behind b, and the last lap a pass of b counted in */
+  private wasBehind = new Map<number, boolean>(); private passLap = new Map<number, number>();
+  /** each ship we fly against every other: clearly behind, then clearly ahead, is a pass; each rival counts once a lap, and one who is wrecked or home doesn't */
+  private watchPasses() {
+    if (this.time < OVERTAKE.settle) return;
+    for (const a of this.ships) {
+      if (a.remote || a.finished || a.respawn > 0) continue;
+      for (const b of this.ships) {
+        if (a === b) continue;
+        const k = a.id * 64 + b.id, d = a.progress - b.progress;
+        if (d < -OVERTAKE.gap) this.wasBehind.set(k, true);
+        else if (d > OVERTAKE.gap && this.wasBehind.get(k)) {
+          this.wasBehind.set(k, false);
+          if (b.gone || b.finished || b.respawn > 0 || this.passLap.get(k) === a.lap) continue;
+          this.passLap.set(k, a.lap);
+          this.events.push({ type: 'overtake', ship: a, rival: b });
+        }
+      }
+    }
   }
 
   /** how far a ship is from a bomb, in every direction */
@@ -1084,7 +1129,7 @@ export class Race {
         if (l < 0.5) { dx = s.x || 1; dy = s.y; l = Math.hypot(dx, dy); }
         s.v *= 1 - (1 - B.keep) * k; s.vx += dx / l * B.knock * k; s.vy += dy / l * B.knock * k;
         s.combo = 0; s.burst = 0; s.hits++; s.grace = Math.max(s.grace, FLIGHT.graceSeconds);
-        victims.push(s);
+        this.blame(s, b.owner, WRECKER.weapon); victims.push(s);
       }
       b.owner.abilityHits += victims.length;
       this.events.push({ type: 'bomb', bomb: b, by, victims });
@@ -1303,6 +1348,7 @@ export class Race {
       if (d > reach || d === 0) continue;
       const push = (reach - d) * 0.5, nx = dx / d, ny = dy / d;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      this.blame(a, b, WRECKER.bump); this.blame(b, a, WRECKER.bump);
       // a heavy hull shoves harder: an Iron Hauler leaning on you is felt
       const ka = BUMP * mass(b), kb = BUMP * mass(a);
       a.vx -= nx * ka; a.vy -= ny * ka; b.vx += nx * kb; b.vy += ny * kb;
@@ -1311,6 +1357,7 @@ export class Race {
       const shove = (r: Ship, v: Ship, sx: number, sy: number) => {
         if (!r.ramming || v.ramming || v.rammedUntil > this.time) return;
         v.rammedUntil = this.time + 1; r.abilityHits++; r.shoves++; v.v *= RAM.shoveSpeed; v.vx += sx * RAM.shoveKnock; v.vy += sy * RAM.shoveKnock; v.combo = 0;
+        this.blame(v, r, WRECKER.weapon);
         this.events.push({ type: 'rammed', ship: r, victim: v });
       };
       shove(a, b, nx, ny); shove(b, a, -nx, -ny);

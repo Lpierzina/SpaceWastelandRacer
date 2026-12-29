@@ -36,8 +36,8 @@ export function effectiveStats(racer: RacerDef, owned?: Marks): Stats {
 }
 
 /**
- * Convert 1..13 racer stats into flight-model numbers. `save`: with the parts you have fitted to this ship (or those the
- * racer comes with: a ship on loan), and your specials.
+ * Convert 1..13 racer stats into flight-model numbers, with the parts the racer comes with (`marks`). `save`: a campaign
+ * race, with the parts you have fitted to this ship (unless the racer brings their own: a ship on loan), and your specials.
  */
 export function shipStats(racer: RacerDef, save?: Pick<SaveData, 'owned' | 'specials'>): ShipStats {
   const marks = racer.marks ?? save?.owned[racer.ship], s = effectiveStats(racer, marks);

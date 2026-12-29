@@ -6,6 +6,7 @@ import { h } from './menu';
 import { buttonName, keyName, type Bindings } from '../core/bindings';
 import { Vector3 } from 'three';
 import { signal } from '../render/comfort';
+import { FLASH_CHAIN } from '../net/protocol';
 
 /** HUD distances: world units to metres (matches the speed readout) */
 const M = 4;
@@ -65,8 +66,10 @@ export class Hud {
   private lastSection = '';
   private sectionTimer = 0;
   baseCredits = 0;
-  /** online races pay nothing: the credits line shows ONLINE instead */
+  /** online races pay nothing (a Grand Prix does: `flash`): the credits line shows ONLINE instead */
   online = false;
+  /** a Grand Prix: credits for flashy flying so far this race, and what the next near miss pays in a chain and out of one */
+  flash: { n: number; near: number; chain: number } | null = null;
   /** a Time Trial: no place, no standings, no pay */
   trial = false;
   /** the ghost of your best lap (main.ts sets these every frame): 'on' when it flies with you, 'none' in a Time Trial
@@ -357,7 +360,7 @@ export class Hud {
     const left = 1 - (race.time - player.comboTime) / FLIGHT.comboWindow;
     const showCombo = player.combo >= 2 && left > 0 && !player.finished;
     this.combo.classList.toggle('show', showCombo);
-    if (showCombo) { this.comboText.textContent = `COMBO ×${player.combo}  +${FLIGHT.nearMissCredits * Math.min(FLIGHT.maxCombo, player.combo + 1)}₡ next`; this.comboBar.style.width = `${left * 100}%`; }
+    if (showCombo) { this.comboText.textContent = `COMBO ×${player.combo}${this.flash ? `  +${player.combo + 1 >= FLASH_CHAIN ? this.flash.chain : this.flash.near}₡ next` : this.online ? '' : `  +${FLIGHT.nearMissCredits * Math.min(FLIGHT.maxCombo, player.combo + 1)}₡ next`}`; this.comboBar.style.width = `${left * 100}%`; }
     this.acc += dt; if (this.acc < 0.05) return; this.acc = 0;
     const place = race.placeOf(player);
     this.pos.innerHTML = this.trial ? 'TIME<small> TRIAL</small>' : `${ord(place)}<small> / ${race.ships.length}</small>`;
@@ -369,7 +372,7 @@ export class Hud {
     this.time.textContent = `TIME ${fmtTime(race.time)}`;
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
-    this.cr.textContent = this.online ? 'ONLINE RACE' : this.trial ? 'TIME TRIAL · NO PRIZE' : `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
+    this.cr.textContent = this.flash ? `₡ ${(this.baseCredits + this.flash.n).toLocaleString()}  (+${this.flash.n.toLocaleString()} FLASH)` : this.online ? 'ONLINE RACE' : this.trial ? 'TIME TRIAL · NO PRIZE' : `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
     this.updateGhost(race, player);
     this.boost.style.width = `${player.boost * 100}%`;
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);

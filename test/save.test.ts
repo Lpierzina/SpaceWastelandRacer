@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave, deserialize, migrate, parseSave, serialize, stockShips, SAVE_VERSION } from '../src/core/save';
-import { noMarks } from '../src/data/parts';
+import { marksPrice, noMarks, partLine, type PartCategory } from '../src/data/parts';
 import { shipState } from '../src/game/campaign';
 
 describe('save', () => {
@@ -22,7 +22,7 @@ describe('save', () => {
     expect(serialize(d)).not.toMatch(/ghosts/);
   });
   it('round-trips', () => {
-    const s = defaultSave(); s.credits = 1234; s.owned.drone.engine = 2; s.lastShip = 'drone';
+    const s = defaultSave(); s.credits = 1234; s.campaign.ships = ['scrap', 'drone']; s.owned.drone.engine = 2;
     expect(deserialize(serialize(s))).toEqual(s);
   });
   it('migrates v1 part lists', () => {
@@ -37,20 +37,28 @@ describe('save', () => {
     const v7 = migrate({ ...defaultSave(), version: 7, owned: { engine: 3, thrusters: 2, armor: 1, boost: 0, nanites: 3 } });
     expect(v7.owned.scrap).toEqual({ engine: 8, thrusters: 5, armor: 3, boost: 0, nanites: 8 });
     expect(migrate(JSON.parse(serialize(v7))).owned).toEqual(v7.owned);
-    expect(migrate({ ...defaultSave(), owned: { ...stockShips(), junky: { ...noMarks(), engine: 99, armor: 'x' }, tank: { engine: 3 } } }).owned).toEqual({ ...stockShips(), junky: { ...noMarks(), engine: 10 } });
+    expect(migrate({ ...defaultSave(), owned: { ...stockShips(), scrap: { ...noMarks(), engine: 99, armor: 'x' }, tank: { engine: 3 } } }).owned).toEqual({ ...stockShips(), scrap: { ...noMarks(), engine: 10 } });
   });
-  it('one set of parts for every ship (before v9) stays on one ship: the campaign\'s, or the one raced last', () => {
+  it('one set of parts for every ship (before v9) stays on one ship: the one you fly in the campaign', () => {
     const marks = { engine: 6, thrusters: 3, armor: 5, boost: 3, nanites: 5 }, v8 = { ...defaultSave(), version: 8, owned: marks };
-    // racing outside the Championship: the last racer's ship
-    const quick = migrate({ ...v8, lastRacer: 'junky' });
-    expect(quick.owned).toEqual({ ...stockShips(), junky: marks }); expect(quick.lastShip).toBe('junky');
-    // in the Championship: the ship you fly there
+    expect(migrate({ ...v8, lastRacer: 'junky' }).owned).toEqual({ ...stockShips(), scrap: marks }); // (Quick Races are flown stock)
     const c = { ...v8.campaign, entered: ['c1'], ships: ['scrap', 'hauler'], ship: 'hauler' };
     const camp = migrate({ ...v8, lastRacer: 'junky', campaign: c });
-    expect(camp.owned).toEqual({ ...stockShips(), hauler: marks }); expect(camp.lastShip).toBe('hauler');
+    expect(camp.owned).toEqual({ ...stockShips(), hauler: marks }); expect(camp.credits).toBe(v8.credits);
     // once: loaded again, nothing moves
     expect(migrate(JSON.parse(serialize({ ...camp, campaign: { ...camp.campaign, ship: 'scrap' } }))).owned).toEqual(camp.owned);
-    expect(migrate({ ...v8, lastRacer: 'nobody' }).owned.scrap).toEqual(marks);
+  });
+  it('parts work in the campaign only (v10): those on ships you don\'t have there are refunded in full, once', () => {
+    const v9 = { ...defaultSave(), version: 9, credits: 1000, lastShip: 'junky', owned: { ...stockShips(), scrap: { ...noMarks(), engine: 2 }, drone: { ...noMarks(), armor: 1 }, junky: { ...noMarks(), engine: 3, boost: 1 } } };
+    const cost = (c: PartCategory, n: number) => partLine(c).tiers.slice(0, n).reduce((a, t) => a + t.price, 0);
+    const s = migrate(v9);
+    expect(s.owned).toEqual({ ...stockShips(), scrap: { ...noMarks(), engine: 2 } });
+    expect(s.credits).toBe(1000 + cost('armor', 1) + cost('engine', 3) + cost('boost', 1)); expect(marksPrice(v9.owned.junky)).toBe(cost('engine', 3) + cost('boost', 1));
+    expect(s).not.toHaveProperty('lastShip');
+    expect(migrate(JSON.parse(serialize(s)))).toEqual(s);
+    // a ship you own there keeps its parts
+    const own = migrate({ ...v9, campaign: { ...v9.campaign, ships: ['scrap', 'drone'] } });
+    expect(own.owned.drone.armor).toBe(1); expect(own.credits).toBe(1000 + cost('engine', 3) + cost('boost', 1));
   });
   it('survives corrupt data', () => {
     expect(deserialize('{not json')).toEqual(defaultSave());

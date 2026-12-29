@@ -14,8 +14,8 @@ import { blinkRate } from '../src/render/abilityFx';
 import * as THREE from 'three';
 
 /*
- * The Asteroid Bomber and the Boost Junky (1.35.0): Quick Race only. Their numbers, their perks and abilities, and that
- * the campaign, its grids and the online lobby don't know them.
+ * The Asteroid Bomber and the Boost Junky (1.35.0): Quick Race and, since 1.39.0, online. Their numbers, their perks and
+ * abilities, and that the campaign and its grids don't know them.
  */
 const tracks = new Map<string, Track>();
 const track = (id: string) => { if (!tracks.has(id)) tracks.set(id, new Track(TRACKS.find(t => t.id === id)!)); return tracks.get(id)!; };
@@ -40,7 +40,7 @@ describe('who they are', () => {
     for (const r of NEWCOMERS) { expect(racerById(r.id)).toBe(r); expect(shipOwner(r.ship)).toBe(r); }
   });
 
-  it('stay out of the campaign: no hull in the Hangar, no seat on a grid, and the four legends are still four (the lobby\'s list)', () => {
+  it('stay out of the campaign: no hull in the Hangar, no seat on a grid, and the four legends are still four (what a server from before 1.39.0 knows)', () => {
     expect(RACERS.map(r => r.id)).toEqual(['vex', 'nyla', 'grokk', 'k7']);
     expect(SHIPS.map(s => s.kind).sort()).toEqual(['drone', 'hauler', 'phantom', 'scrap']);
     const out = new Set(['bomber', 'junky']);

@@ -91,7 +91,7 @@ export class NetClient {
           return true;
         };
         if (transport === 'ws' && this.openPoll) wsTimer = setTimeout(fallBack, WS_OPEN_MS);
-        ws.onopen = () => { opened = true; clearTimeout(wsTimer); this.send({ t: 'hello', v: PROTOCOL_VERSION, name, racer }); };
+        ws.onopen = () => { opened = true; clearTimeout(wsTimer); this.send({ t: 'hello', v: PROTOCOL_VERSION, name, racer, gp: true }); }; // (gp: this game knows Grands Prix, and all six racers)
         ws.onerror = () => { if (!fallBack()) fail('Could not reach the multiplayer server.'); };
         ws.onclose = e => {
           if (this.ws !== ws) return;
