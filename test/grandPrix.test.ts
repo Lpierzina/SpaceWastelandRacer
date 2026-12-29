@@ -7,17 +7,20 @@ import { PART_LINES, noMarks, type PartCategory } from '../src/data/parts';
 import { QUICK_RACERS, RACERS, racerById } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
 import { rivalAt, rivalStatsAt } from '../src/game/difficulty';
-import { defaultSave } from '../src/core/save';
+import { GP_GRID, GP_RULES, cleanGpRun } from '../src/data/grandPrix';
+import { RIVALS } from '../src/data/rivals';
+import { defaultSave, deserialize, serialize } from '../src/core/save';
 import { NetClient } from '../src/net/client';
 import { MpSession } from '../src/net/session';
 import { RemoteShips } from '../src/net/remote';
 import { FLAG, encodeState, type GpRow, type GpRules, type NetGp } from '../src/net/protocol';
-import { movesText, nextTrack, scoringText, shuffled, standingsHtml } from '../src/ui/gpScreens';
+import { SoloGp, nextTrack, shuffled } from '../src/game/grandPrix';
+import { movesText, scoringText, standingsHtml } from '../src/ui/gpScreens';
 
 /*
  * Online since 1.39.0: all six racers, bombs that hang in everyone's race, and the Grand Prix (five races, F1 points for places, credits
  * for flashy flying to spend on parts between them, all reset at the end). The rules run on the server (github.com/Lpierzina/SpaceWastersServer,
- * test/grandprix.test.mjs there).
+ * test/grandprix.test.mjs there). Against the AI (Quick Race, 1.40.0) the game runs the same ones itself.
  */
 const track = new Track(TRACK01);
 function netRace(...ids: string[]) {
@@ -170,5 +173,84 @@ describe('flash: credits for near misses, overtakes, blowing up', () => {
     expect(places).toContain('25-18-15-12-10-8-6-4 '); expect(flash).toContain('overtake ₡200'); expect(extra).toBe('Flashiest driver of a race +₡2,000 · podium +₡1,500 / ₡1,000 / ₡500');
     expect(movesText({ near: 3, chain: 2, pass: 1, blown: 2, wreck: 1 })).toBe('5 near misses · 1 overtake · 2 blow-ups · 1 rival wrecked');
     expect(movesText({ near: 0, chain: 0, pass: 0, blown: 0, wreck: 0 })).toBe('');
+  });
+});
+
+describe('against the AI: Quick Race › Grand Prix', () => {
+  /** repeatable "random" numbers */
+  const dice = (n = 1) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  const start = (me = 'junky') => { const gp = new SoloGp(undefined, dice()), log: string[] = []; gp.onSave = () => log.push('save'); gp.onRoom = () => log.push('room'); gp.onStart = () => log.push('start'); gp.begin(me); return { gp, log }; };
+  /** fly a race: `me` home in `place`, everyone else in the order they stand in the run */
+  const fly = (gp: SoloGp, place: number) => { gp.grid(); return () => { const ids = gp.run!.rows.map(r => r.id).filter(id => id !== gp.me); ids.splice(place - 1, 0, gp.me); return gp.finish(ids.map((id, i) => ({ id, time: 180 + i }))); }; };
+
+  it('is flown by the server\'s rules', () => { expect(GP_RULES).toEqual(rules); });
+
+  it('you, the other five racers and two pilots from the championship: the same eight in every race, from stock', () => {
+    for (const me of QUICK_RACERS) {
+      const { gp, log } = start(me.id), ids = gp.run!.rows.map(r => r.id);
+      expect(ids[0]).toBe(me.id); expect(new Set(ids).size).toBe(GP_GRID); expect(log).toEqual(['save']);
+      expect(ids.slice(1, 6).sort()).toEqual(QUICK_RACERS.map(r => r.id).filter(id => id !== me.id).sort());
+      expect(ids.slice(6).every(id => RIVALS.some(r => r.id === id))).toBe(true);
+      const grid = gp.grid(); expect(grid.map(r => r.id).sort()).toEqual([...ids].sort()); expect(grid.every(r => Object.values(r.marks!).every(n => n === 0))).toBe(true);
+      expect(new Set(gp.run!.tracks).size).toBe(5);
+    }
+  });
+
+  it('pays for the place and for the flying; the flashiest gets more, and the rivals spend theirs', () => {
+    const { gp } = start(), done = fly(gp, 4), [, b, c] = gp.run!.rows.map(r => r.id);
+    for (let i = 0; i < 3; i++) gp.move('junky', 'near'); gp.move('junky', 'pass'); gp.move('junky', 'wreck'); gp.move(b, 'pass'); gp.move(c, 'chain');
+    const m = done(), me = m.results[3];
+    expect(m.results.map(r => r.points)).toEqual([25, 18, 15, 12, 10, 8, 6, 4]); expect(m.results.map(r => r.prize)).toEqual([1500, 1000, 500, 0, 0, 0, 0, 0]);
+    expect(me).toMatchObject({ id: 'junky', place: 4, flash: 1500 + GP_RULES.flashiest, flashiest: true, moves: { near: 3, pass: 1, wreck: 1 } });
+    expect(gp.myRow).toMatchObject({ points: 12, money: 3500, flash: 3500, places: [4] });
+    expect(m.gp).toMatchObject({ race: 1, races: 5, final: false }); expect(m.gp!.table[0]).toMatchObject({ id: b, points: 25 });
+    // 1,500 + 200: one engine mark at most, never into debt
+    const rival = gp.run!.rows.find(r => r.id === b)!; expect(rival.money).toBeLessThan(1100); expect(Object.values(rival.marks).reduce((x, n) => x + n)).toBeGreaterThan(0);
+    expect(gp.run!.rows.every(r => r.money >= 0)).toBe(true);
+  });
+
+  it('you buy what you can pay for; it is on your ship in the next race, in any hull', () => {
+    const { gp, log } = start(); fly(gp, 1)(); gp.myRow!.money = 1400; log.length = 0;
+    gp.buy('nanites'); expect(gp.myRow!.marks.nanites).toBe(0); expect(log).toEqual([]);
+    gp.buy('engine'); expect(gp.myRow).toMatchObject({ money: 0, marks: { engine: 1 } }); expect(log).toEqual(['save', 'room']);
+    gp.setReady(false); gp.setReady(true); expect(log).toEqual(['save', 'room', 'start']);
+    expect(gp.grid().find(r => r.id === 'junky')!.marks!.engine).toBe(1);
+    const tugs = gp.grid('hauler'); expect(tugs.every(r => r.ship === 'hauler')).toBe(true); expect(tugs.find(r => r.id === 'junky')!.marks!.engine).toBe(1);
+  });
+
+  it('blowing up pays three times a race; flying a race again starts its flash from nothing', () => {
+    const { gp } = start(); gp.grid();
+    expect([1, 2, 3, 4].map(() => gp.move('junky', 'blown'))).toEqual([true, true, true, false]);
+    gp.grid(); expect(gp.move('junky', 'blown')).toBe(true); expect(gp.run!.race).toBe(0); expect(gp.move('nobody', 'near')).toBe(false);
+  });
+
+  it('after the fifth race it is over: the standings for the podium, and nothing kept', () => {
+    const { gp } = start(); let m!: ReturnType<SoloGp['finish']>; const tracks = [...gp.run!.tracks];
+    for (const [i, place] of [1, 2, 1, 1, 3].entries()) { expect(gp.track).toBe(tracks[i]); m = fly(gp, place)(); expect(m.track).toBe(tracks[i]); expect(m.gp!.final).toBe(i === 4); }
+    expect(m.gp!.table[0]).toMatchObject({ id: 'junky', points: 25 * 3 + 18 + 15, places: [1, 2, 1, 1, 3] });
+    expect(gp.run).toBeNull(); expect(gp.me).toBe('junky'); expect(gp.myRow).toBeNull(); expect(gp.room.gp.table).toEqual([]);
+  });
+
+  it('level on points: more wins, then more second places, then the last race', () => {
+    const { gp } = start(); fly(gp, 3)(); const [a, b, c] = gp.run!.rows; for (const r of gp.run!.rows) { r.points = 0; r.places = [8, 8]; }
+    Object.assign(a, { points: 43, places: [2, 1] }); Object.assign(b, { points: 43, places: [1, 2] }); Object.assign(c, { points: 43, places: [3, 3] });
+    expect(gp.room.gp.table.slice(0, 3).map(r => r.id)).toEqual([a.id, b.id, c.id]);
+  });
+
+  it('is in the save between races, and comes back as it was; a broken one is dropped', () => {
+    const { gp } = start(); fly(gp, 2)(); gp.buy('engine');
+    const save = defaultSave(); save.quickMode = 'gp'; save.grandPrix = { run: gp.run, flown: 3, won: 1 };
+    const back = deserialize(serialize(save)); expect(back.grandPrix).toEqual({ run: gp.run, flown: 3, won: 1 }); expect(back.quickMode).toBe('gp');
+    const next = new SoloGp(); next.load(back.grandPrix.run); expect(next.myRow).toEqual(gp.myRow); expect(next.track).toBe(gp.track);
+    expect(defaultSave().grandPrix.run).toBeNull(); expect(deserialize('{"version":10}').grandPrix).toEqual({ run: null, flown: 0, won: 0 });
+    const run = () => JSON.parse(JSON.stringify(gp.run)); expect(cleanGpRun(run())).toEqual(gp.run);
+    const broken: ((r: any) => void)[] = [r => { r.tracks[0] = 'track99'; }, r => { r.tracks.pop(); }, r => { r.race = 5; }, r => { r.race = 2; }, r => { r.me = 'slag'; }, r => { r.rows[3].racer = 'nobody'; }, r => { r.rows[3] = r.rows[2]; }, r => { r.rows[0].marks.engine = 11; }, r => { r.rows[0].money = -5; }, r => { r.rows = []; }, r => { r.rows[1].places = 'x'; }];
+    for (const [i, f] of broken.entries()) { const r = run(); f(r); expect(cleanGpRun(r), `broken ${i}`).toBeNull(); }
+  });
+
+  it('in the demo it goes round the demo\'s two tracks, never one twice running', () => {
+    const two = ['track01', 'track02'];
+    for (let i = 1; i < 20; i++) { const t = shuffled(5, dice(i), two); expect(t).toHaveLength(5); expect(t.every((id, k) => two.includes(id) && id !== t[k - 1])).toBe(true); }
+    expect(nextTrack('track02', 1, two)).toBe('track01'); expect(new SoloGp(two).tracks.every(t => two.includes(t))).toBe(true);
   });
 });

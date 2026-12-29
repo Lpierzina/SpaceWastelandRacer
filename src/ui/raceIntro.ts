@@ -14,6 +14,8 @@ export interface IntroInfo {
   track: TrackDef; laps: number; racers: number;
   /** a Time Trial: you alone */
   trial?: boolean;
+  /** a Grand Prix's race: which one, of how many */
+  gp?: { race: number; races: number };
   me: RacerDef;
   /** campaign: the race you are flying, its circuit, and who briefs you over the radio */
   mission?: MissionDef | null; circuit?: CircuitDef | null; goals?: string[];
@@ -32,7 +34,7 @@ export class RaceIntro {
   constructor(info: IntroInfo, private sc: Showcase | null, onSkip: () => void) {
     const { track, mission, circuit, me } = info;
     const strap = h('div', 'ri-strap');
-    const sub = mission && circuit ? `CIRCUIT ${circuit.n} · ${circuit.name.toUpperCase()}` : `${track.label.toUpperCase()} · ${info.trial ? 'TIME TRIAL' : 'QUICK RACE'}`;
+    const sub = mission && circuit ? `CIRCUIT ${circuit.n} · ${circuit.name.toUpperCase()}` : `${track.label.toUpperCase()} · ${info.gp ? `GRAND PRIX · RACE ${info.gp.race} OF ${info.gp.races}` : info.trial ? 'TIME TRIAL' : 'QUICK RACE'}`;
     strap.innerHTML = `<div class="k">${sub}</div><div class="n">${track.name}</div><div class="s">${track.subtitle}</div>
       <div class="m">${info.trial ? 'SOLO' : `${info.racers} RACERS`} · ${info.laps} ${info.laps === 1 ? 'LAP' : 'LAPS'}</div>`;
     const card = h('div', 'ri-card'); card.style.setProperty('--c', me.color);

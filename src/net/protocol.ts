@@ -31,8 +31,8 @@ export interface NetPlayer { id: string; name: string; racer: string; slot: numb
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'shop';
 /** one race, or a Grand Prix: five with the same racers, points as in Formula 1, and parts bought with the money won */
 export type RoomFormat = 'race' | 'gp';
-/** a racer's line in a Grand Prix's standings; `places`: in each race so far (0: too far behind to count); `gone`: they left */
-export interface GpRow { id: string; name: string; racer: string; slot: number; points: number; money: number; flash: number; marks: Marks; places: number[]; bot?: boolean; gone?: boolean }
+/** a racer's line in a Grand Prix's standings; `places`: in each race so far (0: too far behind to count); `gone`: they left; `color`: their own (against the AI), not their seat's */
+export interface GpRow { id: string; name: string; racer: string; slot: number; color?: string; points: number; money: number; flash: number; marks: Marks; places: number[]; bot?: boolean; gone?: boolean }
 /** a Grand Prix: the race being flown, or the last one flown (from 1; 0 before the first), its tracks, and the standings, best first */
 export interface NetGp { race: number; races: number; tracks: string[]; table: GpRow[];
   /** in the shop, on the server's clock: when the next race starts whoever is ready (missing: you're the only player, take your time) */
