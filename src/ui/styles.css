@@ -101,6 +101,7 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
 .split { display: flex; gap: calc(var(--u) * 3); align-items: flex-start; justify-content: center; max-width: 100%; }
 /* the ship gets the room: its parts are there to be seen */
 .garage-rows { width: min(56vw, calc(var(--u) * 86)); }
+.garage-rows .look { display: inline-block; margin-left: .5em; padding: 0 .45em; border: 1px solid var(--amber, #ffb03c); border-radius: 3px; color: var(--amber, #ffb03c); font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
 .garage-side { width: min(38vw, calc(var(--u) * 64)); flex-shrink: 0; }
 .garage-side .stat { grid-template-columns: minmax(calc(var(--u) * 21), auto) 1fr; }
 .garage-side img { width: 100%; max-height: 32vh; object-fit: contain; display: block; }

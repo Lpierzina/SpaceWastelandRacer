@@ -237,6 +237,8 @@ const CANOPY: Partial<Record<ShipKind, [number, number]>> = { scrap: [11, 14], p
 export const shipEngines = (kind: ShipKind): Engine[] => SHAPES[kind].engines;
 
 // ------------------------------------------------------------------------------------------------ materials
+/** the lacquer on the bodywork fitted in the Garage, chosen to go with each hull's own paint */
+const SHELL: Record<ShipKind, number> = { scrap: 0xd8601c, phantom: 0xcfc2da, hauler: 0x76863c, drone: 0x141925, bomber: 0xc62f1c, junky: 0x6a22d6 };
 let heatCanvas: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
 /**
  * An engine bell's heat: along it (v: 0 at the throat, 1 at the mouth) steel blued and purpled where it runs
@@ -370,10 +372,11 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   const resin = new THREE.MeshStandardMaterial({ color: 0xd89a3a, roughness: 0.22, metalness: 0.1, emissive: 0x6a3800, emissiveIntensity: 0.5, envMap: env });
   const tape = new THREE.MeshStandardMaterial({ color: 0xb6b6bb, roughness: 0.85, metalness: 0.1 });
   resin.userData.noDetail = tape.userData.noDetail = true;
-  // the Garage's best plate, and the light in a nanite hive
-  const plate = new THREE.MeshStandardMaterial({ color: kind === 'drone' ? 0x55637a : 0xb4bcc6, roughness: 0.34, metalness: 0.85, envMap: env, envMapIntensity: 0.95 });
-  plate.userData.panel = 0.4;
-  const nano = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2cffa0).multiplyScalar(1.25), toneMapped: false });
+  // the bodywork fitted in the Garage: lacquered in the ship's colour, with satin carbon
+  const shell = new THREE.MeshPhysicalMaterial({ color: SHELL[kind], roughness: 0.52, metalness: 0.3, clearcoat: 0.45, clearcoatRoughness: 0.3, envMap: env, envMapIntensity: 0.7 });
+  if (livery && kind !== 'drone') shell.color.lerp(new THREE.Color(livery), 0.55);
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x1b1d23, roughness: 0.36, metalness: 0.6, envMap: env, envMapIntensity: 0.75 });
+  shell.userData.noDetail = carbon.userData.noDetail = true;
   const color = new THREE.Color(shape.engineColor);
   const lit = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.1), toneMapped: false });
   const ember = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a20).multiplyScalar(1.6), toneMapped: false });
@@ -387,7 +390,7 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     metal.color.set(0xc9a24a); metal.metalness = 0.95; metal.roughness = 0.3; // championship gold
     if (!livery && kind !== 'drone') { side.emissive.set(finale.color); side.emissiveIntensity = 0.12; }
   }
-  const mats: Record<DMat, THREE.Material | THREE.Material[]> = { paint: [top, side], metal, dark, heat, chrome, accent, accent2, resin, tape, lit, ember, glass: glassLit, plate, nano };
+  const mats: Record<DMat, THREE.Material | THREE.Material[]> = { paint: [top, side], metal, dark, heat, chrome, accent, accent2, resin, tape, lit, ember, glass: glassLit, shell, carbon };
 
   const group = new THREE.Group();
   const hull = new THREE.Group(); group.add(hull);
@@ -416,7 +419,7 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   // what has been fitted to it in the Garage
   let fitted: THREE.Group | null = null;
   if (marks && marksFitted(marks)) {
-    const up = upgradeParts(kind, marks, () => [...base.map(p => p.geo), ...det.far.map(([, g]) => g), ...det.rest.map(([, g]) => g)], fresh);
+    const up = upgradeParts(kind, marks, () => base.map(p => p.geo), fresh);
     const put = (to: THREE.Object3D, list: [DMat, THREE.BufferGeometry][]) => { for (const [m, g] of list) { const mesh = new THREE.Mesh(g, mats[m]); mesh.userData.noGreeble = true; to.add(mesh); } };
     put(hull, up.all.far); put(near, up.all.near);
     if (up.fresh) { fitted = new THREE.Group(); put(fitted, up.fresh.far); put(fitted, up.fresh.near); hull.add(fitted); }

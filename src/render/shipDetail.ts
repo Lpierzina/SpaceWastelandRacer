@@ -12,7 +12,7 @@ import { K, at, mirror, wing, wingMid, fin, finPoint, tube, drum, slab, rod, pip
  * (rivets, bolts, welds, clamps, fins, frames) that only draws close to the camera. Each is merged per material.
  * Plain geometry, no canvas: the tests build every hull.
  */
-export type DMat = 'paint' | 'metal' | 'dark' | 'heat' | 'chrome' | 'accent' | 'accent2' | 'resin' | 'tape' | 'lit' | 'ember' | 'glass' | 'plate' | 'nano';
+export type DMat = 'paint' | 'metal' | 'dark' | 'heat' | 'chrome' | 'accent' | 'accent2' | 'resin' | 'tape' | 'lit' | 'ember' | 'glass' | 'shell' | 'carbon';
 /** a control surface on its hinge: it turns about `axis` through `pivot` by gain·(roll, pitch, yaw) radians, up to `max` */
 export interface SurfaceDef { geo: THREE.BufferGeometry; mat: DMat; pivot: THREE.Vector3; axis: THREE.Vector3; gain: [number, number, number]; max: number }
 /** something that turns on its own (the Echo Drone's scanning ring), `rate` radians a second */

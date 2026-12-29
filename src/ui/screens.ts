@@ -1,7 +1,7 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
 import { QUICK_RACERS, RACERS, type ShipKind } from '../data/racers';
 import { shipOwner } from '../data/ships';
-import type { Fresh } from '../render/shipUpgrades';
+import { shows, type Fresh } from '../render/shipUpgrades';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
 import { GAME_VERSION } from '../version';
 import { ExtraScreens } from './extraScreens';
@@ -257,8 +257,8 @@ export class Screens {
 
   /**
    * The Garage: one ship at a time (left and right change it), its five part lines, and the ship itself on a turntable
-   * wearing what is fitted to it. Parts are bought for that ship and fit no other. `fresh`: the mark just bought, which
-   * is shown going on.
+   * wearing what is fitted to it. Parts are bought for that ship and fit no other. `fresh`: the mark just bought, if
+   * it changes the ship's look: it is shown going on.
    */
   garage(focus = 0, ship: ShipKind = this.save.lastShip, onBack: () => void = () => this.title(), fresh?: Fresh) {
     const el = h('div', 'screen solid');
@@ -289,12 +289,12 @@ export class Screens {
       const row = h('div', 'row');
       row.innerHTML = `<div><div class="t">${line.label}</div><div class="d">${line.blurb}</div></div>
         <div class="pips marks">${line.tiers.map(p => `<b class="${p.tier <= owned ? 'on' : p.tier <= stock ? '' : 'out'}"></b>`).join('')}</div>
-        <div class="d">${t ? `Next: ${markLabel(t.tier)} ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}${t.tier > stock ? `<br><span class="dim">Arrives at circuit ${t.tier} · or ${(t.tier - 1) * WINS_PER_MARK} wins</span>` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${markLabel(owned)} ${line.tiers[owned - 1].name}` : ''}</div>
+        <div class="d">${t ? `Next: ${markLabel(t.tier)} ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}${shows(line.category, t.tier) ? ' <span class="look">NEW LOOK</span>' : ''}${t.tier > stock ? `<br><span class="dim">Arrives at circuit ${t.tier} · or ${(t.tier - 1) * WINS_PER_MARK} wins</span>` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${markLabel(owned)} ${line.tiers[owned - 1].name}` : ''}</div>
         <div class="price ${t && (t.price > this.save.credits || t.tier > stock) ? 'no' : ''}">${t ? (t.tier > stock ? 'NOT IN STOCK' : credits(t.price)) : 'MAX'}</div>`;
       rows.append(row);
       return { el: row, twoTap: true, onLeft: turn(-1), onRight: turn(1), onConfirm: () => {
         const r = buyNext(this.save, ship, line.category);
-        if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(li + 1, ship, onBack, { cat: line.category, mark: r.part.tier }); }
+        if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(li + 1, ship, onBack, shows(line.category, r.part.tier) ? { cat: line.category, mark: r.part.tier } : undefined); }
       } };
     })];
     const back = button('Back', '', onBack); items.push(back); rows.append(back.el);

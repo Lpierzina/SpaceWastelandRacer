@@ -671,10 +671,11 @@ export class GameView {
   /** the crash cam is on the screen */
   get crashing() { return this.crash.on; }
 
-  /** between setShips and the first crash: cut your ship up a little each frame, then have its shaders and buffers made ready */
-  private prepareCrash() {
+  /** between setShips and the first crash: cut your ship up a little each frame (an eighth of it at most, so a slow
+   *  computer is ready in time too), then have its shaders and buffers made ready */
+  private prepareCrash(dt: number) {
     const c = this.crash;
-    if (c.state !== 'cutting' || this.opts.crashCam === false || !c.prepare()) return;
+    if (c.state !== 'cutting' || this.opts.crashCam === false || !c.prepare(Math.min(24, Math.max(2, dt * 125)))) return;
     const was = this.renderer.getRenderTarget(), shown = c.group.visible; c.group.visible = true;
     try {
       if (this.composer) this.renderer.setRenderTarget(this.composer.readBuffer);
@@ -781,7 +782,7 @@ export class GameView {
     if (warm) this.crash.warm(this.camera);
     this.draw();
     if (warm) { this.crash.warmed(); this.crashWarm = 0; }
-    this.prepareCrash();
+    this.prepareCrash(dt);
   }
 
   /** the crash cam: it takes the camera from the moment your ship goes until it respawns */
