@@ -3,10 +3,10 @@ import { Track } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
 import { ABILITY, BOOST_PAD, FLIGHT, GATE_MISS, GHOST_LINE, RING_BOOST, Race, SALVAGE_SPEED, SLIPSTREAM, idleControls, steerToward, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
-import { RACERS } from '../src/data/racers';
+import { QUICK_RACERS, RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
 
-const racer = (id: string) => RACERS.find(r => r.id === id)!;
+const racer = (id: string) => QUICK_RACERS.find(r => r.id === id)!;
 const tracks = new Map<string, Track>();
 const track = (id: string) => { if (!tracks.has(id)) tracks.set(id, new Track(TRACKS.find(t => t.id === id)!)); return tracks.get(id)!; };
 function start(tr: Track, ...ids: string[]) {
@@ -28,13 +28,15 @@ describe('salvage at stake (1.29.0, gentler since 1.30.0)', () => {
     return { sh, hit: race.drainEvents().find(e => e.type === 'hit') as { smashed: boolean; scrape?: boolean; spilled?: number } | undefined };
   };
 
-  it('a crash spills half the pods, and says how many; an Echo Drone never loses more than 5, nor more than the others', () => {
+  it('a crash spills half the pods, 5% less for each point of armour above 5 and 5% more for each below (1.37.0), and says how many; an Echo Drone never loses more than 5', () => {
     const crash = (id: string, pods: number) => { const { sh, hit } = meet(id, 0, (_, s) => { s.podStack = pods; }); expect(hit).toMatchObject({ smashed: false, scrape: false }); expect(sh.podStack).toBe(pods - hit!.spilled!); return hit!.spilled; };
-    for (const id of ['vex', 'nyla', 'grokk']) expect([20, 13, 6, 1, 0].map(n => crash(id, n)), id).toEqual([10, 6, 3, 0, 0]);
-    expect([20, 13, 10, 6, 1, 0].map(n => crash('k7', n))).toEqual([5, 5, 5, 3, 0, 0]);
+    for (const [id, share, lost] of [['nyla', 0.65, [13, 6, 3, 0, 0]], ['junky', 0.5, [10, 5, 2, 0, 0]], ['vex', 0.45, [9, 4, 2, 0, 0]], ['bomber', 0.4, [8, 4, 2, 0, 0]], ['grokk', 0.25, [5, 2, 1, 0, 0]]] as const) {
+      expect(Race.spillShare(start(tr, id).ships[0]), id).toBeCloseTo(share); expect([20, 10, 5, 1, 0].map(n => crash(id, n)), id).toEqual(lost);
+    }
+    expect([20, 13, 10, 6, 1, 0].map(n => crash('k7', n))).toEqual([5, 5, 5, 3, 0, 0]); // (55%, and at most 5)
   });
   it('a crash that breaches the hull counts once; a breach on its own spills the same', () => {
-    for (const [id, kept] of [['vex', 10], ['k7', 15]] as const) {
+    for (const [id, kept] of [['vex', 11], ['nyla', 7], ['grokk', 15], ['k7', 15]] as const) {
       const { race, ships: [sh] } = start(tr, id), [ox, oy] = tr.obstaclePos(rock, race.time);
       put(tr, sh, rock.s - 3, ox, oy); sh.v = 200; sh.podStack = 20; sh.hull = 1;
       const ev: string[] = []; for (let i = 0; i < 20 && sh.respawn <= 0; i++) { race.step(1 / 60, [idleControls()]); ev.push(...race.drainEvents().map(e => e.type)); }
@@ -43,10 +45,19 @@ describe('salvage at stake (1.29.0, gentler since 1.30.0)', () => {
       expect(b.race.drainEvents().find(e => e.type === 'destroyed')).toMatchObject({ spilled: 20 - kept }); expect(s2.podStack).toBe(kept);
     }
   });
-  it('a scrape keeps them', () => {
-    const { sh, hit } = meet('vex', (1 + FLIGHT.scrapeFraction) / 2);
-    expect(hit).toMatchObject({ scrape: true, spilled: 0 });
-    expect(sh.podStack).toBe(14);
+  it('a scrape spills a tenth, 5% less for each point of armour above 5 and 5% more for each below: none from a heavy hull (1.37.0)', () => {
+    const scrape = (id: string, pods: number, hull?: number) => { const { sh, hit } = meet(id, (1 + FLIGHT.scrapeFraction) / 2, (_, s) => { s.podStack = pods; if (hull) s.hull = hull; }); expect(hit).toMatchObject({ scrape: true, smashed: false }); expect(sh.podStack).toBe(pods - hit!.spilled!); return hit!.spilled; };
+    for (const [id, lost] of [['nyla', [5, 2, 0]], ['k7', [3, 1, 0]], ['junky', [2, 1, 0]], ['vex', [1, 0, 0]], ['bomber', [0, 0, 0]]] as const) expect([20, 10, 3].map(n => scrape(id, n)), id).toEqual(lost);
+    expect(Race.spillShare(start(tr, 'grokk').ships[0], true)).toBe(0);
+    expect(scrape('nyla', 20, 0.5)).toBe(0); // it breaches the hull: the breach spills its own, larger share, once
+  });
+  it('better armour from the Garage saves more of it', () => {
+    const base = racer('vex'), share = (armor: number, sc?: boolean) => Race.spillShare({ st: shipStats({ ...base, stats: { ...base.stats, armor } }) } as Ship, sc);
+    expect([1, 5, 10, 14, 20].map(a => +share(a).toFixed(2))).toEqual([0.7, 0.5, 0.25, 0.05, 0]); expect([1, 5, 7, 14].map(a => +share(a, true).toFixed(2))).toEqual([0.3, 0.1, 0, 0]);
+  });
+  it('bumping another ship or the wall costs none', () => {
+    const { race, ships: [a, b] } = start(tr, 'nyla', 'grokk'); put(tr, a, tr.gates[2].s + 5); put(tr, b, tr.gates[2].s + 5); b.x = a.x + 4; a.podStack = b.podStack = 20;
+    race.step(1 / 60, [idleControls(), idleControls()]); expect(race.drainEvents().map(e => e.type)).toContain('shipBump'); expect([a.podStack, b.podStack]).toEqual([20, 20]);
   });
   it('so does a crash a Shield Mk II takes, debris a Ram Charge smashes, and debris a Phase Dash passes through', () => {
     const shielded = meet('vex', 0, (_, sh) => { sh.shield = 1; });
@@ -61,16 +72,16 @@ describe('salvage at stake (1.29.0, gentler since 1.30.0)', () => {
 
 describe('the rush from a near miss (1.31.0)', () => {
   const at = (tr: Track) => tr.gates[2].s + 5;
-  it('flies 25% over top speed for a second, in every ship, then settles', () => {
+  it('flies 25% over top speed for a second, and 1% more for each point of handling (1.37.0), then settles', () => {
     const tr = track('track01');
-    for (const id of ['vex', 'nyla', 'grokk', 'k7']) {
+    for (const [id, up] of [['vex', 1.31], ['nyla', 1.31], ['grokk', 1.28], ['k7', 1.35], ['junky', 1.3]] as const) {
       const { race, ships: [sh] } = start(tr, id), top = sh.st.maxSpeed;
       /** the ship's change of speed in one step, `since` seconds after a near miss, flying at `v` */
       const dv = (since: number, v: number, combo = 1) => { put(tr, sh, at(tr)); const [lx, ly] = tr.lineAt(at(tr)); sh.x = lx > 0 ? lx - 25 : lx + 25; sh.y = ly; /* off K-7's line */ sh.podStack = 0; sh.burst = 0; sh.combo = combo; sh.comboTime = race.time - since; sh.v = v; race.step(1 / 60, [{ ...idleControls(), throttle: 1 }]); race.drainEvents(); return sh.v - v; };
-      expect(dv(0.1, top * 1.24), id).toBeGreaterThan(0); expect(dv(0.9, top * 1.24), id).toBeGreaterThan(0);
-      expect(dv(0.1, top * 1.26), id).toBeLessThan(0); // and no more than that
-      expect(dv(1.1, top * 1.24), id).toBeLessThan(0);
-      expect(dv(0.1, top * 1.24, 0), id).toBeLessThan(0); // a crash (combo 0) ends it at once
+      expect(dv(0.1, top * (up - 0.01)), id).toBeGreaterThan(0); expect(dv(0.9, top * (up - 0.01)), id).toBeGreaterThan(0);
+      expect(dv(0.1, top * (up + 0.01)), id).toBeLessThan(0); // and no more than that
+      expect(dv(1.1, top * (up - 0.01)), id).toBeLessThan(0);
+      expect(dv(0.1, top * (up - 0.01), 0), id).toBeLessThan(0); // a crash (combo 0) ends it at once
     }
   });
   /** near misses with the first `n` pieces of debris that stand alone, `gap` seconds apart, from top speed */
@@ -85,7 +96,7 @@ describe('the rush from a near miss (1.31.0)', () => {
     expect(sh.nearMisses).toBe(n); return v;
   };
   it('the speed comes at once, and a chain keeps it up instead of piling it on', () => {
-    for (const id of ['vex', 'grokk']) chain(id, 6).forEach((v, i) => expect(v).toBeCloseTo(1.25 + 0.02 * i));
+    for (const [id, up] of [['vex', 1.31], ['grokk', 1.28]] as const) chain(id, 6).forEach((v, i) => expect(v).toBeCloseTo(up + 0.02 * i));
   });
 });
 

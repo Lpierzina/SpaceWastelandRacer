@@ -89,7 +89,7 @@ export const NEWCOMERS: RacerDef[] = [
     id: 'bomber', name: 'Oggo Blink', nick: 'BOMBER', role: 'One-eyed Belt scrapper', color: '#ff4a32',
     ship: 'bomber', shipName: 'Asteroid Bomber', shipClass: 'Rock breaker · lives for near misses',
     stats: { speed: 4, armor: 7, handling: 8, boost: 10 },
-    perk: 'daredevil', perkName: 'Daredevil', perkText: 'Near misses count from half as far again, and kick twice as hard: +50% speed for a second.',
+    perk: 'daredevil', perkName: 'Daredevil', perkText: 'Near misses count from half as far again, and kick harder: +40% speed for a second, not +25%.',
     ability: 'bombDrop', abilityName: 'Bomb Drop', abilityShort: 'BOMB',
     abilityText: 'Roll a mining charge out of the tail: it blows when a rival runs into it, or after 3s. You get +10% speed for 3s.',
     quote: 'Two eyes just means twice as much to blink. I only need the one to see you behind me.',

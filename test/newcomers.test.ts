@@ -79,11 +79,11 @@ describe('Asteroid Bomber: Daredevil', () => {
     expect(pass('vex', 2).near).toBe(true); expect(pass('bomber', 2).near).toBe(true);
     expect(pass('bomber', DAREDEVIL.margin + 1).near).toBe(false);
   });
-  it('and its rush is twice as fast: +50% for a second, not +25%', () => {
+  it('and its rush is faster: +40% for a second, not +25%, before what handling adds (1.37.0)', () => {
     const { ships: [b, v] } = start('bomber', 'vex');
-    expect(Race.rushShare(v, 1)).toBeCloseTo(0.25); expect(Race.rushShare(b, 1)).toBeCloseTo(0.5);
-    expect(Race.rush(b, 1)).toBeCloseTo(b.st.maxSpeed * 0.5);
-    for (const c of [1, 3, 9]) expect(Race.rushShare(b, c)).toBeCloseTo(2 * Race.rushShare(v, c));
+    expect(Race.rushShare(v, 1)).toBeCloseTo(0.25 + 0.06); expect(Race.rushShare(b, 1)).toBeCloseTo(0.4 + 0.08);
+    expect(Race.rush(b, 1)).toBeCloseTo(b.st.maxSpeed * 0.48);
+    for (const c of [1, 3, 9]) expect(Race.rushShare(b, c) - 0.08).toBeCloseTo(1.6 * (Race.rushShare(v, c) - 0.06));
     const { sh } = pass('bomber', 2), w = pass('vex', 2).sh;
     expect(sh.burst / Race.burstKick(sh, 1)).toBeCloseTo(1); expect(sh.burst / sh.st.maxSpeed).toBeGreaterThan(w.burst / w.st.maxSpeed);
   });

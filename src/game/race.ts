@@ -40,11 +40,13 @@ export const FLIGHT = {
   /** how quickly the burst fades (1/s): slowly while the combo is alive, quickly once it has ended */
   burstHold: 0.15, burstFade: 1.2,
   /**
-   * The rush: for `rushTime` seconds after a near miss the ship flies this share of its stock top speed faster, whatever
-   * the ship, and `rushCombo` more for each step up the combo; the speed comes at once. Then the burst above takes over
+   * The rush: for `rushTime` seconds after a near miss the ship flies this share of its stock top speed faster, and
+   * `rushCombo` more for each step up the combo; the speed comes at once. Then the burst above takes over
    * (1.31.0; in 1.29.0 the burst was half as strong again for that second, and one near miss peaked at 8 % over top speed).
    */
   rush: 0.25, rushCombo: 0.02, rushTime: 1,
+  /** and this much more for each point of handling (1.37.0): 28 % in an Iron Hauler, 35 % in an Echo Drone */
+  rushHandling: 0.01,
   /** near misses within `comboWindow` seconds of each other chain into a combo; each one pays credits x combo */
   comboWindow: 2.5, nearMissCredits: 10, maxCombo: 6,
   /** flying through the middle of a gate (within this share of its radius) is a perfect gate */
@@ -82,8 +84,11 @@ export const FLIGHT = {
  * to `max` of them (20 since 1.29.0; 10 before). They come back every lap. A crash spills the share `spill` of them, rounded
  * down (1.30.0; all of them in 1.29.0), and at most `droneSpill` from an Echo Drone. A crash is any hit on debris that isn't
  * a scrape, unless a Shield Mk II takes it, or a hull breach; one that breaches the hull too counts once.
+ * A scrape spills the share `scrape` (1.37.0; none before). Both are for a ship with `evenArmor` points of armour: each
+ * point above it takes `perArmor` off the share, and each point below adds it (Race.spillShare). Bumping another ship or
+ * the wall costs none: rivals do most of the bumping.
  */
-export const SALVAGE_SPEED = { per: 0.01, max: 20, spill: 0.5, droneSpill: 5 };
+export const SALVAGE_SPEED = { per: 0.01, max: 20, spill: 0.5, scrape: 0.1, evenArmor: 5, perArmor: 0.05, droneSpill: 5 };
 
 /**
  * The Ghost Line perk (K-7's): its pilots see the ideal line (Track.lineAt), and holding it makes the ship `speed` times as
@@ -115,10 +120,10 @@ export const LAST_PLACE = { power: 0.1, burn: 0.9 };
 export const RING_RUSH = { ring: 1.75, refill: 1.75, wait: 2 };
 /**
  * Daredevil, the Asteroid Bomber's perk (1.35.0). Near misses count from `margin` units past contact (FLIGHT.nearMissMargin,
- * 6, for everyone else), and the speed they give is bigger: `rush` times the rush (+50 % for that first second, not
- * +25 %), `burst` times the burst that follows, and its cap.
+ * 6, for everyone else), and the speed they give is bigger: `rush` times the rush (+40 % for that first second, not
+ * +25 %, before what handling adds; 2 times, +50 %, before 1.37.0), `burst` times the burst that follows, and its cap.
  */
-export const DAREDEVIL = { margin: 9, rush: 2, burst: 1.6 };
+export const DAREDEVIL = { margin: 9, rush: 1.6, burst: 1.6 };
 
 /** Boost pads (the arrows): charge for the bar (halved twice, from 0.3: in 1.31.0 and in 1.32.0), and a shove up to `cap` x top speed */
 export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
@@ -1143,8 +1148,8 @@ export class Race {
     return top * (FLIGHT.burstKick + FLIGHT.burstKickCombo * (Math.min(FLIGHT.maxCombo, combo) - 1)) * slow * (sh.st.perk === 'daredevil' ? DAREDEVIL.burst : 1);
   }
 
-  /** the share of its top speed a near miss at `combo` adds for its first second: the same for every ship (FLIGHT.rush) but a Daredevil's */
-  static rushShare(sh: Ship, combo: number) { return (FLIGHT.rush + FLIGHT.rushCombo * (clamp(combo, 1, FLIGHT.maxCombo) - 1)) * (sh.st.perk === 'daredevil' ? DAREDEVIL.rush : 1); }
+  /** the share of its top speed a near miss at `combo` adds for its first second: FLIGHT.rush (more for a Daredevil), and more the better the ship handles */
+  static rushShare(sh: Ship, combo: number) { return (FLIGHT.rush + FLIGHT.rushCombo * (clamp(combo, 1, FLIGHT.maxCombo) - 1)) * (sh.st.perk === 'daredevil' ? DAREDEVIL.rush : 1) + FLIGHT.rushHandling * sh.st.stats.handling; }
   /** ... in units/s */
   static rush(sh: Ship, combo: number) { return sh.st.maxSpeed * sh.aiSpeed * Race.rushShare(sh, combo); }
 
@@ -1153,10 +1158,15 @@ export class Race {
     return sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower + (this.isLast(sh) ? LAST_PLACE.power : 0) : 1) * this.abilityDrive(sh)[0];
   }
 
-  /** a crash (or a breach) spills some of the salvage carried, and the top speed it was worth; returns how many pods */
-  private spill(sh: Ship) {
+  /** the share of its salvage a ship spills in a crash or a breach, or in a scrape: less the better its armour */
+  static spillShare(sh: Ship, scrape = false) {
+    const S = SALVAGE_SPEED; return clamp((scrape ? S.scrape : S.spill) - S.perArmor * (sh.st.stats.armor - S.evenArmor), 0, 1);
+  }
+
+  /** a crash (or a breach, or a scrape) spills some of the salvage carried, and the top speed it was worth; returns how many pods */
+  private spill(sh: Ship, scrape = false) {
     if (sh.spillTime === this.time) return 0; // the crash that breached the hull: once is enough
-    const n = Math.min(Math.floor(sh.podStack * SALVAGE_SPEED.spill), sh.racer.ship === 'drone' ? SALVAGE_SPEED.droneSpill : Infinity);
+    const n = Math.min(Math.floor(sh.podStack * Race.spillShare(sh, scrape) + 1e-6), sh.racer.ship === 'drone' ? SALVAGE_SPEED.droneSpill : Infinity);
     sh.podStack -= n; sh.spillTime = this.time; return n;
   }
 
@@ -1210,7 +1220,7 @@ export class Race {
       let dmg = (6 + sh.v * 0.075) * sh.st.damageMult * (0.55 + o.r / 12) * (scrape ? FLIGHT.scrapeDamage : 1);
       const shielded = sh.shield > 0 && !scrape;
       if (shielded) { sh.shield--; dmg = 0; }
-      const spilled = scrape || shielded ? 0 : this.spill(sh);
+      const spilled = shielded || (scrape && dmg >= sh.hull) ? 0 : this.spill(sh, scrape); // (a scrape that breaches the hull spills what a breach does)
       sh.hull -= dmg; sh.hits++; sh.combo = 0; sh.burst = 0;
       sh.v *= scrape ? sh.st.scrapeKeep : sh.st.crashKeep;
       const knock = scrape ? FLIGHT.scrapeKnock : FLIGHT.crashKnock;
