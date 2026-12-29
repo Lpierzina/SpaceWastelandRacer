@@ -26,6 +26,8 @@ export class AiPilot {
   /** the Silent Choir: whether to sidestep the gun locked on us (decided once per shot), and whether to ride the carrier channel this lap */
   private dodge: { key: number; go: boolean } | null = null;
   private ride: { key: number; go: boolean } | null = null;
+  /** the last bomb met: whether the pilot saw it in time */
+  private bomb: { id: number; go: boolean } | null = null;
   /** rubber-band to the player (off for bots in online races: there is no one player to keep close to) */
   band = true;
   constructor(readonly ship: Ship, seed: number) { this.rand = rng(seed); }
@@ -108,6 +110,14 @@ export class AiPilot {
         const sideX = d > 0.5 ? dx : (sh.x >= ox ? 1 : -1), sideY = d > 0.5 ? dy : 0;
         tx += sideX * k * 1.2; ty += sideY * k * 1.2;
       }
+    }
+    // a bomb hanging in the way: a sharp pilot sees it in time and swings round it (decided once for each)
+    for (const b of race.bombs) {
+      const ahead = b.progress - sh.progress;
+      if (b.owner === sh || sh.phasing || sh.ramming || ahead < 0 || ahead > sh.v * 0.9) continue;
+      if (this.bomb?.id !== b.id) this.bomb = { id: b.id, go: this.rand() < skill * 0.55 };
+      const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy), clear = 26;
+      if (this.bomb.go && d < clear) { const ux = d > 0.5 ? dx / d : sh.x >= b.x ? 1 : -1, uy = d > 0.5 ? dy / d : 0; tx = b.x + ux * clear; ty = b.y + uy * clear; }
     }
     // lean on a rival alongside: aggressive pilots (every local on a brawl track) shove you toward the debris
     this.nudge(race, dt, route);
@@ -327,6 +337,10 @@ export class AiPilot {
           || late;
         return want && this.straight(race); // it barely steers while it runs
       }
+      // someone close enough behind to fly into it, or late in the stretch for the speed alone
+      case 'bombDrop': return late || rivals.some(o => gap(o) < -40 && gap(o) > -260 && Math.hypot(o.x - sh.x, o.y - sh.y) < 24);
+      // the bar nearly empty (all of it is of use), or late in the stretch with room for most of it
+      case 'juiceUp': return sh.boost < 0.15 || (late && sh.boost < 0.5);
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;

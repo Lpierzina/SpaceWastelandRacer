@@ -1,4 +1,4 @@
-import { RACERS, type RacerDef, type ShipKind } from './racers';
+import { QUICK_RACERS, RACERS, type RacerDef, type ShipKind } from './racers';
 import type { FactionId } from './factions';
 
 /**
@@ -41,4 +41,4 @@ export const SHIPS: ShipDef[] = [
 
 export const shipDef = (kind: ShipKind): ShipDef => SHIPS.find(s => s.kind === kind) ?? SHIPS[0];
 /** the legend whose ship this is (stats, ability, painted art) */
-export const shipOwner = (kind: ShipKind): RacerDef => RACERS.find(r => r.ship === kind) ?? RACERS[0];
+export const shipOwner = (kind: ShipKind): RacerDef => QUICK_RACERS.find(r => r.ship === kind) ?? RACERS[0];

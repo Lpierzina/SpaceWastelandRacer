@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { animateCharacter, character, VEX, NYLA, GROKK, K7, type Look } from './characters';
+import { animateCharacter, character, VEX, NYLA, GROKK, K7, OGGO, FIZZ, type Look } from './characters';
 import { buildShip, type Finale, type ShipLook, type ShipModel } from './shipMesh';
 import { idleRig } from './shipRig';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
 
-export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7';
+export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7' | 'bomber' | 'junky';
 /** what to put on the stage: a pilot with their ship behind them, or (no pilot) a ship alone, to turn and look over */
 export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale; look?: ShipLook }
 const lookKey = (s: StageSpec) => (s.look ? `${s.look.faction ?? '-'}#${s.look.seed ?? 0}` : '');
@@ -15,9 +15,11 @@ const stageKey = (s: StageSpec) => `${s.pilot ?? '-'}|${s.ship}|${s.livery ?? ''
 const stillKey = (s: StageSpec, w: number, h: number) => `${stageKey(s)}|${s.color}|${w}x${h}`;
 const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
 
-const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7 };
+const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7, bomber: OGGO, junky: FIZZ };
+/** how much taller than the others a pilot's stage is framed (a goblin: closer in, and still small in it) */
+const TALL: Partial<Record<PilotId, number>> = { grokk: 1.12, junky: 0.76 };
 const isPilot = (s: string): s is PilotId => s in LOOKS;
-/** a speaker or racer id as a pilot on the stage, if they are one of the four */
+/** a speaker or racer id as a pilot on the stage, if they are one of the cast */
 export const pilotOf = (id: string): PilotId | undefined => (isPilot(id) ? id : undefined);
 
 interface Built { holder: THREE.Group; pilot?: THREE.Group; ship: ShipModel; spin: THREE.Group; tilt: THREE.Group; floor: number }
@@ -167,7 +169,7 @@ export class Showcase {
     this.cam.aspect = aspect; this.cam.fov = spec.pilot ? 30 : 32;
     if (spec.pilot) {
       // the pilot full height on the left, the ship turning over their shoulder
-      const tall = spec.pilot === 'grokk' ? 1.12 : 1;
+      const tall = TALL[spec.pilot] ?? 1;
       this.cam.position.set(0.05, 1.25 * tall, -4.85 * tall * Math.max(1, 1.25 / aspect)); this.cam.lookAt(0.26, 1.02 * tall, 0.5);
       b.spin.rotation.y = Math.PI * 0.8 + yaw;
       b.spin.position.y = 1.45 * tall + Math.sin(t * 1.3) * 0.04;

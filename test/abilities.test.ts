@@ -158,7 +158,7 @@ describe('flying rewards', () => {
     // each near miss is also a burst of speed, bigger up the combo: 25 % of top speed at once, 27 %, 29 % (or as much of it
     // as takes the ship that far over its top speed), and a share that lasts
     const F = FLIGHT, base = [1, 2, 3].map(c => Race.burstKick(sh, c));
-    [0.25, 0.27, 0.29].forEach((k, i) => { expect(Race.rush(sh, i + 1)).toBeCloseTo(sh.st.maxSpeed * k); expect(kicks[i]).toBeCloseTo(Math.min(200 + sh.st.maxSpeed * k, sh.st.maxSpeed * (1 + k)) - 200); });
+    [0.31, 0.33, 0.35].forEach((k, i) => { expect(Race.rush(sh, i + 1)).toBeCloseTo(sh.st.maxSpeed * k); expect(kicks[i]).toBeCloseTo(Math.min(200 + sh.st.maxSpeed * k, sh.st.maxSpeed * (1 + k)) - 200); });
     expect(sh.burst).toBeCloseTo(Math.min(sh.st.maxSpeed * F.burstCap, base[0] + base[1] + base[2]));
     expect(sh.combo).toBe(3);
     expect(sh.styleCredits).toBe(6 * FLIGHT.nearMissCredits);
@@ -221,12 +221,12 @@ describe('salvage speed', () => {
     const keep = sh.podStack; sh.podStack = 0;
     expect(after()).toBeLessThan(over);
     sh.podStack = keep;
-    // a breach spills half
+    // a breach spills nearly half: 45% with the Scrap Comet's armour of 6
     sh.hull = 0; park(sh, at);
     race.step(1 / 60, [ctl({ throttle: 1 })]);
     const breach = race.drainEvents().find(e => e.type === 'destroyed');
-    expect(breach).toMatchObject({ spilled: SALVAGE_SPEED.max / 2 });
-    expect(sh.podStack).toBe(SALVAGE_SPEED.max / 2);
+    expect(breach).toMatchObject({ spilled: 9 });
+    expect(sh.podStack).toBe(SALVAGE_SPEED.max - 9);
     expect(sh.burst).toBe(0);
   });
 

@@ -5,12 +5,14 @@ const tailVert = /* glsl */`
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // tail: bright at the head (u = 1), fading to nothing; soft across its width; slight blue-white core, gold edges
+// (max(0, ...): with Ultra's multisampling a pixel on the tail's edge is worked out just outside it, where these fall
+// below 0; a power of that isn't a number on a graphics card, and the glow spread it into a black block)
 const tailFrag = /* glsl */`
 varying vec2 vUv;
 uniform float uAlpha;
 void main() {
-  float along = pow(vUv.x, 1.6);
-  float across = 1.0 - abs(vUv.y - 0.5) * 2.0;
+  float along = pow(max(0.0, vUv.x), 1.6);
+  float across = max(0.0, 1.0 - abs(vUv.y - 0.5) * 2.0);
   float core = pow(across, 6.0), soft = pow(across, 1.5);
   vec3 col = mix(vec3(1.0, 0.78, 0.42), vec3(0.85, 0.95, 1.0), core);
   gl_FragColor = vec4(col * (soft * 0.55 + core) * along * uAlpha, 1.0);

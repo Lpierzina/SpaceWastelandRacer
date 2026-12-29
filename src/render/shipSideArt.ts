@@ -15,6 +15,8 @@ import type { ShipKind } from '../data/racers';
  * - Iron Hauler: olive armour in layered plates, replacement plates welded on, hazard stripes on the plow and the pod
  *   fronts, stencils, scrapes and mud.
  * - Echo Drone: obsidian with a faint hex pattern and a cyan circuit trace round its skirt (it glows).
+ * - Asteroid Bomber: bomb red knocked back to bare steel, hazard yellow round the drop cage, kill marks: rocks.
+ * - Boost Junky: candy purple with lime flames, a white keyline, and a sponsor's sticker wherever one fits.
  *
  * A look can repaint the base colour (a rival's or your own livery), add a people's marking, and number the hull.
  */
@@ -104,6 +106,16 @@ const WEATHER: Record<ShipKind, Layer[]> = {
     { c: [58, 64, 84], f: 0.07, lo: 0.55, hi: 0.8, a: 0.3, s: 12 },
     { c: [4, 4, 8], f: 0.06, sa: 0.25, sh: 1.6, lo: 0.6, hi: 0.85, a: 0.5, s: 13 },
   ],
+  bomber: [
+    { c: [128, 126, 120], f: 0.09, lo: 0.6, hi: 0.63, a: 0.95, s: 14 },            // knocked off to bare steel
+    { c: [54, 18, 10], f: 0.06, sa: 0.25, sh: 1.7, lo: 0.45, hi: 0.8, a: 0.65, s: 15 }, // grime running aft
+    { c: [150, 82, 44], f: 0.15, lo: 0.63, hi: 0.78, a: 0.5, s: 16 },             // rust
+    { c: [24, 18, 16], f: 0.035, lo: 0.45, hi: 0.95, a: 0.5, s: 17 },             // soot
+  ],
+  junky: [
+    { c: [36, 14, 56], f: 0.05, sa: 0.22, sh: 1.8, lo: 0.62, hi: 0.88, a: 0.3, s: 18 }, // a little soot
+    { c: [255, 250, 255], f: 0.24, lo: 0.77, hi: 0.81, a: 0.5, s: 19 },           // stone chips
+  ],
 };
 const weatherCache = new Map<ShipKind, HTMLCanvasElement>();
 /** the weathering for a hull, at half the canvas's resolution (computed once a session; it is the slow part) */
@@ -129,7 +141,7 @@ function weather(kind: ShipKind): HTMLCanvasElement {
 
 // ------------------------------------------------------------------------------------------------ peoples' marks
 /** the hull's own people, when the look names none */
-const OWN: Record<ShipKind, string> = { scrap: 'belt', phantom: 'coalitionGhost', hauler: 'thrask', drone: 'choir' };
+const OWN: Record<ShipKind, string> = { scrap: 'belt', phantom: 'coalitionGhost', hauler: 'thrask', drone: 'choir', bomber: 'belt', junky: 'pro' };
 
 /** a people's mark, radius r, centred at (a, h) in quarter `reg` (all original emblems) */
 function mark(c: Ctx, reg: Region, faction: string, a: number, h: number, r: number) {
@@ -154,6 +166,12 @@ function mark(c: Ctx, reg: Region, faction: string, a: number, h: number, r: num
       for (let i = 1; i <= 3; i++) { c.beginPath(); c.arc(-r * 0.9, 0, r * 0.55 * i, -0.7, 0.7); c.stroke(); }
       c.fillStyle = 'rgba(160,250,255,1)'; c.beginPath(); c.arc(-r * 0.9, 0, r * 0.18, 0, Math.PI * 2); c.fill(); break;
     }
+    case 'pro': { // the Pro Circuit: a winner's cup's worth of chequers in a ring
+      c.strokeStyle = '#ffffff'; c.lineWidth = r * 0.16; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
+      c.save(); c.beginPath(); c.arc(0, 0, r * 0.84, 0, Math.PI * 2); c.clip(); c.fillStyle = '#1c0a34'; c.fillRect(-r, -r, r * 2, r * 2); c.fillStyle = '#ffffff';
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) c.fillRect(-r + i * r * 0.5, -r + j * r * 0.5, r * 0.5, r * 0.5);
+      c.restore(); break;
+    }
     case 'halcyon': { // the works' gilt half-sun
       c.fillStyle = '#e8c25a'; c.beginPath(); c.arc(0, -r * 0.3, r * 0.6, 0, Math.PI); c.fill();
       c.strokeStyle = '#e8c25a'; c.lineWidth = r * 0.12;
@@ -170,7 +188,7 @@ function star(c: Ctx, a: number, h: number, r: number, col: string) {
 }
 
 // ------------------------------------------------------------------------------------------------ the hulls
-const STOCK: Record<ShipKind, string> = { scrap: '#c8692c', phantom: '#f24db0', hauler: '#5d6b3a', drone: '#181a24' };
+const STOCK: Record<ShipKind, string> = { scrap: '#c8692c', phantom: '#f24db0', hauler: '#5d6b3a', drone: '#181a24', bomber: '#c83a22', junky: '#8a3cf0' };
 
 function scrap(c: Ctx, base: string, seed: number, reg: string) {
   for (const r of FLANKS) into(c, r, () => {
@@ -293,6 +311,70 @@ function drone(c: Ctx, base: string, seed: number, trace: string) {
   });
 }
 
+function bomber(c: Ctx, base: string, seed: number, reg: string) {
+  for (const r of FLANKS) into(c, r, () => {
+    c.fillStyle = vgrad(c, 28, -22, [shade(base, 0.16), base, shade(base, -0.55)]); c.fillRect(-160, -80, 320, 160);
+    // heavy plates in two courses, riveted; a steel keel
+    for (let row = 0; row < 2; row++) for (let a = -116; a < 100; a += 36) {
+      const a0 = a + row * 18, h0 = -9 + row * 17;
+      c.strokeStyle = 'rgba(24,6,2,0.6)'; c.lineWidth = 0.8; c.strokeRect(a0, h0, 36, 17); line(c, a0 + 0.8, h0 + 16.2, a0 + 35, h0 + 16.2, 'rgba(255,220,200,0.2)', 0.4);
+      rivetRow(c, a0 + 2, h0 + 2, a0 + 34, h0 + 2, 5.4, 'rgba(20,6,2,0.6)', 0.7);
+    }
+    c.fillStyle = '#6a6e74'; c.fillRect(-160, -80, 320, 68); line(c, -160, -12, 160, -12, 'rgba(10,8,8,0.7)', 0.9); rivetRow(c, -112, -14, 100, -14, 6);
+    // a steel replacement plate, welded on; a scoreboard of the rocks it has cracked
+    const flip = r === 'star', p0 = flip ? -58 : -20;
+    c.fillStyle = '#8a8e94'; c.fillRect(p0, -6, 26, 18); weldRect(c, p0, -6, p0 + 26, 12);
+    c.fillStyle = 'rgba(248,232,206,0.85)';
+    for (let i = 0; i < 11; i++) { const a = 14 + (i % 6) * 5, h = i < 6 ? 11 : 6; c.beginPath(); for (let k = 0; k < 7; k++) { const an = k / 7 * 6.283, d = 1.7 * (0.75 + ((i * 7 + k * 5) % 5) * 0.1); c.lineTo(a + Math.cos(an) * d, h + Math.sin(an) * d); } c.fill(); }
+    label(c, r, seed ? `RB-${10 + (seed % 89)}` : 'RB-13', -84, 6, 8.5, 'rgba(248,232,206,0.85)', '900', 0.5);
+    label(c, r, 'STAND WELL BACK', 28, 0, 3.4, 'rgba(248,232,206,0.85)', '700', 0.3);
+    if (reg) mark(c, r, reg, flip ? -18 : -40, 3, 6);
+    // hazard yellow round the tail and the fins' tips; soot behind
+    hazard(c, [[70, -20], [84, -20], [84, 20], [70, 20]], 4); hazard(c, [[84, 42], [122, 42], [122, 52], [84, 52]], 4);
+    c.fillStyle = hgrad(c, 82, 112, ['rgba(10,6,4,0)', 'rgba(10,6,4,0.7)']); c.fillRect(82, -20, 30, 36);
+    scratches(c, 140 + seed, -115, 60, -14, 26, 110, 'rgba(230,226,220,0.5)', 9);
+    for (const [a, h, rr] of [[-70, 12, 5], [-6, 2, 4], [44, -4, 6]] as const) SH.dent(c, a, h, rr);
+  });
+  into(c, 'front', () => { // beaten to bare steel by a working life among the rocks
+    c.fillStyle = vgrad(c, 24, -20, [shade(base, -0.05), shade(base, -0.45)]); c.fillRect(-160, -80, 320, 160);
+    SH.chips(c, (cc: Ctx) => cc.rect(-160, -24, 320, 50), [-160, -24, 320, 50], 160, 90 + seed, '#a4a6a8', 2);
+  });
+  into(c, 'back', () => {
+    c.fillStyle = shade(base, -0.5); c.fillRect(-160, -80, 320, 160); hazard(c, [[-30, -18], [30, -18], [30, 18], [-30, 18]], 5);
+    for (const x of [-60, 60]) { const g = c.createRadialGradient(x, 2, 0, x, 2, 26); g.addColorStop(0, 'rgba(6,4,2,0.95)'); g.addColorStop(1, 'rgba(6,4,2,0)'); c.fillStyle = g; c.fillRect(x - 26, -24, 52, 52); }
+  });
+}
+
+function junky(c: Ctx, base: string, seed: number, reg: string) {
+  const LIME = '#b4ff3c', INK = '#1c0a34';
+  const sticker = (r: Region, a: number, h: number, w: number, t: string, bg: string, fg: string) => {
+    c.fillStyle = bg; c.beginPath(); c.roundRect(a - w / 2, h - 2.6, w, 5.2, 1.2); c.fill(); label(c, r, t, a, h, 4.2, fg, '900', 0.2);
+  };
+  for (const r of FLANKS) into(c, r, () => {
+    c.fillStyle = vgrad(c, 24, -22, [shade(base, 0.35), base, shade(base, -0.5)]); c.fillRect(-160, -80, 320, 160);
+    // lime flames licking back off the nose, edged in white
+    for (const [k, col] of [[1.6, '#ffffff'], [0, LIME]] as const) {
+      c.fillStyle = col; c.beginPath(); c.moveTo(-170, 6 + k); c.lineTo(-96, 6 + k); c.quadraticCurveTo(-60, 8 + k, -34, 13 + k); c.quadraticCurveTo(-52, 5, -62, 3);
+      c.quadraticCurveTo(-30, 3 + k, -6, 7 + k); c.quadraticCurveTo(-34, -2, -56, -3 - k * 0.4); c.quadraticCurveTo(-30, -5, -12, -4 - k); c.quadraticCurveTo(-50, -9 - k, -100, -7 - k); c.lineTo(-170, -7 - k); c.fill();
+    }
+    for (const a of [-78, -14, 24, 58]) line(c, a, -20, a, 24, 'rgba(20,0,46,0.4)', 0.4);
+    // stickers, wherever there was room
+    sticker(r, 8, 14, 17, 'GLUG', INK, LIME); sticker(r, 40, 16, 15, 'ZAPP', '#ff7a1a', '#ffffff'); sticker(r, 12, -12, 19, 'VRRM!', '#ffffff', '#6a22d0'); sticker(r, 40, -14, 16, 'FIZZ', '#ffd23a', INK);
+    label(c, r, seed ? `PC ${10 + (seed % 89)}` : 'PC 88', 24, 2, 8.5, '#ffffff', '900', 0.4);
+    if (reg) mark(c, r, reg, 52, 2, 5.5);
+    // the rear wing's end plates (h 33 to 59): lime, the number on them
+    c.fillStyle = LIME; c.fillRect(74, 31, 50, 34); c.fillStyle = INK; c.fillRect(74, 34.5, 50, 1.2); label(c, r, seed ? `${10 + (seed % 89)}` : '88', 99, 46.5, 15, INK, '900');
+  });
+  into(c, 'front', () => { // white leading edges on a dark chin
+    c.fillStyle = vgrad(c, 20, -20, ['#ffffff', '#e8e0f4', shade(base, -0.3)]); c.fillRect(-160, -80, 320, 160); c.fillStyle = base; c.fillRect(-20, -80, 40, 160);
+    c.fillStyle = LIME; c.fillRect(-160, 40, 320, 40);
+  });
+  into(c, 'back', () => {
+    c.fillStyle = INK; c.fillRect(-160, -80, 320, 160); c.fillStyle = LIME; c.fillRect(-160, 40, 320, 40);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 34); g.addColorStop(0, 'rgba(10,8,14,0.95)'); g.addColorStop(1, 'rgba(10,8,14,0)'); c.fillStyle = g; c.fillRect(-34, -34, 68, 68);
+  });
+}
+
 const cache = new Map<string, HTMLCanvasElement>();
 /** the flank art for a hull in a look (cached: rivals in the same colours share it) */
 export function sideArt(kind: ShipKind, look: SideLook = {}): HTMLCanvasElement {
@@ -305,6 +387,8 @@ export function sideArt(kind: ShipKind, look: SideLook = {}): HTMLCanvasElement 
   if (kind === 'scrap') scrap(c, base, seed, reg);
   else if (kind === 'phantom') phantom(c, base, seed, reg);
   else if (kind === 'hauler') hauler(c, base, seed, reg);
+  else if (kind === 'bomber') bomber(c, base, seed, reg);
+  else if (kind === 'junky') junky(c, base, seed, reg);
   else drone(c, STOCK.drone, seed, look.base ? shade(look.base, 0.2) : '#3ff0ff');
   c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(weather(kind), 0, 0, W, H); // grime, rust and chips over it all
   if (look.finale) for (const r of FLANKS) into(c, r, () => { // the championship band, edged in gold, and the Heart's violet from the tail

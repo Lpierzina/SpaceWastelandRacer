@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACK01 } from '../src/data/track01';
-import { ABILITY_USES, RING_BOOST, Race, idleControls } from '../src/game/race';
+import { ABILITY_USES, FLIGHT, LAST_PLACE, RING_BOOST, Race, idleControls, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
@@ -65,6 +65,32 @@ describe('ring boost: the further back you are, the more each ring gives', () =>
     const mean = () => { let t = 0; for (let s = 1; s <= 6; s++) t += gapAfterStall(s); return t / 6; };
     const now = mean(); RING_BOOST.last = 1; const even = mean();
     expect(now).toBeLessThan(even * 0.8);
+  });
+});
+
+describe('last place: a stronger boost that burns slower, until you aren\'t last (1.36.0)', () => {
+  const top = (race: Race, s: Ship) => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(s);
+  it('boosts 10% of its top speed faster than the same ship ahead of it, and only while it boosts', () => {
+    expect(LAST_PLACE).toEqual({ power: 0.1, burn: 0.9 });
+    const { race, ships } = field(5), a = ships[0], z = ships[4]; // the same racer first and last
+    expect(a.racer).toBe(z.racer); expect(ships.map(s => race.isLast(s))).toEqual([false, false, false, false, true]);
+    expect(top(race, z)).toBeCloseTo(top(race, a));
+    a.boosting = z.boosting = true; expect(top(race, z) - top(race, a)).toBeCloseTo(0.1 * z.st.maxSpeed);
+    z.progress = ships[3].progress + 1; race.updateOrder(); // past the next one: gone at once, and it is theirs
+    expect(race.isLast(z)).toBe(false); expect(race.isLast(ships[3])).toBe(true); expect(top(race, z)).toBeCloseTo(top(race, a));
+  });
+  it('burns the bar 10% slower', () => {
+    const burn = (place: number) => {
+      const { race, ships } = field(5), sh = ships[place]; sh.boost = 1; sh.boosting = false;
+      race.step(1 / 60, ships.map(s => ({ ...idleControls(), throttle: 1, boost: s === sh }))); expect(sh.boosting).toBe(true);
+      const was = sh.boost; race.step(1 / 60, ships.map(s => ({ ...idleControls(), throttle: 1, boost: s === sh }))); return was - sh.boost;
+    };
+    expect(burn(0)).toBeCloseTo(FLIGHT.boostBurn / 60 / field(5).ships[0].st.boostSeconds, 6); expect(burn(4) / burn(0)).toBeCloseTo(0.9, 4);
+  });
+  it('there is no last place alone on the track, for a player who left, or over the line', () => {
+    const one = field(1); expect(one.race.isLast(one.ships[0])).toBe(false);
+    const { race, ships } = field(3); ships[2].gone = true; race.updateOrder(); expect(ships.map(s => race.isLast(s))).toEqual([false, true, false]);
+    ships[1].finished = true; race.updateOrder(); expect(race.isLast(ships[1])).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 import { disposeTree } from './dispose';
 import { greeble } from './greeble';
+import { lensFade } from './lens';
 import * as THREE from 'three';
 import { SH, SHIPS } from './art/ships.js';
 import type { ShipKind } from '../data/racers';
@@ -52,6 +53,25 @@ const SHAPES: Record<ShipKind, ShipShape> = {
     // three ion jets in the fairing under the tail
     engines: [[-17, 60, 0.4, -9.5], [0, 60, 0.5, -9.5], [17, 60, 0.4, -9.5]], engineColor: 0x3ff0ff, canopy: [0, -40, 8, 8, 0x3ff0ff], side: 0x16181f,
   },
+  bomber: {
+    parts: [
+      { poly: [[0, -114], [27, -86], [33, -46], [33, 34], [22, 90], [-22, 90], [-33, 34], [-33, -46], [-27, -86]], depth: 48, y: 2 },
+      { poly: [[28, -24], [118, 4], [130, 46], [28, 50]], depth: 10, y: 0 },
+      { poly: mirror([[28, -24], [118, 4], [130, 46], [28, 50]]), depth: 10, y: 0 },
+      { poly: rect(45, -40, 30, 138), depth: 30, y: 2 },
+      { poly: rect(-75, -40, 30, 138), depth: 30, y: 2 },
+    ],
+    engines: [[-60, 106, 0.72, 2], [60, 106, 0.72, 2]], engineColor: 0xff7a2a, canopy: [0, -65, 16, 17, 0xffa838], side: 0x8a2416,
+  },
+  junky: {
+    parts: [
+      { poly: [[0, -152], [9, -90], [18, -8], [28, 66], [28, 108], [-28, 108], [-28, 66], [-18, -8], [-9, -90]], depth: 44, y: 0 },
+      { poly: [[22, 26], [82, 80], [88, 104], [26, 100]], depth: 5, y: -6 },
+      { poly: mirror([[22, 26], [82, 80], [88, 104], [26, 100]]), depth: 5, y: -6 },
+      { poly: rect(-100, 88, 200, 26), depth: 5, y: 46 },
+    ],
+    engines: [[0, 118, 1.3, 0]], engineColor: 0xa8ff3a, canopy: [0, -34, 9, 19, 0xff8a20], side: 0x5a20b8,
+  },
 };
 
 const textureCache = new Map<ShipKind, HTMLCanvasElement>();
@@ -63,7 +83,7 @@ export function shipArt(kind: ShipKind, size = 512): HTMLCanvasElement {
   const x = c.getContext('2d')!;
   SH.noFx = true; SH.res = 1.8;
   x.translate(size / 2, size / 2); x.scale(size / 320, size / 320);
-  SHIPS[({ scrap: 'scrap', phantom: 'phantom', hauler: 'hauler', drone: 'drone' } as const)[kind]].draw(x);
+  SHIPS[kind].draw(x);
   SH.noFx = false; SH.res = 0;
   textureCache.set(key, c);
   return c;
@@ -84,6 +104,8 @@ const MARKS: Record<ShipKind, { stripe: [number, number]; nums: [number, number,
   phantom: { stripe: [4, 3], nums: [[-45, 56, 11], [45, 56, 11]], star: [-100, 4.5] },
   hauler: { stripe: [18, 9], nums: [[-86, 58, 13], [86, 58, 13]], star: [-114, 9] },
   drone: { stripe: [6, 4], nums: [[-78, 54, 13], [78, 54, 13]], star: [-80, 6] },
+  bomber: { stripe: [17, 8], nums: [[-101, 22, 14], [101, 22, 14]], star: [-94, 7] },
+  junky: { stripe: [5, 3.4], nums: [[-60, 84, 11], [60, 84, 11]], star: [-96, 5] },
 };
 
 /** the hull art with the finale livery painted on (markings only where there is hull) */
@@ -175,11 +197,40 @@ export function pieces(kind: ShipKind): Piece[] {
       for (const [x, y] of [[0, -116], [0, 52], [152, 72], [-152, 72]]) add(rod(at(x, -3, y), apex, 0.02), 'glow'); // and up the ridges
       break;
     }
+    case 'bomber': { // a fat barrel between two engine booms, on one thick stub of a wing (its rocks and charges: shipDetail.ts)
+      add(loft([{ y: -114, w: 9, top: 8, bot: 8 }, { y: -106, w: 17, top: 15, bot: 14 }, { y: -88, w: 26, top: 22, bot: 19 }, { y: -48, w: 33, top: 27, bot: 22 },
+        { y: 4, w: 34, top: 28, bot: 22 }, { y: 40, w: 32, top: 25, bot: 20 }, { y: 76, w: 27, top: 19, bot: 16 }, { y: 90, w: 22, top: 15, bot: 12 }], 2.5));
+      for (const s of [1, -1]) {
+        const p: Poly = [[28, -24], [118, 4], [130, 46], [28, 50]];
+        add(wing(s > 0 ? p : mirror(p), 12, 0, s * 28, 0.6, 0.02));
+        add(loft([{ y: -44, w: 11, top: 11, bot: 11 }, { y: -36, w: 15, top: 15, bot: 15 }, { y: 60, w: 16, top: 16, bot: 16 }, { y: 98, w: 14, top: 14, bot: 14 }].map(q => ({ ...q, dy: 2 })), 2).translate(s * 60 * K, 0, 0));
+        add(tube(s * 60, 2, -47, -38, 9, 11, 18, true), 'dark'); add(tube(s * 60, 2, 90, 100, 14.6, 15.4), 'metal'); // the intake, the bell's mount
+        add(fin([[58, 0], [98, 0], [114, 34], [92, 34]], 4, s * 60, 15, s * 0.16));
+      }
+      add(wing([[-62, 82], [62, 82], [58, 102], [-58, 102]], 5, 14, 0, 1, 0)); // the tailplane, over the drop cage
+      break;
+    }
+    case 'junky': { // a needle with a front wing, swelling into one great engine, and a rear wing on struts over it
+      add(loft([{ y: -152, w: 1.4, top: 1.4, bot: 1.4 }, { y: -130, w: 5, top: 4.5, bot: 3.5 }, { y: -90, w: 9, top: 7.5, bot: 6 }, { y: -46, w: 13, top: 12, bot: 9 },
+        { y: -8, w: 18, top: 16, bot: 12 }, { y: 30, w: 24, top: 20, bot: 17 }, { y: 62, w: 27, top: 24, bot: 22 }, { y: 74, w: 27, top: 25, bot: 23 }], 2.2));
+      add(tube(0, 0, 72, 104, 27, 28, 28), 'metal'); add(tube(0, 0, 102, 110, 24, 25, 28), 'dark'); // the engine
+      add(wing([[-48, -120], [48, -120], [52, -102], [-52, -102]], 3, -5, 0, 0.8, 0)); // the front wing, and its end plates
+      add(wing([[-100, 88], [100, 88], [100, 106], [-100, 106]], 4.5, 47, 0, 0.9, 0)); // the rear wing (its flap moves: shipDetail.ts)
+      for (const s of [1, -1]) {
+        const p: Poly = [[22, 26], [82, 80], [88, 104], [26, 100]];
+        add(wing(s > 0 ? p : mirror(p), 6, -6, s * 22, 0.35, -0.04));
+        add(fin([[-125, 0], [-100, 0], [-99, 14], [-119, 14]], 2, s * 50, -9));
+        add(fin([[80, -14], [116, -14], [118, 12], [84, 10]], 2.6, s * 100, 47)); // the rear wing's end plates
+      }
+      break;
+    }
   }
   for (const p of out) if (p.finish === 'paint') p.geo = skin(p.geo);
   pieceCache.set(kind, out);
   return out;
 }
+/** a glass canopy: how tall its dome is, and the height it sits at (art units); the Hauler and the Drone have none */
+const CANOPY: Partial<Record<ShipKind, [number, number]>> = { scrap: [11, 14], phantom: [9, 9], bomber: [15, 21], junky: [10, 11.5] };
 /** a hull's engines (art units), for the tests */
 export const shipEngines = (kind: ShipKind): Engine[] => SHAPES[kind].engines;
 
@@ -279,10 +330,10 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   // (a recoloured hull with no look given, as in the cut-scenes, gets a number of its own, not the legend's registration)
   const hullNo = look?.seed ?? (livery ? 1 + (parseInt(livery.replace('#', ''), 16) % 997 || 0) : 0);
   const flankTex = canvasTex(sideArt(kind, { base: livery, faction: look?.faction, seed: hullNo, finale: finale?.color }));
-  // the Phantom's metallic magenta and the Drone's obsidian are lacquered (a clear coat over the paint)
-  const lacquer = kind === 'phantom' || kind === 'drone';
+  // the Phantom's metallic magenta, the Boost Junky's candy purple and the Drone's obsidian are lacquered (a clear coat over the paint)
+  const candy = kind === 'phantom' || kind === 'junky', lacquer = candy || kind === 'drone';
   const Paint = lacquer ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
-  const top = new Paint({ map: tex, roughness: kind === 'phantom' ? 0.34 : kind === 'drone' ? 0.3 : 0.55, metalness: kind === 'phantom' ? 0.55 : kind === 'drone' ? 0.6 : 0.35,
+  const top = new Paint({ map: tex, roughness: candy ? 0.34 : kind === 'drone' ? 0.3 : 0.55, metalness: candy ? 0.55 : kind === 'drone' ? 0.6 : 0.35,
     envMap: env, envMapIntensity: kind === 'drone' ? 0.5 : lacquer ? 0.85 : 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
   const side = new Paint({ map: flankTex, roughness: lacquer ? 0.36 : 0.6, metalness: lacquer ? 0.55 : 0.45, envMap: env, envMapIntensity: kind === 'drone' ? 0.45 : lacquer ? 0.8 : 0.5 });
   if (lacquer) for (const m of [top, side] as THREE.MeshPhysicalMaterial[]) { m.clearcoat = kind === 'drone' ? 0.45 : 0.8; m.clearcoatRoughness = kind === 'drone' ? 0.28 : 0.18; } // obsidian: glossy but dark
@@ -301,6 +352,8 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     phantom: [0xf2eef4, 0.3, 0.25, 0x2a2a30, 0.45, 0.5], // white; charcoal
     hauler: [0x8a8a7a, 0.5, 0.7, 0x6c7268, 0.6, 0.6], // (unused); replacement plate in other steel
     drone: [0x0b0c12, 0.22, 0.75, 0x15161a, 0.5, 0.6], // gloss obsidian
+    bomber: [0x7a6c60, 0.95, 0.05, 0x8c9096, 0.5, 0.7], // asteroid rock; bare steel
+    junky: [0xb4ff3c, 0.25, 0.3, 0xf4f0f8, 0.35, 0.3], // acid lime; white
   };
   const [ac, ar, am, bc, br, bm] = ACCENT[kind];
   const accent = new (lacquer ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ color: ac, roughness: ar, metalness: am, envMap: env, envMapIntensity: 0.9 });
@@ -334,7 +387,7 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     hull.add(m);
   }
   // a little machinery on the belly (and on the Hauler's deck), placed on the bare hull before the rest goes on
-  const seed = { scrap: 3, phantom: 5, hauler: 7, drone: 11 }[kind];
+  const seed = { scrap: 3, phantom: 5, hauler: 7, drone: 11, bomber: 13, junky: 17 }[kind];
   if (kind === 'hauler') hull.add(greeble(hull, { count: 8, size: 0.3, seed, lights: 0.15, facing: new THREE.Vector3(0, 1, 0), minDot: 0.85, color: new THREE.Color(shape.side).multiplyScalar(0.75).getHex() }));
   hull.add(greeble(hull, { count: kind === 'hauler' ? 40 : 24, size: 0.4, seed: seed + 1, lights: 0.15, facing: new THREE.Vector3(0, -1, 0), minDot: 0.6, color: 0x3a3c44 }));
 
@@ -379,7 +432,8 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     halo.position.set(0, -14 * K, -20 * K); halo.scale.set(5, 2.2, 1); group.add(halo);
   } else if (kind !== 'hauler') {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);
-    dome.scale.set(rx * K, (kind === 'scrap' ? 11 : 9) * K, ry * K); dome.position.set(cx * K, (kind === 'scrap' ? 14 : 9) * K, cy * K); hull.add(dome);
+    const [tall, sill] = CANOPY[kind] ?? CANOPY.phantom!; // the dome's height, and where it sits
+    dome.scale.set(rx * K, tall * K, ry * K); dome.position.set(cx * K, sill * K, cy * K); hull.add(dome);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 28).rotateX(Math.PI / 2), metal);
     rim.scale.set(rx * K, 1, ry * K); rim.position.copy(dome.position); hull.add(rim);
   }
@@ -398,13 +452,13 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   if (kind === 'drone') flameGeo.scale(1, 0.45, 1);
   const flames: THREE.Mesh[] = [], glows: THREE.Sprite[] = [], baseFlame: number[] = [], nozzles: THREE.Vector3[] = [];
   // a white-hot core inside each flame (it scales with the flame), and the Phantom's shock diamonds down its length
-  const coreMat = new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
-  const diamond = new THREE.SpriteMaterial({ map: glowTex, color: color.clone().lerp(new THREE.Color(0xffffff), 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 });
+  const coreMat = lensFade(new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+  const diamond = lensFade(new THREE.SpriteMaterial({ map: glowTex, color: color.clone().lerp(new THREE.Color(0xffffff), 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
   for (const [ex, ey, sz, eh] of shape.engines) {
     const y = eh * K;
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const glow = new THREE.Sprite(lensFade(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     glow.position.set(ex * K, y, ey * K + 0.4); glow.scale.setScalar(sz * (kind === 'drone' ? 6 : 4)); group.add(glow); glows.push(glow);
-    const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 }));
+    const flame = new THREE.Mesh(flameGeo, lensFade(new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 })));
     flame.position.set(ex * K, y, ey * K + 0.5); flame.scale.set(sz, sz, 1); group.add(flame); flames.push(flame); baseFlame.push(sz);
     const core = new THREE.Mesh(flameGeo, coreMat); core.scale.set(0.42, 0.42, 0.55); flame.add(core);
     if (kind === 'phantom') for (const z of [0.22, 0.42, 0.62]) { const d = new THREE.Sprite(diamond); d.position.z = z; d.scale.setScalar(0.9 - z * 0.6); flame.add(d); }

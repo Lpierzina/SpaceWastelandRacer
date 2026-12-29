@@ -3,7 +3,7 @@ import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, FLIGHT, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -21,6 +21,7 @@ import { AudioSys } from './core/audio';
 import { createPlatform, ACHIEVEMENTS, TRACK_ACHIEVEMENTS, type Platform } from './platform';
 import { leaderboardNames, presenceFor, standingText, toMs, type PresenceState } from './platform/steamText';
 import { SHIPS } from './data/ships';
+import { CRASH } from './render/crashCam';
 import { GameView, INTRO, INTRO_LEN, type AutoPhase, type ScreenPos } from './render/view';
 import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
@@ -32,7 +33,7 @@ import { PadKeyboard, type KeyboardOpts } from './ui/padKeyboard';
 import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData, type TrialResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip } from './game/campaign';
+import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip, quickGrid } from './game/campaign';
 import { captionsFor, endingCaptionsFor, factionById, sceneCaptionsFor } from './data/factions';
 import { debriefFor } from './data/mentorScenes';
 import { MentorScene } from './render/mentorScene';
@@ -65,6 +66,8 @@ import { RACE_SPEEDS } from './core/save';
 import type { RacerDef, ShipKind } from './data/racers';
 
 const SIM_DT = 1 / 120;
+/** each hull's number in the leaderboard details: the campaign's four in Hangar order, then the newcomers (add at the end only) */
+const HULL_NO: ShipKind[] = [...SHIPS.map(s => s.kind), 'bomber', 'junky'];
 
 /** an online player's racer: their pick (in the track's hull if it has a rule), named and coloured for them */
 function netRacer(p: NetPlayer, hull?: ShipKind): RacerDef {
@@ -183,7 +186,7 @@ class App implements AppApi {
     // stalling on the loading line
     if (!webglAvailable()) { loading.remove(); showGpuError(document.body, 'unavailable'); return; }
     try {
-      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
+      this.view = new GameView(canvas, { quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, crashCam: s.crashCam, handheld: this.handheld() });
     } catch (e) { loading.remove(); showGpuError(document.body, 'unavailable', String((e as Error)?.message ?? e)); return; }
     // a lost context normally comes back within a second or two (three.js restores it); if it never does, explain
     let lostTimer = 0;
@@ -276,7 +279,7 @@ class App implements AppApi {
     const s = this.save.settings;
     if (s.quality !== this.adviceFor) { this.adviceFor = s.quality; this.advice.reset(); }
     this.audio.setVolumes(s.master, s.music, s.sfx);
-    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, handheld: this.handheld() });
+    this.view.applyOptions({ quality: s.quality, resolutionScale: s.resolutionScale, autoResolution: s.autoResolution, cameraShake: s.cameraShake, finishCam: s.raceIntro, crashCam: s.crashCam, handheld: this.handheld() });
     this.platform.info.setFullscreen(s.fullscreen);
     this.input.tilt.sensitivity = s.tiltSensitivity;
     this.input.bindings = s.bindings; this.hud.setBindings(s.bindings);
@@ -366,7 +369,7 @@ class App implements AppApi {
     const diff = this.save.settings.difficulty;
     // a Time Trial (Quick Race): nobody else on the grid, you start in the middle of the front row
     this.trial = !this.mission && this.save.quickMode === 'trial';
-    const rivals = this.trial ? [] : gridFor(this.track.def.id, me.id).map(r => rivalAt(r, diff));
+    const rivals = this.trial ? [] : (this.mission ? gridFor : quickGrid)(this.track.def.id, me.id).map(r => rivalAt(r, diff));
     this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
     const mine = race.addShip(me, paced(shipStats(me, this.save)), true);
     mine.assist = this.save.settings.steeringAssist;
@@ -743,6 +746,7 @@ class App implements AppApi {
     if (this.mode === 'cutscene') return 'scene';
     if (!race || (this.mode !== 'race' && this.mode !== 'paused' && this.mode !== 'results')) return 'menu';
     if (this.mode !== 'race' || race.phase === 'done' || race.ships.find(s => s.isPlayer)?.finished) return 'hold';
+    if (this.view.crashing) return 'hold'; // (the crash cam: three seconds of another picture, no guide to how fast a race draws)
     return this.intro || race.phase === 'countdown' ? 'start' : 'race';
   }
 
@@ -797,13 +801,14 @@ class App implements AppApi {
       if (!mr) this.placeGhost(race, player, intro ? 1 : this.acc / SIM_DT);
       this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
       this.intro?.update(this.introT, dt);
+      this.hud.crashing = this.view.crashing;
       this.hud.update(race, player, dt);
       this.hud.updateMarkers(race, player, this.project);
       // your ram shield is about to drop: heard and felt once
       const low = player.ramming && player.abilityT <= ABILITY.ramCharge.warn;
       if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
       this.shieldLow = low;
-      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
+      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 && !player.abilityReady ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -819,6 +824,7 @@ class App implements AppApi {
       this.view.renderAttract(dt, this.time);
       this.stage?.update(dt);
     }
+    this.crashAudio(); // (here, so that it ends whatever ended the shot)
     this.view.frameEnd();
     // Steam: what your friends see you doing (once a second; Steam only hears about changes)
     if (this.platform.steam && (this.presenceT -= dt) <= 0) { this.presenceT = 1; this.platform.steam.presence(presenceFor(this.presenceState())); }
@@ -850,7 +856,7 @@ class App implements AppApi {
     if (!steam || !player.finished || this.mpRace || race.laps !== race.track.def.laps) return undefined;
     const speed = this.save.settings.raceSpeed || 1, names = leaderboardNames(race.track.def.id, speed);
     // kept with each time: which hull, and how many part marks were fitted
-    const details = [SHIPS.findIndex(sd => sd.kind === player.racer.ship), Object.values(this.save.owned).reduce((a, n) => a + n, 0)];
+    const details = [HULL_NO.indexOf(player.racer.ship), Object.values(this.save.owned).reduce((a, n) => a + n, 0)];
     const total = toMs(player.totalTime), lap = toMs(Math.min(...player.lapTimes));
     const label = RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL';
     return Promise.all([total ? steam.submitTime(names.race, total, details) : null, lap ? steam.submitTime(names.lap, lap, details) : null])
@@ -945,7 +951,7 @@ class App implements AppApi {
     window.setTimeout(() => this.audio.musicFade(1, 3.5), 1800);
   }
   /** back to normal (a new race, the menus): no transmission, the music at full volume and the track's own loop */
-  private resetRaceAudio() { this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
+  private resetRaceAudio() { this.slowed = false; this.audio.muffle(false); this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
 
   private handleEvents(events: RaceEvent[], race: Race) {
     if (!events.length) return;
@@ -975,10 +981,11 @@ class App implements AppApi {
           // the combo (before 1.26.0, one faint tick on the light motor that could pass for nothing)
           { const c = Math.min(6, e.combo); this.buzz(0.38 + 0.06 * c, 0.15, 70);
             window.setTimeout(() => this.buzz(0.06, 0.5 + 0.08 * c, 90 + 18 * c), 75); }
-          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round((FLIGHT.rush + FLIGHT.rushCombo * (Math.min(FLIGHT.maxCombo, e.combo) - 1)) * 100)}% SPEED` : ''}`, '#7dffb0');
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round(Race.rushShare(e.ship, e.combo) * 100)}% SPEED` : ''}`, '#7dffb0');
           break;
         case 'ability': this.onAbility(e, race); break;
-        case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(`${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(e.ship.racer.ability === 'juiceUp' ? 'BOOST ALREADY FULL' : `${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        case 'bomb': this.onBomb(e, race); break;
         case 'hookSling':
           if (e.ship.isPlayer) { this.audio.sling(); this.hud.toast(`SLINGSHOT PAST ${e.target.racer.nick}!`, e.ship.racer.color); }
           else if (e.target.isPlayer) this.hud.toast(`${e.ship.racer.nick} SLINGSHOTS PAST`, e.ship.racer.color);
@@ -993,7 +1000,7 @@ class App implements AppApi {
         case 'gate': if (e.ship.isPlayer) {
           const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place
           this.audio.gate(k); if (k > 0.05) this.buzz(0.1 * k, 0.15 + 0.45 * k, 90 + 60 * k);
-          this.hud.ringBoost((RING_BOOST.base + (e.perfect ? RING_BOOST.perfect : 0)) * e.mul, k > 0.05);
+          this.hud.ringBoost(e.gain, k > 0.05);
           if (e.perfect) this.hud.toast(`PERFECT GATE${this.pay(e.credits)}`, '#9ffcff'); } break;
         case 'missGate': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast('GATE MISSED · SPEED LOST', '#ff6070'); } break;
         case 'pickup':
@@ -1026,7 +1033,7 @@ class App implements AppApi {
           if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
         } break;
         case 'destroyed':
-          if (e.ship.isPlayer) { this.audio.explode(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); }
+          if (e.ship.isPlayer) { this.crashSound(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;
@@ -1049,6 +1056,12 @@ class App implements AppApi {
     }
   }
 
+  /** your ship is destroyed: the crash cam has its own sound, slowed down with the picture */
+  private crashSound() { if (this.view.crashReady) this.audio.crash(CRASH.hold, CRASH.engines, RESPAWN_TIME); else this.audio.explode(); }
+  /** the crash cam: the music goes under water while time is slowed */
+  private slowed = false;
+  private crashAudio() { const on = this.view.crashing; if (on !== this.slowed) { this.slowed = on; this.audio.muffle(on); } }
+
   /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {
     const player = race.ships.find(s => s.isPlayer)!, r = e.ship.racer;
@@ -1066,12 +1079,24 @@ class App implements AppApi {
         if (to.length) this.mp.net.send({ t: 'fx', kind: 'emp', to });
       }
       this.audio.ability(e.ability);
-      this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED` : r.abilityName.toUpperCase(), r.color);
+      this.hud.toast(e.ability === 'towHook' && e.target ? `TOW HOOK → ${e.target.racer.nick}` : e.ability === 'empPulse' ? `EMP: ${e.victims?.length ?? 0} JAMMED`
+        : e.ability === 'bombDrop' ? `BOMB AWAY  ▲ +${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : e.ability === 'juiceUp' ? `JUICE UP  +${Math.round(ABILITY.juiceUp.boost * 100)}% BOOST  ▲ +${Math.round((ABILITY.juiceUp.topMul - 1) * 100)}% SPEED` : r.abilityName.toUpperCase(), r.color);
+      if (e.ability === 'bombDrop') this.buzz(0.35, 0.15, 90); else if (e.ability === 'juiceUp') this.buzz(0.15, 0.6, 200);
       return;
     }
     if (e.victims?.includes(player) && !player.phasing && !player.ramming) { this.audio.jammed(); this.hud.toast(`JAMMED BY ${r.nick}`, '#6ad8ff'); return; }
     if (e.target === player) { this.audio.ability('towHook'); this.hud.toast(`${r.nick} HOOKED YOU`, r.color); return; }
     if (Math.abs(e.ship.progress - player.progress) < 500) { this.audio.ability(e.ability); this.hud.toast(`${r.nick}: ${r.abilityName.toUpperCase()}`, r.color); }
+  }
+
+  /** a mining charge goes off: under you, behind you (yours), or somewhere down the track */
+  private onBomb(e: Extract<RaceEvent, { type: 'bomb' }>, race: Race) {
+    const player = race.ships.find(s => s.isPlayer)!, owner = e.bomb.owner, hit = e.victims.includes(player);
+    const far = Math.abs(race.track.delta(player.progress, e.bomb.progress));
+    this.audio.bomb(hit ? 1 : 0.85 * Math.max(0, 1 - far / 700));
+    if (hit) { this.buzz(1, 0.7, 340); this.hud.toast(player.hull > 0 ? `BOMBED BY ${owner.racer.nick}` : `BLOWN UP BY ${owner.racer.nick}`, '#ff6a30'); }
+    else if (e.by === player) this.hud.toast(player.ramming ? 'BOMB · RAM SHIELD HOLDS' : 'BOMB SET OFF', '#ffb060');
+    else if (owner === player && e.victims.length) { this.buzz(0.25, 0.4, 160); this.hud.toast(e.victims.length > 1 ? `BOMB CAUGHT ${e.victims.length}` : `BOMBED ${e.victims[0].racer.nick}`, owner.racer.color); }
   }
 
   private finishRace(race: Race) {

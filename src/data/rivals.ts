@@ -1,4 +1,4 @@
-import { RACERS, type RacerDef, type ShipKind, type Stats } from './racers';
+import { NEWCOMERS, RACERS, type RacerDef, type ShipKind, type Stats } from './racers';
 import type { FactionId } from './factions';
 
 /**
@@ -213,8 +213,8 @@ export const RIVALS: RivalDef[] = [
   }),
 ];
 
-/** every pilot who can be on a grid: the four legends, then the rivals */
-export const ALL_RACERS: RacerDef[] = [...RACERS, ...RIVALS];
+/** every pilot who can be on a grid: the four legends, the rivals, and the newcomers (Quick Race only) */
+export const ALL_RACERS: RacerDef[] = [...RACERS, ...RIVALS, ...NEWCOMERS];
 export const anyRacer = (id: string): RacerDef | undefined => ALL_RACERS.find(r => r.id === id);
 export const rivalById = (id: string): RivalDef | undefined => RIVALS.find(r => r.id === id);
 
@@ -232,7 +232,7 @@ export function raceNumber(id: string): number {
   if (!numbers) {
     numbers = new Map(Object.entries(LEGEND_NUMBERS));
     const taken = new Set(numbers.values());
-    for (const r of RIVALS) { const n = pick(r.id, taken); numbers.set(r.id, n); taken.add(n); }
+    for (const r of [...RIVALS, ...NEWCOMERS]) { const n = pick(r.id, taken); numbers.set(r.id, n); taken.add(n); }
   }
   return numbers.get(id) ?? pick(id, new Set(Object.values(LEGEND_NUMBERS)));
 }

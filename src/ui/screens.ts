@@ -1,5 +1,5 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
-import { RACERS } from '../data/racers';
+import { QUICK_RACERS, RACERS, racerById } from '../data/racers';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
 import { GAME_VERSION } from '../version';
 import { ExtraScreens } from './extraScreens';
@@ -232,10 +232,10 @@ export class Screens {
   /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets an extra charge a lap. */
   racerSelect() {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
-    const wrap = h('div', 'cards');
+    const wrap = h('div', 'cards six');
     const track = trackById(this.save.lastTrack), sc = this.app.showcase;
-    const specs: StageSpec[] = RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
-    const items: Item[] = RACERS.map((r, i) => {
+    const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
+    const items: Item[] = QUICK_RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       const suits = r.ability === track.affinity || !!track.everyAbility;
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
@@ -246,7 +246,7 @@ export class Screens {
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
     el.append(wrap, h('div', 'tag', this.save.quickMode === 'trial' ? 'Time Trial · garage upgrades apply to every ship' : 'Garage upgrades apply to every ship'));
-    const focus = Math.max(0, RACERS.findIndex(r => r.id === this.save.lastRacer));
+    const focus = Math.max(0, QUICK_RACERS.findIndex(r => r.id === this.save.lastRacer));
     this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'],
       onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
   }
@@ -255,7 +255,7 @@ export class Screens {
     const el = h('div', 'screen solid');
     const stock = partStock(this.save);
     const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'tag', `Shipyard stock: up to ${markLabel(stock)}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
-    const racer = RACERS.find(r => r.id === this.save.lastRacer) ?? RACERS[0];
+    const racer = racerById(this.save.lastRacer);
     const split = h('div', 'split');
     const rows = h('div', 'rows garage-rows');
     const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);
@@ -339,7 +339,7 @@ export class Screens {
     const sp = () => Math.max(0, RACE_SPEEDS.findIndex(r => Math.abs(r.value - s.raceSpeed) < 0.01));
     const speedLabel = () => `${RACE_SPEEDS[sp()].label} ${pct(RACE_SPEEDS[sp()].value)}`;
     const stepSpeed = (d: number) => { s.raceSpeed = RACE_SPEEDS[Math.min(RACE_SPEEDS.length - 1, Math.max(0, sp() + d))].value; apply(9); };
-    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist' | 'cornerCalls' | 'vibration' | 'raceIntro', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
+    const tog = (label: string, k: 'fullscreen' | 'cameraShake' | 'invertY' | 'steeringAssist' | 'cornerCalls' | 'vibration' | 'raceIntro' | 'crashCam', i: number) => row(label, s[k] ? 'ON' : 'OFF', () => { s[k] = !s[k]; apply(i); }, () => { s[k] = !s[k]; apply(i); });
     const items: Item[] = [
       vol('master', 0), vol('music', 1), vol('sfx', 2),
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(qs.length - 1, qs.indexOf(s.quality) + 1)]; apply(3); }),
@@ -350,19 +350,20 @@ export class Screens {
       tog('Corner calls', 'cornerCalls', 10),
       tog('Vibration', 'vibration', 11),
       tog('Race intros', 'raceIntro', 12),
+      tog('Crash cam', 'crashCam', 13),
     ];
     const gi = () => Math.max(0, GHOST_SETTINGS.findIndex(g => g.value === s.ghost));
-    const stepGhost = (d: number) => { s.ghost = GHOST_SETTINGS[(gi() + d + GHOST_SETTINGS.length) % GHOST_SETTINGS.length].value; apply(13); };
+    const stepGhost = (d: number) => { s.ghost = GHOST_SETTINGS[(gi() + d + GHOST_SETTINGS.length) % GHOST_SETTINGS.length].value; apply(14); };
     items.push(row('Ghost', GHOST_SETTINGS[gi()].label, () => stepGhost(-1), () => stepGhost(1)));
     const di = () => Math.max(0, DIFFICULTIES.findIndex(d => d.id === s.difficulty));
-    const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(14); };
+    const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(15); };
     items.push(row('AI difficulty', DIFFICULTIES[di()].label, () => stepDiff(-1), () => stepDiff(1)));
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(15));
+      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(16));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(16); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(16); }));
+        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(17); },
+        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(17); }));
     }
     const here = items.length;
     items.push(button('Controls', 'Change the keys and buttons; every touch control', () => this.extra.controls(() => this.settings(onBack, here))));

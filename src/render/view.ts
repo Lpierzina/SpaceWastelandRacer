@@ -3,9 +3,11 @@ import { detail } from './surfaceDetail';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { guardBloom } from './pixelGuard';
+import { lens, LENS } from './lens';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Track } from '../game/track';
-import type { Race, RaceEvent, Ship } from '../game/race';
+import { RESPAWN_TIME, type Race, type RaceEvent, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
@@ -26,6 +28,7 @@ import { THEMES, type ThemePalette } from './themes';
 import { AbilityFx } from './abilityFx';
 import { ShipFx, STYLE } from './exhaust';
 import { rigShip } from './shipRig';
+import { CrashCam } from './crashCam';
 
 /** worlds kept built (the one on screen and the last two shown): see GameView.worlds */
 const KEEP_WORLDS = 3;
@@ -66,13 +69,13 @@ function ghostMaterial() {
         #include <defaultnormal_vertex>
         #include <begin_vertex>
         #include <project_vertex>
-        vN = normalize(transformedNormal); vV = normalize(-mvPosition.xyz);
+        vN = transformedNormal / max(length(transformedNormal), 1e-6); vV = normalize(-mvPosition.xyz);
       }`,
     fragmentShader: `
       uniform vec3 tint; uniform float opacity;
       varying vec3 vN; varying vec3 vV;
       void main() {
-        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        float f = 1.0 - abs(dot(vN / max(length(vN), 1e-6), normalize(vV)));
         gl_FragColor = vec4(tint * (0.55 + 0.9 * f), opacity * (0.22 + 0.78 * f * f));
       }`,
     transparent: true, depthWrite: false,
@@ -93,10 +96,11 @@ interface ShipView { ship: Ship; model: ShipModel; prev: [number, number, number
 /** Where a ship is on screen: CSS pixels, whether it is in front of the camera, camera-space direction and distance. */
 export interface ScreenPos { x: number; y: number; front: boolean; cx: number; cy: number; dist: number }
 
-/** finishCam: after you cross the line, the camera swings round your ship (Settings, Race intros);
+/** crashCam: a slow-motion shot of your ship breaking up when it is destroyed, until it respawns (render/crashCam.ts);
+ *  finishCam: after you cross the line, the camera swings round your ship (Settings, Race intros);
  *  autoResolution: the resolution follows the graphics card's speed (render/autoRes.ts) instead of resolutionScale */
 export interface ViewOptions {
-  quality: Quality; resolutionScale: number; autoResolution?: boolean; cameraShake: boolean; finishCam?: boolean;
+  quality: Quality; resolutionScale: number; autoResolution?: boolean; cameraShake: boolean; finishCam?: boolean; crashCam?: boolean;
   /** battery-powered handhelds (phones, tablets, the Steam Deck): automatic resolution never goes past the screen's */
   handheld?: boolean;
 }
@@ -169,6 +173,8 @@ export class GameView {
   private fx: AbilityFx;
   /** each hull's exhaust, boost and damage (render/exhaust.ts) */
   private shipFx: ShipFx;
+  /** your ship breaking up, in slow motion, while you wait to respawn */
+  private crash: CrashCam;
   private opts: ViewOptions;
   private track: Track | null = null;
   private attractS = 0;
@@ -202,6 +208,7 @@ export class GameView {
     this.murk.scale.setScalar(1400); this.murk.frustumCulled = false; this.murk.visible = false; this.scene.add(this.murk);
     this.fx = new AbilityFx(this.glow); this.scene.add(this.fx.group);
     this.shipFx = new ShipFx(this.glow, opts.quality); this.scene.add(this.shipFx.group);
+    this.crash = new CrashCam(this.glow, opts.quality); this.scene.add(this.crash.group);
     this.camera.add(this.speed.lines); this.scene.add(this.camera);
     this.applyOptions(opts);
     // if the browser resets the GPU (a driver hiccup, or a GPU watchdog on Windows), three.js brings the context back
@@ -254,7 +261,7 @@ export class GameView {
       // Ultra draws the scene itself, in two parts around the occlusion (see ultraAo.ts)
       if (ultra) { this.renderPass.enabled = false; this.ao = new UltraAO(this.scene, this.camera, innerWidth, innerHeight); this.composer.addPass(this.ao); }
       const half = opts.quality === 'medium' ? 0.5 : 1;
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72);
+      this.bloom = guardBloom(new UnrealBloomPass(new THREE.Vector2(innerWidth * half, innerHeight * half), 0.85, 0.55, 0.72));
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
@@ -308,6 +315,21 @@ export class GameView {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
+  /** the light from behind, as the track's theme has it */
+  private rimLight() {
+    const pal = this.pal; this.crashLit = false;
+    this.rim.color.setHex(pal.rim); this.rim.intensity = pal.rimIntensity;
+    if (pal.rimDir) this.rim.position.set(...pal.rimDir).normalize().multiplyScalar(1000);
+    else this.rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000);
+  }
+  /** in the crash cam it comes from the camera's side instead, warm: the pieces are seen from below, which most tracks leave dark */
+  private crashLit = false;
+  private crashLight() {
+    if (!this.crash.on) { if (this.crashLit) this.rimLight(); return; }
+    this.crashLit = true; this.rim.color.setHex(0xffd8b0); this.rim.intensity = Math.max(1.7, this.pal.rimIntensity);
+    this.camera.getWorldDirection(this.rim.position).multiplyScalar(-1000); this.rim.position.y += 250;
+  }
+
   /** Backdrop, lighting, fog and sky effects for a track theme. */
   private applyTheme(pal: ThemePalette) {
     this.pal = pal;
@@ -315,9 +337,7 @@ export class GameView {
     this.scene.background = sk.sky; this.env = sk.env;
     this.hemi.color.setHex(pal.hemiSky); this.hemi.groundColor.setHex(pal.hemiGround); this.hemi.intensity = pal.hemiIntensity;
     this.key.color.setHex(pal.key); this.key.intensity = pal.keyIntensity;
-    this.rim.color.setHex(pal.rim); this.rim.intensity = pal.rimIntensity;
-    if (pal.rimDir) this.rim.position.set(...pal.rimDir).normalize().multiplyScalar(1000);
-    else this.rim.position.set(-CORE_DIR.x, -0.3, -CORE_DIR.z).multiplyScalar(1000);
+    this.rimLight();
     this.fogBase.setHex(pal.fog); this.fog.color.copy(this.fogBase); this.veilCol.setHex(pal.veil); this.fogDensity = pal.fogDensity;
     const q = this.opts.quality;
     if (pal.comets && !this.comets) { this.comets = new Comets(this.glow, q === 'low' ? 2 : q === 'ultra' ? 6 : 4); this.scene.add(this.comets.group); }
@@ -386,6 +406,7 @@ export class GameView {
   }
   /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping; `bloom`: the scene's own strength. */
   renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloom?: number) {
+    lens.value = 0;
     this.plate(scene);
     if (Math.abs(camera.aspect - this.camera.aspect) > 1e-3) { camera.aspect = this.camera.aspect; camera.updateProjectionMatrix(); }
     this.renderer.info.reset();
@@ -525,6 +546,8 @@ export class GameView {
     });
     this.fx.setShips(ships);
     this.shipFx.setShips(this.ships);
+    if (this.crash.quality !== this.opts.quality) { this.scene.remove(this.crash.group); this.crash.dispose(); this.crash = new CrashCam(this.glow, this.opts.quality); this.scene.add(this.crash.group); }
+    this.crashWarm = 0; this.crash.setShip(this.ships.find(v => v.ship.isPlayer)?.model ?? null, this.env);
     this.camInit = false; this.outroT = -1; this.outroW = 0; this.outroOff = false;
   }
 
@@ -607,8 +630,12 @@ export class GameView {
       } else if (e.type === 'wall' && e.ship.isPlayer) {
         const p = tr.toWorld(e.ship.progress, e.ship.x * 1.1, e.ship.y * 1.1, _a); this.sparks.burst(p, 10, new THREE.Color(0x80f0ff), 25); this.shake = Math.min(1, this.shake + 0.15);
       } else if (e.type === 'destroyed') {
+        if (e.ship.isPlayer) { this.shake = 1.6; if (this.canCrash()) continue; } // (the crash cam's explosion is its own)
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a); this.sparks.burst(p, 120, new THREE.Color(0xff8030), 70);
-        if (e.ship.isPlayer) this.shake = 1.6;
+      } else if (e.type === 'respawned') {
+        // back at the last gate at once: not swept there from the wreck, and the camera with it (a cut, not a swing)
+        const v = this.ships.find(q => q.ship === e.ship); if (v) v.prev = [e.ship.progress, e.ship.x, e.ship.y, e.ship.yaw, e.ship.pitch];
+        if (e.ship.isPlayer) { this.crash.stop(); this.camInit = false; this.shake = 0; }
       } else if (e.type === 'pickup') {
         const p = tr.toWorld(e.pickup.s, e.pickup.x, e.pickup.y, _a);
         const col = e.pickup.kind === 'salvage' ? 0xffd040 : e.pickup.kind === 'boostPad' ? 0x80ffff : 0xff3030;
@@ -617,11 +644,18 @@ export class GameView {
       else if (e.type === 'ability') {
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), col = new THREE.Color(e.ship.racer.color);
         this.sparks.burst(p, 30, col, 40);
+        if (e.ability === 'juiceUp') { this.fx.juice(e.ship); this.sparks.burst(p, 26, new THREE.Color(0xb4ff3c), 34); }
         if (e.ability === 'empPulse') {
           this.fx.emp(p);
           for (const o of e.victims ?? []) this.sparks.burst(tr.toWorld(o.progress, o.x, o.y, _b), 24, new THREE.Color(0x6ad8ff), 30);
           if (e.victims?.some(o => o.isPlayer)) this.shake = Math.min(1.2, this.shake + 0.5);
         }
+      } else if (e.type === 'bomb') {
+        const b = e.bomb, p = tr.toWorld(b.progress, b.x, b.y, _a);
+        this.fx.blast(p); this.shipFx.bomb(p); this.sparks.burst(p, 70, new THREE.Color(0xff8a30), 95);
+        for (const v of e.victims) this.shipFx.hit(v, 0.8);
+        const me = race.ships.find(s => s.isPlayer), d = me ? Math.hypot(tr.delta(me.progress, b.progress), me.x - b.x, me.y - b.y) : 999;
+        this.shake = Math.max(this.shake, e.victims.some(v => v.isPlayer) ? 1.35 : 0.6 * Math.max(0, 1 - d / 220));
       } else if (e.type === 'hookSling') this.sparks.burst(tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), 30, new THREE.Color(0xffb060), 50);
       else if (e.type === 'rammed') {
         this.sparks.burst(tr.toWorld(e.victim.progress, e.victim.x, e.victim.y, _a), 40, new THREE.Color(0xd8ff7a), 50);
@@ -629,6 +663,27 @@ export class GameView {
       }
     }
   }
+
+  /** the crash cam is switched on and your ship's pieces are ready */
+  private canCrash() { return this.opts.crashCam !== false && (this.crash.state === 'ready' || this.crash.state === 'built'); }
+  /** the crash cam will show the next crash (its sound differs) */
+  get crashReady() { return this.canCrash(); }
+  /** the crash cam is on the screen */
+  get crashing() { return this.crash.on; }
+
+  /** between setShips and the first crash: cut your ship up a little each frame, then have its shaders and buffers made ready */
+  private prepareCrash() {
+    const c = this.crash;
+    if (c.state !== 'cutting' || this.opts.crashCam === false || !c.prepare()) return;
+    const was = this.renderer.getRenderTarget(), shown = c.group.visible; c.group.visible = true;
+    try {
+      if (this.composer) this.renderer.setRenderTarget(this.composer.readBuffer);
+      void this.renderer.compileAsync(c.group, this.camera, this.scene).then(() => { this.crashWarm = 1; }, () => { this.crashWarm = 1; });
+    } catch { this.crashWarm = 1; }
+    this.renderer.setRenderTarget(was); c.group.visible = shown;
+  }
+  /** 1: draw the crash cam's scene once, behind the camera, before it is needed */
+  private crashWarm = 0;
 
   private placeShip(v: ShipView, alpha: number, dt: number) {
     const tr = this.track!, sh = v.ship, p = v.prev;
@@ -648,7 +703,8 @@ export class GameView {
     const shudder = v.model.kind === 'scrap' && sh.boosting ? (Math.random() - 0.5) * 0.03 : 0;
     _q.setFromEuler(_e.set(v.pitch, 0, v.roll + shudder)); g.quaternion.multiply(_q);
     if (st.bob) g.position.addScaledVector(_u, Math.sin(this.clock * 2.6 + sh.id * 1.7) * st.bob);
-    g.visible = !(sh.respawn > 0 && Math.floor(sh.respawn * 8) % 2 === 0) && sh.respawn < 2.6
+    // (your own, with the crash cam: in pieces until it respawns)
+    g.visible = !(sh.respawn > 0 && (Math.floor(sh.respawn * 8) % 2 === 0 || (sh.isPlayer && this.canCrash()))) && sh.respawn < 2.6
       && !(sh.grace > 0 && Math.floor(sh.grace * 14) % 2 === 0); // blink while hit-immune
     v.thrust = sh.respawn > 0 ? 0 : Math.min(1.3, 0.3 + sh.v / 300) * (sh.boosting || sh.abilityT > 0 ? 1.9 : 1);
     // the moving parts: control surfaces after the stick, engine heat, the hull's shake, its damage (render/shipRig.ts)
@@ -668,6 +724,7 @@ export class GameView {
     for (const v of this.ships) { const r = this.placeShip(v, alpha, dt); if (v.ship === player) pp = r; }
     this.placeGhost(dt, player);
     this.fx.update(dt, time, this.posOf);
+    this.fx.drawBombs(race.bombs, dt, (b, at) => tr.toWorld(b.progress, b.x, b.y, at));
     this.world?.update(time, race, player, []);
     // chase camera: behind the ship along where it is flying (heading smoothed, so turns swing the view),
     // lagging a touch sideways, banking slightly into turns
@@ -695,6 +752,10 @@ export class GameView {
     const fov = 70 + Math.min(8, Math.max(0, (player.v - 200) / 16)) + boostK * 4; // less fish-eye at speed: easier to judge what is coming
     this.baseFov += (fov - this.baseFov) * (1 - Math.exp(-4 * dt)); this.setFov(this.baseFov);
     if (intro !== undefined) this.introCam(race, player, intro, _b); else this.finishCam(player, dt, _b);
+    this.crashView(race, player, pp, dt); this.crashLight();
+    // the chase view: what goes through the camera doesn't fill the screen (render/lens.ts)
+    lens.value = intro === undefined && this.outroW < 0.05 ? 1 : 0; // (the crash cam too: its own fire doesn't use it)
+    if (lens.value) for (const v of this.ships) if (v.ship !== player && v.model.group.position.distanceTo(this.camera.position) < (this.crash.on ? 30 : LENS.hull)) v.model.group.visible = false;
     // Pink Veil fog, Ash Storm murk (thicker); in the storm the ash streams past on the wind
     const fogKind = tr.sectionAt(player.progress)?.kind, inVeil = fogKind === 'veil' || fogKind === 'storm' ? 1 : 0;
     this.veilAmount += (inVeil - this.veilAmount) * (1 - Math.exp(-1.5 * dt));
@@ -713,10 +774,28 @@ export class GameView {
     this.fog.color.copy(this.fogBase).lerp(this.veilCol, this.veilAmount);
     this.veilHeartLight();
     this.updateSkyFx(dt, pp.prog);
-    this.sparks.update(dt);
+    this.sparks.update(dt * this.crash.rate);
     this.shipFx.update(dt, this.camera, this.renderer.domElement.height, this.thrustOf);
     this.speed.update(dt, player.v, player.boosting);
+    const warm = this.crashWarm === 1 && !this.crash.on && this.crash.state === 'built';
+    if (warm) this.crash.warm(this.camera);
     this.draw();
+    if (warm) { this.crash.warmed(); this.crashWarm = 0; }
+    this.prepareCrash();
+  }
+
+  /** the crash cam: it takes the camera from the moment your ship goes until it respawns */
+  private crashView(race: Race, player: Ship, at: { prog: number; x: number; y: number; yaw: number; pitch: number }, dt: number) {
+    const c = this.crash, me = this.ships.find(v => v.ship === player); if (!me) return;
+    if (player.respawn <= 0 || player.finished || this.opts.crashCam === false) { if (c.on) c.stop(); return; }
+    if (c.on) c.update(dt);
+    else if (!this.canCrash() || player.respawn < RESPAWN_TIME - 0.5) return; // (switched on half way: next time)
+    else {
+      headingDir(race.track, at.prog, at.yaw, at.pitch, _f); race.track.upAt(at.prog, _u);
+      if (!c.start(race.track, race.time, me.model.group, at.prog, at.x, at.y, _f, _u)) return;
+    }
+    const k = c.look(this.opts.cameraShake), cam = this.camera;
+    cam.position.copy(k.pos); cam.up.copy(k.up); cam.lookAt(k.at); this.setFov(k.fov);
   }
   private clock = 0;
 
@@ -806,8 +885,8 @@ export class GameView {
   /** Slow fly-through of the track for menus. */
   renderAttract(dt: number, time: number) {
     if (!this.track) return;
-    const tr = this.track;
-    this.attractS += dt * 70;
+    const tr = this.track; lens.value = 0;
+    this.attractS += dt * 70; this.crash.stop(); this.crashLight();
     for (const v of this.ships) v.model.group.visible = false;
     this.world?.update(time, null, null, []);
     tr.toWorld(this.attractS, Math.sin(time * 0.2) * 20, 14 + Math.sin(time * 0.13) * 8, _a);

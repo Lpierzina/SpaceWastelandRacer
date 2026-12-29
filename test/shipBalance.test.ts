@@ -18,7 +18,7 @@ describe('ship balance (1.28.0, from playtesting)', () => {
   it('the four ships\' stats', () => {
     expect(Object.fromEntries(RACERS.map(r => [r.id, r.stats]))).toEqual({
       vex: { speed: 6, armor: 6, handling: 6, boost: 8 },
-      nyla: { speed: 9, armor: 2, handling: 6, boost: 6 },
+      nyla: { speed: 9, armor: 2, handling: 6, boost: 5 },
       grokk: { speed: 5, armor: 10, handling: 3, boost: 7 },
       k7: { speed: 8, armor: 4, handling: 10, boost: 6 },
     });

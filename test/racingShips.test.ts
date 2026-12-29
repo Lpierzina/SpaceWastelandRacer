@@ -10,7 +10,7 @@ import { defaultSave } from '../src/core/save';
 import { shipDetail } from '../src/render/shipDetail';
 import type { ShipKind } from '../src/data/racers';
 
-const KINDS: ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone'];
+const KINDS: ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone', 'bomber', 'junky'];
 
 /** the footprint each hull was drawn to (art units: x across, y along), from the concept planforms */
 const PLANFORM: Record<ShipKind, { x: [number, number]; y: [number, number] }> = {
@@ -18,6 +18,8 @@ const PLANFORM: Record<ShipKind, { x: [number, number]; y: [number, number] }> =
   phantom: { x: [-118, 118], y: [-150, 112] },
   hauler: { x: [-104, 104], y: [-136, 114] },
   drone: { x: [-152, 152], y: [-116, 86] },
+  bomber: { x: [-130, 130], y: [-114, 106] },
+  junky: { x: [-100, 100], y: [-152, 118] },
 };
 
 function build(kind: ShipKind) {

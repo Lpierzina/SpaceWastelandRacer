@@ -21,9 +21,9 @@ const stat = (key: keyof Stats) => (k: number) => ({ bonus: { [key]: Math.round(
 export const PART_LINES: PartLine[] = [
   line('engine', 'Engine', 'Raises top speed and acceleration.', 1, ['Salvaged Ion Core', 'Rebored Ion Core', 'Ore Barge Drive', 'Fleet Surplus Drive', 'Ring 9 Forge Drive',
     'Thrask Pressure Core', 'Honour Guard Drive', 'Cinder-Tempered Drive', 'Yard Prototype Drive', 'Halcyon Overdrive'], stat('speed')),
-  line('thrusters', 'Thrusters', 'Sharper steering around debris.', 0.85, ['Tug Vector Jets', 'Patched Vector Jets', 'Scow Trim Fins', 'Interceptor Canards', 'Rigger Gimbals',
+  line('thrusters', 'Thrusters', 'Sharper steering, and more speed from near misses.', 0.85, ['Tug Vector Jets', 'Patched Vector Jets', 'Scow Trim Fins', 'Interceptor Canards', 'Rigger Gimbals',
     'Hegemony Ram Vanes', 'Phantom Canards', 'Forge-Cut Vanes', 'Echo Drone Gyros', 'Whisper Gyro Array'], stat('handling')),
-  line('armor', 'Armor Plating', 'More hull, less damage per hit.', 0.75, ['Riveted Scrap Plates', 'Doubled Scrap Plates', 'Ore Barge Plating', 'Hegemony Hull Weave', 'Crusher Jaw Steel',
+  line('armor', 'Armor Plating', 'More hull, less damage, and less salvage lost in a hit.', 0.75, ['Riveted Scrap Plates', 'Doubled Scrap Plates', 'Ore Barge Plating', 'Hegemony Hull Weave', 'Crusher Jaw Steel',
     'Titan Hull Offcuts', 'Blast Door Steel', 'Crown Ring Alloy', 'Sovereign Gun Deck Plate', 'Dauntless Bulkhead'], stat('armor')),
   line('boost', 'Boost Capacitor', 'Bigger, stronger boost.', 0.9, ['Cracked Capacitor', 'Taped Capacitor', 'Scow Cell Stack', 'Twin-Cell Bank', 'Ash Storm Accumulator',
     'Hegemony Surge Bank', 'Phase-Line Capacitor', 'Flare-Charged Cells', 'Choir Pulse Bank', 'Lyra Flux Coil'], stat('boost')),

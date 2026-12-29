@@ -15,6 +15,7 @@ export interface ShipStats {
    *  about more: 1.26.0, see shipStats) */
   crashKeep: number;
   scrapeKeep: number;
+  /** a full bar lasts boostSeconds / FLIGHT.boostBurn seconds; a boost raises top speed by the share boostPower */
   boostSeconds: number;
   boostPower: number;
   regen: number;
@@ -50,7 +51,7 @@ export function shipStats(racer: RacerDef, save?: Pick<SaveData, 'owned' | 'spec
     crashKeep: Math.min(0.8, Math.max(0.6, 0.6 + s.armor * 0.02)),
     scrapeKeep: Math.min(0.97, Math.max(0.88, 0.88 + s.armor * 0.01)),
     boostSeconds: 2.2 + s.boost * 0.25,
-    boostPower: 0.28 + s.boost * 0.02,
+    boostPower: 0.28 + s.boost * 0.03, // (0.02 a point before 1.33.0)
     regen: nan?.regen ?? 0,
     shieldHits: save?.specials.includes('shieldMk2') ? 3 : 0,
     reactorDrain: save?.specials.includes('radPlating') ? 3.2 : 8,

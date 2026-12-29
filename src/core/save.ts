@@ -50,6 +50,8 @@ export interface Settings {
   difficulty: Difficulty;
   /** the short camera intro before a race: over the grid, round your ship, your pilot's card (skippable) */
   raceIntro: boolean;
+  /** your ship breaking up in slow motion when it is destroyed, until it respawns (render/crashCam.ts) */
+  crashCam: boolean;
   /** the race controls' keys and buttons (Settings › Controls) */
   bindings: Bindings;
   /** dims and slows every flash: explosions, lightning, the Veil Heart's pulse, the finish (Settings › Accessibility) */
@@ -133,7 +135,7 @@ export const defaultSettings = (): Settings => ({
   fullscreen: false, cameraShake: true, invertY: false,
   touchSteer: 'tilt', tiltSensitivity: 1,
   steeringAssist: true,
-  raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true,
+  raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true, crashCam: true,
   bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial',
 });
 
@@ -251,6 +253,7 @@ export function migrate(raw: unknown): SaveData {
   out.settings.cornerCalls = out.settings.cornerCalls !== false;
   out.settings.vibration = out.settings.vibration !== false;
   out.settings.raceIntro = out.settings.raceIntro !== false;
+  out.settings.crashCam = out.settings.crashCam !== false; // (new in 1.34.0: on)
   if (!['easy', 'normal', 'hard'].includes(out.settings.difficulty)) out.settings.difficulty = 'normal';
   // saves from before the accessibility options get the defaults; anything broken in them does too
   out.settings.bindings = sanitizeBindings(out.settings.bindings);

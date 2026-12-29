@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HULL_SHARE, STRIPES, colored, fitBox, fragmentGeometry, girderGeometry, lumpyRockGeometry, rockGeometry } from './fragments';
 import { detailObject, rockDetail } from './surfaceDetail';
 import { comfort, flicker } from './comfort';
+import { lensDim, lensFade } from './lens';
 
 const _ringGold = new THREE.Color();
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -229,7 +230,7 @@ export class World {
     const tr = this.track, R = tr.def.radius, L = tr.length;
     const g = new THREE.Group(); tr.toWorld(0, 0, 0, g.position); frameQuat(tr, 0, g.quaternion); this.group.add(g);
     const tex = checkerTexture(); tex.repeat.set(24, 1);
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(R + 4, 4, 10, 96), new THREE.MeshBasicMaterial({ map: tex })));
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(R + 4, 4, 10, 96), lensDim(new THREE.MeshBasicMaterial({ map: tex }))));
     const gold = new THREE.MeshBasicMaterial({ color: 0xffd04a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     for (const z of [-6, 6]) { const halo = new THREE.Mesh(new THREE.TorusGeometry(R + 9.5, 0.9, 6, 96), gold); halo.position.z = z; g.add(halo); }
     this.finishFx.halo = gold;
@@ -255,7 +256,7 @@ export class World {
     // lead-in: three thin checkered rings over the last 300 units, more and more of them gold as the line nears
     for (let i = 1; i <= 3; i++) {
       const t = checkerTexture(); t.repeat.set(16, 1);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(R + 1.5, 1.2, 6, 64), new THREE.MeshBasicMaterial({ map: t }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(R + 1.5, 1.2, 6, 64), lensDim(new THREE.MeshBasicMaterial({ map: t })));
       tr.toWorld(L - i * 100, 0, 0, ring.position); frameQuat(tr, L - i * 100, ring.quaternion); this.group.add(ring);
     }
   }
@@ -263,12 +264,12 @@ export class World {
   private buildGates() {
     const tr = this.track, geo = new THREE.TorusGeometry(tr.def.gateRadius, 0.7, 6, 48);
     for (const g of tr.gates) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0x40e8ff });
+      const mat = lensDim(new THREE.MeshBasicMaterial({ color: 0x40e8ff }));
       this.gateMats.push(mat);
       const m = new THREE.Mesh(geo, mat);
       tr.toWorld(g.s, g.cx, g.cy, m.position); frameQuat(tr, g.s, m.quaternion);
       for (let k = 0; k < 4; k++) {
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: this.pal.beacon, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const sp = new THREE.Sprite(lensFade(new THREE.SpriteMaterial({ map: this.glowTex, color: this.pal.beacon, blending: THREE.AdditiveBlending, depthWrite: false })));
         const a = Math.PI / 4 + k * Math.PI / 2; sp.position.set(Math.cos(a) * tr.def.gateRadius, Math.sin(a) * tr.def.gateRadius, 0); sp.scale.setScalar(5);
         m.add(sp);
       }
@@ -377,7 +378,7 @@ export class World {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 rimColor;\nuniform vec3 dangerColor;\nuniform float dangerPulse;\nvarying float vDanger;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float rimK = pow(1.0 - abs(dot(normalize(vViewPosition), nonPerturbedNormal)), ${rimPow.toFixed(1)}); // (the face's own normal: no rim from surface bumps)
+          float rimK = pow(max(0.0, 1.0 - abs(dot(normalize(vViewPosition), nonPerturbedNormal))), ${rimPow.toFixed(1)}); // (the face's own normal: no rim from surface bumps; max: seen dead on, the dot can round to just over 1)
           totalEmissiveRadiance += rimColor * rimK * ${rimAmt.toFixed(2)} + dangerColor * vDanger * (0.3 + 0.8 * rimK) * dangerPulse;`)
         .replace('#include <fog_fragment>', `#ifdef USE_FOG
           #ifdef FOG_EXP2
