@@ -540,7 +540,7 @@ export class GameView {
       const finale = this.track?.def.theme === 'veilHeart' ? { color: ship.racer.color, number: raceNumber(ship.racer.id) } : undefined;
       // a liveried hull (a rival, your campaign ship, a player online) wears its people's mark and its own hull number
       const r = ship.racer, look = lookOf(r);
-      const model = buildShip(r.ship as ShipKind, this.glow, this.env, r.livery ? r.color : undefined, finale, look);
+      const model = buildShip(r.ship as ShipKind, this.glow, this.env, r.livery ? r.color : undefined, finale, look, r.marks);
       this.scene.add(model.group);
       return { ship, model, prev: [ship.progress, ship.x, ship.y, ship.yaw, ship.pitch], roll: 0, pitch: 0, thrust: 0 };
     });

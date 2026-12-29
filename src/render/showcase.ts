@@ -2,17 +2,26 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { animateCharacter, character, VEX, NYLA, GROKK, K7, OGGO, FIZZ, type Look } from './characters';
 import { buildShip, type Finale, type ShipLook, type ShipModel } from './shipMesh';
+import { disposeTree } from './dispose';
 import { idleRig } from './shipRig';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
+import { marksFitted, type Marks } from '../data/parts';
+import type { Fresh } from './shipUpgrades';
 
 export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7' | 'bomber' | 'junky';
 /** what to put on the stage: a pilot with their ship behind them, or (no pilot) a ship alone, to turn and look over */
-export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale; look?: ShipLook }
+export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; livery?: string; finale?: Finale; look?: ShipLook;
+  /** the parts on the ship; the one just bought, which is shown going on */
+  marks?: Marks; fresh?: Fresh;
+  /** a ship on its own seen closer, to look its parts over (the Garage) */
+  close?: boolean }
 const lookKey = (s: StageSpec) => (s.look ? `${s.look.faction ?? '-'}#${s.look.seed ?? 0}` : '');
-const stageKey = (s: StageSpec) => `${s.pilot ?? '-'}|${s.ship}|${s.livery ?? ''}|${s.finale ? `${s.finale.color}#${s.finale.number}` : ''}|${lookKey(s)}`;
-const stillKey = (s: StageSpec, w: number, h: number) => `${stageKey(s)}|${s.color}|${w}x${h}`;
+/** a stage but for the parts on its ship: only the last one of these is kept */
+const baseKey = (s: StageSpec) => `${s.pilot ?? '-'}|${s.ship}|${s.livery ?? ''}|${s.finale ? `${s.finale.color}#${s.finale.number}` : ''}|${lookKey(s)}`;
+const stageKey = (s: StageSpec) => `${baseKey(s)}|${s.marks && marksFitted(s.marks) ? Object.values(s.marks).join('-') : ''}`;
+const stillKey = (s: StageSpec, w: number, h: number) => `${stageKey(s)}|${s.color}|${w}x${h}${s.close ? 'c' : ''}`;
 const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
 
 const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7, bomber: OGGO, junky: FIZZ };
@@ -22,7 +31,12 @@ const isPilot = (s: string): s is PilotId => s in LOOKS;
 /** a speaker or racer id as a pilot on the stage, if they are one of the cast */
 export const pilotOf = (id: string): PilotId | undefined => (isPilot(id) ? id : undefined);
 
-interface Built { holder: THREE.Group; pilot?: THREE.Group; ship: ShipModel; spin: THREE.Group; tilt: THREE.Group; floor: number }
+interface Built { base: string; holder: THREE.Group; pilot?: THREE.Group; ship: ShipModel; spin: THREE.Group; tilt: THREE.Group; floor: number;
+  /** the part just fitted: a glow in its shape, which fades as it settles; and whether it's seen best from ahead */
+  flash?: THREE.MeshBasicMaterial; ahead?: boolean }
+
+/** a part just fitted: how long it takes to come down onto the hull, then to stop glowing (seconds); from how high */
+const FIT = { drop: 0.65, glow: 1.1, from: 1.5 };
 
 /** how far a ship-only stage lets you tip the ship (radians) and zoom in or out */
 const PITCH: [number, number] = [-0.4, 0.55], ZOOM: [number, number] = [0.72, 1.55]; // (not under the turntable)
@@ -49,6 +63,8 @@ export class Showcase {
   private stills = new Map<string, string>();
   private host: HTMLElement | null = null;
   private cur: { spec: StageSpec; b: Built } | null = null;
+  /** seconds since the part just fitted began to go on; Infinity: nothing is going on */
+  private fitT = Infinity; private turnTo = 0;
   private t = 0; private yaw = 0; private idle = 0; private pitch = 0; private zoom = 1;
   private drag: { x: number; y: number; yaw: number; pitch: number } | null = null;
   /** two fingers down: pinch to zoom */
@@ -141,7 +157,7 @@ export class Showcase {
     const k = stageKey(spec);
     let b = this.built.get(k); if (b) return b;
     const holder = new THREE.Group(), spin = new THREE.Group(); holder.add(spin);
-    const ship = buildShip(spec.ship, this.glow, null, spec.livery, spec.finale, spec.look);
+    const ship = buildShip(spec.ship, this.glow, null, spec.livery, spec.finale, spec.look, spec.marks, spec.fresh);
     // every ship the same size on the stage, centred on the turntable (the Hauler is far bulkier than the Phantom)
     const box = new THREE.Box3().setFromObject(ship.group), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
     ship.group.position.set(-c.x, -c.y, -c.z); const fit = 1 / Math.max(sz.x, sz.z, 1e-3);
@@ -153,15 +169,34 @@ export class Showcase {
       pilot = character(LOOKS[spec.pilot]); pilot.position.set(-0.42, 0.035, 0); pilot.rotation.y = 0.22; holder.add(pilot);
       spin.position.set(0.9, 1.45, 2.4); spin.scale.setScalar(2.1 * fit); tilt.rotation.x = 0.18;
     } else { spin.scale.setScalar(3.6 * fit); floor = -sz.y * 0.5 * 3.6 * fit - 0.28; }
-    b = { holder, pilot, ship, spin, tilt, floor }; this.built.set(k, b);
+    b = { base: baseKey(spec), holder, pilot, ship, spin, tilt, floor }; this.built.set(k, b);
+    if (ship.fresh) this.glowOn(b, ship.fresh, spec.color);
     return b;
+  }
+
+  /** the glow a part has as it goes on: its own shape again, lit */
+  private glowOn(b: Built, part: THREE.Group, color: string) {
+    const m = b.flash = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    b.ahead = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()).applyMatrix4(b.holder.matrixWorld.clone().invert()).z < -0.6;
+    for (const c of [...part.children]) part.add(new THREE.Mesh((c as THREE.Mesh).geometry, m));
+  }
+  /** the part just fitted, `t` seconds after it was bought: down onto the hull, then its glow fades */
+  private poseFresh(b: Built, t: number) {
+    const part = b.ship.fresh; if (!part || !b.flash) return;
+    const k = Math.min(1, t / FIT.drop), g = THREE.MathUtils.clamp((t - FIT.drop) / FIT.glow, 0, 1);
+    part.position.y = FIT.from * (1 - k * k * (3 - 2 * k)); b.flash.opacity = 0.85 * (1 - g) * (1 - g); b.flash.visible = g < 1;
+  }
+  /** let go of the stages (and pictures) of this ship with other parts on: every upgrade makes new ones */
+  private dropOld(b: Built, key: string) {
+    for (const [k, o] of this.built) if (o !== b && o.base === b.base) { this.built.delete(k); o.holder.removeFromParent(); disposeTree(o.holder, [this.glow]); }
+    for (const [k, u] of this.stills) if (k.startsWith(`${b.base}|`) && !k.startsWith(`${key}|`)) { this.stills.delete(k); if (u.startsWith('blob:')) URL.revokeObjectURL(u); }
   }
 
   /** frame the stage for its spec at this aspect, and pose it at time t */
   private compose(spec: StageSpec, b: Built, aspect: number, t: number, yaw: number, pitch = 0, zoom = 1) {
     for (const o of this.built.values()) o.holder.visible = false;
     if (!b.holder.parent) this.scene.add(b.holder);
-    b.holder.visible = true;
+    b.holder.visible = true; this.poseFresh(b, Infinity);
     const c = new THREE.Color(spec.color);
     this.rim.color.copy(c); this.ring.color.copy(c).multiplyScalar(1.5); this.under.material.color.copy(c);
     this.pad.visible = this.aura.visible = !!spec.pilot; this.table.visible = !spec.pilot;
@@ -176,8 +211,8 @@ export class Showcase {
       animateCharacter(b.pilot!, t, { look: [Math.sin(t * 0.45) * 0.22, 0] }); // breathing, weight shifting, glancing about
     } else {
       // dragging up or down swings the camera over the top or under the keel; the wheel moves it in and out
-      const d = 7.4 * Math.max(1, 1.3 / aspect) * zoom, el = 0.48 + pitch;
-      this.cam.position.set(0, Math.sin(el) * d, -Math.cos(el) * d); this.cam.lookAt(0, -0.15, 0);
+      const d = (spec.close ? 5.9 : 7.4) * Math.max(1, 1.3 / aspect) * zoom, el = 0.48 + pitch;
+      this.cam.position.set(0, Math.sin(el) * d, -Math.cos(el) * d); this.cam.lookAt(0, spec.close ? -0.4 : -0.15, 0);
       b.spin.rotation.y = Math.PI * 0.78 + yaw;
       b.spin.position.y = Math.sin(t * 1.2) * 0.05;
       this.table.position.y = b.floor; this.table.rotation.y = yaw * 0.5;
@@ -220,20 +255,32 @@ export class Showcase {
    * made in the background first (the card shows its still meanwhile).
    */
   attach(host: HTMLElement | null, spec?: StageSpec) {
-    const prev = this.waiting ? this.waiting.prev : this.cur?.b;
+    const prev = this.waiting ? this.waiting.prev : this.cur?.b, was = this.cur;
     this.host?.classList.remove('live');
     this.host = host; this.cur = null; this.waiting = null;
     if (!host || !spec || !this.live) { this.canvas.remove(); return; } // (Low quality: stills only)
     const b = this.built.get(stageKey(spec));
-    if (!b || !this.compiled.has(b)) { this.canvas.remove(); this.waiting = { host, spec, prev }; void this.work(); return; }
+    if (!b || !this.compiled.has(b)) {
+      // the same ship with another part on: the one there stays in view until the new one is made
+      if (was && was.b.base === baseKey(spec)) this.goLive(host, was.spec, was.b, was.b, false); else this.canvas.remove();
+      this.waiting = { host, spec, prev }; void this.work(); return;
+    }
     this.goLive(host, spec, b, prev);
   }
-  private goLive(host: HTMLElement, spec: StageSpec, b: Built, prev: Built | undefined) {
+  private goLive(host: HTMLElement, spec: StageSpec, b: Built, prev: Built | undefined, settled = true) {
     this.host = host;
     if (this.canvas.parentElement !== host) host.append(this.canvas);
     host.classList.add('live');
-    if (prev !== b) this.resetView();
-    this.cur = { spec, b };
+    if (prev?.base !== b.base) this.resetView();
+    this.cur = { spec, b }; this.fitT = Infinity;
+    if (settled) {
+      this.dropOld(b, stageKey(spec));
+      if (spec.fresh && b.ship.fresh) {
+        // watch it go on: turned to the end of the ship it is on, the short way round
+        const to = b.ahead ? Math.PI * 0.74 : 0, turn = Math.PI * 2;
+        this.fitT = 0; this.turnTo = to + Math.round((this.yaw - to) / turn) * turn;
+      }
+    }
     this.size();
   }
 
@@ -300,9 +347,12 @@ export class Showcase {
     const host = this.host, cur = this.cur;
     if (!cur || !host || !host.isConnected || host.clientWidth < 8 || host.clientHeight < 8) return;
     this.t += dt;
-    if (this.idle > 0) this.idle -= dt; else if (!this.drag) this.yaw += dt * 0.35;
+    this.fitT += dt;
+    if (this.idle > 0) this.idle -= dt;
+    else if (!this.drag) { if (this.fitT < FIT.drop + 0.35) this.yaw += (this.turnTo - this.yaw) * (1 - Math.exp(-dt * 7)); else this.yaw += dt * 0.35; }
     this.size();
     this.compose(cur.spec, cur.b, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom);
+    this.poseFresh(cur.b, this.fitT);
     this.r.render(this.scene, this.cam);
   }
 }

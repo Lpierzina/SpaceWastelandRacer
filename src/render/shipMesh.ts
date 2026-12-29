@@ -7,6 +7,8 @@ import type { ShipKind } from '../data/racers';
 import { K, at, rect, mirror, loft, wing, fin, tube, drum, block, rod, pyramid, skin, mergeAll, type Poly } from './shipParts';
 import { shipDetail, DRONE_OUTLINE, DRONE_APEX, droneRidge, type DMat, type Engine } from './shipDetail';
 import { sideArt } from './shipSideArt';
+import { flameScale, upgradeParts, type Fresh } from './shipUpgrades';
+import { marksFitted, type Marks } from '../data/parts';
 
 /** concept-art units -> world units */
 export { K };
@@ -306,6 +308,10 @@ export interface ShipModel {
   damage: { obj: THREE.Object3D; at: number }[];
   /** where it smokes and burns when hurt, on the hull; its manoeuvring thrusters */
   hurt: THREE.Vector3[]; rcs: { p: THREE.Vector3; d: THREE.Vector3; axis: 'yaw' | 'pitch' }[];
+  /** the part just fitted, on its own so it can be shown going on (the Garage) */
+  fresh: THREE.Group | null;
+  /** the parts fitted to it, as text ('' for none): two ships that differ in it differ in shape */
+  fit: string;
   /** the white tail light, which blinks */
   strobe: THREE.SpriteMaterial | null;
 }
@@ -323,8 +329,9 @@ export function lookOf(r: { id: string; name: string; livery?: boolean; faction?
 /**
  * `livery`: a colour to paint over the stock art (your campaign ship, a rival's, so they stand apart from the legend's).
  * `finale`: Circuit 10's championship livery on top (see Finale). `look`: the people whose mark it wears, its number.
+ * `marks`: the parts fitted to it in the Garage, which show on its hull (render/shipUpgrades.ts); `fresh`: the one just bought.
  */
-export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Texture | null, livery?: string, finale?: Finale, look?: ShipLook): ShipModel {
+export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Texture | null, livery?: string, finale?: Finale, look?: ShipLook, marks?: Marks, fresh?: Fresh): ShipModel {
   const shape = SHAPES[kind];
   const tex = canvasTex(finale ? finaleArt(kind, finale) : shipArt(kind));
   // (a recoloured hull with no look given, as in the cut-scenes, gets a number of its own, not the legend's registration)
@@ -363,6 +370,10 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   const resin = new THREE.MeshStandardMaterial({ color: 0xd89a3a, roughness: 0.22, metalness: 0.1, emissive: 0x6a3800, emissiveIntensity: 0.5, envMap: env });
   const tape = new THREE.MeshStandardMaterial({ color: 0xb6b6bb, roughness: 0.85, metalness: 0.1 });
   resin.userData.noDetail = tape.userData.noDetail = true;
+  // the Garage's best plate, and the light in a nanite hive
+  const plate = new THREE.MeshStandardMaterial({ color: kind === 'drone' ? 0x55637a : 0xb4bcc6, roughness: 0.34, metalness: 0.85, envMap: env, envMapIntensity: 0.95 });
+  plate.userData.panel = 0.4;
+  const nano = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2cffa0).multiplyScalar(1.25), toneMapped: false });
   const color = new THREE.Color(shape.engineColor);
   const lit = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.1), toneMapped: false });
   const ember = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a20).multiplyScalar(1.6), toneMapped: false });
@@ -376,7 +387,7 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
     metal.color.set(0xc9a24a); metal.metalness = 0.95; metal.roughness = 0.3; // championship gold
     if (!livery && kind !== 'drone') { side.emissive.set(finale.color); side.emissiveIntensity = 0.12; }
   }
-  const mats: Record<DMat, THREE.Material | THREE.Material[]> = { paint: [top, side], metal, dark, heat, chrome, accent, accent2, resin, tape, lit, ember, glass: glassLit };
+  const mats: Record<DMat, THREE.Material | THREE.Material[]> = { paint: [top, side], metal, dark, heat, chrome, accent, accent2, resin, tape, lit, ember, glass: glassLit, plate, nano };
 
   const group = new THREE.Group();
   const hull = new THREE.Group(); group.add(hull);
@@ -402,6 +413,14 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   const midLod = new NearDetail(4); midLod.addLevel(mid, 0); if (det.rest.length) midLod.addLevel(still, 1); hull.add(midLod);
   const near = new THREE.Group(); near.userData.noGreeble = true;
   for (const [m, g] of det.near) near.add(new THREE.Mesh(g, mats[m]));
+  // what has been fitted to it in the Garage
+  let fitted: THREE.Group | null = null;
+  if (marks && marksFitted(marks)) {
+    const up = upgradeParts(kind, marks, () => [...base.map(p => p.geo), ...det.far.map(([, g]) => g), ...det.rest.map(([, g]) => g)], fresh);
+    const put = (to: THREE.Object3D, list: [DMat, THREE.BufferGeometry][]) => { for (const [m, g] of list) { const mesh = new THREE.Mesh(g, mats[m]); mesh.userData.noGreeble = true; to.add(mesh); } };
+    put(hull, up.all.far); put(near, up.all.near);
+    if (up.fresh) { fitted = new THREE.Group(); put(fitted, up.fresh.far); put(fitted, up.fresh.near); hull.add(fitted); }
+  }
   const lod = new NearDetail(); lod.addLevel(near, 0); hull.add(lod);
   const surfaces: Surface[] = det.surfaces.map(s => {
     const pivot = new THREE.Object3D(); pivot.position.copy(s.pivot); pivot.add(new THREE.Mesh(s.geo, mats[s.mat])); mid.add(pivot);
@@ -454,7 +473,8 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   // a white-hot core inside each flame (it scales with the flame), and the Phantom's shock diamonds down its length
   const coreMat = lensFade(new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
   const diamond = lensFade(new THREE.SpriteMaterial({ map: glowTex, color: color.clone().lerp(new THREE.Color(0xffffff), 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
-  for (const [ex, ey, sz, eh] of shape.engines) {
+  for (const [ex, ey, size, eh] of shape.engines) {
+    const sz = size * flameScale(marks); // (a better engine burns bigger)
     const y = eh * K;
     const glow = new THREE.Sprite(lensFade(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     glow.position.set(ex * K, y, ey * K + 0.4); glow.scale.setScalar(sz * (kind === 'drone' ? 6 : 4)); group.add(glow); glows.push(glow);
@@ -469,6 +489,7 @@ export function buildShip(kind: ShipKind, glowTex: THREE.Texture, env: THREE.Tex
   return {
     group, flames, glows, baseFlame, engineColor: color, kind, nozzles, tips, paint: [top, side], lit,
     hull, surfaces, spinners, heat, throat, throatBase, damage, hurt: det.hurt.map(v => v.clone()), rcs: det.rcs.map(r => ({ p: r.p.clone(), d: r.d.clone(), axis: r.axis })), strobe,
+    fresh: fitted, fit: marks && marksFitted(marks) ? Object.values(marks).join('-') : '',
   };
 }
 

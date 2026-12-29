@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CIRCUITS, LOGS, MISSIONS, circuitById, missionById, missionsIn } from '../src/data/campaign';
 import { anyRacer } from '../src/data/rivals';
 import { RACERS } from '../src/data/racers';
-import { PART_MARKS, partLine } from '../src/data/parts';
+import { PART_MARKS, noMarks, partLine } from '../src/data/parts';
+import { shipStats } from '../src/game/stats';
 import { TRACKS } from '../src/data/tracks';
-import { defaultSave, type SaveData } from '../src/core/save';
-import { MAXED_PART_CREDITS, applyMission, campaignReach, checkMission, circuitState, enterCircuit, missionOpen, type RunSummary } from '../src/game/campaign';
+import { defaultSave, stockShips, type SaveData } from '../src/core/save';
+import { MAXED_PART_CREDITS, applyMission, campaignRacer, campaignReach, checkMission, circuitState, enterCircuit, loanMark, missionMarks, missionOpen, missionShip, type RunSummary } from '../src/game/campaign';
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
   place: 2, finished: true, hullFrac: 0.8, hits: 2, salvage: 5, nearMisses: 3, bestCombo: 2, perfectGates: 4, pads: 3, abilityUses: 1,
@@ -105,24 +106,45 @@ describe('missions', () => {
     const a = applyMission(s0, m, run({ salvage: 12 }));
     expect(a.first).toBe(true);
     expect(a.save.credits).toBe(s0.credits + m.reward.credits);
-    expect(a.save.owned.armor).toBe(1); expect(a.partName).toBeTruthy();
+    expect(a.save.owned.scrap.armor).toBe(1); expect(a.partShip).toBe('scrap'); expect(a.partName).toBeTruthy();
     expect(a.save.campaign.logs).toEqual([m.log]); expect(a.save.campaign.unread).toEqual([m.log]);
     const b = applyMission(a.save, m, run({ salvage: 20 }));
     expect(b.met).toBe(true); expect(b.first).toBe(false); expect(b.save).toBe(a.save);
     expect(applyMission(s0, m, run({ salvage: 11 })).save).toBe(s0);
   });
+  it('after a mission on loan the free part goes on your own ship; on your own ship, on that one', () => {
+    // Long Hooks: Vex lends you a Scrap Comet
+    const m = missionById('c7-hooks')!, s0 = defaultSave(); expect(m.loaner).toBe(true);
+    s0.campaign = { ...s0.campaign, entered: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'], ships: ['drone'], ship: 'drone' };
+    const r = run({ abilityHits: 4, place: 3, ship: 'scrap' });
+    const a = applyMission(s0, m, r); expect(a.first).toBe(true); expect(a.partShip).toBe('drone');
+    expect(a.save.owned).toEqual({ ...stockShips(), drone: { ...noMarks(), thrusters: 1, boost: 1 } });
+    const b = applyMission({ ...s0, campaign: { ...s0.campaign, ships: ['drone', 'scrap'] } }, m, r);
+    expect(b.partShip).toBe('scrap'); expect(b.save.owned.scrap).toEqual({ ...noMarks(), thrusters: 1, boost: 1 });
+  });
+  it('your own ships start from stock; one lent to you comes tuned for the circuit, and is never worse for being yours', () => {
+    const s = defaultSave(), all = (n: number) => ({ engine: n, thrusters: n, armor: n, boost: n, nanites: n });
+    for (const m of MISSIONS) { if (!m.loaner) { expect(loanMark(m)).toBe(0); expect(missionMarks(s, m)).toEqual(noMarks()); } else expect(missionMarks(s, m)).toEqual(all(loanMark(m))); }
+    expect(['c3-odds', 'c4-hauler', 'c5-phantom', 'c6-claim', 'c7-hooks', 'c8-quiet'].map(id => loanMark(missionById(id)!))).toEqual([2, 2, 3, 3, 4, 4]);
+    s.owned.hauler = { ...noMarks(), engine: 6, armor: 1 };
+    const claim = missionById('c6-claim')!; expect(missionMarks(s, claim)).toEqual({ ...all(3), engine: 6 });
+    // it flies and looks the part, and nothing is fitted to your own ship by it
+    const me = { ...campaignRacer(s, missionShip(s, claim)), marks: missionMarks(s, claim) };
+    expect(shipStats(me, s).maxSpeed).toBe(shipStats(campaignRacer(s, 'hauler'), s).maxSpeed); expect(shipStats(me, s).maxHull).toBeGreaterThan(shipStats(campaignRacer(s, 'hauler'), s).maxHull);
+    expect(s.owned.hauler.armor).toBe(1);
+  });
   it('pays cash instead of a part when that line is maxed', () => {
-    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...defaultSave().owned, thrusters: PART_MARKS } };
+    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...stockShips(), scrap: { ...noMarks(), thrusters: PART_MARKS } } };
     const a = applyMission(s0, m, run({ perfectGates: 10 }));
-    expect(a.save.owned.thrusters).toBe(PART_MARKS);
+    expect(a.save.owned.scrap.thrusters).toBe(PART_MARKS);
     expect(a.save.credits).toBe(s0.credits + m.reward.credits + MAXED_PART_CREDITS);
     expect(a.partCredits).toBe(MAXED_PART_CREDITS);
   });
   it('pays a part\'s price instead when its next mark is not in stock yet', () => {
     // circuit 1: only Mk I is in stock, and this pilot already has it
-    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...defaultSave().owned, thrusters: 1 } };
+    const m = missionById('c1-gates')!, s0 = { ...defaultSave(), owned: { ...stockShips(), scrap: { ...noMarks(), thrusters: 1 } } };
     const a = applyMission(s0, m, run({ perfectGates: 10 }));
-    expect(a.save.owned.thrusters).toBe(1); expect(a.partNames).toEqual([]);
+    expect(a.save.owned.scrap.thrusters).toBe(1); expect(a.partNames).toEqual([]);
     expect(a.save.credits).toBe(s0.credits + m.reward.credits + partLine('thrusters').tiers[1].price);
   });
   it('a claim race reports the circuit claimed and the next one', () => {

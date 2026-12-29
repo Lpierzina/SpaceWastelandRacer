@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ShipKind } from '../data/racers';
+import { fastRays } from './fastRay';
 import { K, at, mirror, wing, wingMid, fin, finPoint, tube, drum, slab, rod, pipe, bell, petals, stand, mergeAll, skin, loft, type Poly } from './shipParts';
 
 /**
@@ -11,7 +12,7 @@ import { K, at, mirror, wing, wingMid, fin, finPoint, tube, drum, slab, rod, pip
  * (rivets, bolts, welds, clamps, fins, frames) that only draws close to the camera. Each is merged per material.
  * Plain geometry, no canvas: the tests build every hull.
  */
-export type DMat = 'paint' | 'metal' | 'dark' | 'heat' | 'chrome' | 'accent' | 'accent2' | 'resin' | 'tape' | 'lit' | 'ember' | 'glass';
+export type DMat = 'paint' | 'metal' | 'dark' | 'heat' | 'chrome' | 'accent' | 'accent2' | 'resin' | 'tape' | 'lit' | 'ember' | 'glass' | 'plate' | 'nano';
 /** a control surface on its hinge: it turns about `axis` through `pivot` by gain·(roll, pitch, yaw) radians, up to `max` */
 export interface SurfaceDef { geo: THREE.BufferGeometry; mat: DMat; pivot: THREE.Vector3; axis: THREE.Vector3; gain: [number, number, number]; max: number }
 /** something that turns on its own (the Echo Drone's scanning ring), `rate` radians a second */
@@ -36,7 +37,7 @@ export interface Detail {
 }
 
 /** collects geometry per material and merges it (painted parts get the art's uv split; see skin()) */
-class Bin {
+export class Bin {
   private parts = new Map<DMat, THREE.BufferGeometry[]>();
   add(m: DMat, g: THREE.BufferGeometry | null | undefined) { if (!g) return; let l = this.parts.get(m); if (!l) this.parts.set(m, l = []); l.push(g); }
   merged(): [DMat, THREE.BufferGeometry][] {
@@ -50,14 +51,15 @@ class Bin {
   }
 }
 
-interface Hit { p: THREE.Vector3; n: THREE.Vector3 }
+export interface Hit { p: THREE.Vector3; n: THREE.Vector3 }
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
 /** finds the hull's surface by casting rays at it (so plates, pipes and bolts sit on it, whatever its curve) */
-class Probe {
+export class Probe {
   private meshes: THREE.Mesh[]; private rc = new THREE.Raycaster();
-  constructor(geos: THREE.BufferGeometry[]) {
+  /** `fast`: many triangles or many rays (a tree over each geometry: render/fastRay.ts) */
+  constructor(geos: THREE.BufferGeometry[], fast = false) {
     const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    this.meshes = geos.map(g => { const m = new THREE.Mesh(g, mat); m.updateMatrixWorld(); return m; });
+    this.meshes = geos.map(g => { const m = new THREE.Mesh(g, mat); m.updateMatrixWorld(); if (fast) fastRays(m); return m; });
   }
   hit(from: THREE.Vector3, dir: THREE.Vector3): Hit | null {
     this.rc.set(from, dir.clone().normalize()); this.rc.far = 60;
@@ -76,13 +78,13 @@ class Probe {
 }
 
 /** lift a point off the surface by d art units */
-const off = (h: Hit, d: number) => h.p.clone().addScaledVector(h.n, d * K);
+export const off = (h: Hit, d: number) => h.p.clone().addScaledVector(h.n, d * K);
 /** a plate lying on the surface: w across, d along (art units), t thick; turned `spin` about the surface normal */
-function plateOn(h: Hit, w: number, d: number, t: number, spin = 0, sink = 0.3): THREE.BufferGeometry {
+export function plateOn(h: Hit, w: number, d: number, t: number, spin = 0, sink = 0.3): THREE.BufferGeometry {
   return stand(slab(0, 0, 0, w, t, d), off(h, t / 2 - sink), h.n, spin);
 }
 /** small bolt heads at points on the surface */
-function bolts(hits: Hit[], r = 0.9, tall = 0.9): THREE.BufferGeometry | null {
+export function bolts(hits: Hit[], r = 0.9, tall = 0.9): THREE.BufferGeometry | null {
   return mergeAll(hits.map(h => stand(new THREE.CylinderGeometry(r * K, r * K, tall * K, 6).translate(0, tall * K * 0.3, 0), h.p, h.n)));
 }
 /** a weld bead round a plate (as plateOn): a tube just outside its edge */

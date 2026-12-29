@@ -109,7 +109,7 @@ Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the
 [*][b]Four ships, four abilities.[/b] Harpoon the leader with Vex's Tow Hook, phase straight through wreckage with Nyla's Phase Dash, plough a path with Grokk's Ram Charge, or jam the pack with K-7's EMP Pulse. Two uses a lap: pick your moments.
 [*][b]Never out of it.[/b] Every ring you fly through gives you boost, and the further back you are, the more it gives.
 [*][b]Near misses pay.[/b] Skim the debris for combo credits, boost and a burst of speed, grab gold salvage for more top speed (crash, and you lose half of it), and fly the gates clean for bonuses.
-[*][b]Upgrades and ship trials.[/b] Spend your winnings in the Garage, master a ship on loan, then buy it in the Hangar.
+[*][b]Upgrades you can see.[/b] Every ship is built up on its own, from stock: spend your winnings in the Garage and watch each part go on its hull. Master a ship on loan, then buy it in the Hangar.
 [/list]
 
 [h2]The Veil Championship[/h2]

@@ -16,7 +16,7 @@ export interface Screen {
   onFocus?: (i: number) => void;
   prompts?: PromptAction[];
 }
-export type PromptAction = 'confirm' | 'back' | 'adjust' | 'buy' | 'select' | 'change' | 'slot';
+export type PromptAction = 'confirm' | 'back' | 'adjust' | 'buy' | 'select' | 'change' | 'slot' | 'ship';
 
 const LABELS: Record<PromptAction, { kbd: string; pad: [string, string]; text: string; touch: string }> = {
   confirm: { kbd: 'Enter', pad: ['A', 'a'], text: 'Select', touch: '' },
@@ -25,6 +25,7 @@ const LABELS: Record<PromptAction, { kbd: string; pad: [string, string]; text: s
   back: { kbd: 'Esc', pad: ['B', 'b'], text: 'Back', touch: '‹ Back' },
   adjust: { kbd: '← →', pad: ['◀ ▶', ''], text: 'Adjust', touch: 'Tap ◀ ▶ to adjust' },
   change: { kbd: 'Enter', pad: ['A', 'a'], text: 'Change', touch: 'Tap a key or button to change it' },
+  ship: { kbd: '← →', pad: ['◀ ▶', ''], text: 'Change ship', touch: 'Tap ◀ ▶ to change ship' },
   slot: { kbd: '← →', pad: ['◀ ▶', ''], text: 'Pick one', touch: '' },
 };
 const PROMPT_NAV: Partial<Record<PromptAction, NavAction>> = { confirm: 'confirm', select: 'confirm', buy: 'confirm', change: 'confirm', back: 'back' };
@@ -48,6 +49,8 @@ export class MenuHost {
   }
 
   get active() { return this.cur !== null; }
+  /** the item with the focus */
+  get focused() { return this.cur?.focus ?? 0; }
 
   show(s: Screen) {
     this.close();

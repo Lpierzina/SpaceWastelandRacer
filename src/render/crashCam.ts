@@ -304,7 +304,9 @@ export class CrashCam {
     this.stop(); this.clear(); this.model = model; this.job = null; this.crashes = 0;
     this.state = model ? 'cutting' : 'none'; if (!model) return;
     this.inside.envMap = this.chipMat.envMap = env; this.inside.envMapIntensity = 0.4;
-    this.jobKey = `${model.kind}${this.fine ? '' : '-'}`;
+    this.jobKey = `${model.kind}${this.fine ? '' : '-'}${model.fit && `:${model.fit}`}`;
+    // (a ship with parts on is a shape of its own: only the last one is kept, or every upgrade would leave its pieces behind)
+    for (const [k, c] of cuts) if (k.includes(':') && k !== this.jobKey) { cuts.delete(k); disposeChunks(c); }
     if (!cuts.has(this.jobKey)) this.job = cutShip(model, this.fine);
   }
   /** cut a little more of the ship (about `ms` a call); true on the call that finishes the shot */

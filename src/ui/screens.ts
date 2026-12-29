@@ -1,5 +1,7 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
-import { QUICK_RACERS, RACERS, racerById } from '../data/racers';
+import { QUICK_RACERS, RACERS, type ShipKind } from '../data/racers';
+import { shipOwner } from '../data/ships';
+import type { Fresh } from '../render/shipUpgrades';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
 import { GAME_VERSION } from '../version';
 import { ExtraScreens } from './extraScreens';
@@ -14,7 +16,7 @@ import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { ABILITY_USES, SUITED_USES, times } from '../game/race';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
-import { stageHtml, statBars } from './shipBits';
+import { fittedLine, stageHtml, statBars } from './shipBits';
 import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
 import { MenuHost, button, h, type Item } from './menu';
 import type { KeyboardOpts } from './padKeyboard';
@@ -109,6 +111,8 @@ export interface ResultData {
   /** the forge pays in parts (Cinder Crown Forge): whether it does here, and what the podium installed */
   partsPurse?: boolean;
   forgeParts?: string[];
+  /** the ship free parts went on */
+  fitTo?: ShipKind;
   salvageCredits: number;
   /** Halcyon Yards pays the works bonus (dives, exhaust rides, launches beaten) and a bonus for every finisher */
   works?: { credits: number; dives: number; rides: number; launches: number; finishBonus: number };
@@ -234,59 +238,69 @@ export class Screens {
     const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards six');
     const track = trackById(this.save.lastTrack), sc = this.app.showcase;
-    const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
+    const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color, marks: this.save.owned[r.ship] }));
     const items: Item[] = QUICK_RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
       const suits = r.ability === track.affinity || !!track.everyAbility;
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
-        <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(effectiveStats(r, this.save.owned))}
+        <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${fittedLine(this.save.owned[r.ship])}${statBars(effectiveStats(r, this.save.owned[r.ship]))}
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? `${capital(times(SUITED_USES))} per lap on this track.` : `${capital(times(ABILITY_USES.perLap))} per lap.`}</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => this.app.startRace(r.id) };
     });
-    el.append(wrap, h('div', 'tag', this.save.quickMode === 'trial' ? 'Time Trial · garage upgrades apply to every ship' : 'Garage upgrades apply to every ship'));
+    el.append(wrap, h('div', 'tag', this.save.quickMode === 'trial' ? 'Time Trial · each ship flies with the parts you fitted to it' : 'Each ship flies with the parts you fitted to it in the Garage'));
     const focus = Math.max(0, QUICK_RACERS.findIndex(r => r.id === this.save.lastRacer));
     this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => this.trackSelect(), prompts: ['select', 'back'],
       onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
   }
 
-  garage(focus = 0) {
+  /**
+   * The Garage: one ship at a time (left and right change it), its five part lines, and the ship itself on a turntable
+   * wearing what is fitted to it. Parts are bought for that ship and fit no other. `fresh`: the mark just bought, which
+   * is shown going on.
+   */
+  garage(focus = 0, ship: ShipKind = this.save.lastShip, onBack: () => void = () => this.title(), fresh?: Fresh) {
     const el = h('div', 'screen solid');
-    const stock = partStock(this.save);
+    const stock = partStock(this.save), marks = this.save.owned[ship];
     const top = h('div', 'topbar'); top.append(h('h2', '', 'GARAGE'), h('div', 'tag', `Shipyard stock: up to ${markLabel(stock)}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
-    const racer = racerById(this.save.lastRacer);
+    const racer = QUICK_RACERS.find(r => r.ship === ship) ?? QUICK_RACERS[0], at = QUICK_RACERS.indexOf(racer);
     const split = h('div', 'split');
     const rows = h('div', 'rows garage-rows');
     const side = h('div', 'panel garage-side'); side.style.setProperty('--c', racer.color);
-    // the ship on a turntable: drag it round
-    const sc = this.app.showcase, spec: StageSpec = { ship: racer.ship, color: racer.color };
-    side.innerHTML = stageHtml(sc, spec); const info = h('div'); side.append(info);
+    // the ship on a turntable, with its parts on: drag it round
+    const sc = this.app.showcase, spec: StageSpec = { ship, color: racer.color, marks, fresh, close: true };
+    side.innerHTML = stageHtml(sc, spec, '', 640, 480); const info = h('div'); side.append(info);
     const renderSide = (cat?: PartCategory) => {
-      const now = effectiveStats(racer, this.save.owned);
+      const now = effectiveStats(racer, marks);
       let next: Stats | undefined;
-      if (cat) { const t = nextTier(this.save, cat); if (t && t.tier <= stock) next = effectiveStats(racer, { ...this.save.owned, [cat]: t.tier }); }
+      if (cat) { const t = nextTier(this.save, ship, cat); if (t && t.tier <= stock) next = effectiveStats(racer, { ...marks, [cat]: t.tier }); }
       info.innerHTML = `<div class="nm" style="font-weight:900">${racer.shipName}</div>
-        <div class="cl" style="font-family:var(--mono);color:var(--dim);margin-bottom:8px">Preview: ${racer.name}</div>${statBars(now, next)}
+        <div class="cl" style="font-family:var(--mono);color:var(--dim)">${racer.name}'s design</div>${fittedLine(marks)}${statBars(now, next)}
         ${this.save.specials.map(s => `<div class="perk">${SPECIAL_PARTS[s]?.name}: ${SPECIAL_PARTS[s]?.text}</div>`).join('')}`;
     };
-    const items: Item[] = PART_LINES.map(line => {
-      const owned = this.save.owned[line.category]; const t = nextTier(this.save, line.category);
+    // left and right, on any row, go to the next ship along
+    const turn = (d: number) => () => this.garage(this.app.menu.focused, QUICK_RACERS[(at + d + QUICK_RACERS.length) % QUICK_RACERS.length].ship, onBack);
+    const pick = h('div', 'row grow'); pick.style.setProperty('--c', racer.color);
+    pick.innerHTML = `<b class="arr" data-dir="-1">◀</b><div><div class="t">${racer.shipName}</div><div class="d">Parts are fitted to this ship only · ship ${at + 1} of ${QUICK_RACERS.length}</div></div><b class="arr" data-dir="1">▶</b>`;
+    rows.append(pick);
+    const items: Item[] = [{ el: pick, onLeft: turn(-1), onRight: turn(1), onConfirm: turn(1) }, ...PART_LINES.map((line, li): Item => {
+      const owned = marks[line.category], t = nextTier(this.save, ship, line.category);
       const row = h('div', 'row');
       row.innerHTML = `<div><div class="t">${line.label}</div><div class="d">${line.blurb}</div></div>
         <div class="pips marks">${line.tiers.map(p => `<b class="${p.tier <= owned ? 'on' : p.tier <= stock ? '' : 'out'}"></b>`).join('')}</div>
         <div class="d">${t ? `Next: ${markLabel(t.tier)} ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}${t.tier > stock ? `<br><span class="dim">Arrives at circuit ${t.tier} · or ${(t.tier - 1) * WINS_PER_MARK} wins</span>` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${markLabel(owned)} ${line.tiers[owned - 1].name}` : ''}</div>
         <div class="price ${t && (t.price > this.save.credits || t.tier > stock) ? 'no' : ''}">${t ? (t.tier > stock ? 'NOT IN STOCK' : credits(t.price)) : 'MAX'}</div>`;
       rows.append(row);
-      return { el: row, twoTap: true, onConfirm: () => {
-        const r = buyNext(this.save, line.category);
-        if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(PART_LINES.indexOf(line)); }
+      return { el: row, twoTap: true, onLeft: turn(-1), onRight: turn(1), onConfirm: () => {
+        const r = buyNext(this.save, ship, line.category);
+        if (r.ok) { this.app.save = r.save; this.app.onBought(line.category, r.part.tier); this.app.persist(); this.garage(li + 1, ship, onBack, { cat: line.category, mark: r.part.tier }); }
       } };
-    });
-    const back = button('Back', '', () => this.title()); items.push(back); rows.append(back.el);
+    })];
+    const back = button('Back', '', onBack); items.push(back); rows.append(back.el);
     split.append(rows, side); el.append(split);
-    renderSide(PART_LINES[focus]?.category);
-    this.app.menu.show({ el, items, focus, onBack: () => this.title(), onFocus: i => renderSide(PART_LINES[i]?.category), prompts: ['buy', 'back'] });
+    renderSide(PART_LINES[focus - 1]?.category);
+    this.app.menu.show({ el, items, focus, onBack, onFocus: i => renderSide(PART_LINES[i - 1]?.category), prompts: ['buy', 'ship', 'back'] });
     sc?.attach(side.querySelector('.stage'), spec);
   }
 
@@ -429,12 +443,12 @@ export class Screens {
     const t = h('table', 'res');
     t.innerHTML = r.rows.map((row, i) => `<tr class="${row.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td style="color:${row.color}">●</td><td>${row.name}</td><td class="n">${fmtTime(row.time)}</td></tr>`).join('');
     const earn = h('div', 'panel earn');
-    const forge = r.partsPurse ? (r.forgeParts?.length ? `⚙ Forge prize: <b>${r.forgeParts.join(', ')}</b> installed<br>` : r.place <= 3 ? '⚙ Forge prize: no part in stock to fit, paid in credits<br>' : '<span class="dim">⚙ Forge prize: parts for the podium only</span><br>') : '';
+    const forge = r.partsPurse ? (r.forgeParts?.length ? `⚙ Forge prize: <b>${r.forgeParts.join(', ')}</b> fitted to your ${shipOwner(r.fitTo ?? 'scrap').shipName}<br>` : r.place <= 3 ? '⚙ Forge prize: no part in stock to fit, paid in credits<br>' : '<span class="dim">⚙ Forge prize: parts for the podium only</span><br>') : '';
     earn.innerHTML = `Prize money: <b>${credits(r.prize)}</b>${r.purse && r.purse > 1 ? ` <span class="dim">(${r.works ? 'war-contract purse' : 'clan purse'} ×${r.purse})</span>` : r.partsPurse ? ' <span class="dim">(the forge pays in parts)</span>' : ''}<br>${forge}Salvage collected: <b>${credits(r.salvageCredits)}</b><br>
       ${r.works ? `Works bonus: <b>${credits(r.works.credits)}</b> <span class="dim">(${r.works.dives} dives · ${r.works.rides} exhaust rides · ${r.works.launches} launches beaten)</span><br>
       Finish bonus: <b>${credits(r.works.finishBonus)}</b> <span class="dim">${r.works.finishBonus ? '(Halcyon pays every finisher)' : '(finishers only)'}</span><br>` : ''}
       Flying bonus: <b>${credits(r.styleCredits)}</b> <span class="dim">(${r.nearMisses} near misses · best combo ×${r.bestCombo} · ${r.perfectGates} perfect gates)</span><br>
-      ${r.accomplishmentsDone.map(m => `★ Accomplishment: ${m.name} · <b>${m.rewardText}</b><br>`).join('')}
+      ${r.accomplishmentsDone.map(m => `★ Accomplishment: ${m.name} · <b>${m.rewardText}</b>${m.rewardInstall && r.fitTo ? ` <span class="dim">(on your ${shipOwner(r.fitTo).shipName})</span>` : ''}<br>`).join('')}
       Best lap: ${fmtTime(r.bestLap)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
       Total credits: <b>${credits(this.save.credits)}</b>`;
     const menu = h('div', 'menu menu-row');
@@ -442,8 +456,8 @@ export class Screens {
     const items = camp
       ? [button(camp.met ? 'Fly it again' : 'Retry mission', '', () => this.app.restart()),
         button('Campaign', '', () => { this.app.quitToMenu(); this.campaign.circuit(camp.mission.circuit); }),
-        button('Garage', '', () => { this.app.quitToMenu(); this.garage(); })]
-      : [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(); }), button('Main menu', '', () => this.app.quitToMenu())];
+        button('Garage', '', () => { this.app.quitToMenu(); this.garage(0, r.fitTo); })]
+      : [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(0, r.fitTo); }), button('Main menu', '', () => this.app.quitToMenu())];
     items.forEach(i => menu.append(i.el));
     if (camp) { const cr = h('div', '', campaignResultHtml(camp)).firstElementChild as HTMLElement; el.append(t, cr, earn, menu); }
     else el.append(t, earn, menu);

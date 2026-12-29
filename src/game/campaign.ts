@@ -3,11 +3,11 @@ import { CIRCUITS, LOGS, MISSIONS, circuitById, logById, missionById, missionsIn
 import { NEWCOMERS, RACERS, type AbilityId, type RacerDef, type ShipKind, type Stats } from '../data/racers';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
 import { FACTIONS, FACTION_LOGS, factionById, type FactionId, type FactionLog } from '../data/factions';
-import { partLine } from '../data/parts';
+import { partLine, type Marks, type PartCategory } from '../data/parts';
 import { anyRacer } from '../data/rivals';
 import type { SaveData } from '../core/save';
 import { trackById } from '../data/tracks';
-import { MAXED_PART_CREDITS, installParts, partStock } from './economy';
+import { MAXED_PART_CREDITS, fitsTo, fitted, installParts, partStock } from './economy';
 
 /** Everything the campaign needs to know about one finished race. */
 export interface RunSummary {
@@ -243,6 +243,8 @@ export interface MissionOutcome {
   /** the part installed for free, if any (name of the tier); all of them in `partNames` */
   partName?: string;
   partNames?: string[];
+  /** the ship they went on */
+  partShip?: ShipKind;
   /** cash paid instead of parts that were not in stock yet (or lines already maxed) */
   partCredits?: number;
   log?: LogDef;
@@ -286,14 +288,14 @@ function applyMissionGoals(save: SaveData, m: MissionDef, r: RunSummary): Missio
     const campaign = { ...save.campaign, logs: [...save.campaign.logs, newFactionLog.id], unread: [...save.campaign.unread, newFactionLog.id] };
     return { save: { ...save, campaign }, met, checks, first: false, factionLog: newFactionLog };
   }
-  const inst = installParts(save.owned, rewardParts(m), partStock(save));
-  const credits = save.credits + m.reward.credits + inst.credits, owned = inst.owned;
+  const partShip = fitsTo(save, r.ship, true), inst = installParts(save.owned[partShip], rewardParts(m), partStock(save));
+  const credits = save.credits + m.reward.credits + inst.credits;
   const partName = inst.names[0], partNames = inst.names;
   const log = logById(m.log);
   const logs = [...save.campaign.logs], unread = [...save.campaign.unread];
   for (const l of [log, newFactionLog]) if (l && !logs.includes(l.id)) { logs.push(l.id); unread.push(l.id); }
   const campaign = { ...save.campaign, done: [...save.campaign.done, m.id], logs, unread };
-  const out: MissionOutcome = { save: { ...save, credits, owned, campaign }, met, checks, first: true, partName, partNames, partCredits: inst.credits || undefined, log, factionLog: newFactionLog };
+  const out: MissionOutcome = { save: fitted({ ...save, credits, campaign }, partShip, inst.owned), met, checks, first: true, partName, partNames, partShip, partCredits: inst.credits || undefined, log, factionLog: newFactionLog };
   if (m.claim) {
     const c = circuitById(m.circuit)!;
     out.claimed = c; out.next = CIRCUITS.find(n => n.n === c.n + 1);
@@ -360,6 +362,16 @@ export function selectShip(save: SaveData, kind: ShipKind): SaveData {
 
 /** The ship a mission is flown in: its loaner or required ship, otherwise the one you picked. */
 export const missionShip = (save: SaveData, m: MissionDef): ShipKind => m.ship ?? save.campaign.ship;
+/**
+ * What a ship on loan is tuned to on every part line (0: the mission lends no ship). Your own ships start from stock,
+ * but whoever lends you one has raced it: Mk II on circuits 3 and 4, Mk III on 5 and 6, Mk IV on 7 and 8.
+ */
+export const loanMark = (m: MissionDef): number => (m.loaner ? Math.ceil((circuitById(m.circuit)?.n ?? 1) / 2) : 0);
+/** the parts on the ship you fly a mission in: your own, and on a loan mission never less than the lender's */
+export function missionMarks(save: SaveData, m: MissionDef): Marks {
+  const own = save.owned[missionShip(save, m)], least = loanMark(m);
+  return Object.fromEntries((Object.keys(own) as PartCategory[]).map(c => [c, Math.max(own[c], least)])) as Marks;
+}
 
 /** Why a mission can't be launched yet: its circuit isn't open, or it needs a ship you don't own. */
 export function missionBlock(save: SaveData, m: MissionDef): null | 'closed' | 'needShip' {

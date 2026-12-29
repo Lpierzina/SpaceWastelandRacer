@@ -37,7 +37,7 @@ export class RaceIntro {
       <div class="m">${info.trial ? 'SOLO' : `${info.racers} RACERS`} · ${info.laps} ${info.laps === 1 ? 'LAP' : 'LAPS'}</div>`;
     const card = h('div', 'ri-card'); card.style.setProperty('--c', me.color);
     const spec: StageSpec = { pilot: pilotOf(me.id), ship: me.ship, color: me.color, livery: me.livery ? me.color : undefined,
-      finale: track.theme === 'veilHeart' ? { color: me.color, number: raceNumber(me.id) } : undefined, look: lookOf(me) };
+      finale: track.theme === 'veilHeart' ? { color: me.color, number: raceNumber(me.id) } : undefined, look: lookOf(me), marks: me.marks };
     const who = me.id === 'you' ? `<b>${me.nick}</b><span>You · ${me.role}</span>` : `<b>${me.name}</b><span>"${me.nick}" · ${me.role}</span>`;
     card.innerHTML = `${stageHtml(sc, spec, 'ri-stage', 480, 300, true)}
       <div class="who">${who}</div>

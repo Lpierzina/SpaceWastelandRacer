@@ -102,29 +102,36 @@ export function shipMaterials(model: ShipModel, fine = true): THREE.Material[] {
   return [...out];
 }
 
-function gather(model: ShipModel, fine: boolean): Soup[] {
+/** the ship's triangles, by material (a few at a time: a ship with every part on has twice as many as it came with) */
+function* gather(model: ShipModel, fine: boolean): Generator<void, Soup[]> {
   const plates = new Set(pieces(model.kind).filter(p => p.finish === 'paint').map(p => p.geo));
   const slots = new Map<THREE.Material, number>(), soups = new Map<string, Soup>(), n3 = new THREE.Matrix3(), v = new THREE.Vector3();
-  visit(model, fine, (geo, mats, m) => {
+  const meshes: { geo: THREE.BufferGeometry; mats: THREE.Material | THREE.Material[]; m: THREE.Matrix4 }[] = [];
+  visit(model, fine, (geo, mats, m) => { meshes.push({ geo, mats, m: m.clone() }); });
+  let done = 0;
+  for (const { geo, mats, m } of meshes) {
     const list = Array.isArray(mats) ? mats : [mats];
     for (const x of list) if (!slots.has(x)) slots.set(x, slots.size);
     const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv, idx = geo.index;
-    if (!pos || !nor) return;
+    if (!pos || !nor) continue;
     const end = idx ? idx.count : pos.count, skin = plates.has(geo), order = m.determinant() < 0 ? [0, 2, 1] : [0, 1, 2];
     n3.getNormalMatrix(m);
     for (const g of Array.isArray(mats) ? geo.groups : [{ start: 0, count: end, materialIndex: 0 }]) {
       const slot = slots.get(list[g.materialIndex ?? 0]); if (slot === undefined) continue;
       const key = `${slot}${skin ? 's' : ''}`;
       let s = soups.get(key); if (!s) soups.set(key, s = { slot, skin, pos: [], nor: [], uv: [] });
-      for (let i = g.start; i + 2 < Math.min(end, g.start + g.count); i += 3) for (const k of order) {
-        const j = idx ? idx.getX(i + k) : i + k;
-        v.fromBufferAttribute(pos, j).applyMatrix4(m); s.pos.push(v.x, v.y, v.z);
-        v.fromBufferAttribute(nor, j).applyMatrix3(n3); const l = v.length(); if (l > 1e-9) v.divideScalar(l); else v.set(0, 1, 0);
-        s.nor.push(v.x, v.y, v.z);
-        s.uv.push(uv ? uv.getX(j) : 0, uv ? uv.getY(j) : 0);
+      for (let i = g.start; i + 2 < Math.min(end, g.start + g.count); i += 3) {
+        if (++done % (BITE * 2) === 0) yield;
+        for (const k of order) {
+          const j = idx ? idx.getX(i + k) : i + k;
+          v.fromBufferAttribute(pos, j).applyMatrix4(m); s.pos.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(nor, j).applyMatrix3(n3); const l = v.length(); if (l > 1e-9) v.divideScalar(l); else v.set(0, 1, 0);
+          s.nor.push(v.x, v.y, v.z);
+          s.uv.push(uv ? uv.getX(j) : 0, uv ? uv.getY(j) : 0);
+        }
       }
     }
-  });
+  }
   return [...soups.values()];
 }
 
@@ -198,7 +205,7 @@ export function* cutShip(model: ShipModel, fine = true): Generator<void, Chunk[]
     return between(p, q, (lo + hi) / 2);
   };
 
-  const soups = gather(model, fine);
+  const soups = yield* gather(model, fine);
   for (const s of soups) {
     yield; yield* split(s, s.skin ? TEAR : SPLIT);
     const { pos, nor, uv } = s;

@@ -7,11 +7,11 @@ import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, t
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
-import { forgePrize, installParts, partStock, prizeFor } from './game/economy';
+import { fitsTo, fitted, forgePrize, installParts, partStock, prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
 import { racerById } from './data/racers';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
-import { PART_MARKS, type PartCategory } from './data/parts';
+import { PART_MARKS, marksFitted, type PartCategory } from './data/parts';
 import { deserialize, serialize, QUALITIES, type Quality, type SaveData } from './core/save';
 import { PresetAdvice } from './render/autoRes';
 import { Input, type CaptureResult, type NavAction } from './core/input';
@@ -33,7 +33,7 @@ import { PadKeyboard, type KeyboardOpts } from './ui/padKeyboard';
 import { showGpuError, webglAvailable } from './ui/gpuError';
 import { Screens, type AppApi, type ResultData, type TrialResultData } from './ui/screens';
 import { circuitById, missionById, type MissionDef } from './data/campaign';
-import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionShip, quickGrid } from './game/campaign';
+import { applyMission, campaignRacer, goalTexts, gridFor, inHull, missionMarks, missionShip, quickGrid } from './game/campaign';
 import { captionsFor, endingCaptionsFor, factionById, sceneCaptionsFor } from './data/factions';
 import { debriefFor } from './data/mentorScenes';
 import { MentorScene } from './render/mentorScene';
@@ -360,7 +360,9 @@ class App implements AppApi {
     // campaign: you fly your own ship (your colours, your people's perk); the grid is whoever races this circuit
     // a track with a hull rule (Thrask Minor: Iron Haulers only) puts a Quick Race pilot in that hull, in their own colours
     const hull = this.track.def.hull;
-    const me = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : hull ? inHull(racerById(racerId), hull) : racerById(racerId);
+    const who = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : hull ? inHull(racerById(racerId), hull) : racerById(racerId);
+    const me: RacerDef = { ...who, marks: this.mission ? missionMarks(this.save, this.mission) : this.save.owned[who.ship] }; // (they show on the hull)
+    if (this.save.lastShip !== me.ship) { this.save.lastShip = me.ship; this.persist(); }
     // race speed (Settings): every ship's top speed and acceleration scaled alike, so the racing stays fair
     const pace = this.save.settings.raceSpeed || 1;
     const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
@@ -856,7 +858,7 @@ class App implements AppApi {
     if (!steam || !player.finished || this.mpRace || race.laps !== race.track.def.laps) return undefined;
     const speed = this.save.settings.raceSpeed || 1, names = leaderboardNames(race.track.def.id, speed);
     // kept with each time: which hull, and how many part marks were fitted
-    const details = [HULL_NO.indexOf(player.racer.ship), Object.values(this.save.owned).reduce((a, n) => a + n, 0)];
+    const details = [HULL_NO.indexOf(player.racer.ship), marksFitted(player.racer.marks ?? this.save.owned[player.racer.ship])];
     const total = toMs(player.totalTime), lap = toMs(Math.min(...player.lapTimes));
     const label = RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL';
     return Promise.all([total ? steam.submitTime(names.race, total, details) : null, lap ? steam.submitTime(names.lap, lap, details) : null])
@@ -1108,11 +1110,13 @@ class App implements AppApi {
     const prize = prizeFor(place, race.track.def.purse);
     const finishBonus = player.finished ? race.track.def.finishBonus ?? 0 : 0;
     let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits + finishBonus };
-    // the forge pays in parts: a podium installs the next tier of the lines you've upgraded least
+    // free parts go on the ship you flew (after a race in a ship on loan, on your own)
+    const fitTo = fitsTo(save, player.racer.ship, !!this.mission);
+    // the forge pays in parts: a podium installs the next tier of the lines you've upgraded least on it
     let forgeParts: string[] | undefined;
     if (race.track.def.partsPurse && player.finished) {
-      const stock = partStock(save), inst = installParts(save.owned, forgePrize(save.owned, place, stock), stock);
-      if (inst.names.length || inst.credits) { save = { ...save, owned: inst.owned, credits: save.credits + inst.credits }; forgeParts = inst.names; }
+      const stock = partStock(save), inst = installParts(save.owned[fitTo], forgePrize(save.owned[fitTo], place, stock), stock);
+      if (inst.names.length || inst.credits) { save = fitted({ ...save, credits: save.credits + inst.credits }, fitTo, inst.owned); forgeParts = inst.names; }
     }
     const m = applyAccomplishments(save, {
       trackId: race.track.def.id, place, hullFrac: player.hullFrac, salvage: player.salvage, blackBoxes: player.blackBoxes,
@@ -1122,7 +1126,7 @@ class App implements AppApi {
       irises: player.irises, flareBurns: player.flareBurns, heartHits: player.heartHits, lockHits: player.lockHits, choirRides: player.choirRides,
       dives: player.dives, plasmaRides: player.plasmaRides, launchBeats: player.launchBeats,
       relics: player.relics, pulseHits: player.pulseHits, gravitySlings: player.gravitySlings,
-      ship: player.racer.ship, hits: player.hits,
+      ship: player.racer.ship, fitTo, hits: player.hits,
     });
     save = m.save;
     let campaign: ResultData['campaign'];
@@ -1163,7 +1167,7 @@ class App implements AppApi {
     if (m.completed.length || campaign?.first) this.audio.mission();
     const data: ResultData = {
       rows: race.order.map(s => ({ name: `${s.racer.name}`, color: s.racer.color, time: s.totalTime, isPlayer: s.isPlayer })),
-      place, prize, purse: race.track.def.purse, partsPurse: race.track.def.partsPurse, forgeParts, salvageCredits: player.credits - player.styleCredits - player.worksCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
+      place, prize, purse: race.track.def.purse, partsPurse: race.track.def.partsPurse, forgeParts, fitTo, salvageCredits: player.credits - player.styleCredits - player.worksCredits, accomplishmentsDone: m.completed, campaign, bestLap, newBestLap, hits: player.hits,
       styleCredits: player.styleCredits, nearMisses: player.nearMisses, bestCombo: player.bestCombo, perfectGates: player.perfectGates,
       works: race.track.def.theme === 'halcyon' ? { credits: player.worksCredits, dives: player.dives, rides: player.plasmaRides, launches: player.launchBeats, finishBonus } : undefined,
       steam: this.postTimes(race, player),

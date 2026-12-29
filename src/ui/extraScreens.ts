@@ -233,7 +233,7 @@ export class ExtraScreens {
   }
 
   private confirmResetParts(onBack: () => void) {
-    this.confirm('RESET YOUR PARTS?', 'Engine, thrusters, armor, boost and nanites all go back to stock. Credits already spent are not returned. Your credits, ships, campaign, accomplishments and best laps are kept.', 'Reset parts',
+    this.confirm('RESET YOUR PARTS?', 'Every ship goes back to stock: engine, thrusters, armor, boost and nanites. Credits already spent are not returned. Your credits, ships, campaign, accomplishments and best laps are kept.', 'Reset parts',
       () => { this.app.replaceSave(resetParts(this.app.save)); this.saveData(onBack, 'Parts reset to stock.'); }, () => this.saveData(onBack));
   }
 

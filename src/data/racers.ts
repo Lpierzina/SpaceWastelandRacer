@@ -1,4 +1,8 @@
+import type { Marks } from './parts';
+
 export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone' | 'bomber' | 'junky';
+/** every hull a player can fly */
+export const HULLS: readonly ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone', 'bomber', 'junky'];
 export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine' | 'daredevil' | 'ringRush';
 /** Each racer's signature move: fired with the ability button, twice per lap (see Race.useAbility). */
 export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse' | 'bombDrop' | 'juiceUp';
@@ -32,6 +36,8 @@ export interface RacerDef {
   livery?: boolean;
   /** the people whose mark a liveried hull wears on its flanks (visual only: render/shipSideArt.ts) */
   faction?: string;
+  /** the parts fitted to this hull, to show on it (your own ship: render/shipUpgrades.ts) */
+  marks?: Marks;
   /** a Choir sister (The Silent Choir): she will not jam the guns of her own wing with an EMP, and they hear her first */
   kin?: boolean;
 }
