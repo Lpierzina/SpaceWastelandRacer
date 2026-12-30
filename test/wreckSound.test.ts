@@ -1,6 +1,6 @@
 // A wreck's sound, against a sound system that only writes down what it is asked to play: the stages land on the crash
 // cam's own times, wait when the picture waits, stop with the shot, and every ship has its own.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HULLS, type ShipKind } from '../src/data/racers';
 import { AHEAD, BREATH, HULL_SOUND, WreckSound, type SoundKit, type WreckPass, type WreckShot } from '../src/core/wreckSound';
 import { CRASH } from '../src/render/crashCam';
@@ -50,9 +50,15 @@ describe('your ship going, with the crash cam on', () => {
   it('is built as the shot goes along, on its times however slow the pictures come', () => {
     const w = make(); w.start('scrap', shot, 400); const first = voices.length; film(w, 0, 0.1);
     expect(voices.length).toBe(first); expect(Math.max(...voices.map(v => v.t))).toBeLessThan(10 + CRASH.hold);
-    const land = (fps: number) => { voices = []; const x = make(); x.start('scrap', shot, 400); film(x, 0, RESPAWN_TIME, fps); return [CRASH.hold, CRASH.engines].map(at => voices.filter(v => Math.abs(v.t - 10 - at) < 0.0025).length); };
-    // (a frame shorter than the look-ahead moves nothing)
-    expect(1 / 12).toBeLessThan(AHEAD); expect(land(12)).toEqual(land(120)); for (const n of land(12)) expect(n).toBeGreaterThan(2);
+    // the scatter of the small pieces is left to chance in the game; here it is held still, so that only the frames differ
+    const chance = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const times = (fps: number) => { voices = []; const x = make(); x.start('scrap', shot, 400); film(x, 0, RESPAWN_TIME, fps); return voices.map(v => v.t - 10).sort((a, b) => a - b); };
+      // (a frame shorter than the look-ahead moves nothing)
+      const slow = times(12), quick = times(120); expect(1 / 12).toBeLessThan(AHEAD); expect(slow.length).toBe(quick.length);
+      slow.forEach((t, i) => expect(t).toBeCloseTo(quick[i], 6));
+      for (const at of [CRASH.hold, CRASH.engines]) expect(slow.filter(t => Math.abs(t - at) < 0.0025).length).toBeGreaterThan(2);
+    } finally { chance.mockRestore(); }
   });
   it('waits when the game is paused, and is cut short when the race is left', () => {
     const w = make(); w.start('drone', shot, 300); film(w, 0, 0.8); const n = voices.length;
