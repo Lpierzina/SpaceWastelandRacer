@@ -15,7 +15,7 @@ export class AiPilot {
   private wobble = 0;
   private wobbleT = 0;
   /** when the ability came ready (-1: it isn't), and how long it waits for its moment before any will do, s */
-  private readyAt = -1; private useBy = 0; private perkWas = false;
+  private readyAt = -1; private useBy = 0; private rest = 0; private perkWas = false;
   /** the near miss it last thought about spinning for, and how long after it the spin comes, s (Infinity: not for this one) */
   private trickFor = -10; private trickIn = Infinity; private burning = false;
   private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false, reserve: false };
@@ -318,24 +318,26 @@ export class AiPilot {
   }
 
   /**
-   * Should the ship fire its ability now? Each racer looks for its own kind of moment, for a while. The charges are spread
-   * over the race: never more than one use ahead of an even pace, and any moment will do only when behind it.
+   * Should the ship fire its ability now? Each racer looks for its own kind of moment, and takes a breath after each use.
+   * With every charge in hand the cooldown brings nothing, so then any moment will do before long; the same when what is
+   * left of the race is only just enough to spend them.
    */
   private wantAbility(race: Race): boolean {
     const sh = this.ship, tr = race.track;
     // nobody fires in the opening seconds (the grid is bunched up; it would just be chaos)
     if (race.phase !== 'racing' || race.time < 8 || !sh.abilityReady) { this.readyAt = -1; return false; }
     // the better the pilot, the less time it gives away (up to 2 s at a skill of 0.9, 3.5 s at 0.6)
-    const pace = (CHARGES.most + (race.laps - 1) * CHARGES.lap) * clamp(sh.progress / (race.laps * tr.length), 0, 1);
-    if (sh.abilityUses > pace + 1) return false;
-    if (this.readyAt < 0) { this.readyAt = race.time; this.useBy = 0.5 + this.rand() * (1 + (1 - sh.racer.aiSkill) * 5); }
-    const late = race.time - this.readyAt > this.useBy && sh.abilityUses < pace;
+    if (this.readyAt < 0) { this.readyAt = race.time; this.useBy = 0.5 + this.rand() * (1 + (1 - sh.racer.aiSkill) * 5); this.rest = 1.5 + this.rand() * 4; }
+    const full = sh.charges >= CHARGES.most, A = ABILITY[sh.ability], waited = race.time - this.readyAt;
+    const ending = race.laps * tr.length - sh.progress < sh.charges * ((('time' in A) ? A.time : 0) + 5) * Math.max(sh.v, 100);
+    if (waited < this.rest && !full && !ending) return false;
+    const late = waited > this.useBy && (full || ending);
     const rivals = race.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
     const gap = (o: Ship) => o.progress - sh.progress;
     switch (sh.ability) {
       case 'towHook':
-        // (where there are wreck spars to sling round, a charge ahead of the pace is kept for one)
-        if (rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40) && (!tr.anchors.length || sh.abilityUses < pace)) return true;
+        // (where there are wreck spars to sling round, the last charge is kept for one)
+        if (rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40) && (!tr.anchors.length || sh.charges > 1)) return true;
         // the Veil Heart: nobody to hook, so hook a wreck spar and sling down the salvage line
         return tr.anchors.length > 0 && !!tr.nextAnchor(sh.progress, 140, ABILITY.towHook.range - 60);
       case 'empPulse': {

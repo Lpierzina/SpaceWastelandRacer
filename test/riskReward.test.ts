@@ -222,9 +222,9 @@ describe('Phase Dash is for the straights (1.29.0)', () => {
         race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60))); race.drainEvents();
         race.ships.forEach((sh, k) => { if (sh.ability === 'phaseDash' && sh.abilityUses > uses[k]) { uses[k] = sh.abilityUses; expect(peak(tr, sh.progress, 450), `${id} at ${Math.round(sh.progress)}`).toBeLessThan(0.0021); } });
       }
-      used += uses[0] + uses[1]; had += 2 * (CHARGES.most + (tr.def.laps - 1) * CHARGES.lap);
+      used += uses[0] + uses[1]; had += 2 * (CHARGES.most + (tr.def.laps - 1) * CHARGES.lap); // (the cooldown brings more: not one of these is left lying)
     }
-    expect(used / had).toBeGreaterThan(0.75);
+    expect(used / had).toBeGreaterThan(1.2);
   });
 });
 

@@ -74,13 +74,13 @@ export class TouchControls {
     this.knob.style.transform = `translate(${sx * R}px, ${-sy * R}px)`;
   }
 
-  /** The ability button shows the racer's ability, whether it can be used, and how long until it can: the seconds, and its face filling up (`done` 0..1); else a pip for each charge left. */
+  /** The ability button shows the racer's ability and a pip for each charge left; with none, how long until there is one: the seconds, and its face filling up (`done` 0..1). */
   setAbility(label: string, state: 'ready' | 'active' | 'used', charges: number, left = 0, done = 1) {
     if (!this.perkBtn) return;
     const fill = state === 'used' ? done.toFixed(2) : ''; if (fill !== this.perkFill) { this.perkFill = fill; this.perkBtn.style.setProperty('--cd', fill || '1'); }
     const key = label + state + charges + '/' + left; if (key === this.perkKey) return;
     this.perkKey = key;
-    this.perkBtn.querySelector('span')!.textContent = label; this.perkBtn.dataset.left = left > 0 ? `${left}s` : charges > 0 ? '◆'.repeat(charges) : state === 'used' ? 'NEXT LAP' : '';
+    this.perkBtn.querySelector('span')!.textContent = label; this.perkBtn.dataset.left = charges > 0 ? '◆'.repeat(charges) : left > 0 ? `${left}s` : '';
     this.perkBtn.classList.toggle('ready', state === 'ready'); this.perkBtn.classList.toggle('used', state === 'used');
   }
 

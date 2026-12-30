@@ -34,50 +34,63 @@ function quietSpot() {
 }
 
 describe('abilities', () => {
-  it('are ready at the start, then again after a cooldown that begins when the effect is over', () => {
+  it('are ready whenever there is a charge: the cooldown never holds up the next use', () => {
     const { race, ships: [nyla] } = startRace('nyla'), D = ABILITY.phaseDash;
     const run = (s: number) => { for (let i = 0; i < Math.round(60 * s); i++) race.step(1 / 60, [ctl()]); };
     expect(nyla.abilityReady).toBe(true); expect(nyla.cooldown).toBe(0);
-    race.step(1 / 60, [ctl({ perk: true })]);
-    expect(types(race)).toContain('ability');
-    expect(nyla.phasing).toBe(true); expect(nyla.abilityReady).toBe(false);
-    // holding or re-pressing the button does nothing while it runs, or while it cools
-    race.step(1 / 60, [ctl({ perk: false })]);
-    race.step(1 / 60, [ctl({ perk: true })]);
-    expect(nyla.abilityUses).toBe(1);
-    expect(nyla.cooldown).toBe(D.cooldown); // not a second of it gone while the dash lasts
-    run(D.time); expect(nyla.phasing).toBe(false); expect(nyla.cooldown).toBeGreaterThan(D.cooldown - 0.2);
-    race.step(1 / 60, [ctl({ perk: true })]); expect(nyla.abilityUses).toBe(1);
-    run(D.cooldown - 0.3); expect(nyla.abilityReady).toBe(false); expect(nyla.cooldownLeft).toBeLessThan(0.4); expect(types(race)).not.toContain('abilityReady');
-    // a new lap doesn't shorten it; the clock ends it, and says so once
-    nyla.lap++; race.step(1 / 60, [ctl()]); expect(nyla.abilityReady).toBe(false);
-    run(0.5); expect(nyla.cooldown).toBe(0); expect(types(race).filter(e => e === 'abilityReady')).toHaveLength(1);
-    race.step(1 / 60, [ctl({ perk: true })]); expect(nyla.abilityUses).toBe(2);
+    for (const left of [2, 1, 0]) {
+      race.step(1 / 60, [ctl({ perk: true })]); expect(types(race)).toContain('ability');
+      expect(nyla.phasing).toBe(true); expect(nyla.abilityReady).toBe(false); expect(nyla.charges).toBe(left);
+      // holding or re-pressing the button does nothing while it runs
+      race.step(1 / 60, [ctl()]); race.step(1 / 60, [ctl({ perk: true })]); expect(nyla.charges).toBe(left);
+      run(D.time); expect(nyla.phasing).toBe(false); expect(nyla.abilityReady).toBe(left > 0);
+    }
+    race.step(1 / 60, [ctl({ perk: true })]); expect(nyla.abilityUses).toBe(3); // all three used within a few seconds, and no more to use
   });
 
-  it('three charges to start with, one back for every lap completed, and never more than three', () => {
+  it('a charge comes back each time the cooldown has run, up to three; it stands still while the effect lasts', () => {
+    const { race, ships: [nyla] } = startRace('nyla'), D = ABILITY.phaseDash;
+    const run = (s: number) => { for (let i = 0; i < Math.round(60 * s); i++) { park(nyla, 900); race.step(1 / 60, [ctl()]); } };
+    race.useAbility(nyla); race.step(1 / 60, [ctl()]); expect(nyla.cooldown).toBe(D.cooldown);
+    run(D.time - 0.1); expect(nyla.cooldown).toBe(D.cooldown); // not a second of it gone while the dash lasts
+    run(10.1); expect(nyla.cooldown).toBeCloseTo(D.cooldown - 10, 1);
+    // a second use takes a charge and leaves the running cooldown where it is
+    race.useAbility(nyla); expect(nyla.charges).toBe(1); expect(nyla.cooldown).toBeCloseTo(D.cooldown - 10, 1);
+    run(D.time + D.cooldown - 10 - 0.3); expect(nyla.charges).toBe(1); expect(types(race)).not.toContain('abilityReady');
+    run(0.5); expect(nyla.charges).toBe(2); expect(types(race).filter(e => e === 'abilityReady')).toHaveLength(1);
+    // and on to the next one, until they are all there
+    expect(nyla.cooldown).toBeGreaterThan(D.cooldown - 0.6); run(D.cooldown); expect(nyla.charges).toBe(3); expect(nyla.cooldown).toBe(0);
+    race.drainEvents(); run(D.cooldown + 1); expect(nyla.charges).toBe(3); expect(types(race)).not.toContain('abilityReady');
+  });
+
+  it('three charges to start with, one back for every lap completed on top of the cooldown, and never more than three', () => {
     const { race, ships: [k7, vex] } = startRace('k7', 'vex'), L = track.length, off = () => [ctl(), ctl()];
     expect(CHARGES).toEqual({ most: 3, lap: 1 }); expect(k7.charges).toBe(3);
     const lap = () => { // over the line of the next lap
       k7.nextGate = track.gates.length - 1; k7.gateLap = k7.lap; park(k7, (k7.lap + 1) * L - 1); k7.v = 200; race.drainEvents(); const n = k7.lap;
       for (let i = 0; i < 40 && k7.lap === n; i++) race.step(1 / 60, off());
-      expect(k7.lap).toBe(n + 1); const e = race.drainEvents(); return { lap: e.find(x => x.type === 'lap' && x.ship === k7) as { charge: boolean }, ready: e.some(x => x.type === 'abilityReady' && x.ship === k7) };
+      expect(k7.lap).toBe(n + 1); const e = race.drainEvents(); return { lap: e.find(x => x.type === 'lap' && x.ship === k7) as { charge: boolean }, ready: e.find(x => x.type === 'abilityReady' && x.ship === k7) as { empty: boolean } | undefined };
     };
-    const fire = () => { park(k7, k7.lap * L + 900); park(vex, k7.lap * L + 950); k7.cooldown = 0; vex.jamGuard = 0; vex.jammed = 0; return race.useAbility(k7); };
+    const fire = () => { park(k7, k7.lap * L + 900); park(vex, k7.lap * L + 950); vex.jamGuard = 0; vex.jammed = 0; return race.useAbility(k7); };
     for (const left of [2, 1, 0]) { expect(fire()).toBe(true); expect(k7.charges).toBe(left); }
-    // none left: cooled down, with a rival in range, and still nothing
+    // none left: a rival in range, and still nothing
     expect(fire()).toBe(false); expect(k7.abilityReady).toBe(false); expect(k7.abilityUses).toBe(3);
-    // the lap gives one back, and says that it is ready again
-    const a = lap(); expect(a.lap.charge).toBe(true); expect(a.ready).toBe(true); expect(k7.charges).toBe(1);
-    // with all three there is nothing to give; and the line that ends the race gives nothing either
-    k7.charges = 3; const b = lap(); expect(b.lap.charge).toBe(false); expect(b.ready).toBe(false); expect(k7.charges).toBe(3);
-    k7.charges = 1; const c = lap(); expect(k7.finished).toBe(true); expect(c.lap.charge).toBe(false);
+    // the lap gives one back, says that it is ready again, and leaves the cooldown running for the next
+    const was = k7.cooldown, a = lap(); expect(a.lap.charge).toBe(true); expect(a.ready?.empty).toBe(true); expect(k7.charges).toBe(1); expect(k7.cooldown).toBeGreaterThan(0); expect(k7.cooldown).toBeLessThanOrEqual(was);
+    // the lap that makes it three stops the cooldown; with all three there is nothing to give
+    k7.charges = 2; expect(lap().lap.charge).toBe(true); expect(k7.charges).toBe(3); expect(k7.cooldown).toBe(0);
+    // and the line that ends the race gives nothing
+    k7.charges = 1; const c = lap(); expect(k7.finished).toBe(true); expect(c.lap.charge).toBe(false); expect(c.ready).toBeUndefined();
   });
 
-  it('a cooldown that ends with no charge left says nothing: there is nothing to fire', () => {
+  it('with all three, a lap gives nothing', () => {
+    const { ships: [k7] } = startRace('k7'); expect(k7.gainCharge(CHARGES.lap)).toBe(false); expect(k7.charges).toBe(3); expect(k7.cooldown).toBe(0);
+  });
+
+  it('a cooldown that brings the first charge back says so: there was none', () => {
     const { race, ships: [k7] } = startRace('k7');
     k7.charges = 0; k7.cooldown = 0.05; for (let i = 0; i < 12; i++) race.step(1 / 60, [ctl()]);
-    expect(k7.cooldown).toBe(0); expect(types(race)).not.toContain('abilityReady');
+    expect(k7.charges).toBe(1); expect(k7.abilityReady).toBe(true); expect(race.drainEvents().filter(e => e.type === 'abilityReady')).toEqual([{ type: 'abilityReady', ship: k7, empty: true }]);
   });
 
   it('each has its own cooldown, 20% longer for every place above last, and never more than double', () => {
@@ -91,7 +104,7 @@ describe('abilities', () => {
   it('the cooldown follows the place you hold: drop back and the rest of it runs faster; someone who left counts for nothing', () => {
     const { race, ships } = startRace('k7', 'vex', 'grokk'), b = ships[0];
     const at = (p: number, s: number) => { for (let i = 0; i < Math.round(60 * s); i++) { park(b, p); park(ships[1], 2000); park(ships[2], 1500); race.step(1 / 60, ships.map(() => ctl())); } };
-    at(3000, 0.05); b.cooldown = 9;
+    at(3000, 0.05); b.charges = 0; b.cooldown = 9;
     at(3000, 1.4); expect(b.cooldown).toBeCloseTo(8, 1); expect(b.cooldownLeft).toBeCloseTo(8 * 1.4, 1); // in the lead of three: 1.4 s for one of its nine
     at(1700, 1.2); expect(b.cooldown).toBeCloseTo(7, 1);
     at(1000, 1); expect(b.cooldown).toBeCloseTo(6, 1); expect(b.cooldownLeft).toBeCloseTo(6, 1);
@@ -102,7 +115,7 @@ describe('abilities', () => {
     const { race, ships: [g] } = startRace('grokk');
     expect(race.useAbility(g)).toBe(true); g.respawn = 3;
     for (let i = 0; i < 60; i++) race.step(1 / 60, [ctl()]);
-    expect(g.ramming).toBe(false); expect(g.cooldown).toBeCloseTo(ABILITY.ramCharge.cooldown - 1, 1); expect(g.abilityReady).toBe(false);
+    expect(g.ramming).toBe(false); expect(g.cooldown).toBeCloseTo(ABILITY.ramCharge.cooldown - 1, 1); expect(g.abilityReady).toBe(false); g.respawn = 0; expect(g.abilityReady).toBe(true);
   });
 
   it('Tow Hook needs a rival ahead and is not used up without one', () => {
@@ -152,9 +165,9 @@ describe('abilities', () => {
     expect(race.useAbility(k7)).toBe(true); expect(a.jammed).toBeGreaterThan(0);
     // a double press wastes nothing
     expect(race.useAbility(k7)).toBe(false); expect(k7.abilityUses).toBe(1);
-    hold(E.jam + 1); k7.cooldown = 0;
+    hold(E.jam + 1); const left = k7.charges; expect(left).toBeGreaterThan(0);
     expect(a.jammed).toBeLessThanOrEqual(0);
-    expect(race.useAbility(k7)).toBe(false); expect(types(race)).toContain('abilityFail'); expect(k7.abilityReady).toBe(true);
+    expect(race.useAbility(k7)).toBe(false); expect(types(race)).toContain('abilityFail'); expect(k7.abilityReady).toBe(true); expect(k7.charges).toBe(left);
     hold(E.shrug);
     expect(race.useAbility(k7)).toBe(true); expect(a.jammed).toBeGreaterThan(0);
   });

@@ -46,7 +46,7 @@ The perk suits the home ship best (Ram Plow and Ram Charge both eat debris; Slip
 
 Everyone starts in a **Scrapper** (the Scrap Comet, Vex's design). The other five are won and bought:
 
-1. **Trial.** Each ship has a trial mission, flown in a loaner (tuned by its owner: Mk II all round on circuits 3 and 4, Mk III on 5 and 6, Mk IV on 7 and 8; `loanMark` in `src/game/campaign.ts`), that asks you to master its ability (Mastery goals count Tow Hook slingshots, rivals jammed by EMP, things smashed or shoved by Ram Charge, obstacles phased through). A three-lap race gives five uses at most (1.43.0: three charges, and one more a lap), so no goal needs every one of them to land: *Encore* and *Controlled Demolition* ask for four.
+1. **Trial.** Each ship has a trial mission, flown in a loaner (tuned by its owner: Mk II all round on circuits 3 and 4, Mk III on 5 and 6, Mk IV on 7 and 8; `loanMark` in `src/game/campaign.ts`), that asks you to master its ability (Mastery goals count Tow Hook slingshots, rivals jammed by EMP, things smashed or shoved by Ram Charge, obstacles phased through). In simulated races these missions leave room for four to nine uses, or thirteen for *Encore* (1.43.1: three charges, which come back with time and every lap), so no goal needs every one of them to land.
 2. **Buy.** Pass the trial and the ship is for sale in the **Hangar** (campaign map, circuit screen or briefing). It becomes the ship you fly; switch between owned ships any time.
 3. **Or race for it.** Some ships go on sale when you enter a circuit (`ShipDef.sellsAt`) and are free if you win any race there (`ShipDef.prizeAt`). The Echo Drone is one: enter the Silent Choir (circuit 8) and it's in the Hangar for ₡10,000; finish 1st in any race there and it's yours, free (once; the results screen says **YOU WON IT**). Saves from before v7 that passed the old circuit-3 Drone Trial keep the right to buy it (`v6:drone-trial`).
 
@@ -57,7 +57,7 @@ Everyone starts in a **Scrapper** (the Scrap Comet, Vex's design). The other fiv
 | Boost Junky (1.41.0) | Fizz Nackle | Juice Up | Sugar Rush (circuit 3): four bottles and eight dead-centre gates in one race | ₡8,000 | Halcyon Yards |
 | Iron Hauler | Grokk | Ram Charge | Hauler Trial (circuit 4): smash or shove 5 things *and win* | ₡6,000 | Ashfall Belt |
 | Echo Drone | K-7 | EMP Pulse | On sale when you enter the Silent Choir (circuit 8); **free** if you win a race there | ₡10,000 | The Open Qualifier (Veil Graveyard), The Silent Choir |
-| Pink Phantom | Nyla | Phase Dash | Phantom Trial (circuit 5): phase through 3 things *and win* (6 before 1.41.0, when a Phase Dash lasted 1.6 s, not 1.2 s; 5 before 1.43.0, when it had more uses in a race) | **₡28,000** (by far the most expensive) | Corvane Station, Jadeheart Siege |
+| Pink Phantom | Nyla | Phase Dash | Phantom Trial (circuit 5): phase through 4 things *and win* (6 before 1.41.0, when a Phase Dash lasted 1.6 s, not 1.2 s; 5 before 1.43.0) | **₡28,000** (by far the most expensive) | Corvane Station, Jadeheart Siege |
 
 The Phantom costs more than all of Corvane Station's missions pay, so most pilots win her trial and then go back to earlier circuits for the money. Halcyon put the price up on purpose (see the *Price Notice* log). Saves from before v6 that passed the old Jadeheart trial keep the right to buy her (`v5:phantom-trial`), at the new price; `c3-phantom` is now *Wing Check*, a race against Nyla's old wingman, Picket.
 
@@ -193,7 +193,7 @@ What the campaign reveals, circuit by circuit. All ten circuits are written and 
    | Mission | Goals | Reward |
    |---|---|---|
    | Forge Licence (claim) | podium | ₡2,500 + Armor |
-   | Long Hooks (Vex, Scrap Comet loaner) | 2 Tow Hook slingshots + podium | ₡1,200 + Thrusters, Boost |
+   | Long Hooks (Vex, Scrap Comet loaner) | 3 Tow Hook slingshots + podium | ₡1,200 + Thrusters, Boost |
    | Shade Runner (Pip) | no flare burns | ₡800 + Nanites |
    | Eye of the Crown (Nyla) | thread 3 Crown Ring irises | ₡1,000 + Engine |
    | Works Pilot (K-7) | finish ahead of Aurelian with the hull above 40% | ₡1,500 + Armor, Engine |

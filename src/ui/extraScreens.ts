@@ -183,7 +183,7 @@ export class ExtraScreens {
     const el = h('div', 'screen solid camp');
     const box = h('div', 'explain'); box.style.setProperty('--c', '#3ff0ff');
     box.innerHTML = `<div class="step">BEFORE YOU FLY</div><h3>HOW TO PLAY</h3>
-      <p>Your throttle is always on. Fly through the gate rings: each one gives you boost, and the further back you are, the more it gives. Keep clear of debris that glows orange in your path. You have 3 charges of your <b>ability</b>, and every lap gives one back. Be first through the <b>checkered gate</b> on the final lap.</p>
+      <p>Your throttle is always on. Fly through the gate rings: each one gives you boost, and the further back you are, the more it gives. Keep clear of debris that glows orange in your path. You have 3 charges of your <b>ability</b>; they come back with time, and one every lap. Be first through the <b>checkered gate</b> on the final lap.</p>
       <p>Your green <b>Reserves</b> are faster than your boost, but never refill. Hit them just after a <b>near miss</b> to spin: a burst of speed and a little boost.</p>
       <div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>
       <p class="small">All the controls are in <b>Settings › Controls</b>. Rivals too fast, or too slow? Change <b>AI difficulty</b> in Settings.</p>`;

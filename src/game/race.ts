@@ -148,32 +148,31 @@ export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
 const shove = (sh: Ship, by: number, cap: number) => { sh.v = Math.max(sh.v, Math.min(sh.v + by, sh.st.maxSpeed * cap)); };
 
 /**
- * Signature abilities run on charges and a timer (1.43.0; before, two charges a lap, spent when you liked, and three on a
- * track that suits the ability). The charges: CHARGES.
+ * Signature abilities run on charges (1.43.0; before, two charges a lap, spent when you liked, and three on a track that
+ * suits the ability). Every ship starts with `most`, a use takes one, and they come back two ways: one each time the
+ * cooldown has run, and `lap` for every lap completed. The cooldown never holds up a use: with a charge left, the ability
+ * is ready as soon as the last one is over (1.43.1; in 1.43.0 it had to run between any two uses, and gave nothing back).
  *
- * The timer runs between one use and the next.
- * Each has a cooldown of its own (`cooldown` in ABILITY, seconds): that is what last place waits. Every place above last
- * adds the share `place` of it, up to `most` times the whole, so the leader waits twice as long as last place from six
+ * Each ability has a cooldown of its own (`cooldown` in ABILITY, seconds): that is what last place waits. Every place above
+ * last adds the share `place` of it, up to `most` times the whole, so the leader waits twice as long as last place from six
  * ships up (without the limit, the leader of nine would wait 2.6 times as long). It goes by the place you hold at the
- * time, not the one you fired in: drop back, and the rest of it runs faster. It starts when the effect is over, not at
- * the press (a Hauler's shield lasts longer than its cooldown), and keeps running through a wreck. On a track that suits
- * the ability it is `suited` times as long. Alone on the track (a Time Trial) it is last place's.
+ * time, not the one you fired in: drop back, and the rest of it runs faster. It runs whenever a charge is missing, but not
+ * while the effect lasts (a Hauler's shield outlasts its cooldown: it would never come down), and keeps running through a
+ * wreck. On a track that suits the ability it is `suited` times as long. Alone on the track (a Time Trial) it is last
+ * place's.
  */
-/** the abilities' charges: every ship starts with all of them, a use takes one, and each lap completed gives `lap` back (never more than `most`) */
 export const CHARGES = { most: 3, lap: 1 };
-/** how the menus say it */
-export const CHARGES_TEXT = `${CHARGES.most} charges, +${CHARGES.lap} for every lap`;
 export const COOLDOWN = { place: 0.2, most: 2, suited: 0.75 };
 /** an ability's cooldown in last place, s: shorter where the track suits it */
 export const cooldownOf = (a: AbilityId, suited = false) => ABILITY[a].cooldown * (suited ? COOLDOWN.suited : 1);
-/** how the menus say it: '10s in last place, up to 20s in the lead' */
-export const cooldownText = (a: AbilityId, suited = false) => {
+/** how the menus say it: '3 charges. +1 every 10s in last place, up to 20s in the lead, and +1 every lap' */
+export const chargesText = (a: AbilityId, suited = false, alone = false) => {
   const s = (t: number) => `${Math.round(t * 10) / 10}s`, c = cooldownOf(a, suited);
-  return `${s(c)} in last place, up to ${s(c * COOLDOWN.most)} in the lead`;
+  return `${CHARGES.most} charges. +1 every ${s(c)}${alone ? '' : ` in last place, up to ${s(c * COOLDOWN.most)} in the lead`}, and +${CHARGES.lap} every lap`;
 };
 /** what a track that suits an ability gives it, in the menus' words */
 export const SHORTER = `${Math.round((1 - COOLDOWN.suited) * 100)}% shorter cooldown`;
-/** Signature abilities, ready at the start and again after a cooldown while there are charges (CHARGES, COOLDOWN, Race.useAbility). */
+/** Signature abilities, ready whenever there is a charge (CHARGES, COOLDOWN, Race.useAbility). */
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
   towHook: { cooldown: 10, range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
@@ -337,14 +336,14 @@ export class Ship {
   startTrick(dir: number) { this.trickFor = this.comboTime; this.trickT = TRICK.time; this.tricks++; this.trickDir = dir; }
   /** ability: seconds of effect left, uses this race */
   abilityT = 0; abilityUses = 0;
-  /** what is left of the cooldown, s as last place counts them, and the whole of it on this track (set by Race.addShip) */
+  /** what is left of the cooldown that brings the next charge, s as last place counts them (0 with all of them), and the whole of it on this track (set by Race.addShip) */
   cooldown = 0; cooldownFull = 0;
   /** uses left (CHARGES) */
   charges = CHARGES.most;
-  /** a use: a charge gone, and the cooldown to wait before the next */
-  spendCharge() { this.charges = Math.max(0, this.charges - 1); this.cooldown = this.cooldownFull; }
-  /** a lap completed: a charge back; false if there was no room for it */
-  gainCharge() { const was = this.charges; this.charges = Math.min(CHARGES.most, was + CHARGES.lap); return this.charges > was; }
+  /** a use: a charge gone, and the cooldown running to bring it back (one that runs already goes on) */
+  spendCharge() { this.charges = Math.max(0, this.charges - 1); if (this.cooldown <= 0) this.cooldown = this.cooldownFull; }
+  /** a charge back; false if there was no room for it */
+  gainCharge(n = 1) { const was = this.charges; this.charges = Math.min(CHARGES.most, was + n); if (this.charges >= CHARGES.most) this.cooldown = 0; return this.charges > was; }
   /** how many times as long it takes in the place the ship holds now (Race.cooldownMul) */
   cooldownMul = 1;
   /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
@@ -405,9 +404,9 @@ export class Ship {
     return false;
   }
   get ability(): AbilityId { return this.racer.ability; }
-  /** the ability can be fired: a charge is left, the last use has run out, and its cooldown after it */
-  get abilityReady() { return this.charges > 0 && this.abilityT <= 0 && this.cooldown <= 0 && !this.finished && this.respawn <= 0; }
-  /** seconds until it is ready again, if the ship keeps its place (while the effect lasts, counted from its end) */
+  /** the ability can be fired: a charge is left, and the last use has run out */
+  get abilityReady() { return this.charges > 0 && this.abilityT <= 0 && !this.finished && this.respawn <= 0; }
+  /** seconds until the cooldown brings the next charge, if the ship keeps its place (while the effect lasts, counted from its end) */
   get cooldownLeft() { return this.cooldown * this.cooldownMul; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
   /** how well the ship steers now: heavy while a Phase Dash runs */
@@ -479,8 +478,8 @@ export type RaceEvent =
   | { type: 'trick'; ship: Ship; boost: number }
   /** the Reserves button with nothing left in them */
   | { type: 'reserveEmpty'; ship: Ship }
-  /** the cooldown is over (with a charge left), or a lap has given a charge to a ship that had none */
-  | { type: 'abilityReady'; ship: Ship }
+  /** the cooldown has brought a charge back, or a lap has given one to a ship that had none; `empty`: it had none */
+  | { type: 'abilityReady'; ship: Ship; empty: boolean }
   /** boost pressed with too little charge to fire */
   | { type: 'boostEmpty'; ship: Ship }
   | { type: 'hookSling'; ship: Ship; target: Ship }
@@ -563,12 +562,15 @@ export class Race {
     return Math.min(COOLDOWN.most, 1 + COOLDOWN.place * Math.max(0, n - this.placeOf(ship)));
   }
 
-  /** the cooldown runs once the effect is over, at the pace of the place the ship holds now */
+  /** the cooldown runs while a charge is missing and no effect is on, at the pace of the place the ship holds now, and brings one back */
   private cool(sh: Ship, dt: number) {
     sh.cooldownMul = this.cooldownMul(sh);
-    if (sh.cooldown <= 0 || sh.abilityT > 0) return;
+    if (sh.cooldown <= 0 || sh.abilityT > 0 || sh.finished) return;
     sh.cooldown -= dt / sh.cooldownMul;
-    if (sh.cooldown <= 0) { sh.cooldown = 0; if (!sh.finished && sh.charges > 0) this.events.push({ type: 'abilityReady', ship: sh }); }
+    if (sh.cooldown > 0) return;
+    sh.cooldown += sh.cooldownFull; // on to the next one, unless that was the last (gainCharge)
+    const empty = sh.charges <= 0; sh.gainCharge();
+    this.events.push({ type: 'abilityReady', ship: sh, empty });
   }
 
   /** Advance the simulation by dt seconds. controls[i] belongs to ships[i]. */
@@ -690,9 +692,9 @@ export class Race {
       if (!sh.finished && sh.progress >= (sh.lap + 1) * L) {
         sh.lap++;
         const lt = this.time - sh.lapStart; sh.lapTimes.push(lt); sh.lapStart = this.time;
-        const waiting = !sh.abilityReady, charge = sh.lap < this.laps && sh.gainCharge();
+        const empty = sh.charges <= 0, charge = sh.lap < this.laps && sh.gainCharge(CHARGES.lap);
         this.events.push({ type: 'lap', ship: sh, lap: sh.lap, time: lt, charge });
-        if (waiting && sh.abilityReady) this.events.push({ type: 'abilityReady', ship: sh });
+        if (empty && charge) this.events.push({ type: 'abilityReady', ship: sh, empty });
         if (sh.lap >= this.laps) {
           sh.finished = true; sh.finishTime = this.time; this.finishedCount++; sh.abilityT = 0; sh.hookTarget = null; sh.hookAnchor = null;
           this.updateOrder();
@@ -1126,7 +1128,7 @@ export class Race {
         const E = ABILITY.empPulse;
         victims = rivals.filter(o => Math.abs(o.progress - sh.progress) < E.range && o.jamGuard <= 0);
         // the Silent Choir: an EMP jams the guns in range too (they drop their locks)
-        const guns = sh.racer.kin ? [] : this.track.guns.filter(g => Math.abs(this.track.delta(sh.progress, g.s)) < LOCK.jamRange); // a sister won't jam her own wing
+        const guns = sh.racer.kin ? [] : this.track.guns.filter(g => Math.abs(this.track.delta(sh.progress, g.s)) < LOCK.jamRange && this.gunLocks[g.id].jammedUntil <= this.time); // (not those down already) a sister won't jam her own wing
         if (!victims.length && !guns.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
         if (guns.length) {
           for (const g of guns) { const L = this.gunLocks[g.id]; L.jammedUntil = this.time + LOCK.jamTime; L.locked = false; L.target = null; }

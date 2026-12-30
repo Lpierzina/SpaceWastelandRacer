@@ -896,8 +896,8 @@ class App implements AppApi {
       if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
       this.shieldLow = low;
       if (player.abilityT > 0) this.touch.setAbility(player.racer.abilityShort, 'active', player.charges);
-      else if (player.charges <= 0) this.touch.setAbility(player.racer.abilityShort, 'used', 0, 0, 0);
-      else this.touch.setAbility(player.racer.abilityShort, player.cooldown > 0 ? 'used' : 'ready', player.charges, Math.ceil(player.cooldownLeft), 1 - player.cooldown / player.cooldownFull);
+      else if (player.charges > 0) this.touch.setAbility(player.racer.abilityShort, 'ready', player.charges);
+      else this.touch.setAbility(player.racer.abilityShort, 'used', 0, Math.ceil(player.cooldownLeft), 1 - player.cooldown / player.cooldownFull);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -1091,8 +1091,8 @@ class App implements AppApi {
         case 'overtake': { const pts = this.flash(e.ship, 'pass'); if (e.ship.isPlayer) this.hud.toast(`PASSED ${e.rival.racer.nick}${pts}`, '#ffd04a'); break; }
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(e.ship.racer.ability === 'juiceUp' ? 'BOOST ALREADY FULL' : `${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
-        // the cooldown is over: heard and felt, so nobody has to watch the timer
-        case 'abilityReady': if (e.ship.isPlayer && e.ship.respawn <= 0 && this.mode === 'race') { this.audio.abilityReady(); this.buzz(0.05, 0.3, 70); } break;
+        // a charge is back: heard, and felt if there was none, so nobody has to watch the timer
+        case 'abilityReady': if (e.ship.isPlayer && e.ship.respawn <= 0 && this.mode === 'race') { this.audio.abilityReady(); if (e.empty) this.buzz(0.05, 0.3, 70); } break;
         case 'bomb': this.onBomb(e, race); break;
         case 'hookSling':
           if (e.ship.isPlayer) { this.audio.sling(); this.hud.toast(`SLINGSHOT PAST ${e.target.racer.nick}!`, e.ship.racer.color); }

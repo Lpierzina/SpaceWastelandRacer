@@ -576,7 +576,7 @@ export class AudioSys {
       this.osc(o, 'sawtooth', 2400, t, 0.005, 0.05, 0.5, 120); this.crackle(o, t + 0.05, 0.6, 18, 0.12, 4000);
     }
   }
-  /** your ability's cooldown is over: a cell charging the last of the way, and a small bright ping */
+  /** your ability has a charge back: a cell charging the last of the way, and a small bright ping */
   abilityReady() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.2); this.osc(o, 'triangle', 392, t, 0.02, 0.075, 0.14, 588); this.osc(o, 'sine', 1176, t + 0.13, 0.004, 0.06, 0.4); this.osc(o, 'sine', 1764, t + 0.13, 0.004, 0.022, 0.3); }
   /** a mining charge going off, v 0..1 by how near: a hard crack, the blast, rock coming down (shorter and drier than a ship's end) */
   bomb(v: number) {

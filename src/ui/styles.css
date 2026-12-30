@@ -499,10 +499,10 @@ body.touch .hud .meter em.bk { display: none; }
 .hud .ability s { text-decoration: none; color: #fff; opacity: .22; }
 .hud .ability.gain i { display: inline-block; animation: charge .9s ease-out; }
 @keyframes charge { 25% { transform: scale(1.9); text-shadow: 0 0 14px var(--c); } }
-/* the cooldown: a thin bar filling under the line */
-.hud .ability.wait::before, .hud .ability.wait::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -.35); height: max(2px, calc(var(--u) * .3)); border-radius: 2px; background: rgba(255, 255, 255, .16); }
-.hud .ability.wait::after { background: var(--c); transform: scaleX(var(--cd, 0)); transform-origin: right; }
-body.touch .hud .ability.wait::after { transform-origin: left; }
+/* the cooldown: a thin bar filling under the line until the next charge */
+.hud .ability.fill::before, .hud .ability.fill::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -.35); height: max(2px, calc(var(--u) * .3)); border-radius: 2px; background: rgba(255, 255, 255, .16); }
+.hud .ability.fill::after { background: var(--c); transform: scaleX(var(--cd, 0)); transform-origin: right; }
+body.touch .hud .ability.fill::after { transform-origin: left; }
 .hud .ability.active { color: #fff; animation: flicker .3s steps(2) infinite; }
 .hud .ability span { display: inline-block; border: 1px solid #fff; border-radius: 4px; padding: 0 5px; margin-right: 6px; font-size: max(var(--min-text), .85em); }
 body.kbd-hidden .hud .k-key, body:not(.kbd-hidden) .hud .k-pad, body.touch .hud .ability span { display: none; }
@@ -591,7 +591,7 @@ body.touch .hud .ability { text-align: center; }
 .tbtn.perk.used { opacity: .65; border-color: color-mix(in srgb, var(--c) 45%, transparent); box-shadow: none;
   background: conic-gradient(color-mix(in srgb, var(--c) 38%, rgba(10, 4, 20, .55)) calc(var(--cd, 0) * 1turn), rgba(10, 4, 20, .55) 0); }
 .tbtn.perk.ready { animation: pulse 1.2s ease-in-out infinite; }
-/* the seconds left of its cooldown, or a pip for each charge */
+/* a pip for each charge, or the seconds until there is one */
 .tbtn.perk::after { content: attr(data-left); position: absolute; bottom: 14%; left: 0; right: 0; text-align: center; font-size: .75em; letter-spacing: .1em; }
 @keyframes pulse { 50% { box-shadow: 0 0 26px var(--c); } }
 

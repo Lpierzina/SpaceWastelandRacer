@@ -422,7 +422,7 @@ export class Hud {
       : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
     this.vig.classList.toggle('crit', critical);
     this.updateCallout(race, player);
-    this.updateAbility(player, final);
+    this.updateAbility(player);
     this.updateStandings(race, player);
     this.drawMap(race, player);
   }
@@ -529,22 +529,21 @@ export class Hud {
   /** a crash spilled the salvage: the meter flashes red once */
   spilt() { this.pods.classList.remove('spilt'); void this.pods.offsetWidth; this.pods.classList.add('spilt'); }
 
-  private updateAbility(p: Ship, final: boolean) {
+  private updateAbility(p: Ship) {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
     else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' || p.ability === 'juiceUp' ? `+${Math.round((ABILITY[p.ability].topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
-    // counting down at the pace of the place you hold now, with a bar filling under it (the seconds jump when your place changes)
-    else if (p.charges <= 0) { state = final ? 'ALL USED' : '+1 NEXT LAP'; cls = ''; }
-    else if (p.cooldown > 0) { state = `READY IN ${Math.ceil(p.cooldownLeft)}s`; cls = 'wait'; }
-    else { state = 'READY'; cls = p.abilityReady ? 'ready' : ''; }
-    const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> <i>${'◆'.repeat(p.charges)}<s>${'◆'.repeat(CHARGES.most - p.charges)}</s></i> ${state}` : '';
+    // the next charge counts down at the pace of the place you hold now, with a bar filling under it (the seconds jump when your place changes)
+    else if (p.charges <= 0) { state = `READY IN ${Math.ceil(p.cooldownLeft)}s`; cls = 'wait fill'; }
+    else { state = p.cooldown > 0 ? `READY · ${Math.ceil(p.cooldownLeft)}s` : 'READY'; cls = `${p.abilityReady ? 'ready' : ''}${p.cooldown > 0 ? ' fill' : ''}`; }
+    const html = state ? `${cls.startsWith('ready') ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> <i>${'◆'.repeat(p.charges)}<s>${'◆'.repeat(CHARGES.most - p.charges)}</s></i> ${state}` : '';
     if (this.ability.innerHTML !== html) this.ability.innerHTML = html;
-    // (a lap gave a charge back: the line pops)
-    if (p.charges > this.charges && p.lap > 0) this.gainUntil = performance.now() + 900;
+    // (a charge is back: the pips pop)
+    if (p.charges > this.charges && p.abilityUses > 0) this.gainUntil = performance.now() + 900;
     this.charges = p.charges;
     this.ability.className = `ability ${cls}${performance.now() < this.gainUntil ? ' gain' : ''}`;
-    if (cls === 'wait') this.ability.style.setProperty('--cd', (1 - p.cooldown / p.cooldownFull).toFixed(3));
+    if (cls.endsWith('fill')) this.ability.style.setProperty('--cd', (1 - p.cooldown / p.cooldownFull).toFixed(3));
     this.ability.style.setProperty('--c', r.color);
   }
 

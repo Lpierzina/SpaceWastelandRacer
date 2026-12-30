@@ -24,15 +24,14 @@ describe('ship balance (1.28.0, from playtesting)', () => {
     });
   });
 
-  it('the Iron Hauler\'s shield stays up for 10 seconds, and only then does its cooldown start', () => {
+  it('the Iron Hauler\'s shield stays up for 10 seconds, its cooldown standing still; then the next charge can go up at once', () => {
     const { race, ships: [g] } = start('track01', 'grokk');
     expect(race.useAbility(g)).toBe(true);
     let up = 0;
     for (let i = 0; i < 60 * 15 && g.ramming; i++) { expect(race.useAbility(g)).toBe(false); race.step(1 / 60, [idleControls()]); up += 1 / 60; }
     expect(up).toBeCloseTo(10, 1);
-    expect(g.cooldown).toBeGreaterThan(ABILITY.ramCharge.cooldown - 0.1); expect(race.useAbility(g)).toBe(false);
-    for (let i = 0; i < 60 * (ABILITY.ramCharge.cooldown + 0.1); i++) race.step(1 / 60, [idleControls()]);
-    expect(race.useAbility(g)).toBe(true);
+    expect(g.cooldown).toBeGreaterThan(ABILITY.ramCharge.cooldown - 0.1); expect(g.charges).toBe(2);
+    expect(race.useAbility(g)).toBe(true); expect(g.charges).toBe(1);
   });
 
   it('the shield bubble is steady, then flickers in its last seconds, or fades with Reduce flashing', () => {

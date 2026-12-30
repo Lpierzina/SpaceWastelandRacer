@@ -4,7 +4,7 @@ export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone' | 'bomber' | 'ju
 /** every hull a player can fly */
 export const HULLS: readonly ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone', 'bomber', 'junky'];
 export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine' | 'daredevil' | 'ringRush';
-/** Each racer's signature move: fired with the ability button, then on a cooldown (see COOLDOWN and Race.useAbility). */
+/** Each racer's signature move: fired with the ability button, on charges that come back with time (see CHARGES and Race.useAbility). */
 export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse' | 'bombDrop' | 'juiceUp';
 
 export interface Stats { speed: number; armor: number; handling: number; boost: number }
