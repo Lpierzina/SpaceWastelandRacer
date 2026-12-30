@@ -115,4 +115,12 @@ export interface TrackDef {
   affinity?: AbilityId;
   /** why, in one line */
   affinityWhy?: string;
+  /** a second ability it suits just as well, and why */
+  alsoSuits?: { ability: AbilityId; why: string };
 }
+
+/** the abilities a track suits (three charges a lap there), each with its reason; none where every ability gets three */
+export const suitedTo = (t: TrackDef): { ability: AbilityId; why: string }[] =>
+  [...(t.affinity ? [{ ability: t.affinity, why: t.affinityWhy ?? '' }] : []), ...(t.alsoSuits ? [t.alsoSuits] : [])];
+/** true where this ability charges three times a lap on this track, not twice */
+export const suitsAbility = (t: TrackDef, a: AbilityId | undefined): boolean => !!t.everyAbility || suitedTo(t).some(s => s.ability === a);

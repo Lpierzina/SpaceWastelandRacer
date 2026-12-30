@@ -6,9 +6,10 @@ import { sceneFor } from '../data/circuitScenes';
 import { FIELD_SUPPORT, seatFor } from '../data/storyScenes';
 import { MENTOR_PLACES, debriefFor } from '../data/mentorScenes';
 import { SHIPS, shipDef, shipOwner } from '../data/ships';
-import { RACERS, type RacerDef, type ShipKind } from '../data/racers';
+import { QUICK_RACERS, RACERS, racerById, type RacerDef, type ShipKind } from '../data/racers';
 import { anyRacer, rivalById, type RivalDef } from '../data/rivals';
 import { trackById } from '../data/tracks';
+import { suitedTo, suitsAbility } from '../data/trackTypes';
 import {
   buyShip, campaignRacer, circuitProgress, circuitState, enterCircuit, goalTexts, homeBond, loanMark, logFaction, logTotals, missionBlock, missionShip,
   rewardText, selectShip, setFaction, shipState, type CircuitState, type MissionOutcome, type ShipState,
@@ -50,7 +51,7 @@ const shipName = (k: ShipKind) => shipOwner(k).shipName;
 /** the mission that is a ship's trial, if this one is */
 const trialShip = (m: MissionDef) => SHIPS.find(sd => sd.trial === m.id && sd.price > 0 && !sd.sellsAt);
 /** the track a ship's ability suits (an extra charge a lap there), among the tracks built so far */
-const suitedCircuit = (k: ShipKind) => CIRCUITS.find(c => c.track && trackById(c.track).affinity === shipOwner(k).ability);
+const suitedCircuit = (k: ShipKind) => CIRCUITS.find(c => c.track && suitedTo(trackById(c.track)).some(s => s.ability === shipOwner(k).ability));
 
 /** Campaign menus: the championship map, buying into a circuit, mission briefings, and the Wreck Log. */
 export class CampaignScreens {
@@ -75,7 +76,7 @@ export class CampaignScreens {
     const sc = this.app.showcase, specs: StageSpec[] = FACTIONS.map(f => ({ pilot: pilotOf(f.mentor), ship: f.homeShip, color: f.color }));
     const items: Item[] = FACTIONS.map((f, i) => {
       const c = h('div', `card fcard ${f.id === cur ? 'cur' : ''}`); c.style.setProperty('--c', f.color);
-      const home = RACERS.find(r => r.ship === f.homeShip)!, perk = RACERS.find(r => r.perk === f.perk)!;
+      const home = shipOwner(f.homeShip), perk = QUICK_RACERS.find(r => r.perk === f.perk)!;
       c.innerHTML = `${stageHtml(sc, specs[i], '', 360, 225)}<div class="ftop">${portrait(f.mentor, 'fface')}<div><div class="nm">${f.name}</div><div class="nk">${f.people}</div>
         <div class="fmentor">Mentor · ${SPEAKERS[f.mentor].name}</div></div></div>
         <p class="fview">"${f.view}"</p>
@@ -212,11 +213,11 @@ export class CampaignScreens {
     }
     el.append(h('div', 'cplace', `${c.place} · ${st === 'claimed' ? '★ CLAIMED · side missions pay out once each' : c.n === CIRCUITS.length ? 'The final: a podium puts your name on the Championship roll. Win it, and the Veil is yours.' : 'Win the claim race (podium finish) to open the next circuit'}`));
     const f = factionById(this.save.campaign.faction), line = f?.circuits[c.id]?.line;
-    const tr = trackById(c.track!), suited = SHIPS.find(sd => shipOwner(sd.kind).ability === tr.affinity);
+    const tr = trackById(c.track!), suited = suitedTo(tr).flatMap(s => SHIPS.filter(sd => shipOwner(sd.kind).ability === s.ability).map(sd => ({ sd, why: s.why })));
     const head = h('div', 'chead');
     head.innerHTML = `${line ? speakerCard(f!.mentor, line, 'small') : ''}
       ${SHIPS.filter(sd => (sd.sellsAt === c.id || sd.prizeAt === c.id) && !this.save.campaign.ships.includes(sd.kind)).map(sd => `<div class="suits">✈ <b>${shipName(sd.kind)}</b> on sale in the Hangar, ${credits(sd.price)}<span>${sd.prizeAt === c.id ? 'Or win any race here and it\'s yours, free.' : ''}</span></div>`).join('')}
-      ${gridStrip(c)}${tr.everyAbility ? `<div class="suits">⚡ <b>Every ability</b> charges ${times(SUITED_USES)} a lap here · any hull can win<span>${tr.affinityWhy ?? ''}</span></div>` : ''}${suited ? `<div class="suits">⚡ <b>${shipOwner(suited.kind).abilityName}</b> charges ${times(SUITED_USES)} a lap here · ${shipName(suited.kind)}<span>${tr.affinityWhy ?? ''}</span></div>` : ''}`;
+      ${gridStrip(c)}${tr.everyAbility ? `<div class="suits">⚡ <b>Every ability</b> charges ${times(SUITED_USES)} a lap here · any hull can win<span>${tr.affinityWhy ?? ''}</span></div>` : ''}${suited.map(({ sd, why }) => `<div class="suits">⚡ <b>${shipOwner(sd.kind).abilityName}</b> charges ${times(SUITED_USES)} a lap here · ${shipName(sd.kind)}<span>${why}</span></div>`).join('')}`;
     el.append(head);
     const rows = h('div', 'rows mlist');
     const items: Item[] = missionsIn(c.id).map(m => {
@@ -236,7 +237,7 @@ export class CampaignScreens {
       items.push(replay); rows.append(replay.el);
     }
     if (debrief) {
-      const mentor = RACERS.find(r => r.id === factionById(fid)!.mentor)!;
+      const mentor = racerById(factionById(fid)!.mentor);
       const db = button(`Debrief with ${mentor.name}`, `${MENTOR_PLACES[fid!].place} · what you brought back from here`, () => this.app.playDebrief(c.id, () => this.circuit(c.id, items.indexOf(db))));
       items.push(db); rows.append(db.el);
     }
@@ -270,7 +271,7 @@ export class CampaignScreens {
         : `✈ You fly your ${shipName(kind)}${m.ship ? '' : ' (change it in the Hangar)'}`;
     const notes = [
       homeBond(this.save, kind) ? 'Home-ship bond: +1 to every stat' : '',
-      tr.affinity === me.ability || tr.everyAbility ? `⚡ ${me.abilityName} charges ${times(SUITED_USES)} a lap on this track` : `⚡ ${me.abilityName}, ${times(ABILITY_USES.perLap)} a lap`,
+      suitsAbility(tr, me.ability) ? `⚡ ${me.abilityName} charges ${times(SUITED_USES)} a lap on this track` : `⚡ ${me.abilityName}, ${times(ABILITY_USES.perLap)} a lap`,
       trial && shipState(this.save, trial.kind) === 'trial' ? `Pass to put the ${shipName(trial.kind)} up for sale in the Hangar (${credits(trial.price)})` : '',
       ...SHIPS.filter(sd => sd.prizeAt === m.circuit && !this.save.campaign.ships.includes(sd.kind)).map(sd => `★ Win this race and the ${shipName(sd.kind)} is yours, free`),
     ].filter(Boolean);
@@ -330,7 +331,7 @@ export class CampaignScreens {
         ${fittedLine(this.save.owned[d.kind])}${statBars(effectiveStats(me, this.save.owned[d.kind]))}
         ${homeBond(this.save, d.kind) ? `<div class="perk bond"><b>Home-ship bond</b> · ${f!.name}: +1 to every stat (included above)</div>` : ''}
         <div class="perk ab"><b>⚡ ${o.abilityName}</b> · ${o.abilityText}</div>
-        <div class="perk"><b>Suits ${sc ? `${two(sc.n)} · ${sc.name}` : 'a later circuit'}</b> · ${sc ? trackById(sc.track!).affinityWhy : d.suitedNote}</div>
+        <div class="perk"><b>Suits ${sc ? `${two(sc.n)} · ${sc.name}` : 'a later circuit'}</b> · ${sc ? suitedTo(trackById(sc.track!)).find(s => s.ability === o.ability)!.why : d.suitedNote}</div>
         <div class="cstat ${st}">${status}</div>`;
     };
     const items: Item[] = SHIPS.map((d, i) => {

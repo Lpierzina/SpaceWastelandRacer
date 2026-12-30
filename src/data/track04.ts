@@ -22,6 +22,7 @@ export const TRACK04: TrackDef = {
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.6, (y - 480) * SCALE]),
   affinity: 'ramCharge',
   affinityWhy: 'Ram Charge bursts through ore buckets and crusher jaws, and a heavy hull shrugs off the storm.',
+  alsoSuits: { ability: 'bombDrop', why: 'Ore lines and crusher gates squeeze the pack into one lane behind you, right where a bomb goes off.' },
   sections: [
     { kind: 'shards', name: 'Tailings Field', from: 1.3, to: 2.6, theme: 'tailings' },
     { kind: 'tunnel', name: 'Ore Line', from: 3.2, to: 4.5, theme: 'conveyor' },

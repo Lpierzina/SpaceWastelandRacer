@@ -60,7 +60,7 @@ export const RACERS: RacerDef[] = [
     stats: { speed: 9, armor: 2, handling: 6, boost: 5 },
     perk: 'slipstream', perkName: 'Slipstream', perkText: 'Boost recharges while drafting close behind another ship.',
     ability: 'phaseDash', abilityName: 'Phase Dash', abilityShort: 'DASH',
-    abilityText: 'Shift out of phase for 1.6s: a burst of speed straight through debris, lasers and ships. The ship barely steers: save it for the straights.',
+    abilityText: 'Shift out of phase for 1.2s: a burst of speed straight through debris, lasers and ships. The ship barely steers: save it for the straights.',
     quote: 'I flew these skies when the Dauntless was still in one piece. I know every gap.',
     aiSkill: 0.9, aiAggro: 0.85,
   },
@@ -87,8 +87,8 @@ export const RACERS: RacerDef[] = [
 ];
 
 /**
- * Racers for Quick Race and Time Trial (1.35.0) and online races (1.39.0): the campaign neither sells their ships nor
- * grids them.
+ * Racers for Quick Race and Time Trial (1.35.0), online races (1.39.0) and the campaign (1.41.0), where each leads a
+ * people of their own. They are kept apart from the four in RACERS because servers from before 1.39.0 know only those.
  */
 export const NEWCOMERS: RacerDef[] = [
   {

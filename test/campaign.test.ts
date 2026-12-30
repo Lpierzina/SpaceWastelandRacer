@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIRCUITS, LOGS, MISSIONS, circuitById, missionById, missionsIn } from '../src/data/campaign';
 import { anyRacer } from '../src/data/rivals';
-import { RACERS } from '../src/data/racers';
+import { QUICK_RACERS, RACERS } from '../src/data/racers';
 import { PART_MARKS, noMarks, partLine } from '../src/data/parts';
 import { shipStats } from '../src/game/stats';
 import { TRACKS } from '../src/data/tracks';
@@ -40,7 +40,7 @@ describe('campaign data', () => {
     expect(new Set(MISSIONS.map(m => m.log)).size).toBe(MISSIONS.length);
     for (const m of MISSIONS) {
       expect(LOGS.find(l => l.id === m.log)?.circuit).toBe(m.circuit);
-      if (m.ship) expect(RACERS.some(r => r.ship === m.ship)).toBe(true);
+      if (m.ship) expect(QUICK_RACERS.some(r => r.ship === m.ship)).toBe(true);
       if (m.loaner) expect(m.ship).toBeTruthy();
       // a rival to beat must be a real racer on that circuit's grid
       for (const g of m.goals) if (g.kind === 'beat') { expect(anyRacer(g.racer), m.id).toBeDefined(); expect(circuitById(m.circuit)!.field ?? RACERS.map(r => r.id), m.id).toContain(g.racer); }

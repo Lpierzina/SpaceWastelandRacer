@@ -4,8 +4,8 @@ import { TRACKS } from '../src/data/tracks';
 import { ABILITY, DAREDEVIL, FLIGHT, RING_BOOST, RING_RUSH, Race, idleControls, type Bomb, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { NEWCOMERS, QUICK_RACERS, RACERS, racerById, type RacerDef } from '../src/data/racers';
-import { SHIPS, shipOwner } from '../src/data/ships';
-import { CIRCUITS } from '../src/data/campaign';
+import { SHIPS, shipDef, shipOwner } from '../src/data/ships';
+import { CIRCUITS, MISSIONS, missionById } from '../src/data/campaign';
 import { RIVALS } from '../src/data/rivals';
 import { gridFor, quickGrid } from '../src/game/campaign';
 import { shipStats } from '../src/game/stats';
@@ -14,8 +14,8 @@ import { blinkRate } from '../src/render/abilityFx';
 import * as THREE from 'three';
 
 /*
- * The Asteroid Bomber and the Boost Junky (1.35.0): Quick Race and, since 1.39.0, online. Their numbers, their perks and
- * abilities, and that the campaign and its grids don't know them.
+ * The Asteroid Bomber and the Boost Junky (1.35.0): Quick Race, online since 1.39.0, and the campaign since 1.41.0.
+ * Their numbers, their perks and abilities, their hulls in the Hangar and their seats on the grids.
  */
 const tracks = new Map<string, Track>();
 const track = (id: string) => { if (!tracks.has(id)) tracks.set(id, new Track(TRACKS.find(t => t.id === id)!)); return tracks.get(id)!; };
@@ -40,16 +40,23 @@ describe('who they are', () => {
     for (const r of NEWCOMERS) { expect(racerById(r.id)).toBe(r); expect(shipOwner(r.ship)).toBe(r); }
   });
 
-  it('stay out of the campaign: no hull in the Hangar, no seat on a grid, and the four legends are still four (what a server from before 1.39.0 knows)', () => {
+  it('race in the campaign too: their hulls in the Hangar behind a trial, seats on its grids, and the four legends are still four (what a server from before 1.39.0 knows)', () => {
     expect(RACERS.map(r => r.id)).toEqual(['vex', 'nyla', 'grokk', 'k7']);
-    expect(SHIPS.map(s => s.kind).sort()).toEqual(['drone', 'hauler', 'phantom', 'scrap']);
-    const out = new Set(['bomber', 'junky']);
-    for (const c of CIRCUITS) expect((c.field ?? []).some(id => out.has(id)), c.id).toBe(false);
-    for (const r of RIVALS) expect(out.has(r.ship), r.id).toBe(false);
-    for (const t of TRACKS) expect(gridFor(t.id, 'you').some(r => out.has(r.id)), t.id).toBe(false);
+    expect(SHIPS.map(s => s.kind).sort()).toEqual(['bomber', 'drone', 'hauler', 'junky', 'phantom', 'scrap']);
+    for (const r of NEWCOMERS) {
+      const d = shipDef(r.ship), m = missionById(d.trial)!;
+      expect(d.owner).toBe(r.id); expect(d.price).toBeGreaterThan(0); expect(d.price).toBeLessThan(shipDef('phantom').price);
+      expect(m).toMatchObject({ speaker: r.id, ship: r.ship, loaner: true }); expect(m.goals.some(g => g.kind === 'mastery')).toBe(true);
+      // on the grid where their ship is on trial, at least once more before the final, and in the final
+      const on = CIRCUITS.filter(c => c.field?.includes(r.id)).map(c => c.id);
+      expect(on).toContain(m.circuit); expect(on).toContain('c10'); expect(on.length).toBeGreaterThanOrEqual(4);
+      // and there is more to do once you own one
+      expect(MISSIONS.filter(x => x.ship === r.ship && !x.loaner).length).toBeGreaterThanOrEqual(2);
+    }
+    for (const r of RIVALS) expect(NEWCOMERS.some(n => n.ship === r.ship), r.id).toBe(false);
   });
 
-  it('take two rivals\' seats in a Quick Race: the grid is as long as it was, the legends keep theirs', () => {
+  it('are always on the grid in a Quick Race, in two rivals\' seats where the circuit has none for them: the grid is as long as it was, the legends keep theirs', () => {
     for (const t of TRACKS) {
       const field = gridFor(t.id, ''), legends = field.filter(r => RACERS.includes(r)).map(r => r.id);
       const ids = (me: string) => quickGrid(t.id, me).map(r => r.id);

@@ -1,7 +1,7 @@
 import type { AbilityId, RacerDef } from '../data/racers';
 import { SALVAGE_VALUE } from '../data/prizes';
 import { CHOIR, DIVE, FLARE, FORK, HEART, IRIS, LAUNCH, LOCK, PLASMA, RELIC, Track, WELL, gustScale, type Anchor, type Fork, type LockGun, type Obstacle, type Pickup, type Route } from './track';
-import type { SectionKind } from '../data/trackTypes';
+import { suitsAbility, type SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
 
@@ -147,7 +147,7 @@ export const ABILITY = {
    * and a dash in a hard bend still gained 284 units to a straight's 305. As it is, a pilot a quarter of a second late
    * runs 85 % of the way out to the wall there and mostly misses the gate; on a straight, 17 %.
    */
-  phaseDash: { time: 1.6, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
+  phaseDash: { time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
    *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard */
   ramCharge: { time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
@@ -476,7 +476,7 @@ export class Race {
     const i = this.ships.length;
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
-    s.abilityPerLap = this.track.def.everyAbility || this.track.def.affinity === racer.ability ? SUITED_USES : ABILITY_USES.perLap;
+    s.abilityPerLap = suitsAbility(this.track.def, racer.ability) ? SUITED_USES : ABILITY_USES.perLap;
     s.jamShrug = this.track.def.jamGuard ?? ABILITY.empPulse.shrug;
     this.ships.push(s); this.order.push(s);
     return s;

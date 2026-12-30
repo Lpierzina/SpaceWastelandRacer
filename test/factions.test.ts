@@ -4,8 +4,9 @@ import { CIRCUIT_SCENES } from '../src/data/circuitScenes';
 import { CUTSCENE_CAPTIONS } from '../src/data/cutsceneScript';
 import { CIRCUITS, LOGS, logById, missionById } from '../src/data/campaign';
 import { SHIPS, shipDef } from '../src/data/ships';
-import { RACERS } from '../src/data/racers';
+import { NEWCOMERS, QUICK_RACERS, RACERS } from '../src/data/racers';
 import { TRACKS, trackById } from '../src/data/tracks';
+import { suitedTo, suitsAbility } from '../src/data/trackTypes';
 import { defaultSave, type SaveData } from '../src/core/save';
 import {
   applyMission, buyShip, campaignRacer, checkMission, logTotals, missionBlock, missionShip, selectShip, setFaction, shipState, type RunSummary,
@@ -22,10 +23,10 @@ const run = (o: Partial<RunSummary> = {}): RunSummary => ({
 const enter = (s: SaveData, ...ids: string[]): SaveData => ({ ...s, campaign: { ...s.campaign, entered: [...s.campaign.entered, ...ids] } });
 
 describe('factions', () => {
-  it('four peoples, each with its mentor\'s ship as home ship and its mentor\'s perk', () => {
-    expect(FACTIONS.map(f => f.id)).toEqual(['belt', 'coalition', 'thrask', 'choir']);
+  it('six peoples, each with its mentor\'s ship as home ship and its mentor\'s perk', () => {
+    expect(FACTIONS.map(f => f.id)).toEqual(['belt', 'coalition', 'thrask', 'choir', 'deep', 'pro']);
     for (const f of FACTIONS) {
-      const mentor = RACERS.find(r => r.id === f.mentor)!;
+      const mentor = QUICK_RACERS.find(r => r.id === f.mentor)!;
       expect(mentor.ship).toBe(f.homeShip);
       expect(mentor.perk).toBe(f.perk);
       expect(factionById(f.id)).toBe(f);
@@ -182,5 +183,15 @@ describe('track affinity', () => {
     expect(track.def.affinity).toBe(k7.ability);
     const a = race.addShip(k7, shipStats(k7), true), b = race.addShip(vex, shipStats(vex), false);
     expect(a.abilityPerLap).toBe(3); expect(b.abilityPerLap).toBe(2);
+  });
+  it('a track can suit a second ability: every ship in the Hangar has a track of its own', () => {
+    expect(suitedTo(trackById('track04')).map(s => s.ability)).toEqual(['ramCharge', 'bombDrop']);
+    expect(suitedTo(trackById('track09')).map(s => s.ability)).toEqual(['phaseDash', 'juiceUp']);
+    for (const r of QUICK_RACERS) expect(TRACKS.some(t => suitedTo(t).some(s => s.ability === r.ability && s.why.length > 20)), r.id).toBe(true);
+    for (const [r, id] of [[NEWCOMERS[0], 'track04'], [NEWCOMERS[1], 'track09']] as const) {
+      const race = new Race(new Track(trackById(id)), 3); expect(race.addShip(r, shipStats(r), true).abilityPerLap).toBe(3);
+      const other = new Race(new Track(trackById('track01')), 3); expect(other.addShip(r, shipStats(r), true).abilityPerLap).toBe(2);
+    }
+    for (const r of QUICK_RACERS) expect(suitsAbility(trackById('track10'), r.ability)).toBe(true); // the Veil Heart favours nobody
   });
 });

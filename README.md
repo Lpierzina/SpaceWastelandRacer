@@ -187,7 +187,7 @@ The comfort settings are tested in `test/accessibility.test.ts`.
 | Racer | Ship | Perk (always on) | Ability (twice per lap) |
 | --- | --- | --- | --- |
 | Vex Corrado "Scrapper" | Scrap Comet | Salvage Magnet: +25% salvage credits, wider pickup | **Tow Hook:** harpoon the racer ahead (within about 1.7 km), reel in on the cable and slingshot past |
-| Nyla Vos "Starbreak" | Pink Phantom (fastest, lightest: loses the most speed in contact) | Slipstream: boost recharges while drafting, 7% of the bar a second, even mid-boost | **Phase Dash:** 1.6 s out of phase, a burst of speed straight through debris, lasers and ships. The ship barely steers while it lasts, so it's for the straights |
+| Nyla Vos "Starbreak" | Pink Phantom (fastest, lightest: loses the most speed in contact) | Slipstream: boost recharges while drafting, 7% of the bar a second, even mid-boost | **Phase Dash:** 1.2 s out of phase (1.6 s before 1.41.0), a burst of speed straight through debris, lasers and ships. The ship barely steers while it lasts, so it's for the straights |
 | Grokk Marr "Bulkhead" | Iron Hauler | Ram Plow: smashes small debris without damage | **Ram Charge:** 10 s of shields-up charging that smashes any debris and shoves rivals off their line. The HUD counts it down, and the bubble flickers and a warning sounds for the last 2 s |
 | K-7 "Whisper" | Echo Drone | Ghost Line: always shows the ideal line through the next gates, and flies 5% faster on it | **EMP Pulse:** jams every rival close by, with no boost and sluggish engines for 2.6 s |
 

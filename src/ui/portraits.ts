@@ -2,10 +2,12 @@ import vex from '../assets/portraits/vex.webp';
 import nyla from '../assets/portraits/nyla.webp';
 import grokk from '../assets/portraits/grokk.webp';
 import k7 from '../assets/portraits/k7.webp';
+import bomber from '../assets/portraits/bomber.webp';
+import junky from '../assets/portraits/junky.webp';
 import { SPEAKERS, type Speaker } from '../data/campaign';
 
 /** Racer portraits (cropped from the concept sheets); the Court and Pip get a badge instead. */
-const PORTRAITS: Partial<Record<Speaker, string>> = { vex, nyla, grokk, k7 };
+const PORTRAITS: Partial<Record<Speaker, string>> = { vex, nyla, grokk, k7, bomber, junky };
 const BADGES: Partial<Record<Speaker, string>> = { court: 'VC', pip: 'PIP' };
 
 export function portrait(s: Speaker, cls = 'face'): string {

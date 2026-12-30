@@ -1,8 +1,11 @@
 import type { FactionId } from './factions';
+import { DEEP_NARRATION } from './deepStory';
+import { PRO_NARRATION } from './proStory';
 
 /**
  * Every cut-scene told by your people's mentor, in their own voice: Vex for the Belt, Nyla for the Coalition, Grokk for
- * the Thrask, K-7 for the Choir. The same shots and the same facts at the same moments; only who is telling it changes,
+ * the Thrask, K-7 for the Choir, Oggo for the deep crews (data/deepStory.ts), Fizz for the Pro Circuit (data/proStory.ts).
+ * The same shots and the same facts at the same moments; only who is telling it changes,
  * and how. Keys are caption indexes into the scene's own captions (title cards keep the base text):
  *
  * - `opener`: the Battle of Lyra's Veil (data/cutsceneScript.ts CUTSCENE_CAPTIONS)
@@ -702,4 +705,6 @@ export const NARRATION: Record<FactionId, Narration> = {
       ],
     },
   },
+  deep: DEEP_NARRATION,
+  pro: PRO_NARRATION,
 };
