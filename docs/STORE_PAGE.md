@@ -67,22 +67,22 @@ Plain text, with no formatting or line breaks. Guides put the limit at 300 chara
 Three drafts, each under the limit:
 
 > They call us wasters. We race anyway. Fly anti-gravity racers through the wreckage of a space war, buy into the Veil
-> Championship one circuit at a time, and hear the war told four ways by four peoples. Ten tracks, four ships, online
+> Championship one circuit at a time, and hear the war told six ways by six peoples. Ten tracks, six ships, online
 > races for up to 8. Nobody agrees on who fired first.
 
-(285 characters)
+(282 characters)
 
 > Twelve years ago the Battle of Lyra's Veil filled a nebula with dead warships. Now salvage racers dive through them
-> for prize money and parts. Pick your people, buy into the Veil Championship, master four ships on ten tracks, and
+> for prize money and parts. Pick your people, buy into the Veil Championship, master six ships on ten tracks, and
 > find out who really fired first.
 
-(262 characters)
+(261 characters)
 
 > Anti-gravity racing through the wrecks of an old space war. Ten tracks of drifting battleships, crossfire and
-> crushers, four ships with their own abilities, a story campaign told your people's way, and online races for up to
+> crushers, six ships with their own abilities, a story campaign told your people's way, and online races for up to
 > 8 players.
 
-(235 characters)
+(234 characters)
 
 ## About This Game
 
@@ -100,13 +100,13 @@ Twelve years ago, the Battle of Lyra's Veil left a graveyard of warships driftin
 
 Buy your way into the [b]Veil Championship[/b] one circuit at a time. Race ten tracks through broken battleships, live crossfire, ore crushers, solar flares and a shipyard that never stopped building, and piece together what really happened the day the war began. Nobody agrees on who fired first.
 
-[h2]Four peoples. Four sides of the story.[/h2]
-Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the Choir. Your people give you a mentor, a perk, a home ship and their own version of the war: the same battle told four ways, in cut-scenes, in your mentor's debriefs and in over a hundred Wreck Logs to recover.
+[h2]Six peoples. Six sides of the story.[/h2]
+Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony, the Choir, the Ashfall Deep Crews or the Pro Circuit. Your people give you a mentor, a perk, a home ship and their own version of the war: the same battle told six ways, in cut-scenes, in your mentor's debriefs and in over a hundred Wreck Logs to recover.
 
 [h2]Fly it your way[/h2]
 [list]
 [*][b]Free flight.[/b] The throttle is always on. You steer the nose, brake, boost and find your line through the debris.
-[*][b]Four ships, four abilities.[/b] Harpoon the leader with Vex's Tow Hook, phase straight through wreckage with Nyla's Phase Dash, plough a path with Grokk's Ram Charge, or jam the pack with K-7's EMP Pulse. Two uses a lap: pick your moments.
+[*][b]Six ships, six abilities.[/b] Harpoon the leader with Vex's Tow Hook, phase straight through wreckage with Nyla's Phase Dash, plough a path with Grokk's Ram Charge, jam the pack with K-7's EMP Pulse, leave a mining charge behind you with Oggo's Bomb Drop, or down a bottle of boost with Fizz's Juice Up. Two uses a lap: pick your moments.
 [*][b]Never out of it.[/b] Every ring you fly through gives you boost, and the further back you are, the more it gives.
 [*][b]Near misses pay.[/b] Skim the debris for combo credits, boost and a burst of speed, grab gold salvage for more top speed (crash, and you lose half of it), and fly the gates clean for bonuses.
 [*][b]Upgrades you can see.[/b] Every ship is built up on its own, from stock: spend your winnings in the Garage and watch each part go on its hull. Master a ship on loan, then buy it in the Hangar.
@@ -115,8 +115,8 @@ Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony or the
 [h2]The Veil Championship[/h2]
 [list]
 [*]Ten circuits, each a wreck site with its own track, entry fee and grid
-[*]62 side missions, briefed by the racers and Race Control
-[*]30 rival pilots alongside the four legends
+[*]68 missions, briefed by the racers and Race Control
+[*]30 rival pilots alongside the six star racers
 [*]Cut-scenes for the battle and for every circuit, and a debrief in your mentor's own place after the races
 [/list]
 
@@ -138,8 +138,8 @@ Quick match, or a private room with a four-character code, for up to 8 players o
 [/list]
 ```
 
-Every claim in it is in the game today (the README's Status section lists them). The figures: 10 tracks, 4 peoples
-and racers, 62 missions, 62 mission Wreck Logs plus 40 that belong to the peoples, 30 rival pilots, 28 achievements,
+Every claim in it is in the game today (the README's Status section lists them). The figures: 10 tracks, 6 peoples
+and racers, 68 missions, 68 mission Wreck Logs plus 60 that belong to the peoples, 30 rival pilots, 28 achievements,
 up to 8 online. Every circuit opens with its own cut-scene, and the mentor's debriefs follow circuits 1 to 9 (the
 final ends the story instead).
 
