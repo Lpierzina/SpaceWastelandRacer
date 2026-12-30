@@ -13,7 +13,7 @@ import { defaultSave, deserialize, serialize } from '../src/core/save';
 import { NetClient } from '../src/net/client';
 import { MpSession } from '../src/net/session';
 import { RemoteShips } from '../src/net/remote';
-import { FLAG, encodeState, type GpRow, type GpRules, type NetGp } from '../src/net/protocol';
+import { FLAG, encodeState, fullRules, type GpRow, type GpRules, type NetGp, type SentGpRules } from '../src/net/protocol';
 import { SoloGp, nextTrack, shuffled } from '../src/game/grandPrix';
 import { movesText, scoringText, standingsHtml } from '../src/ui/gpScreens';
 
@@ -41,7 +41,10 @@ class FakeWs {
 }
 const prices = Object.fromEntries(PART_LINES.map(l => [l.category, l.tiers.map(t => t.price)])) as Record<PartCategory, number[]>;
 const rules: GpRules = { races: 5, points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], prizes: [1500, 1000, 500], prices,
-  flash: { near: 100, chain: 200, pass: 200, blown: 500, wreck: 1000 }, flashMax: { near: 200, chain: 200, pass: 80, blown: 3, wreck: 20 }, flashiest: 2000 };
+  flash: { near: 100, chain: 200, trick: 50, pass: 200, blown: 500, wreck: 1000 }, flashMax: { near: 200, chain: 200, trick: 200, pass: 80, blown: 3, wreck: 20 },
+  stars: [3500, 1500, 500], lapPoints: 3, underdog: 1000 };
+/** what a server from before 1.4.0 sends: one flashiest driver, and nothing for tricks, a fastest lap or the last in the standings */
+const oldRules: SentGpRules = { races: 5, points: rules.points, prizes: rules.prizes, prices, flash: { near: 100, chain: 200, pass: 200, blown: 500, wreck: 1000 }, flashMax: { near: 200, chain: 200, pass: 80, blown: 3, wreck: 20 }, flashiest: 2000 };
 async function session(welcome: object) {
   const ws = new FakeWs(), save = defaultSave(); save.net.name = 'Ana';
   const mp = new MpSession(() => save, new NetClient(() => ws));
@@ -100,6 +103,13 @@ describe('the Grand Prix', () => {
     expect(shipStats({ ...vex, marks: noMarks() })).toEqual(shipStats(vex)); expect(shipStats({ ...vex, marks: undefined })).toEqual(shipStats(vex));
     const bot = rivalAt({ ...vex, marks }, 'easy'); expect(bot.marks).toEqual(marks);
     expect(rivalStatsAt(shipStats(bot), 'easy').maxSpeed).toBeGreaterThan(rivalStatsAt(shipStats(vex), 'easy').maxSpeed);
+  });
+
+  it('an older server\'s rules are filled in: it pays its one flashiest driver, and nothing it doesn\'t know of', async () => {
+    const old = await session({ racers: [], gp: oldRules }), now = await session({ racers: [], gp: { ...rules, flashiest: 3500 } });
+    expect(old.mp.rules).toEqual({ ...rules, flash: { ...rules.flash, trick: 0 }, flashMax: { ...rules.flashMax, trick: 0 }, stars: [2000], lapPoints: 0, underdog: 0 });
+    expect(now.mp.rules).toEqual(rules);
+    old.mp.disconnect(); now.mp.disconnect();
   });
 
   it('what the host sets up, and what you buy, goes to the server; your line in the standings comes back', async () => {
@@ -170,9 +180,11 @@ describe('flash: credits for near misses, overtakes, blowing up', () => {
 
   it('is explained in plain words', () => {
     const [places, flash, extra] = scoringText(rules);
-    expect(places).toContain('25-18-15-12-10-8-6-4 '); expect(flash).toContain('overtake ₡200'); expect(extra).toBe('Flashiest driver of a race +₡2,000 · podium +₡1,500 / ₡1,000 / ₡500');
-    expect(movesText({ near: 3, chain: 2, pass: 1, blown: 2, wreck: 1 })).toBe('5 near misses · 1 overtake · 2 blow-ups · 1 rival wrecked');
-    expect(movesText({ near: 0, chain: 0, pass: 0, blown: 0, wreck: 0 })).toBe('');
+    expect(places).toContain('25-18-15-12-10-8-6-4 · fastest lap +3 '); expect(flash).toContain('trick ₡50 · overtake ₡200');
+    expect(extra).toBe('Flashiest drivers of a race +₡3,500 / ₡1,500 / ₡500 · podium +₡1,500 / ₡1,000 / ₡500 · last in the standings +₡1,000');
+    const old = scoringText(fullRules(oldRules)); expect(old.join()).not.toMatch(/trick|lap|last in/); expect(old[2]).toBe('Flashiest driver of a race +₡2,000 · podium +₡1,500 / ₡1,000 / ₡500');
+    expect(movesText({ near: 3, chain: 2, trick: 2, pass: 1, blown: 2, wreck: 1 })).toBe('5 near misses · 2 tricks · 1 overtake · 2 blow-ups · 1 rival wrecked');
+    expect(movesText({ near: 0, chain: 0, trick: 0, pass: 0, blown: 0, wreck: 0 })).toBe('');
   });
 });
 
@@ -196,17 +208,37 @@ describe('against the AI: Quick Race › Grand Prix', () => {
     }
   });
 
-  it('pays for the place and for the flying; the flashiest gets more, and the rivals spend theirs', () => {
+  it('pays for the place and for the flying; the flashiest three get more, and the rivals spend theirs', () => {
     const { gp } = start(), done = fly(gp, 4), [, b, c] = gp.run!.rows.map(r => r.id);
-    for (let i = 0; i < 3; i++) gp.move('junky', 'near'); gp.move('junky', 'pass'); gp.move('junky', 'wreck'); gp.move(b, 'pass'); gp.move(c, 'chain');
+    for (let i = 0; i < 3; i++) gp.move('junky', 'near'); gp.move('junky', 'trick'); gp.move('junky', 'trick'); gp.move('junky', 'pass'); gp.move('junky', 'wreck'); gp.move(b, 'pass'); gp.move(c, 'chain');
     const m = done(), me = m.results[3];
     expect(m.results.map(r => r.points)).toEqual([25, 18, 15, 12, 10, 8, 6, 4]); expect(m.results.map(r => r.prize)).toEqual([1500, 1000, 500, 0, 0, 0, 0, 0]);
-    expect(me).toMatchObject({ id: 'junky', place: 4, flash: 1500 + GP_RULES.flashiest, flashiest: true, moves: { near: 3, pass: 1, wreck: 1 } });
-    expect(gp.myRow).toMatchObject({ points: 12, money: 3500, flash: 3500, places: [4] });
+    expect(me).toMatchObject({ id: 'junky', place: 4, flash: 300 + 100 + 200 + 1000 + 3500, star: 1, moves: { near: 3, trick: 2, pass: 1, wreck: 1 } });
+    // (level on ₡200: the second award goes to whoever finished ahead, and nobody without any flash gets the third for nothing)
+    expect(m.results.map(r => [r.star, r.flash])).toEqual([[2, 1700], [3, 700], [undefined, 0], [1, 5100], ...Array.from({ length: 4 }, () => [undefined, 0])]);
+    expect(gp.myRow).toMatchObject({ points: 12, money: 5100, flash: 5100, places: [4] });
     expect(m.gp).toMatchObject({ race: 1, races: 5, final: false }); expect(m.gp!.table[0]).toMatchObject({ id: b, points: 25 });
-    // 1,500 + 200: one engine mark at most, never into debt
+    // 1,500 + 1,700: a mark or two, never into debt
     const rival = gp.run!.rows.find(r => r.id === b)!; expect(rival.money).toBeLessThan(1100); expect(Object.values(rival.marks).reduce((x, n) => x + n)).toBeGreaterThan(0);
     expect(gp.run!.rows.every(r => r.money >= 0)).toBe(true);
+  });
+
+  it('the fastest lap of the race is worth 3 points, wherever they finished; level, whoever finished ahead', () => {
+    const lapped = (laps: (number | undefined)[]) => { const { gp } = start(); gp.grid(); const ids = gp.run!.rows.map(r => r.id); return gp.finish(ids.map((id, i) => ({ id, time: 180 + i, lap: laps[i] }))); };
+    const m = lapped([41.5, 41.2, undefined, 40.9, 42, 40.9, 43, 44]);
+    expect(m.results.map(r => r.points)).toEqual([25, 18, 15, 12 + 3, 10, 8, 6, 4]); expect(m.results.filter(r => r.fastest)).toMatchObject([{ place: 4, lap: 40.9 }]);
+    expect(m.gp!.table.find(r => r.id === m.results[3].id)!.points).toBe(15);
+    expect(lapped([]).results.some(r => r.fastest)).toBe(false);
+  });
+
+  it('the fewest points in the standings after a race, not the last place in it, bring the underdog bonus', () => {
+    const { gp } = start(), dog = (m: ReturnType<SoloGp['finish']>) => m.results.filter(r => r.underdog).map(r => [r.id, r.underdog]);
+    const last = gp.run!.rows[7].id; expect(dog(fly(gp, 1)())).toEqual([[last, 1000]]);
+    // you come last, but still have more points than whoever was last the time before
+    const before = gp.myRow!.money, ids = gp.run!.rows.map(r => r.id).filter(id => id !== last && id !== 'junky');
+    gp.grid(); expect(dog(gp.finish([...ids, last, 'junky'].map((id, i) => ({ id, time: 180 + i }))))).toEqual([[last, 1000]]); expect(gp.myRow!.money).toBe(before);
+    // and when it is you, it is credits to spend, not flash
+    gp.myRow!.points = 0; const { money, flash } = gp.myRow!; expect(dog(fly(gp, 8)())).toEqual([['junky', 1000]]); expect(gp.myRow).toMatchObject({ money: money + 1000, flash });
   });
 
   it('you buy what you can pay for; it is on your ship in the next race, in any hull', () => {

@@ -1,5 +1,5 @@
 import { NetClient } from './client';
-import { cleanName, serverUrl, type BotLevel, type GpRules, type NetRoom, type ResultEntry, type RoomFormat, type ServerMsg } from './protocol';
+import { cleanName, fullRules, serverUrl, type BotLevel, type GpRules, type NetRoom, type ResultEntry, type RoomFormat, type ServerMsg } from './protocol';
 import type { PartCategory } from '../data/parts';
 import { QUICK_RACERS, RACERS, type RacerDef } from '../data/racers';
 import type { SaveData } from '../core/save';
@@ -48,7 +48,7 @@ export class MpSession {
     if (this.connecting) return this.connecting;
     const n = this.save().net;
     this.connecting = this.net.connect(this.url(), cleanName(n.name) || 'Waster', n.racer)
-      .then(w => { this.rules = w.gp ?? null; this.racers = QUICK_RACERS.filter(r => w.racers.includes(r.id)); })
+      .then(w => { this.rules = w.gp ? fullRules(w.gp) : null; this.racers = QUICK_RACERS.filter(r => w.racers.includes(r.id)); })
       .finally(() => { this.connecting = null; });
     return this.connecting;
   }

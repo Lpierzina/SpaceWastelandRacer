@@ -1,4 +1,4 @@
-import { ABILITY, steerToward, type Controls, type Race, type Ship } from './race';
+import { ABILITY, CHARGES, steerToward, type Controls, type Race, type Ship } from './race';
 import { CHOIR, FORK, LOCK, PLASMA, Track, WELL, type Obstacle, type Route } from './track';
 import { clamp, rng } from '../core/rng';
 
@@ -6,17 +6,19 @@ import { clamp, rng } from '../core/rng';
 const DASH_BEND = 0.0015;
 
 /**
- * Per-ship AI brain: follows gate centres, dodges debris, boosts on straights, spreads its ability charges over the
- * lap (each at a sensible moment), and rubber-bands lightly. Flies the same free-flight model as the player.
+ * Per-ship AI brain: follows gate centres, dodges debris, boosts on straights, fires its ability at a sensible moment
+ * (or before long), and rubber-bands lightly. Flies the same free-flight model as the player.
  */
 export class AiPilot {
   private near: Obstacle[] = [];
   private rand: () => number;
   private wobble = 0;
   private wobbleT = 0;
-  /** ability planning: each charge has its own stretch of the lap; the share of that stretch by which to use it anyway */
-  private planKey = -1; private useBy = 0.7; private perkWas = false;
-  private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false };
+  /** when the ability came ready (-1: it isn't), and how long it waits for its moment before any will do, s */
+  private readyAt = -1; private useBy = 0; private rest = 0; private perkWas = false;
+  /** the near miss it last thought about spinning for, and how long after it the spin comes, s (Infinity: not for this one) */
+  private trickFor = -10; private trickIn = Infinity; private burning = false;
+  private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false, reserve: false };
   /** fork route picked for the coming fork (key: fork and lap) */
   private pick: { key: number; route: Route } | null = null;
   /** leaning on a rival: seconds left of the shove, and of the pause before the next one */
@@ -132,7 +134,8 @@ export class AiPilot {
     this.c.throttle = 1; this.c.brake = 0;
     const straight = tr.curvature(sh.progress, 220) < 0.08;
     // save up, then spend it in one go: a bar that isn't being used refills only after a pause (FLIGHT.boostWait)
-    this.c.boost = (sh.boosting ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && sh.hullFrac > 0.25;
+    this.c.boost = (sh.boosting && !sh.onReserves ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && sh.hullFrac > 0.25;
+    this.c.reserve = this.wantReserves(race, straight);
     // ability: a press is one step of the button going down
     const want = this.wantAbility(race);
     this.c.perk = want && !this.perkWas; this.perkWas = want;
@@ -298,22 +301,43 @@ export class AiPilot {
     return sh.x * hx + sh.y * hy > tr.def.radius * WELL.lane;
   }
 
-  /** Should the ship fire its ability now? Each racer looks for its own kind of moment, and uses it late in the lap anyway. */
+  /**
+   * The Reserves: some of them go on spins in the rush of a near miss (the better and bolder the pilot, the oftener), the
+   * rest on the straights, spread over the race so that there's some left for the last lap: best once the boost is low.
+   */
+  private wantReserves(race: Race, straight: boolean): boolean {
+    const sh = this.ship, { aiSkill: skill, aiAggro: aggro } = sh.racer;
+    const left = clamp(1 - sh.progress / (race.laps * race.track.length), 0, 1);
+    if (race.phase !== 'racing' || sh.finished || (sh.hullFrac <= 0.25 && left > 0.25)) return this.burning = false; // (nursing a wreck home, until the end is in sight)
+    if (sh.trickOpen(race.time) && sh.reserve > left * 0.6) {
+      if (this.trickFor !== sh.comboTime) { this.trickFor = sh.comboTime; this.trickIn = this.rand() < skill * 0.5 + aggro * 0.2 ? 0.15 + this.rand() * 0.4 : Infinity; }
+      if (this.trickIn < Infinity) { this.burning = false; return race.time - sh.comboTime > this.trickIn; } // (off until then: it takes a fresh press)
+    }
+    this.burning = straight && (left < 0.2 ? sh.reserve > 0.005 : this.burning ? sh.reserve > left - 0.05 : sh.reserve > left + 0.15) && (this.burning || sh.boost < 0.35 || left < 0.25 || sh.reserve > left + 0.3);
+    return this.burning;
+  }
+
+  /**
+   * Should the ship fire its ability now? Each racer looks for its own kind of moment, and takes a breath after each use.
+   * With every charge in hand the cooldown brings nothing, so then any moment will do before long; the same when what is
+   * left of the race is only just enough to spend them.
+   */
   private wantAbility(race: Race): boolean {
-    const sh = this.ship, tr = race.track, L = tr.length;
+    const sh = this.ship, tr = race.track;
     // nobody fires in the opening seconds (the grid is bunched up; it would just be chaos)
-    if (race.phase !== 'racing' || race.time < 8 || !sh.abilityReady) return false;
-    // the first charge in the first half of the lap, the second from half way (in thirds where the track gives three):
-    // a rival that fired everything it had at the first chance would empty itself, and jam you, in one go
-    const n = sh.abilityPerLap - sh.abilityLeft, at = (sh.progress - sh.lap * L) / L * sh.abilityPerLap - n, key = sh.lap * 10 + n;
-    if (n > 0 && at < 0) return false;
-    if (this.planKey !== key) { this.planKey = key; this.useBy = 0.4 + this.rand() * 0.5; }
-    const late = at > this.useBy;
+    if (race.phase !== 'racing' || race.time < 8 || !sh.abilityReady) { this.readyAt = -1; return false; }
+    // the better the pilot, the less time it gives away (up to 2 s at a skill of 0.9, 3.5 s at 0.6)
+    if (this.readyAt < 0) { this.readyAt = race.time; this.useBy = 0.5 + this.rand() * (1 + (1 - sh.racer.aiSkill) * 5); this.rest = 1.5 + this.rand() * 4; }
+    const full = sh.charges >= CHARGES.most, A = ABILITY[sh.ability], waited = race.time - this.readyAt;
+    const ending = race.laps * tr.length - sh.progress < sh.charges * ((('time' in A) ? A.time : 0) + 5) * Math.max(sh.v, 100);
+    if (waited < this.rest && !full && !ending) return false;
+    const late = waited > this.useBy && (full || ending);
     const rivals = race.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished);
     const gap = (o: Ship) => o.progress - sh.progress;
     switch (sh.ability) {
       case 'towHook':
-        if (rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40)) return true;
+        // (where there are wreck spars to sling round, the last charge is kept for one)
+        if (rivals.some(o => gap(o) > 70 && gap(o) < ABILITY.towHook.range - 40) && (!tr.anchors.length || sh.charges > 1)) return true;
         // the Veil Heart: nobody to hook, so hook a wreck spar and sling down the salvage line
         return tr.anchors.length > 0 && !!tr.nextAnchor(sh.progress, 140, ABILITY.towHook.range - 60);
       case 'empPulse': {
@@ -337,15 +361,13 @@ export class AiPilot {
           || late;
         return want && this.straight(race); // it barely steers while it runs
       }
-      // someone close enough behind to fly into it, or late in the stretch for the speed alone
+      // someone close enough behind to fly into it, or before long for the speed alone
       case 'bombDrop': return late || rivals.some(o => gap(o) < -40 && gap(o) > -260 && Math.hypot(o.x - sh.x, o.y - sh.y) < 24);
-      // the bar nearly empty (all of it is of use), or late in the stretch with room for most of it
+      // the bar nearly empty (all of it is of use), or before long with room for most of it
       case 'juiceUp': return sh.boost < 0.15 || (late && sh.boost < 0.5);
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
-        const sec = tr.sectionAt(sh.progress + 150), k = sec?.kind;
-        if (k === 'wreckfield') return true; // the wreck lines: plough the small stuff
-        return late && (k === 'shards' || k === 'defense' || k === 'fork' || k === 'gunDeck' || k === 'crossfire' || k === 'crusher' || k === 'doors' || k === 'rings' || k === 'heart' || k === 'gantry' || k === 'weld' || k === 'engines' || sec?.theme === 'conveyor');
+        return late || tr.sectionAt(sh.progress + 150)?.kind === 'wreckfield'; // the wreck lines: plough the small stuff
       }
     }
   }

@@ -103,7 +103,7 @@ describe('Asteroid Bomber: Bomb Drop', () => {
   it('leaves a bomb behind the ship and gives it +10% top speed for 3 seconds', () => {
     const { race, ships: [b] } = start('bomber'); put(b, quiet, 5, -3);
     const top = () => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(b), was = top();
-    expect(race.useAbility(b)).toBe(true); expect(b.abilityLeft).toBe(1);
+    expect(race.useAbility(b)).toBe(true); expect(b.cooldown).toBe(17);
     expect(race.bombs).toHaveLength(1); expect(race.bombs[0]).toMatchObject({ owner: b, x: 5, y: -3, fuse: 3 });
     expect(race.bombs[0].progress).toBeLessThan(b.progress);
     expect(B.time).toBe(3); expect(b.abilityT).toBe(3); expect(top() / was).toBeCloseTo(1.1);
@@ -152,21 +152,20 @@ describe('Boost Junky', () => {
     expect(refill('vex', 9)).toBeCloseTo(FLIGHT.boostRecharge / 60, 6); expect(refill('junky', 9)).toBeCloseTo(1.75 * FLIGHT.boostRecharge / 60, 6);
     expect(refill('junky', 1.9)).toBe(0); expect(refill('junky', 2.1)).toBeGreaterThan(0); expect(refill('vex', 2.9)).toBe(0); expect(refill('vex', 3.1)).toBeGreaterThan(0);
   });
-  it('Juice Up: 75% of a full bar back at once, no more than full; with a full bar it is kept for later', () => {
+  it('Juice Up: 75% of a full bar back at once, no more than full; with a full bar it stays ready', () => {
     const { race, ships: [j] } = start('junky');
-    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.75); expect(j.abilityLeft).toBe(1);
-    j.boost = 1; race.drainEvents(); j.abilityWait = 0; expect(race.useAbility(j)).toBe(false); expect(j.abilityLeft).toBe(1);
+    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.75); expect(j.cooldown).toBe(7);
+    j.boost = 1; race.drainEvents(); j.abilityT = j.cooldown = 0; expect(race.useAbility(j)).toBe(false); expect(j.abilityReady).toBe(true);
     expect(race.drainEvents().map(e => e.type)).toEqual(['abilityFail']);
-    j.boost = 0.6; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBe(1); expect(j.abilityLeft).toBe(0);
+    j.boost = 0.6; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBe(1); expect(j.abilityReady).toBe(false);
   });
-  it('Juice Up: 5% faster for 4 seconds, boosting or not; the second one starts the 4 seconds again (1.36.1)', () => {
+  it('Juice Up: 5% faster for 4 seconds, boosting or not, and only then does its cooldown start', () => {
     const { race, ships: [j] } = start('junky'), top = () => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(j);
     const fly = (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) { put(j, quiet); j.grace = 1; race.step(1 / 60, [idleControls()]); } };
     const was = top(); j.boosting = true; const boosted = top(); j.boosting = false; j.boost = 0;
     expect(race.useAbility(j)).toBe(true); expect(j.abilityT).toBe(4); expect(top() / was).toBeCloseTo(1.05); j.boosting = true; expect(top() / boosted).toBeCloseTo(1.05);
     fly(3.9); expect(top() / was).toBeCloseTo(1.05); fly(0.2); expect(j.abilityT).toBe(0); expect(top()).toBeCloseTo(was);
-    const two = start('junky'), k = two.ships[0]; k.boost = 0; expect(two.race.useAbility(k)).toBe(true); expect(k.abilityReady).toBe(false); // (a second between two, as for everyone)
-    k.abilityWait = 0; k.abilityT = 1; k.boost = 0; expect(k.abilityReady).toBe(true); expect(two.race.useAbility(k)).toBe(true); expect(k.abilityT).toBe(4); expect(k.abilityLeft).toBe(0);
+    expect(j.cooldown).toBeGreaterThan(6.8); fly(7); expect(j.abilityReady).toBe(true);
   });
 });
 

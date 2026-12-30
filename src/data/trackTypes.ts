@@ -104,14 +104,14 @@ export interface TrackDef {
   brawl?: boolean;
   /** where the Veil Heart sits, in world space (the gravity well pulls toward it, its pulses come from it) */
   heart?: [number, number, number];
-  /** every ability charges three times a lap here, not two (the Veil Heart: the championship final favours no ship) */
+  /** every ability has the shorter cooldown here (the Veil Heart: the championship final favours no ship) */
   everyAbility?: boolean;
   /** seconds a ship can't be jammed again after an EMP's jam wears off here, if not ABILITY.empPulse.shrug: longer
    *  where the whole grid flies Echo Drones */
   jamGuard?: number;
   /** a name and a line for each lap, shown on the lap banner (the Veil Heart's three laps escalate) */
   lapNames?: [string, string][];
-  /** the ability this track suits: it charges three times per lap here, not two, for anyone flying it */
+  /** the ability this track suits: its cooldown is a quarter shorter here (COOLDOWN.suited), for anyone flying it */
   affinity?: AbilityId;
   /** why, in one line */
   affinityWhy?: string;
@@ -119,8 +119,8 @@ export interface TrackDef {
   alsoSuits?: { ability: AbilityId; why: string };
 }
 
-/** the abilities a track suits (three charges a lap there), each with its reason; none where every ability gets three */
+/** the abilities a track suits (a shorter cooldown there), each with its reason; none where every ability gets it */
 export const suitedTo = (t: TrackDef): { ability: AbilityId; why: string }[] =>
   [...(t.affinity ? [{ ability: t.affinity, why: t.affinityWhy ?? '' }] : []), ...(t.alsoSuits ? [t.alsoSuits] : [])];
-/** true where this ability charges three times a lap on this track, not twice */
+/** true where this ability has a shorter cooldown on this track */
 export const suitsAbility = (t: TrackDef, a: AbilityId | undefined): boolean => !!t.everyAbility || suitedTo(t).some(s => s.ability === a);

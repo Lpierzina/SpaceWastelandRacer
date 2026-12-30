@@ -52,7 +52,7 @@ export class ExtraScreens {
     let focused = focus;
     const cur = () => (focused < BIND_ACTIONS.length ? focused : -1);
     const touchText: Record<BindAction, string> = {
-      left: rows[0].touch, right: '', up: '', down: '', brake: rows[2].touch, boost: rows[1].touch, ability: rows[3].touch,
+      left: rows[0].touch, right: '', up: '', down: '', brake: rows[3].touch, boost: rows[1].touch, reserve: rows[2].touch, ability: rows[4].touch,
     };
     BIND_ACTIONS.forEach((a, i) => {
       const tr = h('tr', 'bind');
@@ -72,7 +72,7 @@ export class ExtraScreens {
         },
       });
     });
-    for (const r of rows.slice(4)) {
+    for (const r of rows.slice(5)) {
       const tr = h('tr', 'fixed');
       tr.innerHTML = `<th>${r.action}</th><td${col('kbd')}>${r.kbd}</td><td${col('pad')}>${r.pad}</td><td${col('touch')}>${r.touch}</td>`;
       body.append(tr);
@@ -183,7 +183,8 @@ export class ExtraScreens {
     const el = h('div', 'screen solid camp');
     const box = h('div', 'explain'); box.style.setProperty('--c', '#3ff0ff');
     box.innerHTML = `<div class="step">BEFORE YOU FLY</div><h3>HOW TO PLAY</h3>
-      <p>Your throttle is always on. Fly through the gate rings: each one gives you boost, and the further back you are, the more it gives. Keep clear of debris that glows orange in your path. Use your ability twice a lap, and be first through the <b>checkered gate</b> on the final lap.</p>
+      <p>Your throttle is always on. Fly through the gate rings: each one gives you boost, and the further back you are, the more it gives. Keep clear of debris that glows orange in your path. You have 3 charges of your <b>ability</b>; they come back with time, and one every lap. Be first through the <b>checkered gate</b> on the final lap.</p>
+      <p>Your green <b>Reserves</b> are faster than your boost, but never refill. Hit them just after a <b>near miss</b> to spin: a burst of speed and a little boost.</p>
       <div class="keys">${keys.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('')}</div>
       <p class="small">All the controls are in <b>Settings › Controls</b>. Rivals too fast, or too slow? Change <b>AI difficulty</b> in Settings.</p>`;
     const go = button('Let\'s race', '', onDone);

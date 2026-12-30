@@ -5,8 +5,10 @@ import { suitsAbility, type SectionKind } from '../data/trackTypes';
 import type { ShipStats } from './stats';
 import { clamp } from '../core/rng';
 
-export interface Controls { steerX: number; steerY: number; throttle: number; brake: number; boost: boolean; perk: boolean }
-export const idleControls = (): Controls => ({ steerX: 0, steerY: 0, throttle: 0, brake: 0, boost: false, perk: false });
+export interface Controls { steerX: number; steerY: number; throttle: number; brake: number; boost: boolean; perk: boolean;
+  /** burn the Reserves (they take over from the boost while it's held) */
+  reserve: boolean }
+export const idleControls = (): Controls => ({ steerX: 0, steerY: 0, throttle: 0, brake: 0, boost: false, perk: false, reserve: false });
 
 export const SHIP_RADIUS = 5;
 
@@ -125,21 +127,54 @@ export const RING_RUSH = { ring: 1.75, refill: 1.75, wait: 2 };
  */
 export const DAREDEVIL = { margin: 9, rush: 1.6, burst: 1.6 };
 
+/**
+ * Reserves (1.43.0): a second boost bar, full on the grid, that nothing refills: not time, rings, pads, near misses or a
+ * bottle. What is burnt is gone for the race. A full one lasts exactly as long as a full boost bar, and the ship flies
+ * faster on it than on its boost: ShipStats.reservePower more of its top speed (12 %, and 1.5 % for each point of boost).
+ * Never both at once: while the Reserves burn the boost is off, and its bar can refill as it does whenever it is off. They
+ * burn as long as the button is held; a tap costs as little as it lasts (so any drop left can be used, unlike the boost's).
+ *
+ * Tricks (1.43.0): switch to the Reserves while the rush of a near miss lasts (FLIGHT.rushTime) and the ship spins once
+ * round its nose. For `time` seconds it flies `speed` faster (a share of its stock top speed, on top of the Reserves and the
+ * rush), and `boost` of a full bar goes into the boost. The Reserves burn for all of the spin, button held or not, so a
+ * trick costs a tenth of them or so. One trick for each near miss; a press that was already down doesn't count.
+ */
+export const TRICK = { time: 0.5, speed: 0.07, boost: 0.05 };
+
 /** Boost pads (the arrows): charge for the bar (halved twice, from 0.3: in 1.31.0 and in 1.32.0), and a shove up to `cap` x top speed */
 export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
 /** a kick of speed (units/s), up to `cap` x top speed. A ship already faster (boosting, since 1.33.0 a stock one too) keeps
  *  its speed: before, a pad or a slingshot pulled it back to the cap */
 const shove = (sh: Ship, by: number, cap: number) => { sh.v = Math.max(sh.v, Math.min(sh.v + by, sh.st.maxSpeed * cap)); };
 
-/** charges a lap for a signature ability, and one more on a track that suits it (1.27.0; before, 1 and 2) */
-export const ABILITY_USES = { perLap: 2, suited: 1 };
-export const SUITED_USES = ABILITY_USES.perLap + ABILITY_USES.suited;
-/** how the menus say it: 'twice', 'three times' (a lap) */
-export const times = (n: number) => ['once', 'twice', 'three times'][n - 1] ?? `${n} times`;
-/** Signature abilities: ABILITY_USES a lap, whenever you like, refilled at the line (see Race.useAbility). */
+/**
+ * Signature abilities run on charges (1.43.0; before, two charges a lap, spent when you liked, and three on a track that
+ * suits the ability). Every ship starts with `most`, a use takes one, and they come back two ways: one each time the
+ * cooldown has run, and `lap` for every lap completed. The cooldown never holds up a use: with a charge left, the ability
+ * is ready as soon as the last one is over (1.43.1; in 1.43.0 it had to run between any two uses, and gave nothing back).
+ *
+ * Each ability has a cooldown of its own (`cooldown` in ABILITY, seconds): that is what last place waits. Every place above
+ * last adds the share `place` of it, up to `most` times the whole, so the leader waits twice as long as last place from six
+ * ships up (without the limit, the leader of nine would wait 2.6 times as long). It goes by the place you hold at the
+ * time, not the one you fired in: drop back, and the rest of it runs faster. It runs whenever a charge is missing, but not
+ * while the effect lasts (a shield in last place would hardly ever come down), and keeps running through a wreck. On a
+ * track that suits the ability it is `suited` times as long. Alone on the track (a Time Trial) it is last place's.
+ */
+export const CHARGES = { most: 3, lap: 1 };
+export const COOLDOWN = { place: 0.2, most: 2, suited: 0.75 };
+/** an ability's cooldown in last place, s: shorter where the track suits it */
+export const cooldownOf = (a: AbilityId, suited = false) => ABILITY[a].cooldown * (suited ? COOLDOWN.suited : 1);
+/** how the menus say it: '3 charges. +1 every 10s in last place, up to 20s in the lead, and +1 every lap' */
+export const chargesText = (a: AbilityId, suited = false, alone = false) => {
+  const s = (t: number) => `${Math.round(t * 10) / 10}s`, c = cooldownOf(a, suited);
+  return `${CHARGES.most} charges. +1 every ${s(c)}${alone ? '' : ` in last place, up to ${s(c * COOLDOWN.most)} in the lead`}, and +${CHARGES.lap} every lap`;
+};
+/** what a track that suits an ability gives it, in the menus' words */
+export const SHORTER = `${Math.round((1 - COOLDOWN.suited) * 100)}% shorter cooldown`;
+/** Signature abilities, ready whenever there is a charge (CHARGES, COOLDOWN, Race.useAbility). */
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
-  towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
+  towHook: { cooldown: 15, range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
   /**
    * Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you, but the ship barely steers (1.29.0), so
    * it's one for the straights. `turnMul` multiplies its turn rate, the share of a bend it follows by itself, and how well
@@ -147,13 +182,14 @@ export const ABILITY = {
    * and a dash in a hard bend still gained 284 units to a straight's 305. As it is, a pilot a quarter of a second late
    * runs 85 % of the way out to the wall there and mostly misses the gate; on a straight, 17 %.
    */
-  phaseDash: { time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
+  phaseDash: { cooldown: 25, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
-   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard */
-  ramCharge: { time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
+   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard. With the cooldown at 5 s,
+   *  as in 1.43.1, the shield was up for most of a race, and the Hauler won 30% of them */
+  ramCharge: { cooldown: 8, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
-   *  after a jam wears off no EMP takes hold (with two a lap from every drone, one ship was jammed again and again) */
-  empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
+   *  after a jam wears off no EMP takes hold (on a grid full of drones, one ship was jammed again and again) */
+  empPulse: { cooldown: 18, range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
   /**
    * The Asteroid Bomber (1.35.0): a mining charge rolls out of the tail and hangs where it was dropped. It goes off when a
    * racer comes within `touch` of it, or after `fuse` seconds, and hits every racer within `blast` but the one who dropped
@@ -161,13 +197,11 @@ export const ABILITY = {
    * `edge` of that at the rim. Out of phase or shields up, nothing happens to you. Dropping it, the ship is `topMul`
    * times as fast at the top end for `time` seconds.
    */
-  bombDrop: { time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
-  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: the charge is kept), and
+  bombDrop: { cooldown: 17, time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
+  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: it stays ready), and
    *  the ship is `topMul` times as fast at the top end for `time` seconds, boosting or not (1.36.1) */
-  juiceUp: { boost: 0.75, time: 4, topMul: 1.05 },
+  juiceUp: { cooldown: 7, boost: 0.75, time: 4, topMul: 1.05 },
 };
-/** at least this long between two uses, s */
-const ABILITY_GAP = 1;
 export const RESPAWN_TIME = 3;
 /** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */
 export const BUMP = 18;
@@ -291,12 +325,27 @@ export class Ship {
   readonly nearSeen = new Map<number, number>();
   /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
   combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
-  /** ability: the lap it was last used in and the charges spent in that lap, seconds of effect left, uses this race */
-  abilityLap = -1; abilitySpent = 0; abilityT = 0; abilityUses = 0;
-  /** seconds until the next charge can be fired (an EMP has no effect time: a double press must not waste one) */
-  abilityWait = 0;
-  /** charges per lap (ABILITY_USES), one more on a track that suits this ability (TrackDef.affinity); set by Race.addShip */
-  abilityPerLap: number = ABILITY_USES.perLap;
+  /** Reserves: what is left of the bar (it starts full and never refills), whether they are what is burning now, the button */
+  reserve = 1; onReserves = false; reserveHeld = false;
+  /** tricks: seconds of the spin left, how many this race, which way round the last one went, and the near miss it was for */
+  trickT = 0; tricks = 0; trickDir = 1; private trickFor = -10;
+  /** (flown elsewhere: the spin we were told about has been started here) */
+  spun = false;
+  /** a near miss just now, its rush still on, and no trick done for it yet: press Reserves */
+  trickOpen(time: number) { return this.reserve > 0.005 && this.jammed <= 0 && this.respawn <= 0 && !this.phasing && time - this.comboTime < FLIGHT.rushTime && this.trickFor !== this.comboTime; }
+  startTrick(dir: number) { this.trickFor = this.comboTime; this.trickT = TRICK.time; this.tricks++; this.trickDir = dir; }
+  /** ability: seconds of effect left, uses this race */
+  abilityT = 0; abilityUses = 0;
+  /** what is left of the cooldown that brings the next charge, s as last place counts them (0 with all of them), and the whole of it on this track (set by Race.addShip) */
+  cooldown = 0; cooldownFull = 0;
+  /** uses left (CHARGES) */
+  charges = CHARGES.most;
+  /** a use: a charge gone, and the cooldown running to bring it back (one that runs already goes on) */
+  spendCharge() { this.charges = Math.max(0, this.charges - 1); if (this.cooldown <= 0) this.cooldown = this.cooldownFull; }
+  /** a charge back; false if there was no room for it */
+  gainCharge(n = 1) { const was = this.charges; this.charges = Math.min(CHARGES.most, was + n); if (this.charges >= CHARGES.most) this.cooldown = 0; return this.charges > was; }
+  /** how many times as long it takes in the place the ship holds now (Race.cooldownMul) */
+  cooldownMul = 1;
   /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
   abilityHits = 0;
   /** debris smashed (ram charge or ram plow), rivals shoved with a ram charge */
@@ -355,11 +404,10 @@ export class Ship {
     return false;
   }
   get ability(): AbilityId { return this.racer.ability; }
-  /** charges left this lap (they refill at the line; what you didn't use is gone) */
-  get abilityLeft() { return this.abilityPerLap - (this.abilityLap === this.lap ? this.abilitySpent : 0); }
-  /** the ability can be fired: a charge left, and the last one has run out */
-  /** (a second bottle needn't wait for the speed of the first to run out: it starts the four seconds again) */
-  get abilityReady() { return this.abilityLeft > 0 && (this.abilityT <= 0 || this.racer.ability === 'juiceUp') && this.abilityWait <= 0 && !this.finished && this.respawn <= 0; }
+  /** the ability can be fired: a charge is left, and the last use has run out */
+  get abilityReady() { return this.charges > 0 && this.abilityT <= 0 && !this.finished && this.respawn <= 0; }
+  /** seconds until the cooldown brings the next charge, if the ship keeps its place (while the effect lasts, counted from its end) */
+  get cooldownLeft() { return this.cooldown * this.cooldownMul; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
   /** how well the ship steers now: heavy while a Phase Dash runs */
   get steerMul() { return this.phasing ? ABILITY.phaseDash.turnMul : 1; }
@@ -389,7 +437,8 @@ export type RaceEvent =
   | { type: 'gate'; ship: Ship; index: number; perfect: boolean; credits: number; mul: number; gain: number }
   | { type: 'missGate'; ship: Ship; index: number }
   | { type: 'pickup'; ship: Ship; pickup: Pickup; value: number; faster?: boolean }
-  | { type: 'lap'; ship: Ship; lap: number; time: number }
+  /** `charge`: it gave a use of the ability back */
+  | { type: 'lap'; ship: Ship; lap: number; time: number; charge: boolean }
   | { type: 'finish'; ship: Ship; place: number }
   /** `by`: the racer who caused it */
   | { type: 'destroyed'; ship: Ship; spilled?: number; by?: Ship }
@@ -425,6 +474,12 @@ export type RaceEvent =
   | { type: 'heartWake'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[]; bomb?: Bomb }
   | { type: 'abilityFail'; ship: Ship }
+  /** a spin on the Reserves in the rush of a near miss; `boost`: the share of the bar it gave */
+  | { type: 'trick'; ship: Ship; boost: number }
+  /** the Reserves button with nothing left in them */
+  | { type: 'reserveEmpty'; ship: Ship }
+  /** the cooldown has brought a charge back, or a lap has given one to a ship that had none; `empty`: it had none */
+  | { type: 'abilityReady'; ship: Ship; empty: boolean }
   /** boost pressed with too little charge to fire */
   | { type: 'boostEmpty'; ship: Ship }
   | { type: 'hookSling'; ship: Ship; target: Ship }
@@ -476,7 +531,7 @@ export class Race {
     const i = this.ships.length;
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
-    s.abilityPerLap = suitsAbility(this.track.def, racer.ability) ? SUITED_USES : ABILITY_USES.perLap;
+    s.cooldownFull = cooldownOf(racer.ability, suitsAbility(this.track.def, racer.ability));
     s.jamShrug = this.track.def.jamGuard ?? ABILITY.empPulse.shrug;
     this.ships.push(s); this.order.push(s);
     return s;
@@ -492,10 +547,30 @@ export class Race {
     return n > 1 && !ship.finished && !ship.gone && this.placeOf(ship) === n;
   }
 
+  /** how fast a boost drains its bar, the boost's or the Reserves', in bars a second */
+  private burnRate(sh: Ship) { return FLIGHT.boostBurn * (this.isLast(sh) ? LAST_PLACE.burn : 1) / sh.st.boostSeconds; }
+
   /** what a ring's boost is multiplied by for this ship now: 1 in the lead, RING_BOOST.last in last place */
   ringMul(ship: Ship): number {
     let n = 0; for (const s of this.ships) if (!s.gone) n++;
     return n < 2 ? 1 : 1 + (RING_BOOST.last - 1) * clamp((this.placeOf(ship) - 1) / (n - 1), 0, 1);
+  }
+
+  /** how many times last place's cooldown this ship waits now: 1 in last place, and COOLDOWN.place more for every place above it */
+  cooldownMul(ship: Ship): number {
+    let n = 0; for (const s of this.ships) if (!s.gone) n++;
+    return Math.min(COOLDOWN.most, 1 + COOLDOWN.place * Math.max(0, n - this.placeOf(ship)));
+  }
+
+  /** the cooldown runs while a charge is missing and no effect is on, at the pace of the place the ship holds now, and brings one back */
+  private cool(sh: Ship, dt: number) {
+    sh.cooldownMul = this.cooldownMul(sh);
+    if (sh.cooldown <= 0 || sh.abilityT > 0 || sh.finished) return;
+    sh.cooldown -= dt / sh.cooldownMul;
+    if (sh.cooldown > 0) return;
+    sh.cooldown += sh.cooldownFull; // on to the next one, unless that was the last (gainCharge)
+    const empty = sh.charges <= 0; sh.gainCharge();
+    this.events.push({ type: 'abilityReady', ship: sh, empty });
   }
 
   /** Advance the simulation by dt seconds. controls[i] belongs to ships[i]. */
@@ -512,13 +587,17 @@ export class Race {
     if (tr.guns.length) this.updateGuns(dt);
     for (const sh of this.ships) {
       if (sh.jamGuard > 0) sh.jamGuard -= dt; // ours to count for remote ships too
-      if (sh.remote) continue; // flown elsewhere: its state comes from the network
+      if (sh.trickT > 0) sh.trickT = Math.max(0, sh.trickT - dt); // (theirs too: how far round the spin is)
+      this.cool(sh, dt); // (theirs too, from what we see them do: the ⚡ in the standings)
+      if (sh.remote) { // flown elsewhere: its state comes from the network (all but how much of its Reserves is left, should we have to fly it)
+        if (sh.onReserves) sh.reserve = Math.max(0, sh.reserve - this.burnRate(sh) * dt);
+        continue;
+      }
       const c = sh.finished && sh.isPlayer ? autoPilot(tr, sh) : controls[sh.id] ?? idleControls();
       if (sh.grace > 0) sh.grace -= dt;
       if (sh.jammed > 0) sh.jammed -= dt;
-      if (sh.abilityWait > 0) sh.abilityWait -= dt;
       if (sh.respawn > 0) {
-        sh.respawn -= dt; sh.abilityT = 0; sh.onLine = false; sh.hookTarget = null; sh.hookAnchor = null;
+        sh.respawn -= dt; sh.abilityT = 0; sh.trickT = 0; sh.onReserves = false; sh.onLine = false; sh.hookTarget = null; sh.hookAnchor = null;
         if (sh.respawn <= 0) {
           sh.progress = sh.lastGateProgress; sh.x = sh.lastGateX; sh.y = sh.lastGateY; sh.resetHeading();
           sh.v = sh.st.maxSpeed * 0.35; sh.hull = sh.st.maxHull; sh.boost = Math.max(sh.boost, 0.3);
@@ -530,18 +609,27 @@ export class Race {
       this.updateAbility(sh, dt);
       // boost (an EMP jam shuts it off)
       // a boost needs a little charge to start, then runs until the bar is empty or the button is let go
-      const charge = sh.boosting ? sh.boost > 0.005 : sh.boost >= FLIGHT.boostMinStart;
+      const charge = sh.boosting && !sh.onReserves ? sh.boost > 0.005 : sh.boost >= FLIGHT.boostMinStart;
       if (c.boost && !sh.boostHeld && !charge && sh.jammed <= 0) this.events.push({ type: 'boostEmpty', ship: sh });
       sh.boostHeld = c.boost;
-      sh.boosting = c.boost && sh.jammed <= 0 && charge && c.throttle > 0.1;
-      if (sh.boosting) { sh.boost = Math.max(0, sh.boost - dt * FLIGHT.boostBurn * (this.isLast(sh) ? LAST_PLACE.burn : 1) / sh.st.boostSeconds); sh.boostIdle = 0; }
+      // the Reserves take over while their button is held, or for the length of a trick's spin
+      if (c.reserve && !sh.reserveHeld) {
+        if (sh.trickOpen(this.time) && c.throttle > 0.1) this.trick(sh, c.steerX);
+        else if (sh.reserve <= 0.005 && sh.jammed <= 0) this.events.push({ type: 'reserveEmpty', ship: sh });
+      }
+      sh.reserveHeld = c.reserve;
+      sh.onReserves = (c.reserve || sh.trickT > 0) && sh.jammed <= 0 && sh.reserve > 0.005 && c.throttle > 0.1;
+      sh.boosting = sh.onReserves || (c.boost && sh.jammed <= 0 && charge && c.throttle > 0.1);
+      const burn = sh.boosting ? dt * this.burnRate(sh) : 0;
+      if (sh.onReserves) sh.reserve = Math.max(0, sh.reserve - burn);
+      if (sh.boosting && !sh.onReserves) { sh.boost = Math.max(0, sh.boost - burn); sh.boostIdle = 0; }
       else { sh.boostIdle += dt; if (sh.boostIdle > sh.boostWait) sh.boost = Math.min(1, sh.boost + dt * FLIGHT.boostRecharge * (sh.st.perk === 'ringRush' ? RING_RUSH.refill : 1)); }
       // speed along the nose
       const accelMul = this.abilityDrive(sh)[1];
       // near-miss burst: holds while the combo is alive, fades once it ends
       sh.burst = Math.max(0, sh.burst - sh.burst * (this.time - sh.comboTime < FLIGHT.comboWindow ? FLIGHT.burstHold : FLIGHT.burstFade) * dt);
       if (sh.st.perk === 'ghostLine') { const [lx, ly] = tr.lineAt(sh.progress); sh.onLine = Math.hypot(sh.x - lx, sh.y - ly) <= (sh.onLine ? GHOST_LINE.off : GHOST_LINE.on); }
-      const top = this.topSpeed(sh) + (sh.combo > 0 && this.time - sh.comboTime < FLIGHT.rushTime ? Math.max(sh.burst, Race.rush(sh, sh.combo)) : sh.burst);
+      const top = this.topSpeed(sh) + (sh.combo > 0 && this.time - sh.comboTime < FLIGHT.rushTime ? Math.max(sh.burst, Race.rush(sh, sh.combo)) : sh.burst) + Race.trickSpeed(sh);
       if (sh.v < top) sh.v += sh.st.accel * c.throttle * (sh.boosting ? 1.8 : 1) * accelMul * (1 - 0.6 * sh.v / top) * dt;
       else sh.v -= (sh.v - top) * 1.2 * dt;
       sh.v -= sh.v * 0.12 * (1 - c.throttle) * dt + 160 * c.brake * dt;
@@ -604,7 +692,9 @@ export class Race {
       if (!sh.finished && sh.progress >= (sh.lap + 1) * L) {
         sh.lap++;
         const lt = this.time - sh.lapStart; sh.lapTimes.push(lt); sh.lapStart = this.time;
-        this.events.push({ type: 'lap', ship: sh, lap: sh.lap, time: lt });
+        const empty = sh.charges <= 0, charge = sh.lap < this.laps && sh.gainCharge(CHARGES.lap);
+        this.events.push({ type: 'lap', ship: sh, lap: sh.lap, time: lt, charge });
+        if (empty && charge) this.events.push({ type: 'abilityReady', ship: sh, empty });
         if (sh.lap >= this.laps) {
           sh.finished = true; sh.finishTime = this.time; this.finishedCount++; sh.abilityT = 0; sh.hookTarget = null; sh.hookAnchor = null;
           this.updateOrder();
@@ -612,7 +702,7 @@ export class Race {
         }
       }
       // debris
-      this.collideDebris(sh);
+      this.collideDebris(sh, dt);
       this.collectPickups(sh);
       // perks + nanites
       if (sh.st.regen > 0) sh.hull = Math.min(sh.st.maxHull, sh.hull + sh.st.regen * dt);
@@ -1017,7 +1107,7 @@ export class Race {
     if (this.time - sh.wallTime > 0.5) { sh.wallTime = this.time; this.events.push({ type: 'wall', ship: sh }); }
   }
 
-  /** Fire a ship's ability. Tow Hook and EMP need a rival in range, and Juice Up some room in the bar: without, nothing is used up. */
+  /** Fire a ship's ability. Tow Hook and EMP need a rival in range, and Juice Up some room in the bar: without, it stays ready. */
   useAbility(sh: Ship): boolean {
     if (!sh.abilityReady || this.phase !== 'racing') return false;
     const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished && !o.gone);
@@ -1038,7 +1128,7 @@ export class Race {
         const E = ABILITY.empPulse;
         victims = rivals.filter(o => Math.abs(o.progress - sh.progress) < E.range && o.jamGuard <= 0);
         // the Silent Choir: an EMP jams the guns in range too (they drop their locks)
-        const guns = sh.racer.kin ? [] : this.track.guns.filter(g => Math.abs(this.track.delta(sh.progress, g.s)) < LOCK.jamRange); // a sister won't jam her own wing
+        const guns = sh.racer.kin ? [] : this.track.guns.filter(g => Math.abs(this.track.delta(sh.progress, g.s)) < LOCK.jamRange && this.gunLocks[g.id].jammedUntil <= this.time); // (not those down already) a sister won't jam her own wing
         if (!victims.length && !guns.length) { this.events.push({ type: 'abilityFail', ship: sh }); return false; }
         if (guns.length) {
           for (const g of guns) { const L = this.gunLocks[g.id]; L.jammedUntil = this.time + LOCK.jamTime; L.locked = false; L.target = null; }
@@ -1064,8 +1154,7 @@ export class Race {
         sh.boost = Math.min(1, sh.boost + ABILITY.juiceUp.boost); sh.abilityT = ABILITY.juiceUp.time; sh.abilityHits++;
         break;
     }
-    if (sh.abilityLap !== sh.lap) { sh.abilityLap = sh.lap; sh.abilitySpent = 0; }
-    sh.abilitySpent++; sh.abilityUses++; sh.abilityWait = ABILITY_GAP;
+    sh.abilityUses++; sh.spendCharge();
     this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims, bomb });
     return true;
   }
@@ -1200,7 +1289,18 @@ export class Race {
 
   /** what the ship can hold right now: salvage, the Ghost Line, boost and ability, all but the speed from near misses */
   private topSpeed(sh: Ship) {
-    return sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower + (this.isLast(sh) ? LAST_PLACE.power : 0) : 1) * this.abilityDrive(sh)[0];
+    return sh.st.maxSpeed * sh.aiSpeed * (1 + SALVAGE_SPEED.per * sh.podStack) * (sh.onLine ? GHOST_LINE.speed : 1) * (sh.boosting ? 1 + sh.st.boostPower + (sh.onReserves ? sh.st.reservePower : 0) + (this.isLast(sh) ? LAST_PLACE.power : 0) : 1) * this.abilityDrive(sh)[0];
+  }
+
+  /** a trick's extra speed while the ship spins, units/s */
+  private static trickSpeed(sh: Ship) { return sh.trickT > 0 ? sh.st.maxSpeed * sh.aiSpeed * TRICK.speed : 0; }
+
+  /** spin: once round, the way the stick leans (or the other way from last time), with a kick of speed and a drop of boost */
+  private trick(sh: Ship, steer: number) {
+    const boost = Math.min(TRICK.boost, 1 - sh.boost);
+    sh.startTrick(Math.abs(steer) > 0.25 ? Math.sign(steer) : -sh.trickDir);
+    sh.boost += boost; sh.v += Race.trickSpeed(sh);
+    this.events.push({ type: 'trick', ship: sh, boost });
   }
 
   /** the share of its salvage a ship spills in a crash or a breach, or in a scrape: less the better its armour */
@@ -1215,7 +1315,7 @@ export class Race {
     sh.podStack -= n; sh.spillTime = this.time; return n;
   }
 
-  private collideDebris(sh: Ship) {
+  private collideDebris(sh: Ship, dt = 0) {
     if (sh.phasing) { this.phaseThrough(sh); return; } // out of phase: nothing to hit
     const tr = this.track, near = tr.obstaclesNear(sh.progress, 14, this.near);
     const sw = tr.wrap(sh.progress), dare = sh.st.perk === 'daredevil', margin = dare ? DAREDEVIL.margin : FLIGHT.nearMissMargin;
@@ -1227,8 +1327,9 @@ export class Race {
       const dz = tr.delta(o.s, sw), dx = sh.x - ox, dy = sh.y - oy;
       const reach = Race.reach(o);
       const dl = Math.hypot(dx, dy);
-      // near miss: the obstacle passes alongside, inside the margin, without contact
-      if (Math.abs(dz) < 3 && dl >= reach && dl < reach + margin && !sh.nearSeen.has(key)) {
+      // near miss: the obstacle passes alongside, inside the margin, without contact (above 360 units/s a ship covers more
+      // than 6 in a step: before 1.43.0 some went uncounted)
+      if (Math.abs(dz) < Math.max(3, sh.v * dt / 2) && dl >= reach && dl < reach + margin && !sh.nearSeen.has(key)) {
         sh.nearSeen.set(key, this.time); sh.nearMisses++;
         // chain near misses into a combo: each one pays more credits and a little more boost
         sh.combo = this.time - sh.comboTime < FLIGHT.comboWindow ? Math.min(FLIGHT.maxCombo, sh.combo + 1) : 1;
@@ -1409,7 +1510,7 @@ export class Race {
 /** Gentle autopilot used for the player's ship after crossing the finish line. */
 function autoPilot(tr: Track, sh: Ship): Controls {
   const [sx, sy] = steerToward(tr, sh, 0, 0, 0.9);
-  return { steerX: sx, steerY: sy, throttle: 0.5, brake: 0, boost: false, perk: false };
+  return { steerX: sx, steerY: sy, throttle: 0.5, brake: 0, boost: false, perk: false, reserve: false };
 }
 
 /** How fast the track bending under a ship swings its nose (rad/s, yaw and pitch), after what the ship carries itself. */

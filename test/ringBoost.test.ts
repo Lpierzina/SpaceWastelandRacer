@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACK01 } from '../src/data/track01';
-import { ABILITY_USES, FLIGHT, LAST_PLACE, RING_BOOST, Race, idleControls, type Ship } from '../src/game/race';
+import { FLIGHT, LAST_PLACE, RING_BOOST, Race, idleControls, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
-import { RACERS } from '../src/data/racers';
+import { QUICK_RACERS, RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
 
 const track = new Track(TRACK01);
@@ -94,20 +94,17 @@ describe('last place: a stronger boost that burns slower, until you aren\'t last
   });
 });
 
-describe('rivals and their two charges', () => {
-  it('spread them over the lap: the second never goes in the first half', () => {
-    const race = new Race(track), pilots = RACERS.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 60 + i));
-    race.countdown = 0.01;
-    const uses: { lap: number; n: number; at: number; per: number }[] = [], count = new Map<string, number>();
+describe('rivals and their cooldowns', () => {
+  it('fire at a good moment, or before long: nobody leaves it lying around, and those at the back get more of them', () => {
+    const race = new Race(track), pilots = QUICK_RACERS.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 60 + i)), at = new Map<number, number>();
+    race.countdown = 0.01; let early = 0;
     for (let i = 0; i < 60 * 300 && race.phase !== 'done'; i++) {
       race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60)));
-      for (const e of race.drainEvents()) if (e.type === 'ability') {
-        const s = e.ship, k = `${s.id}:${s.lap}`, n = (count.get(k) ?? 0) + 1; count.set(k, n);
-        uses.push({ lap: s.lap, n, at: s.progress / track.length - s.lap, per: s.abilityPerLap });
-      }
+      for (const e of race.drainEvents()) if (e.type === 'ability') { const p = race.placeOf(e.ship); at.set(p, (at.get(p) ?? 0) + 1); if (race.time < 8) early++; }
     }
-    expect(uses.length).toBeGreaterThan(race.ships.length * 3); // more than one a lap each
-    for (const u of uses) { expect(u.n).toBeLessThanOrEqual(u.per); expect(u.at).toBeGreaterThanOrEqual((u.n - 1) / u.per - 0.02); }
-    expect(ABILITY_USES.perLap).toBe(2);
+    expect(early).toBe(0); // the grid is bunched up in the opening seconds
+    for (const s of race.ships) expect(s.abilityUses, s.racer.id).toBeGreaterThanOrEqual(2);
+    const n = (...p: number[]) => p.reduce((t, k) => t + (at.get(k) ?? 0), 0);
+    expect(n(4, 5, 6)).toBeGreaterThan(n(1, 2, 3));
   });
 });

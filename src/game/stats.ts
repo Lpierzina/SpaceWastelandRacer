@@ -18,6 +18,8 @@ export interface ShipStats {
   /** a full bar lasts boostSeconds / FLIGHT.boostBurn seconds; a boost raises top speed by the share boostPower */
   boostSeconds: number;
   boostPower: number;
+  /** how much faster still the ship is on its Reserves than on its boost, a share of top speed (RESERVES in race.ts) */
+  reservePower: number;
   regen: number;
   shieldHits: number;
   reactorDrain: number;
@@ -56,6 +58,7 @@ export function shipStats(racer: RacerDef, save?: Pick<SaveData, 'owned' | 'spec
     scrapeKeep: Math.min(0.97, Math.max(0.88, 0.88 + s.armor * 0.01)),
     boostSeconds: 2.2 + s.boost * 0.25,
     boostPower: 0.28 + s.boost * 0.03, // (0.02 a point before 1.33.0)
+    reservePower: 0.12 + s.boost * 0.015,
     regen: nan?.regen ?? 0,
     shieldHits: save?.specials.includes('shieldMk2') ? 3 : 0,
     reactorDrain: save?.specials.includes('radPlating') ? 3.2 : 8,

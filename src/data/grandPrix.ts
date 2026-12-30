@@ -10,15 +10,19 @@ import type { GpRow, GpRules } from '../net/protocol';
  */
 export const GP_RULES: GpRules = {
   races: 5,
-  /** Formula 1's points for 1st, 2nd, … : nothing else scores */
+  /** Formula 1's points for 1st, 2nd, … and some for the fastest lap of the race: nothing else scores */
   points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
+  lapPoints: 3,
   /** the podium's credits */
   prizes: [1500, 1000, 500],
+  /** credits for whoever is last in the standings after a race */
+  underdog: 1000,
   /** parts cost what they do in the Garage */
   prices: Object.fromEntries(PART_LINES.map(l => [l.category, l.tiers.map(t => t.price)])) as Record<PartCategory, number[]>,
-  flash: { near: 100, chain: 200, pass: 200, blown: 500, wreck: 1000 },
-  flashMax: { near: 200, chain: 200, pass: 80, blown: 3, wreck: 20 },
-  flashiest: 2000,
+  flash: { near: 100, chain: 200, trick: 50, pass: 200, blown: 500, wreck: 1000 },
+  flashMax: { near: 200, chain: 200, trick: 200, pass: 80, blown: 3, wreck: 20 },
+  /** and on top, for the race's flashiest driver, the second and the third */
+  stars: [3500, 1500, 500],
 };
 /** racers in a single-player Grand Prix, you included: a full room's worth */
 export const GP_GRID = 8;

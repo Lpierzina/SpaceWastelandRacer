@@ -33,7 +33,7 @@ export const TRACK10: TrackDef = {
     ['THE ECHO', 'the battle replays · ghost fire a beat after every pulse'],
     ['THE FIRST SHOT', 'the Heart is waking'],
   ],
-  affinityWhy: 'The Heart charges every ability: each gets three charges a lap here. Hook a wreck spar and slingshot through the salvage, phase the Pulse Corridor, ram the wreck fields, jam the Battle Line\'s guns, leave a bomb in a corridor, or drink the straights.',
+  affinityWhy: 'The Heart feeds every ability: cooldowns are 25% shorter here. Hook a wreck spar and slingshot through the salvage, phase the Pulse Corridor, ram the wreck fields, jam the Battle Line\'s guns, leave a bomb in a corridor, or drink the straights.',
   purse: 4,
   finishBonus: 5000,
   sections: [

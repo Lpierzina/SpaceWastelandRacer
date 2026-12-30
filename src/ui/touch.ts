@@ -6,7 +6,7 @@ import { h } from './menu';
  * Steering is by tilting the device (src/core/tilt.ts) unless the player picks the thumb stick in Settings.
  * Left half of the screen: a floating stick that appears under your thumb (steer left/right and up/down in the tube).
  * In tilt mode the stick stays usable as an override, and its knob shows the current tilt.
- * Right side: BOOST, BRAKE and ABILITY buttons (the ability button is labelled with the racer's ability). Top centre: pause.
+ * Right side: BOOST, RESERVES, BRAKE and ABILITY buttons (the ability button is labelled with the racer's ability). Top centre: pause.
  * Multi-touch: each pointer is tracked on its own, so you can steer and boost at once.
  */
 export class TouchControls {
@@ -16,7 +16,7 @@ export class TouchControls {
   private knob = h('i');
   private stickId: number | null = null;
   private ox = 0; private oy = 0;
-  private perkBtn: HTMLElement | null = null; private perkKey = '';
+  private perkBtn: HTMLElement | null = null; private perkKey = ''; private perkFill = '';
 
   constructor(private input: Input, onPause: () => void) {
     this.base.append(this.knob);
@@ -32,6 +32,7 @@ export class TouchControls {
       pad.append(b); return b;
     };
     btn('boost', 'BOOST', on => { t.boost = on; });
+    btn('reserve', 'RESERVES', on => { t.reserve = on; if (on) this.input.reserveTap = true; });
     btn('brake', 'BRAKE', on => { t.brake = on ? 1 : 0; });
     this.perkBtn = btn('perk', 'ABILITY', on => { t.perk = on; if (on) this.input.perkTap = true; });
     const pause = h('div', 'tpause', '<span>II</span>');
@@ -73,11 +74,13 @@ export class TouchControls {
     this.knob.style.transform = `translate(${sx * R}px, ${-sy * R}px)`;
   }
 
-  /** The ability button shows the racer's ability, whether it can be used, and a pip for each charge left this lap. */
-  setAbility(label: string, state: 'ready' | 'active' | 'used', left: number) {
-    const key = label + state + left; if (!this.perkBtn || key === this.perkKey) return;
+  /** The ability button shows the racer's ability and a pip for each charge left; with none, how long until there is one: the seconds, and its face filling up (`done` 0..1). */
+  setAbility(label: string, state: 'ready' | 'active' | 'used', charges: number, left = 0, done = 1) {
+    if (!this.perkBtn) return;
+    const fill = state === 'used' ? done.toFixed(2) : ''; if (fill !== this.perkFill) { this.perkFill = fill; this.perkBtn.style.setProperty('--cd', fill || '1'); }
+    const key = label + state + charges + '/' + left; if (key === this.perkKey) return;
     this.perkKey = key;
-    this.perkBtn.querySelector('span')!.textContent = label; this.perkBtn.dataset.left = '◆'.repeat(left);
+    this.perkBtn.querySelector('span')!.textContent = label; this.perkBtn.dataset.left = charges > 0 ? '◆'.repeat(charges) : left > 0 ? `${left}s` : '';
     this.perkBtn.classList.toggle('ready', state === 'ready'); this.perkBtn.classList.toggle('used', state === 'used');
   }
 
@@ -86,7 +89,7 @@ export class TouchControls {
     this.stickId = null;
     this.base.classList.remove('on'); this.base.style.left = ''; this.base.style.top = '';
     this.knob.style.transform = '';
-    Object.assign(this.input.touch, { sx: 0, sy: 0, brake: 0, boost: false, perk: false });
+    Object.assign(this.input.touch, { sx: 0, sy: 0, brake: 0, boost: false, perk: false, reserve: false });
     this.el.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on'));
   }
 }

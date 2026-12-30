@@ -235,7 +235,7 @@ export const HAND_OVER = ({ coast = false } = {}) => {
   let last = null;
   app.input.raceControls = () => {};
   app.pilots.push({ ship: p, update: (r, dt) => { last = me.update(r, dt); last.boost = !coast; return last; } });
-  Object.defineProperty(app, 'playerControls', { configurable: true, get: () => last ?? { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false } });
+  Object.defineProperty(app, 'playerControls', { configurable: true, get: () => last ?? { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false, reserve: false } });
   app.last = performance.now();
   app.frame = function (t) { loop.call(app, t ?? performance.now()); };
   requestAnimationFrame(t => app.frame(t));

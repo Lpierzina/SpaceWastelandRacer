@@ -4,7 +4,7 @@ import { anyRacer } from '../data/rivals';
 import { trackById } from '../data/tracks';
 import { nextTrack, shuffled, type GpSession } from '../game/grandPrix';
 import { effectiveStats } from '../game/stats';
-import { SLOT_COLORS, type GpRow, type GpRules, type Moves, type NetGp, type ServerMsg } from '../net/protocol';
+import { SLOT_COLORS, type GpRow, type GpRules, type Moves, type NetGp, type ResultEntry, type ServerMsg } from '../net/protocol';
 import { lookOf } from '../render/shipMesh';
 import { shows, type Fresh } from '../render/shipUpgrades';
 import { pilotOf, type StageSpec } from '../render/showcase';
@@ -21,14 +21,14 @@ const setRow = (label: string, val: string) => h('div', 'btn set', `<span>${labe
 
 /** what scores and what pays, for the lobby */
 export const scoringText = (r: GpRules) => [
-  `Points for your place: ${r.points.slice(0, 8).join('-')} · credits buy upgrades between races`,
-  `Fly flashy for credits: near miss ${money(r.flash.near)}, chained ${money(r.flash.chain)} · overtake ${money(r.flash.pass)} · blow up ${money(r.flash.blown)} · wreck a rival ${money(r.flash.wreck)}`,
-  `Flashiest driver of a race +${money(r.flashiest)} · podium +${r.prizes.map(money).join(' / ')}`,
+  `Points for your place: ${r.points.slice(0, 8).join('-')}${r.lapPoints ? ` · fastest lap +${r.lapPoints}` : ''} · credits buy upgrades between races`,
+  `Fly flashy for credits: near miss ${money(r.flash.near)}, chained ${money(r.flash.chain)}${r.flash.trick ? ` · trick ${money(r.flash.trick)}` : ''} · overtake ${money(r.flash.pass)} · blow up ${money(r.flash.blown)} · wreck a rival ${money(r.flash.wreck)}`,
+  `Flashiest ${r.stars.length > 1 ? 'drivers' : 'driver'} of a race +${r.stars.map(money).join(' / ')} · podium +${r.prizes.map(money).join(' / ')}${r.underdog ? ` · last in the standings +${money(r.underdog)}` : ''}`,
 ];
-/** what someone's flash credits came from: "14 near misses · 6 overtakes" */
+/** what someone's flash credits came from: "14 near misses · 3 tricks · 6 overtakes" */
 export function movesText(m: Moves): string {
   const n = (k: number, one: string, more = `${one}s`) => (k ? [`${k} ${k === 1 ? one : more}`] : []);
-  return [...n(m.near + m.chain, 'near miss', 'near misses'), ...n(m.pass, 'overtake'), ...n(m.blown, 'blow-up'), ...n(m.wreck, 'rival wrecked', 'rivals wrecked')].join(' · ');
+  return [...n(m.near + m.chain, 'near miss', 'near misses'), ...n(m.trick, 'trick'), ...n(m.pass, 'overtake'), ...n(m.blown, 'blow-up'), ...n(m.wreck, 'rival wrecked', 'rivals wrecked')].join(' · ');
 }
 
 /** the standings: place, name, each race's place so far, points */
@@ -90,13 +90,17 @@ export class GpScreens {
     const color = (id: string) => colorOf(gp.table.find(r => r.id === id));
     const el = h('div', 'screen solid mp results');
     el.append(h('h2', '', `RACE ${gp.race} OF ${gp.races}${mine ? ` · ${mine.place === 1 ? 'YOU WIN IT!' : `P${mine.place}`}` : ''}`));
-    const star = m.results.find(r => r.flashiest);
-    el.append(h('div', 'tag gp-where', `Grand Prix · ${trackById(m.track).name}`));
-    if (star) el.append(h('div', 'gp-star', `FLASHIEST DRIVER: <b style="color:${color(star.id)}">${star.id === me ? 'YOU' : esc(star.name)}</b> <small>${star.moves ? movesText(star.moves) : ''}</small>`));
+    // the awards: the three flashiest, the fastest lap, and the one at the foot of the standings (a server from before 1.4.0: the flashiest only)
+    const who = (r: ResultEntry) => `<b style="color:${color(r.id)}">${r.id === me ? 'YOU' : esc(r.name)}</b>`, rules = this.mp.rules;
+    const star = (r: ResultEntry) => r.star ?? (r.flashiest ? 1 : 0), stars = m.results.filter(star).sort((a, b) => star(a) - star(b));
+    const quick = m.results.find(r => r.fastest), dog = m.results.find(r => r.underdog);
+    if (stars.length) el.append(h('div', 'gp-star', `FLASHIEST ${stars.map(r => `<span><i>${star(r)}</i> ${who(r)}${rules?.stars[star(r) - 1] ? ` <small>+${money(rules.stars[star(r) - 1])}</small>` : ''}</span>`).join('')}`));
+    if (quick || dog) el.append(h('div', 'gp-star gp-also', [quick && `<span>FASTEST LAP ${who(quick)} <small>${fmtTime(quick.lap!)}${rules?.lapPoints ? ` · +${rules.lapPoints} points` : ''}</small></span>`,
+      dog && `<span>UNDERDOG BONUS ${who(dog)} <small>+${money(dog.underdog!)}</small></span>`].filter(Boolean).join('')));
     const split = h('div', 'mp-split gp-split');
     const race = h('div'), table = h('div');
-    race.append(h('div', 'tag gp-head', 'THE RACE'), h('div', 'mp-results gp-race', `<p><span></span><b></b><i class="gp-time">Time</i><i>Podium</i><i>Flash</i><em>Points</em></p>` + m.results.map(r => `<div class="${r.id === me ? 'me' : ''}" style="--c:${color(r.id)}">
-      <span>${r.place}</span><b>${esc(r.name)}${r.bot ? ' <small>BOT</small>' : ''}</b><i class="gp-time">${r.time === null ? 'DNF' : fmtTime(r.time)}</i><i class="gp-pay">${r.prize ? money(r.prize) : '–'}</i><i class="gp-flash${r.flashiest ? ' star' : ''}">${money(r.flash ?? 0)}</i><em>${r.points ? `+${r.points}` : 0}</em></div>`).join('')));
+    race.append(h('div', 'tag gp-head', `THE RACE · ${trackById(m.track).name.toUpperCase()}`), h('div', 'mp-results gp-race', `<p><span></span><b></b><i class="gp-time">Time</i><i>Podium</i><i>Flash</i><em>Points</em></p>` + m.results.map(r => `<div class="${r.id === me ? 'me' : ''}" style="--c:${color(r.id)}">
+      <span>${r.place}</span><b>${esc(r.name)}${r.bot ? ' <small>BOT</small>' : ''}</b><i class="gp-time">${r.time === null ? 'DNF' : fmtTime(r.time)}</i><i class="gp-pay">${r.prize ? money(r.prize) : '–'}</i><i class="gp-flash${star(r) ? ` star s${star(r)}` : ''}">${money(r.flash ?? 0)}</i><em${r.fastest ? ' class="lap"' : ''}>${r.points ? `+${r.points}` : 0}</em></div>`).join('')));
     table.append(h('div', 'tag gp-head', gp.final ? 'FINAL STANDINGS' : `STANDINGS AFTER RACE ${gp.race}`), h('div', 'mp-results gp-table', standingsHtml(gp, me)));
     split.append(race, table);
     const row = gp.table.find(r => r.id === me);
@@ -105,7 +109,7 @@ export class GpScreens {
     const items = this.mp.solo && gp.final ? [next] : [next, this.mp.solo ? button('Save and quit', 'Carry on later', onLeave) : button('Leave', '', onLeave)];
     const menu = h('div', 'menu menu-row'); items.forEach(i => menu.append(i.el));
     const clock = h('div', 'tag gp-clock'); el.append(split);
-    if (mine?.moves && star?.id !== me) el.append(h('div', 'tag gp-own', `Your flash: ${movesText(mine.moves) || 'none this time. Fly closer!'}`));
+    if (mine?.moves) el.append(h('div', 'tag gp-own', `Your flash: ${movesText(mine.moves) || 'none this time. Fly closer!'}`));
     el.append(clock, menu);
     if (!gp.final) countdown(clock, room?.gp?.shopEndsAt, () => this.mp.net.serverNow());
     this.app.menu.show({ el, items, horizontal: true, onBack: onNext, prompts: ['confirm'] });

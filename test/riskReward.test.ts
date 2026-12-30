@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
-import { ABILITY, BOOST_PAD, FLIGHT, GATE_MISS, GHOST_LINE, RING_BOOST, Race, SALVAGE_SPEED, SLIPSTREAM, idleControls, steerToward, type Ship } from '../src/game/race';
+import { ABILITY, CHARGES, BOOST_PAD, FLIGHT, GATE_MISS, GHOST_LINE, RING_BOOST, Race, SALVAGE_SPEED, SLIPSTREAM, idleControls, steerToward, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { QUICK_RACERS, RACERS } from '../src/data/racers';
 import { shipStats } from '../src/game/stats';
@@ -222,9 +222,9 @@ describe('Phase Dash is for the straights (1.29.0)', () => {
         race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60))); race.drainEvents();
         race.ships.forEach((sh, k) => { if (sh.ability === 'phaseDash' && sh.abilityUses > uses[k]) { uses[k] = sh.abilityUses; expect(peak(tr, sh.progress, 450), `${id} at ${Math.round(sh.progress)}`).toBeLessThan(0.0021); } });
       }
-      used += uses[0] + uses[1]; had += 2 * tr.def.laps * (tr.def.affinity === 'phaseDash' ? 3 : 2);
+      used += uses[0] + uses[1]; had += 2 * (CHARGES.most + (tr.def.laps - 1) * CHARGES.lap); // (the cooldown brings more: not one of these is left lying)
     }
-    expect(used / had).toBeGreaterThan(0.75);
+    expect(used / had).toBeGreaterThan(1.2);
   });
 });
 

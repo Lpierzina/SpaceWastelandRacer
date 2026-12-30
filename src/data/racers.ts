@@ -4,7 +4,7 @@ export type ShipKind = 'scrap' | 'phantom' | 'hauler' | 'drone' | 'bomber' | 'ju
 /** every hull a player can fly */
 export const HULLS: readonly ShipKind[] = ['scrap', 'phantom', 'hauler', 'drone', 'bomber', 'junky'];
 export type PerkId = 'salvageMagnet' | 'slipstream' | 'ramPlow' | 'ghostLine' | 'daredevil' | 'ringRush';
-/** Each racer's signature move: fired with the ability button, twice per lap (see Race.useAbility). */
+/** Each racer's signature move: fired with the ability button, on charges that come back with time (see CHARGES and Race.useAbility). */
 export type AbilityId = 'towHook' | 'phaseDash' | 'ramCharge' | 'empPulse' | 'bombDrop' | 'juiceUp';
 
 export interface Stats { speed: number; armor: number; handling: number; boost: number }
@@ -77,7 +77,7 @@ export const RACERS: RacerDef[] = [
   {
     id: 'k7', name: 'K-7', nick: 'WHISPER', role: 'Rogue targeting AI', color: '#3ff0ff',
     ship: 'drone', shipName: 'Echo Drone', shipClass: 'Delta · precision handling, keeps hold of its salvage',
-    stats: { speed: 8, armor: 4, handling: 10, boost: 6 },
+    stats: { speed: 9, armor: 4, handling: 10, boost: 6 },
     perk: 'ghostLine', perkName: 'Ghost Line', perkText: 'Always sees the ideal racing line through the next gates, and flies 5% faster while on it.',
     ability: 'empPulse', abilityName: 'EMP Pulse', abilityShort: 'EMP',
     abilityText: 'Jam every rival close by: no boost and sluggish engines for 2.6s.',
@@ -107,7 +107,7 @@ export const NEWCOMERS: RacerDef[] = [
     stats: { speed: 7, armor: 5, handling: 5, boost: 4 },
     perk: 'ringRush', perkName: 'Ring Rush', perkText: 'Rings give 75% more boost. The bar refills itself 75% faster, and starts after 2s, not 3.',
     ability: 'juiceUp', abilityName: 'Juice Up', abilityShort: 'JUICE',
-    abilityText: 'Crack a reserve bottle: 75% of your boost back at once, and +5% speed for 4s.',
+    abilityText: 'Crack a bottle: 75% of your boost back at once, and +5% speed for 4s.',
     quote: 'The doctors said less boost. So I got new doctors.',
     aiSkill: 0.88, aiAggro: 0.9,
   },

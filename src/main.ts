@@ -3,7 +3,7 @@ import { Track } from './game/track';
 import { moodAt } from './data/scoreCues';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, TRICK, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -87,6 +87,8 @@ interface MpRace {
   remote: RemoteShips; lastSend: number; seq: number; finishSent: boolean;
   /** the room's bots this game flies (as host), and those whose finish has been sent */
   flown: Set<Ship>; botsDone: Set<Ship>;
+  /** bots taken over from a host who left, until their first line: we can't say how long that lap took */
+  partLap: Set<Ship>;
   /** every bot in the race, whoever flies it */
   bots: Set<Ship>;
   /** a Grand Prix: what flashy flying pays, and how often we have blown up (only the first few count) */
@@ -501,7 +503,7 @@ class App implements AppApi {
     }
     race.countdown = Math.max(0, (m.startAt - this.mp.net.serverNow()) / 1000);
     this.pilots = [...flown].map((sh, i) => this.botPilot(sh, i));
-    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set(), bots, gp: gp?.race ? this.mp.rules : null, blown: 0 };
+    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set(), partLap: new Set(), bots, gp: gp?.race ? this.mp.rules : null, blown: 0 };
     race.countPasses = !!this.mpRace.gp;
     this.mpMenu = false;
     this.screens.mp.showing = null;
@@ -525,7 +527,7 @@ class App implements AppApi {
     for (const [sh, id] of mr.ids) {
       if (!sh.remote || sh.gone || !room.players.some(p => p.id === id && p.bot)) continue;
       race.adopt(sh);
-      mr.remote.forget(id); mr.flown.add(sh);
+      mr.remote.forget(id); mr.flown.add(sh); mr.partLap.add(sh);
       if (sh.finished) mr.botsDone.add(sh);
       this.pilots.push(this.botPilot(sh, this.pilots.length));
       n++;
@@ -539,7 +541,7 @@ class App implements AppApi {
    */
   private flash(sh: Ship, k: Move, by?: Ship): string {
     const mr = this.mpRace, gp = mr ? mr.gp : this.gpRace ? this.solo.rules : null;
-    if (!gp || sh.remote || sh.finished || this.race?.phase !== 'racing') return '';
+    if (!gp?.flash[k] || sh.remote || sh.finished || this.race?.phase !== 'racing') return ''; // (an older server doesn't pay for tricks)
     if (!mr) {
       if (by && by !== sh && this.solo.move(by.racer.id, 'wreck') && by.isPlayer) this.wrecked(by, sh, this.flashPaid('wreck', gp));
       return this.solo.move(sh.racer.id, k) && sh.isPlayer ? this.flashPaid(k, gp) : '';
@@ -549,6 +551,11 @@ class App implements AppApi {
     return this.flashPaid(k, gp);
   }
   private flashPaid(k: Move, gp: GpRules) { if (this.hud.flash) this.hud.flash.n += gp.flash[k]; return `  +${gp.flash[k].toLocaleString()}₡`; }
+  /** a Grand Prix online: a lap by our ship, or a bot we fly, for the race's fastest (`part`: a bot we took over in the middle of it) */
+  private sendLap(sh: Ship, time: number) {
+    const mr = this.mpRace; if (!mr?.gp?.lapPoints || sh.remote) return;
+    this.mp.net.send({ t: 'lap', race: mr.race, time, ...(mr.partLap.delete(sh) ? { part: true } : {}), ...(mr.flown.has(sh) ? { as: mr.ids.get(sh) } : {}) });
+  }
   /** a rival blew up, and it was our doing */
   private wrecked(me: Ship, who: Ship, pts: string) { if (this.mode === 'race') this.hud.toast(`WRECKED ${who.racer.nick}${pts}`, me.racer.color); this.buzz(0.4, 0.5, 220); }
 
@@ -562,6 +569,7 @@ class App implements AppApi {
         break;
       case 'fx': {
         const from = mr.ships.get(m.from);
+        if (m.kind === 'emp' && from?.remote) from.spendCharge(); // (an EMP has no effect time to see it by)
         // a bomb rolled out of another player's ship: it hangs in our race too, and takes the ships we fly
         if (m.kind === 'bomb') { if (from && race.phase === 'racing') race.dropBomb(from, m.a, m.b, m.c ?? 0); break; }
         // our bomb caught someone: their game says so
@@ -864,7 +872,7 @@ class App implements AppApi {
       // online: the countdown runs to the server's GO; other ships are drawn a little behind the live clock (more when polling)
       if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
       const netT = mr ? this.mp.net.serverNow() - this.mp.net.interpDelay : 0;
-      if (this.acc >= SIM_DT) this.input.perkTap = false; // this frame's steps see the press
+      if (this.acc >= SIM_DT) this.input.perkTap = this.input.reserveTap = false; // this frame's steps see the press
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;
         this.view.snapshot();
@@ -881,10 +889,11 @@ class App implements AppApi {
         // re-centre tilt on every count so the neutral pose is how the player holds the device at GO
         if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); this.input.tilt.calibrate(); }
       }
-      this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
+      this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0, player.onReserves);
       if (this.mode === 'race') { this.beamSounds(race, player); this.heartSounds(race, player); }
       if (!mr) this.placeGhost(race, player, intro ? 1 : this.acc / SIM_DT);
       this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
+      if (this.mode === 'race') this.wreckSounds(race, player);
       this.intro?.update(this.introT, dt);
       this.hud.crashing = this.view.crashing;
       this.hud.update(race, player, dt);
@@ -893,7 +902,9 @@ class App implements AppApi {
       const low = player.ramming && player.abilityT <= ABILITY.ramCharge.warn;
       if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
       this.shieldLow = low;
-      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 && !player.abilityReady ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
+      if (player.abilityT > 0) this.touch.setAbility(player.racer.abilityShort, 'active', player.charges);
+      else if (player.charges > 0) this.touch.setAbility(player.racer.abilityShort, 'ready', player.charges);
+      else this.touch.setAbility(player.racer.abilityShort, 'used', 0, Math.ceil(player.cooldownLeft), 1 - player.cooldown / player.cooldownFull);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -1005,7 +1016,7 @@ class App implements AppApi {
 
   /** a race of the Grand Prix: its points and credits, then the shop, or after the last the podium. Your save's credits, parts, bests and career don't change */
   private finishGpRace(race: Race) {
-    const m = this.solo.finish(race.order.map(s => ({ id: s.racer.id, time: s.totalTime }))), gp = m.gp!, last = this.save.grandPrix;
+    const m = this.solo.finish(race.order.map(s => ({ id: s.racer.id, time: s.totalTime, lap: s.lapTimes.length ? Math.min(...s.lapTimes) : undefined }))), gp = m.gp!, last = this.save.grandPrix;
     if (gp.final) { last.flown++; if (gp.table[0].id === this.solo.me) last.won++; this.persist(); }
     const after = (go: () => void) => () => { this.clearRace(); go(); };
     setTimeout(() => {
@@ -1050,7 +1061,7 @@ class App implements AppApi {
     window.setTimeout(() => this.audio.musicFade(1, 3.5), 1800);
   }
   /** back to normal (a new race, the menus): no transmission, the music at full volume and the track's own loop */
-  private resetRaceAudio() { this.slowed = false; this.audio.muffle(false); this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
+  private resetRaceAudio() { this.slowed = this.wreckDue = false; this.down.clear(); this.audio.wreckEnd(); this.audio.muffle(false); this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
 
   private handleEvents(events: RaceEvent[], race: Race) {
     if (!events.length) return;
@@ -1087,6 +1098,8 @@ class App implements AppApi {
         case 'overtake': { const pts = this.flash(e.ship, 'pass'); if (e.ship.isPlayer) this.hud.toast(`PASSED ${e.rival.racer.nick}${pts}`, '#ffd04a'); break; }
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(e.ship.racer.ability === 'juiceUp' ? 'BOOST ALREADY FULL' : `${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        // a charge is back: heard, and felt if there was none, so nobody has to watch the timer
+        case 'abilityReady': if (e.ship.isPlayer && e.ship.respawn <= 0 && this.mode === 'race') { this.audio.abilityReady(); if (e.empty) this.buzz(0.05, 0.3, 70); } break;
         case 'bomb': this.onBomb(e, race); break;
         case 'hookSling':
           if (e.ship.isPlayer) { this.audio.sling(); this.hud.toast(`SLINGSHOT PAST ${e.target.racer.nick}!`, e.ship.racer.color); }
@@ -1099,6 +1112,11 @@ class App implements AppApi {
         case 'wall': if (e.ship.isPlayer) { this.audio.wall(); this.buzz(0.3, 0.15, 90); } break;
         case 'shipBump': if (e.a.isPlayer || e.b.isPlayer) this.buzz(0.4, 0.25, 110); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
+        case 'reserveEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.reserveEmpty(); } break;
+        case 'trick': { const pts = this.flash(e.ship, 'trick'); if (!e.ship.isPlayer) break;
+          this.audio.trick(e.ship.trickDir); this.buzz(0.45, 0.6, 130); window.setTimeout(() => this.buzz(0.1, 0.5, 260), 140);
+          this.hud.toast(`TRICK!  ▲ +${Math.round(TRICK.speed * 100)}% SPEED${e.boost > 0.004 ? ` · +${Math.round(e.boost * 100)}% BOOST` : ''}${pts}`, '#3dff7a');
+        } break;
         case 'gate': if (e.ship.isPlayer) {
           const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place
           this.audio.gate(k); if (k > 0.05) this.buzz(0.1 * k, 0.15 + 0.45 * k, 90 + 60 * k);
@@ -1121,8 +1139,9 @@ class App implements AppApi {
             this.hud.toast(`${def.recorderName} ${found.size} / 3`, '#ff5050');
           }
           break;
-        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) {
+        case 'lap': this.sendLap(e.ship, e.time); if (e.ship.isPlayer && e.lap < race.laps) {
           this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps, race.track.def.lapNames?.[e.lap]);
+          if (e.charge) this.hud.toast(`+1 ${e.ship.racer.abilityName.toUpperCase()}`, e.ship.racer.color);
           if (race.track.def.heart && e.lap + 1 === race.laps) this.veilFinalLap();
         } break;
         case 'heartHit': if (e.ship.isPlayer) { this.audio.hit(0.7); this.buzz(0.8, 0.5, 340); this.hud.toast(e.ship.ramming ? 'PULSE · RAM SHIELD HOLDS' : 'CAUGHT BY THE HEART', '#c77dff'); } break;
@@ -1136,10 +1155,11 @@ class App implements AppApi {
         } break;
         case 'destroyed': {
           const pts = this.flash(e.ship, 'blown', e.by);
-          if (e.ship.isPlayer) { this.crashSound(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); if (pts) this.hud.toast(`BLOWN UP IN STYLE${pts}`, '#ff9a3a'); }
+          if (e.ship.isPlayer) { this.wreckDue = true; this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); if (pts) this.hud.toast(`BLOWN UP IN STYLE${pts}`, '#ff9a3a'); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         }
+        case 'respawned': if (e.ship.isPlayer && !e.ship.finished) this.audio.relight(e.ship.racer.ship); break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;
         case 'lockHit':
           if (e.ship.isPlayer) { this.audio.hit(0.8); this.buzz(0.9, 0.5, 320); this.hud.toast(`HIT BY CH-${String(e.gun.serial).padStart(2, '0')}`, '#ff4050'); }
@@ -1160,11 +1180,26 @@ class App implements AppApi {
     }
   }
 
-  /** your ship is destroyed: the crash cam has its own sound, slowed down with the picture */
-  private crashSound() { if (this.view.crashReady) this.audio.crash(CRASH.hold, CRASH.engines, RESPAWN_TIME); else this.audio.explode(); }
-  /** the crash cam: the music goes under water while time is slowed */
+  /** your ship was destroyed this frame: its sound starts once the picture has shown whether the crash cam has it */
+  private wreckDue = false;
+  /** rivals out of the race just now (their ids) */
+  private down = new Set<number>();
+  /** Ships being destroyed: yours in step with the crash cam, rivals' from where they are (online ones too: only their state says so) */
+  private wreckSounds(race: Race, player: Ship) {
+    const cam = this.view.crashing;
+    if (this.wreckDue) { this.wreckDue = false; this.audio.wreck(player.racer.ship, cam ? { ...CRASH, total: RESPAWN_TIME, passes: this.view.crashPasses } : null); }
+    if (cam) this.audio.wreckAt(this.view.crashTime);
+    for (const sh of race.ships) {
+      if (sh === player || sh.gone) continue;
+      if (sh.respawn <= 0) { this.down.delete(sh.id); continue; }
+      if (this.down.has(sh.id)) continue; this.down.add(sh.id);
+      const ahead = race.track.delta(player.progress, sh.progress), dx = sh.x - player.x, d = Math.hypot(ahead, dx, sh.y - player.y);
+      this.audio.rivalWreck(sh.racer.ship, Math.max(0, 1 - d / 800) ** 1.4, dx / (14 + d * 0.12));
+    }
+  }
+  /** the crash cam: the music and the race go under water while time is slowed */
   private slowed = false;
-  private crashAudio() { const on = this.view.crashing; if (on !== this.slowed) { this.slowed = on; this.audio.muffle(on); } }
+  private crashAudio() { const on = this.view.crashing; if (on !== this.slowed) { this.slowed = on; this.audio.muffle(on); if (!on) this.audio.wreckEnd(); } }
 
   /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {

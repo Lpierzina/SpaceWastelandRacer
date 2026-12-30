@@ -6,6 +6,7 @@ import type { ShipModel } from './shipMesh';
 import type { ShipKind } from '../data/racers';
 import { rng } from '../core/rng';
 import { comfort } from './comfort';
+import type { WreckPass } from '../core/wreckSound';
 import { fragmentGeometry } from './fragments';
 import { cutShip, disposeChunks, shipMaterials, type Chunk } from './shipBreak';
 
@@ -293,6 +294,26 @@ export class CrashCam {
     this.group.add(this.wreck); this.group.visible = false;
   }
 
+  /** what comes close to the camera in this shot, for its sound: the nearest pieces and splinters, when and on which side */
+  passes: WreckPass[] = [];
+  private findPasses(): WreckPass[] {
+    const near = (at: THREE.Vector3, v: THREE.Vector3, size: number, born: number, chip: boolean): { p: WreckPass; at: THREE.Vector3; v: THREE.Vector3; born: number } =>
+      ({ p: { at: 0, pan: 0, size, near: Infinity, ...(chip ? { chip } : {}) }, at, v, born });
+    const all = [...this.pieces.map(p => near(p.at, p.v, p.size, T0, false)), ...this.bits.map(b => near(b.at, b.v, 0.3, b.born, true))];
+    const was = this.t, base = new THREE.Vector3(), side = new THREE.Vector3(), END = 2.4;
+    for (let t = CRASH.hold + 0.04; t < END; t += 0.04) {
+      this.t = t; const eye = this.look(false), te = crashClock(t);
+      base.copy(this.from).addScaledVector(this.fwd, drift(te) * this.go); side.copy(eye.at).sub(eye.pos).cross(eye.up).normalize();
+      for (const q of all) {
+        if (te <= q.born) continue;
+        const d = _v.copy(q.at).addScaledVector(q.v, te - q.born).applyQuaternion(this.wreck.quaternion).add(base).sub(eye.pos), l = d.length(), n = l - (q.p.chip ? 0 : q.p.size);
+        if (n < q.p.near) { q.p.near = n; q.p.at = t; q.p.pan = d.dot(side) / (l || 1); }
+      }
+    }
+    this.t = was;
+    const pick = (chip: boolean, most: number, within: number) => all.map(q => q.p).filter(p => !!p.chip === chip && p.near < within && p.at < END - 0.08).sort((a, b) => a.near - b.near).slice(0, most);
+    return [...pick(false, 5, 16), ...pick(true, 6, 14)];
+  }
   /** seconds into the shot, or -1 */
   get time() { return this.t; }
   get on() { return this.t >= 0; }
@@ -426,7 +447,7 @@ export class CrashCam {
     this.fwd.copy(fwd).normalize(); this.up.copy(up); this.right.crossVectors(this.fwd, this.up).normalize(); this.up.crossVectors(this.right, this.fwd);
     // it flew into something: it goes less far on
     this.go = track.obstaclesNear(s + 14, 16, _near).some(o => { const [ox, oy] = track.obstaclePos(o, time); return Math.hypot(ox - x, oy - y) < o.r + 4; }) ? 0.35 : 1;
-    this.clearLens(); this.group.visible = true; this.pose();
+    this.clearLens(); this.group.visible = true; this.pose(); this.passes = this.findPasses();
     return true;
   }
   stop() { this.t = -1; this.group.visible = false; }
