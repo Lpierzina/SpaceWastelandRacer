@@ -31,9 +31,9 @@ describe('economy', () => {
     // and it flies better for it, and no other does
     for (const q of QUICK_RACERS) (q.ship === 'phantom' ? expect(shipStats(q, r.save)).not : expect(shipStats(q, r.save))).toEqual(shipStats(q, s0));
   });
-  it('free parts go on the ship you flew, or on your own after a mission in one on loan', () => {
+  it('free parts go on the ship you flew in the campaign, or on your own after a mission in one on loan or a Quick Race', () => {
     const s = defaultSave(); s.campaign.ships = ['scrap', 'drone']; s.campaign.ship = 'drone';
-    expect(fitsTo(s, 'phantom', false)).toBe('phantom'); // Quick Race: every ship is yours to fit out
+    expect(fitsTo(s, 'phantom', false)).toBe('drone'); expect(fitsTo(s, 'scrap', false)).toBe('drone'); // Quick Race: flown stock
     expect(fitsTo(s, 'scrap', true)).toBe('scrap'); expect(fitsTo(s, 'phantom', true)).toBe('drone');
   });
   it('refuses when credits are short and does not mutate the save', () => {

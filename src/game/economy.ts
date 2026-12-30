@@ -46,11 +46,11 @@ export const prizeFor = (place: number, purse = 1): number => Math.round((PRIZES
 export const MAXED_PART_CREDITS = 6000;
 
 /**
- * The ship free parts go on (missions, accomplishments, the forge): the one you flew. After a mission flown on loan, in
- * a ship that isn't yours, they go on your own.
+ * The ship free parts go on (missions, accomplishments, the forge): the one you flew in the campaign. After a mission
+ * flown on loan, in a ship that isn't yours, or a Quick Race (where parts do nothing), they go on your campaign ship.
  */
 export const fitsTo = (save: Pick<SaveData, 'campaign'>, flown: ShipKind, mission: boolean): ShipKind =>
-  (!mission || save.campaign.ships.includes(flown) ? flown : save.campaign.ship);
+  (mission && save.campaign.ships.includes(flown) ? flown : save.campaign.ship);
 
 /**
  * Install the next mark of each part line given, free (rewards paid in parts). A mark not in stock yet (above `stock`)

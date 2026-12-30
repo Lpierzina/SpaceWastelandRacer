@@ -1,4 +1,5 @@
-import { PART_LINES, PART_MARKS, marksFitted, type Marks } from '../data/parts';
+import { PART_LINES, PART_MARKS, markLabel, marksFitted, type Marks, type PartLine } from '../data/parts';
+import { shows } from '../render/shipUpgrades';
 import type { ShipKind, Stats } from '../data/racers';
 import { shipArt } from '../render/shipMesh';
 import type { Showcase, StageSpec } from '../render/showcase';
@@ -18,6 +19,18 @@ export const fittedLine = (m: Marks): string => {
   const n = marksFitted(m), all = PART_LINES.length * PART_MARKS;
   return `<div class="fitted${n ? '' : ' none'}">⚙ ${n ? `${n} of ${all} parts fitted` : 'Stock, no parts fitted'}</div>`;
 };
+
+/**
+ * A part line for sale (the Garage, and between the races of an online Grand Prix): its ten marks, the next one with what
+ * it does, and its price. `stock`: the highest mark for sale; `arrives`: when the next one comes in, if it isn't yet.
+ */
+export function partRow(line: PartLine, owned: number, money: string, o: { short: boolean; stock?: number; arrives?: string }): string {
+  const t = line.tiers[owned], stock = o.stock ?? PART_MARKS, out = !!t && t.tier > stock;
+  return `<div><div class="t">${line.label}</div><div class="d">${line.blurb}</div></div>
+    <div class="pips marks">${line.tiers.map(p => `<b class="${p.tier <= owned ? 'on' : p.tier <= stock ? '' : 'out'}"></b>`).join('')}</div>
+    <div class="d">${t ? `Next: ${markLabel(t.tier)} ${t.name}${t.regen ? ` (${t.regen} hull/s)` : ''}${shows(line.category, t.tier) ? ' <span class="look">NEW LOOK</span>' : ''}${out && o.arrives ? `<br><span class="dim">${o.arrives}</span>` : ''}` : 'Fully upgraded'}${owned ? `<br>Installed: ${markLabel(owned)} ${line.tiers[owned - 1].name}` : ''}</div>
+    <div class="price ${t && (o.short || out) ? 'no' : ''}">${t ? (out ? 'NOT IN STOCK' : money) : 'MAX'}</div>`;
+}
 
 /** Stat bars (1..13). `next` previews an upgrade: the gain shows as a lighter bar and "a → b". */
 export function statBars(s: Stats, next?: Stats): string {

@@ -1,17 +1,18 @@
-import { DEMO_TRACKS, quickRaceOpen } from './edition';
 import './ui/styles.css';
 import { Track } from './game/track';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
 import { fitsTo, fitted, forgePrize, installParts, partStock, prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
 import { racerById } from './data/racers';
+import { DEMO, DEMO_TRACKS, quickRaceOpen } from './edition';
+import { SoloGp } from './game/grandPrix';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
-import { PART_MARKS, marksFitted, type PartCategory } from './data/parts';
+import { PART_MARKS, marksFitted, type Marks, type PartCategory } from './data/parts';
 import { deserialize, serialize, QUALITIES, type Quality, type SaveData } from './core/save';
 import { PresetAdvice } from './render/autoRes';
 import { Input, type CaptureResult, type NavAction } from './core/input';
@@ -61,7 +62,7 @@ import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
 import { MpSession } from './net/session';
 import { RemoteShips, applyEmp } from './net/remote';
-import { SEND_HZ, SLOT_COLORS, encodeState, type NetPlayer, type ServerMsg } from './net/protocol';
+import { FLASH_CHAIN, SEND_HZ, SLOT_COLORS, encodeState, type GpRules, type Move, type NetPlayer, type ServerMsg } from './net/protocol';
 import { RACE_SPEEDS } from './core/save';
 import type { RacerDef, ShipKind } from './data/racers';
 
@@ -69,10 +70,11 @@ const SIM_DT = 1 / 120;
 /** each hull's number in the leaderboard details: the campaign's four in Hangar order, then the newcomers (add at the end only) */
 const HULL_NO: ShipKind[] = [...SHIPS.map(s => s.kind), 'bomber', 'junky'];
 
-/** an online player's racer: their pick (in the track's hull if it has a rule), named and coloured for them */
-function netRacer(p: NetPlayer, hull?: ShipKind): RacerDef {
+/** an online player's racer: their pick (in the track's hull if it has a rule), named and coloured for them, with the parts
+ *  they have bought in this Grand Prix (a single race is flown stock) */
+function netRacer(p: NetPlayer, hull?: ShipKind, marks?: Marks): RacerDef {
   const base = racerById(p.racer), r = hull ? inHull(base, hull) : base;
-  return { ...r, name: p.name, nick: p.name.toUpperCase(), color: SLOT_COLORS[p.slot % SLOT_COLORS.length], livery: true };
+  return { ...r, name: p.name, nick: p.name.toUpperCase(), color: SLOT_COLORS[p.slot % SLOT_COLORS.length], livery: true, marks };
 }
 
 /** the online race in progress: who flies which ship, and the snapshots of everyone else's */
@@ -82,6 +84,10 @@ interface MpRace {
   remote: RemoteShips; lastSend: number; seq: number; finishSent: boolean;
   /** the room's bots this game flies (as host), and those whose finish has been sent */
   flown: Set<Ship>; botsDone: Set<Ship>;
+  /** every bot in the race, whoever flies it */
+  bots: Set<Ship>;
+  /** a Grand Prix: what flashy flying pays, and how often we have blown up (only the first few count) */
+  gp: GpRules | null; blown: number;
 }
 
 type Mode = 'menu' | 'race' | 'paused' | 'results' | 'cutscene';
@@ -100,6 +106,10 @@ class App implements AppApi {
   private touch = new TouchControls(this.input, () => this.pause());
   readonly mp = new MpSession(() => this.save);
   private mpRace: MpRace | null = null;
+  /** Quick Race's Grand Prix, and whether the race on the track is one of its five */
+  readonly solo = new SoloGp(DEMO ? DEMO_TRACKS : undefined);
+  private gpRace = false;
+  get inGp() { return this.gpRace; }
   /** the online race's menu is open (the race goes on, your ship coasts) */
   private mpMenu = false;
   private screens = new Screens(this);
@@ -149,14 +159,16 @@ class App implements AppApi {
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
     this.menu = new MenuHost(this.ui, this.audio);
+    this.solo.onSave = () => { this.save.grandPrix.run = this.solo.run; this.persist(); };
+    this.solo.onRoom = () => this.screens.redrawGp();
+    this.solo.onStart = () => this.nextGpRace();
     this.mp.onStart = m => this.startMpRace(m);
     this.mp.onRaceMsg = m => this.onMpRaceMsg(m);
     this.mp.onResults = m => this.onMpResults(m);
     this.mp.onRoom = () => {
       this.adoptBots();
       if (this.mode !== 'menu') return;
-      const at = this.screens.mp.showing;
-      if (at === 'lobby' || (this.mp.room && (at === 'connecting' || at === 'menu'))) this.screens.mp.lobby();
+      this.screens.mp.refresh();
     };
     this.mp.onError = msg => { if (this.mpRace && this.mode === 'race') this.hud.toast(msg.toUpperCase(), '#ff8060'); else this.screens.mp.error(msg); };
     this.mp.onClosed = reason => {
@@ -331,21 +343,24 @@ class App implements AppApi {
     if (tier === PART_MARKS) this.platform.achievements.unlock('FULL_UPGRADE');
   }
 
-  /** `intro`: play the pre-race camera intro first (if it is on in Settings); a restart goes straight to the grid */
-  startRace(racerId: string, missionId?: string, intro = true) {
+  startGrandPrix(racerId: string) { this.solo.begin(racerId); this.nextGpRace(); }
+  nextGpRace() { this.screens.gp.closeShop(); this.startRace(this.solo.me, undefined, true, true); }
+
+  /** `intro`: play the pre-race camera intro first (if it is on in Settings); a restart goes straight to the grid. `gp`: the Grand Prix's next race */
+  startRace(racerId: string, missionId?: string, intro = true, gp = false) {
     // a first Quick Race: the How to play card first (the campaign's explainer covers this for campaign pilots)
     if (!missionId && !this.save.campaign.introSeen && !this.save.tips.includes('howto')) {
       this.save.tips.push('howto'); this.persist();
-      this.screens.extra.howToPlay(() => this.startRace(racerId));
+      this.screens.extra.howToPlay(() => this.startRace(racerId, undefined, intro, gp));
       return;
     }
-    this.mission = (missionId && missionById(missionId)) || null;
+    this.mission = (missionId && missionById(missionId)) || null; this.gpRace = gp;
     if (!this.mission) this.save.lastRacer = racerId;
     // the demo's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
-    if (!this.mission && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
+    if (!this.mission && !gp && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
     this.persist();
     clearTimeout(this.previewTimer); this.previewId = '';
-    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : this.save.lastTrack); this.view.forRace();
+    this.useTrack(this.mission ? circuitById(this.mission.circuit)!.track! : gp ? this.solo.track : this.save.lastTrack); this.view.forRace();
     // background battle explosions (Track 03): a rumble, louder when close, quieter in menus
     this.view.onBlast = v => {
       const now = performance.now();
@@ -361,8 +376,10 @@ class App implements AppApi {
     // a track with a hull rule (Thrask Minor: Iron Haulers only) puts a Quick Race pilot in that hull, in their own colours
     const hull = this.track.def.hull;
     const who = this.mission ? campaignRacer(this.save, missionShip(this.save, this.mission)) : hull ? inHull(racerById(racerId), hull) : racerById(racerId);
-    const me: RacerDef = { ...who, marks: this.mission ? missionMarks(this.save, this.mission) : this.save.owned[who.ship] }; // (they show on the hull)
-    if (this.save.lastShip !== me.ship) { this.save.lastShip = me.ship; this.persist(); }
+    // a Grand Prix: the same eight every race, with the parts each has bought since the first, in a fresh order each time
+    const grid = gp ? this.solo.grid(hull) : null;
+    // your parts (they show on the hull) and specials work in the campaign only: a Quick Race or Time Trial is flown stock
+    const me: RacerDef = this.mission ? { ...who, marks: missionMarks(this.save, this.mission) } : grid?.find(r => r.id === this.solo.me) ?? who;
     // race speed (Settings): every ship's top speed and acceleration scaled alike, so the racing stays fair
     const pace = this.save.settings.raceSpeed || 1;
     const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
@@ -370,18 +387,24 @@ class App implements AppApi {
     // difficulty (Settings): rivals fly a little slower and sloppier on Easy, faster and cleaner on Hard
     const diff = this.save.settings.difficulty;
     // a Time Trial (Quick Race): nobody else on the grid, you start in the middle of the front row
-    this.trial = !this.mission && this.save.quickMode === 'trial';
-    const rivals = this.trial ? [] : (this.mission ? gridFor : quickGrid)(this.track.def.id, me.id).map(r => rivalAt(r, diff));
-    this.pilots = rivals.map((r, i) => new AiPilot(race.addShip(r, paced(rivalStatsAt(shipStats(r), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
-    const mine = race.addShip(me, paced(shipStats(me, this.save)), true);
+    this.trial = !this.mission && !gp && this.save.quickMode === 'trial';
+    const field = grid ?? [...(this.trial ? [] : (this.mission ? gridFor : quickGrid)(this.track.def.id, me.id)), me];
+    this.pilots = [];
+    let mine!: Ship;
+    for (const [i, r] of field.entries()) {
+      if (r === me) { mine = race.addShip(me, paced(shipStats(me, this.mission ? this.save : undefined)), true); continue; }
+      const rival = rivalAt(r, diff);
+      this.pilots.push(new AiPilot(race.addShip(rival, paced(rivalStatsAt(shipStats(rival), diff)), false), 101 + i * 17 + Math.floor(Math.random() * 1000)));
+    }
     mine.assist = this.save.settings.steeringAssist;
     if (this.trial) mine.x = 0;
+    race.countPasses = gp;
     this.beginRace(race);
     // the ghost: every Quick Race and Time Trial lap is recorded (one ghost per track and race speed); it flies with you
-    // in Time Trials, or in every Quick Race too (Settings › Ghost); never in the campaign
+    // in Time Trials, or in every Quick Race too (Settings › Ghost); never in the campaign, nor in a Grand Prix's upgraded ships
     this.saveGhosts();
     this.ghostRun = null; this.ghostShown = false; this.ghostAtStart = null; this.lapsSeen = 0;
-    if (!this.mission) {
+    if (!this.mission && !gp) {
       this.ghostKeyNow = ghostKey(this.track.def.id, pace);
       const best = this.ghosts.get(this.ghostKeyNow, this.track.length), g = this.save.settings.ghost;
       this.ghostRun = new GhostSession(best, { racer: me.id, ship: me.ship, color: me.color }, this.track.length);
@@ -391,7 +414,7 @@ class App implements AppApi {
     }
     if (intro && this.save.settings.raceIntro) {
       const m = this.mission;
-      this.intro = new RaceIntro({ track: this.track.def, laps: race.laps, racers: race.ships.length, me, trial: this.trial,
+      this.intro = new RaceIntro({ track: this.track.def, laps: race.laps, racers: race.ships.length, me, trial: this.trial, gp: gp ? { race: this.solo.run!.race + 1, races: this.solo.run!.tracks.length } : undefined,
         mission: m, circuit: m ? circuitById(m.circuit) : null, goals: m ? goalTexts(m) : undefined }, this.showcase, () => this.skipIntro());
       this.introT = 0; this.hud.el.style.display = 'none'; this.ui.append(this.intro.el);
     }
@@ -415,7 +438,11 @@ class App implements AppApi {
     this.controls = race.ships.map(() => idleControls());
     this.view.setShips(race.ships);
     this.hud.setShips(race.ships);
-    this.hud.baseCredits = this.save.credits; this.hud.online = race.net; this.hud.trial = this.trial && !race.net;
+    this.hud.baseCredits = this.save.credits; this.hud.online = race.net;
+    // a Grand Prix: its own credits, and what flashy flying adds to them
+    { const f = race.net ? this.mpRace?.gp?.flash : this.gpRace ? this.solo.rules.flash : undefined;
+      this.hud.flash = f ? { n: 0, near: f.near, chain: f.chain } : null; if (f) this.hud.baseCredits = (race.net ? this.mp : this.solo).myRow?.money ?? 0; }
+    this.hud.trial = this.trial && !race.net;
     this.hud.ghostState = 'off'; this.hud.ghostGap = this.hud.ghostProg = null;
     this.ui.querySelector('.hud')?.remove();
     this.hud.el.style.display = '';
@@ -435,7 +462,7 @@ class App implements AppApi {
     const me = this.mp.me;
     if (!m.grid.includes(me)) return;
     if (this.mode === 'cutscene') this.endCutscene();
-    this.mission = null; this.trial = false; this.ghostRun = null; this.ghostShown = false;
+    this.mission = null; this.trial = false; this.gpRace = false; this.ghostRun = null; this.ghostShown = false;
     clearTimeout(this.previewTimer); this.previewId = '';
     this.useTrack(m.track); this.view.forRace();
     this.audio.unlock(); this.resetRaceAudio();
@@ -444,23 +471,26 @@ class App implements AppApi {
     const lapsParam = Number(new URLSearchParams(location.search).get('laps')); // dev/testing shortcut (every player must use the same)
     const race = new Race(this.track, lapsParam > 0 ? lapsParam : undefined);
     race.net = true;
-    // online, every ship flies stock at the standard race speed, so nobody's garage decides the race
+    // online, every ship flies stock at the standard race speed, so nobody's garage decides the race; in a Grand Prix,
+    // with the parts bought between its races, which everyone's game gets from the server
+    const gp = m.room.gp, marks = new Map((gp?.table ?? []).map(r => [r.id, r.marks]));
     const pace = RACE_SPEEDS[1].value, hull = this.track.def.hull;
     const paced = (st: ShipStats): ShipStats => ({ ...st, maxSpeed: st.maxSpeed * pace, accel: st.accel * pace });
     // bots: the host's game flies them, at the skill the host picked; everyone else draws them like players
     const host = m.room.host === me, level = m.room.botLevel ?? 'normal';
-    const ships = new Map<string, Ship>(), ids = new Map<Ship, string>(), flown = new Set<Ship>();
-    let people = 0, bots = 0;
+    const ships = new Map<string, Ship>(), ids = new Map<Ship, string>(), flown = new Set<Ship>(), bots = new Set<Ship>();
+    let people = 0;
     for (const id of m.grid) {
       const p = m.room.players.find(x => x.id === id); if (!p) continue;
       let sh: Ship;
+      const flies = netRacer(p, hull, marks.get(id));
       if (p.bot) {
-        const racer = rivalAt(netRacer(p, hull), level);
+        const racer = rivalAt(flies, level);
         sh = race.addShip(racer, paced(rivalStatsAt(shipStats(racer), level)), false);
         if (host) flown.add(sh); else sh.remote = true;
-        bots++;
+        bots.add(sh);
       } else {
-        sh = race.addShip(netRacer(p, hull), paced(shipStats(netRacer(p, hull))), id === me);
+        sh = race.addShip(flies, paced(shipStats(flies)), id === me);
         if (id === me) sh.assist = this.save.settings.steeringAssist; else sh.remote = true;
         people++;
       }
@@ -468,12 +498,13 @@ class App implements AppApi {
     }
     race.countdown = Math.max(0, (m.startAt - this.mp.net.serverNow()) / 1000);
     this.pilots = [...flown].map((sh, i) => this.botPilot(sh, i));
-    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set() };
+    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set(), bots, gp: gp?.race ? this.mp.rules : null, blown: 0 };
+    race.countPasses = !!this.mpRace.gp;
     this.mpMenu = false;
     this.screens.mp.showing = null;
     this.beginRace(race);
     const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 'S'}`;
-    this.hud.toast(`ONLINE · ${n(people, 'PLAYER')}${bots ? ` · ${n(bots, 'BOT')}` : ''}`, '#3ff0ff');
+    this.hud.toast(gp?.race ? `GRAND PRIX · RACE ${gp.race} OF ${gp.races}` : `ONLINE · ${n(people, 'PLAYER')}${bots.size ? ` · ${n(bots.size, 'BOT')}` : ''}`, gp?.race ? '#ffd04a' : '#3ff0ff');
   }
 
   /** a bot's brain: the single-player AI, without the rubber band (online there is no one player to keep close to) */
@@ -499,7 +530,26 @@ class App implements AppApi {
     if (n && this.mode === 'race') this.hud.toast(`YOU'RE HOST NOW · FLYING ${n} BOT${n === 1 ? '' : 'S'}`, '#9ffcff');
   }
 
-  private onMpRaceMsg(m: Extract<ServerMsg, { t: 'states' | 'fx' | 'finished' | 'left' }>) {
+  /**
+   * Grand Prix: a flashy move by our ship, or one the AI flies here: the server pays for it online, else this.solo (`by`:
+   * who wrecked them). For our own, the credits show on the HUD; returns them as they read in a toast ('' outside a Grand Prix).
+   */
+  private flash(sh: Ship, k: Move, by?: Ship): string {
+    const mr = this.mpRace, gp = mr ? mr.gp : this.gpRace ? this.solo.rules : null;
+    if (!gp || sh.remote || sh.finished || this.race?.phase !== 'racing') return '';
+    if (!mr) {
+      if (by && by !== sh && this.solo.move(by.racer.id, 'wreck') && by.isPlayer) this.wrecked(by, sh, this.flashPaid('wreck', gp));
+      return this.solo.move(sh.racer.id, k) && sh.isPlayer ? this.flashPaid(k, gp) : '';
+    }
+    if (k !== 'wreck') this.mp.net.send({ t: 'flash', race: mr.race, k, ...(by && !by.gone ? { by: mr.ids.get(by) } : {}), ...(mr.flown.has(sh) ? { as: mr.ids.get(sh) } : {}) });
+    if (!sh.isPlayer || (k === 'blown' && ++mr.blown > gp.flashMax.blown)) return '';
+    return this.flashPaid(k, gp);
+  }
+  private flashPaid(k: Move, gp: GpRules) { if (this.hud.flash) this.hud.flash.n += gp.flash[k]; return `  +${gp.flash[k].toLocaleString()}₡`; }
+  /** a rival blew up, and it was our doing */
+  private wrecked(me: Ship, who: Ship, pts: string) { if (this.mode === 'race') this.hud.toast(`WRECKED ${who.racer.nick}${pts}`, me.racer.color); this.buzz(0.4, 0.5, 220); }
+
+  private onMpRaceMsg(m: Extract<ServerMsg, { t: 'states' | 'fx' | 'flash' | 'finished' | 'left' }>) {
     const mr = this.mpRace, race = this.race; if (!mr || !race) return;
     switch (m.t) {
       case 'states':
@@ -509,10 +559,23 @@ class App implements AppApi {
         break;
       case 'fx': {
         const from = mr.ships.get(m.from);
+        // a bomb rolled out of another player's ship: it hangs in our race too, and takes the ships we fly
+        if (m.kind === 'bomb') { if (from && race.phase === 'racing') race.dropBomb(from, m.a, m.b, m.c ?? 0); break; }
+        // our bomb caught someone: their game says so
+        if (m.kind === 'bombhit') {
+          const p = mr.ships.get(mr.me);
+          if (!m.to && from && p) { p.abilityHits++; if (this.mode === 'race') this.hud.toast(`BOMBED ${from.racer.nick}`, p.racer.color); this.buzz(0.25, 0.4, 160); }
+          break;
+        }
         // another player's EMP caught a bot we fly
         if (m.to) { const bot = mr.ships.get(m.to); if (m.kind === 'emp' && bot && mr.flown.has(bot)) applyEmp(bot); break; }
         const player = mr.ships.get(mr.me);
         if (m.kind === 'emp' && player && applyEmp(player)) { this.audio.jammed(); this.hud.toast(`JAMMED BY ${from?.racer.nick ?? 'A RIVAL'}`, '#6ad8ff'); this.buzz(0.4, 0.4, 200); }
+        break;
+      }
+      case 'flash': {
+        const p = mr.ships.get(mr.me), who = mr.ships.get(m.who);
+        if (m.race === mr.race && p && who) this.wrecked(p, who, this.flash(p, m.k));
         break;
       }
       case 'finished': {
@@ -540,23 +603,36 @@ class App implements AppApi {
     const mine = m.results.find(r => r.id === this.mp.me);
     if (mine) {
       // a win counts when there was another player to beat (beating only bots is a race, not a win)
-      const n = this.save.net; n.races++; if (mine.place === 1 && m.results.some(r => !r.bot && r.id !== mine.id)) n.wins++; this.persist();
+      const n = this.save.net; n.races++; if (mine.place === 1 && m.results.some(r => !r.bot && r.id !== mine.id)) n.wins++;
+      // so does a Grand Prix: the most points in one with another player in it
+      if (m.gp?.final) { n.gps++; if (m.gp.table[0]?.id === mine.id && m.gp.table.some(r => !r.bot && r.id !== mine.id)) n.gpWins++; }
+      this.persist();
     }
-    const show = () => { this.mode = 'results'; this.hud.el.style.display = 'none'; this.screens.mp.results(m.results, m.track, () => this.backToLobby()); };
+    const show = () => { this.mode = 'results'; this.hud.el.style.display = 'none'; this.screens.mp.results(m, () => this.backToLobby()); };
     if (!mr || !race || mr.race !== m.race) { if (this.mode === 'menu') show(); return; }
     race.phase = 'done'; this.mode = 'results'; this.mpMenu = false; this.touch.release(); this.menu.close();
     if (mine) this.audio.finish(mine.place === 1 && m.results.length > 1);
     setTimeout(() => { if (this.race === race) show(); }, 2200);
   }
 
-  /** back from an online race's results to the room's lobby */
-  private backToLobby() { this.dropMpRace(); if (this.mp.room) this.screens.mp.lobby(); else this.screens.mp.menu(); }
+  /** back from an online race's results to the room: its lobby, or between two races of a Grand Prix the shop */
+  private backToLobby() { this.dropMpRace(); this.screens.mp.room(); }
 
   /** clear an online race away (results seen, left, or the connection dropped) */
-  private dropMpRace() {
-    this.mpRace = null; this.mpMenu = false;
+  private dropMpRace() { this.mpRace = null; this.mpMenu = false; this.clearRace(); }
+  /** off the track, to a menu of whoever asks */
+  private clearRace() {
+    this.gpRace = false;
     screen.orientation?.unlock?.(); this.resetRaceAudio();
     this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false);
+  }
+
+  /** tell other players' games about a bomb: one just dropped (`at`: where), or one that caught `ship` (ours, or a bot we fly) */
+  private sendFx(kind: 'bomb' | 'bombhit', to: Ship[], ship: Ship, at?: Bomb) {
+    const mr = this.mpRace!, ids = to.filter(s => s.remote && !s.gone && !mr.bots.has(s)).map(s => mr.ids.get(s)!);
+    if (!ids.length || (ship.remote && !mr.flown.has(ship))) return;
+    const r = (v: number) => Math.round(v * 10) / 10;
+    this.mp.net.send({ t: 'fx', kind, to: ids, ...(at ? { a: r(at.progress), b: r(at.x), c: r(at.y) } : {}), ...(mr.flown.has(ship) ? { as: mr.ids.get(ship) } : {}) });
   }
 
   /** send our ship (and the bots we fly) to the others, SEND_HZ a second, and say when one crosses the line */
@@ -573,7 +649,7 @@ class App implements AppApi {
   resume() { if (!this.race) return; this.menu.close(); this.input.tilt.calibrate();
     if (this.mpRace) { this.mpMenu = false; this.mode = this.race.phase === 'done' ? 'results' : 'race'; return; }
     this.mode = this.race.phase === 'done' ? 'results' : 'race'; this.last = performance.now(); }
-  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id, false); }
+  restart() { const id = this.race?.ships.find(s => s.isPlayer)?.racer.id ?? this.save.lastRacer; this.startRace(id, this.mission?.id, false, this.gpRace); }
   /** controller rumble / phone buzz, if Vibration is on in Settings */
   private buzz(strong: number, weak: number, ms: number) {
     if (!this.save.settings.vibration || this.mode !== 'race') return;
@@ -583,7 +659,7 @@ class App implements AppApi {
     this.input.rumble(strong, weak, ms);
   }
   private buzzUntil = 0; private buzzLevel = 0;
-  cue(sound: 'buy' | 'locked') { if (sound === 'buy') this.audio.buy(); else this.audio.miss(); }
+  cue(sound: 'buy' | 'locked' | 'champion') { if (sound === 'buy') this.audio.buy(); else if (sound === 'champion') this.audio.mission(); else this.audio.miss(); }
   /** Campaign opener: the Battle of Lyra's Veil cut-scene, then the explainer cards, then `done`. */
   playIntro(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
@@ -674,7 +750,7 @@ class App implements AppApi {
     this.csUi.hide(); this.mode = 'menu';
     const next = this.afterCutscene; this.afterCutscene = null; next?.();
   }
-  quitToMenu() { this.saveGhosts(); this.ghostRun = null; this.view.setGhost(null); if (this.mpRace) { this.mp.leave(); this.mpRace = null; } this.mpMenu = false; screen.orientation?.unlock?.(); this.resetRaceAudio(); this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false); this.screens.title(); }
+  quitToMenu() { this.saveGhosts(); this.ghostRun = null; this.view.setGhost(null); if (this.mpRace) this.mp.leave(); this.dropMpRace(); this.screens.title(); }
 
   private pause() {
     if (this.mode !== 'race') return;
@@ -849,7 +925,7 @@ class App implements AppApi {
       return { kind: 'race', track: race.track.def.name, lap: p.lap + 1, laps: race.laps, place: race.placeOf(p), online: !!this.mpRace, circuit: this.mission ? circuitById(this.mission.circuit)?.n ?? null : null };
     }
     if (race && this.mode === 'results') return { kind: 'results', track: race.track.def.name, place: race.placeOf(race.ships.find(s => s.isPlayer)!) };
-    return this.screens.mp.showing === 'lobby' ? { kind: 'lobby' } : { kind: 'menu' };
+    return ['lobby', 'circuit', 'shop'].includes(this.screens.mp.showing ?? '') ? { kind: 'lobby' } : { kind: 'menu' };
   }
 
   /** Steam: the race time and best lap to this track's leaderboards (a finished single-player race at full length) */
@@ -858,7 +934,7 @@ class App implements AppApi {
     if (!steam || !player.finished || this.mpRace || race.laps !== race.track.def.laps) return undefined;
     const speed = this.save.settings.raceSpeed || 1, names = leaderboardNames(race.track.def.id, speed);
     // kept with each time: which hull, and how many part marks were fitted
-    const details = [HULL_NO.indexOf(player.racer.ship), marksFitted(player.racer.marks ?? this.save.owned[player.racer.ship])];
+    const details = [HULL_NO.indexOf(player.racer.ship), player.racer.marks ? marksFitted(player.racer.marks) : 0];
     const total = toMs(player.totalTime), lap = toMs(Math.min(...player.lapTimes));
     const label = RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL';
     return Promise.all([total ? steam.submitTime(names.race, total, details) : null, lap ? steam.submitTime(names.lap, lap, details) : null])
@@ -885,8 +961,8 @@ class App implements AppApi {
 
   /** a crash spilled the salvage carried: how much top speed went with it */
   private spillToast(pods: number) { this.hud.toast(`SALVAGE SPILLED · −${Math.round(pods * SALVAGE_SPEED.per * 100)}% TOP SPEED`, '#ff9a60'); this.hud.spilt(); }
-  /** a toast's credits, '' in a Time Trial (which pays nothing) */
-  private pay(n: number) { return this.trial ? '' : `  +${n}₡`; }
+  /** a toast's credits, '' where they pay nothing: a Time Trial, online, a Grand Prix (its credits are `flash`'s) */
+  private pay(n: number) { return this.trial || this.mpRace || this.gpRace ? '' : `  +${n}₡`; }
 
   /** where the ghost is this frame (between the last two sim steps, as the ships are drawn), and its gap for the HUD */
   private placeGhost(race: Race, player: Ship, alpha: number) {
@@ -917,6 +993,19 @@ class App implements AppApi {
       if (this.race !== race) return;
       this.hud.el.style.display = 'none'; this.screens.trialResults(data);
     }, 2400);
+  }
+
+  /** a race of the Grand Prix: its points and credits, then the shop, or after the last the podium. Your save's credits, parts, bests and career don't change */
+  private finishGpRace(race: Race) {
+    const m = this.solo.finish(race.order.map(s => ({ id: s.racer.id, time: s.totalTime }))), gp = m.gp!, last = this.save.grandPrix;
+    if (gp.final) { last.flown++; if (gp.table[0].id === this.solo.me) last.won++; this.persist(); }
+    const after = (go: () => void) => () => { this.clearRace(); go(); };
+    setTimeout(() => {
+      if (this.race !== race) return;
+      this.hud.el.style.display = 'none';
+      const quick = after(() => this.screens.quickRace());
+      this.screens.gp.raceResults(m, gp.final ? () => this.screens.gp.podium(gp, quick) : after(() => this.screens.gp.shop()), quick);
+    }, 2800);
   }
 
   /** Crossfire: a zap whenever a beam just ahead of the player fires */
@@ -976,15 +1065,18 @@ class App implements AppApi {
           else { this.audio.hit(e.strength); this.buzz(0.55 + 0.45 * Math.min(1, e.strength), 0.4, 220); }
           if (e.spilled) this.spillToast(e.spilled);
         } break;
-        case 'nearMiss':
+        case 'nearMiss': {
+          const pts = this.flash(e.ship, e.combo >= FLASH_CHAIN ? 'chain' : 'near');
           if (!e.ship.isPlayer) break;
           { const [ox] = race.track.obstaclePos(e.obstacle, race.time); this.audio.nearMiss(e.combo, Math.max(-1, Math.min(1, (ox - e.ship.x) / 8))); }
           // the burst, felt: a thump on the heavy motor as the speed kicks in, then a buzz on the light one that grows up
           // the combo (before 1.26.0, one faint tick on the light motor that could pass for nothing)
           { const c = Math.min(6, e.combo); this.buzz(0.38 + 0.06 * c, 0.15, 70);
             window.setTimeout(() => this.buzz(0.06, 0.5 + 0.08 * c, 90 + 18 * c), 75); }
-          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round(Race.rushShare(e.ship, e.combo) * 100)}% SPEED` : ''}`, '#7dffb0');
+          this.hud.toast(`${e.combo > 1 ? `NEAR MISS ×${e.combo}` : 'NEAR MISS'}${pts || this.pay(e.credits)}${e.kick > 1 ? `  ▲ +${Math.round(Race.rushShare(e.ship, e.combo) * 100)}% SPEED` : ''}`, '#7dffb0');
           break;
+        }
+        case 'overtake': { const pts = this.flash(e.ship, 'pass'); if (e.ship.isPlayer) this.hud.toast(`PASSED ${e.rival.racer.nick}${pts}`, '#ffd04a'); break; }
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(e.ship.racer.ability === 'juiceUp' ? 'BOOST ALREADY FULL' : `${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
         case 'bomb': this.onBomb(e, race); break;
@@ -1034,10 +1126,12 @@ class App implements AppApi {
           this.audio.finish(e.place === 1); this.hud.finishBanner(e.place, race.ships.length, e.place === 1 && !!race.track.def.heart);
           if (this.mpRace && race.ships.some(s => s.remote && !s.finished && !s.gone)) window.setTimeout(() => { if (this.race === race && race.phase !== 'done') this.hud.toast('WAITING FOR THE OTHERS…', '#9ffcff'); }, 2500);
         } break;
-        case 'destroyed':
-          if (e.ship.isPlayer) { this.crashSound(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); }
+        case 'destroyed': {
+          const pts = this.flash(e.ship, 'blown', e.by);
+          if (e.ship.isPlayer) { this.crashSound(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); if (pts) this.hud.toast(`BLOWN UP IN STYLE${pts}`, '#ff9a3a'); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
+        }
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;
         case 'lockHit':
           if (e.ship.isPlayer) { this.audio.hit(0.8); this.buzz(0.9, 0.5, 320); this.hud.toast(`HIT BY CH-${String(e.gun.serial).padStart(2, '0')}`, '#ff4050'); }
@@ -1067,6 +1161,8 @@ class App implements AppApi {
   /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {
     const player = race.ships.find(s => s.isPlayer)!, r = e.ship.racer;
+    // online: a bomb dropped by us, or by a bot we fly, hangs in the other players' races too
+    if (this.mpRace && e.bomb) this.sendFx('bomb', [...this.mpRace.ids.keys()], e.ship, e.bomb);
     // online: a bot we fly pulsed other players' ships; their own games jam them
     const fm = this.mpRace;
     if (fm && fm.flown.has(e.ship) && e.ability === 'empPulse' && e.victims?.length) {
@@ -1094,6 +1190,8 @@ class App implements AppApi {
   /** a mining charge goes off: under you, behind you (yours), or somewhere down the track */
   private onBomb(e: Extract<RaceEvent, { type: 'bomb' }>, race: Race) {
     const player = race.ships.find(s => s.isPlayer)!, owner = e.bomb.owner, hit = e.victims.includes(player);
+    // online: a ship we fly was caught by another player's bomb: tell them
+    if (this.mpRace && owner.remote) for (const v of e.victims) this.sendFx('bombhit', [owner], v);
     const far = Math.abs(race.track.delta(player.progress, e.bomb.progress));
     this.audio.bomb(hit ? 1 : 0.85 * Math.max(0, 1 - far / 700));
     if (hit) { this.buzz(1, 0.7, 340); this.hud.toast(player.hull > 0 ? `BOMBED BY ${owner.racer.nick}` : `BLOWN UP BY ${owner.racer.nick}`, '#ff6a30'); }
@@ -1106,11 +1204,12 @@ class App implements AppApi {
     const player = race.ships.find(s => s.isPlayer)!;
     this.saveGhosts();
     if (this.trial) { this.finishTrial(race, player); return; }
+    if (this.gpRace) { this.finishGpRace(race); return; }
     const place = race.placeOf(player);
     const prize = prizeFor(place, race.track.def.purse);
     const finishBonus = player.finished ? race.track.def.finishBonus ?? 0 : 0;
     let save: SaveData = { ...this.save, credits: this.save.credits + prize + player.credits + finishBonus };
-    // free parts go on the ship you flew (after a race in a ship on loan, on your own)
+    // free parts go on the ship you flew in the campaign (after a race in a ship on loan, or a Quick Race, on your own)
     const fitTo = fitsTo(save, player.racer.ship, !!this.mission);
     // the forge pays in parts: a podium installs the next tier of the lines you've upgraded least on it
     let forgeParts: string[] | undefined;
