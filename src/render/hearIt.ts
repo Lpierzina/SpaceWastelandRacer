@@ -7,6 +7,9 @@ import { HEAR_BEATS, HEAR_LEN, storyClock } from '../data/circuitScenes';
 import type { FactionId } from '../data/factions';
 import type { CutscenePlayer } from './cutscene';
 import { NYLA, animateFace, character, crewLook, pose, rigOf, type Look } from './characters';
+import { HEAR_B as B, type HearCtx, type Vignette, logScreen } from './mentorKit';
+import { deepShaft } from './deepPlaces';
+import { fullHouse } from './proPlaces';
 import { Cues, SCREEN_LEVEL, Screen, V, block, lerpV, room, smooth, sprite, starfield, std } from './sceneKit';
 
 /**
@@ -16,19 +19,18 @@ import { Cues, SCREEN_LEVEL, Screen, V, block, lerpV, room, smooth, sprite, star
  * - Belt: Ring 9's union hall, the log on the big screen, nobody saying a word; Pip pins Vex's union card under it.
  * - Coalition: Corvane Station, the court-martial of STARBREAK-2 reopened; "Call Lieutenant Nyla Vos." She stands.
  * - Thrask: the Hall of Names; a mason cuts Appendix 4, and under it, G. MARR. CALLED.
+ * - The deep crews: a speaker run down to the deep level; Oggo signs the shot book, and the all-clear goes, twelve years late.
+ * - The Pro Circuit: the Kestrel Ring, sold out; a slip says cut to adverts, and nobody does.
  * - Choir (and anyone without a people): drifting interceptors, red-eyed for twelve years, turning blue one by one.
  *
  * Its captions are the ending's lines 7 and 8 (each people's `ending` in data/factions.ts). Its shots are timed in a
  * twelve-second story clock (HEAR_BEATS: the second line at 6.2), slowed so both lines can be read.
  */
 
-const B = 6.2; // the second line: the payoff (story time)
 const CLOCK = storyClock(HEAR_BEATS);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 const K = 2.5, BIG = new THREE.Vector3(K, K, K);
 
-interface Vignette { update(t: number, dt: number): void; shot(t: number, cam: THREE.PerspectiveCamera, look: THREE.Vector3): number }
-interface Ctx { scene: THREE.Scene; glow: THREE.Texture; env: THREE.Texture; rand: () => number; low: boolean; cues: Cues; hear: HearItScene }
 
 export class HearItScene implements CutscenePlayer {
   readonly ambience = 'interior' as const;
@@ -45,8 +47,9 @@ export class HearItScene implements CutscenePlayer {
   private cues = new Cues();
 
   constructor(private glow: THREE.Texture, _sky: THREE.Texture | null, private env: THREE.Texture, quality: 'low' | 'medium' | 'high', faction?: FactionId | null) {
-    const ctx: Ctx = { scene: this.scene, glow, env, rand: rng(4040), low: quality === 'low', cues: this.cues, hear: this };
-    this.v = faction === 'belt' ? unionHall(ctx) : faction === 'coalition' ? courtRoom(ctx) : faction === 'thrask' ? hallOfNames(ctx) : standDown(ctx);
+    const ctx: HearCtx = { scene: this.scene, glow, env, rand: rng(4040), low: quality === 'low', cues: this.cues, hear: this };
+    this.v = faction === 'belt' ? unionHall(ctx) : faction === 'coalition' ? courtRoom(ctx) : faction === 'thrask' ? hallOfNames(ctx)
+      : faction === 'deep' ? deepShaft(ctx) : faction === 'pro' ? fullHouse(ctx) : standDown(ctx);
     this.update(0, 800);
   }
   get done() { return this.time >= this.length; }
@@ -58,15 +61,6 @@ export class HearItScene implements CutscenePlayer {
     cam.up.set(0, 1, 0); cam.lookAt(look);
   }
   dispose() { disposeTree(this.scene, [this.glow, this.env]); }
-}
-
-/** The log on a big screen, as every people's broadcast shows it. */
-function logScreen(w: number, h: number, accent: string) {
-  const s = new Screen(w, h, '#03060a', 768);
-  s.lines([{ text: 'OPEN CHANNEL · THE VEIL HEART', size: 34, color: accent }, { text: 'NODE 0 · LOG · 06:11:00', size: 46, color: '#ffffff' },
-    { text: 'ORDER: FIRE · ALL UNITS', size: 52, color: '#ff5a6a' }, { text: 'SIGNED: HDS FIELD SUPPORT', size: 52, color: '#ff5a6a' },
-    { text: 'HUMAN INPUT: NONE', size: 46, color: '#ffffff' }], accent);
-  return s;
 }
 
 /** Rows of seated people facing -Z, starting at z0 */
@@ -84,7 +78,7 @@ function audience(g: THREE.Group, rows: number, cols: number, z0: number, gap: n
 }
 
 // ---------------------------------------------------------------- the Belt: Ring 9, the union hall
-function unionHall({ scene, glow, rand }: Ctx): Vignette {
+function unionHall({ scene, glow, rand }: HearCtx): Vignette {
   scene.background = new THREE.Color(0x0a0604);
   const g = new THREE.Group(); scene.add(g);
   g.add(room(16, 6, 16, std(0x4a3426, 0.9, 0.2)));
@@ -127,7 +121,7 @@ function unionHall({ scene, glow, rand }: Ctx): Vignette {
 }
 
 // ---------------------------------------------------------------- the Coalition: Corvane, the court-martial reopened
-function courtRoom({ scene, glow, rand }: Ctx): Vignette {
+function courtRoom({ scene, glow, rand }: HearCtx): Vignette {
   scene.background = new THREE.Color(0x05070c);
   const g = new THREE.Group(); scene.add(g);
   g.add(room(18, 8, 20, std(0x2a3240, 0.6, 0.4)));
@@ -177,7 +171,7 @@ function namesTexture(rand: () => number) {
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function hallOfNames({ scene, glow, rand, low, cues, hear }: Ctx): Vignette {
+function hallOfNames({ scene, glow, rand, low, cues, hear }: HearCtx): Vignette {
   scene.background = new THREE.Color(0x070504);
   const g = new THREE.Group(); scene.add(g);
   g.add(room(12, 14, 30, std(0x3a3228, 0.95, 0.1)));
@@ -244,7 +238,7 @@ function hallOfNames({ scene, glow, rand, low, cues, hear }: Ctx): Vignette {
 }
 
 // ---------------------------------------------------------------- the Choir: the stand-down
-function standDown({ scene, glow, rand, cues, hear }: Ctx): Vignette {
+function standDown({ scene, glow, rand, cues, hear }: HearCtx): Vignette {
   scene.background = new THREE.Color(0x02030a);
   scene.add(starfield(1500, 9000, rand));
   scene.add(new THREE.HemisphereLight(0xb8c8ff, 0x08060c, 0.7));

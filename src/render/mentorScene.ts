@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
-import { buildShip } from './shipMesh';
 import { FACTIONS, type FactionId } from '../data/factions';
-import type { ShipKind } from '../data/racers';
 import type { Caption } from '../data/cutsceneScript';
 import type { CutscenePlayer } from './cutscene';
 import { GROKK, K7, NYLA, VEX, animateCharacter, character, crewLook, look, rigOf } from './characters';
 import { Cues, PropKit, SCREEN_LEVEL, Screen, V, additive, block, greebles, lerpV, room, seams, smooth, sprite, starfield, std, win } from './sceneKit';
-import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade, lampsFor, type Lamps } from './mentorRooms';
+import { beltWorkshop, controlAssembly, engineeringBay, flightDeck, lampShade, lampsFor } from './mentorRooms';
+import { type Ctx, type Place, lerpA, logCard, parked } from './mentorKit';
+import { powderStore } from './deepPlaces';
+import { greenRoom } from './proPlaces';
 import { comfort } from './comfort';
 
 /**
@@ -24,33 +25,13 @@ import { comfort } from './comfort';
  *   yard chain for every circuit.
  * - Choir: the harmony band, where the forty once sang. A ring of forty lights in the dark; one more turns blue each time.
  *
+ * - The deep crews: Hollow Nine's powder store. Oggo, the shot book and the Asteroid Bomber; a sheet on a spike for every log.
+ * - The Pro Circuit: Fizz's trailer. Nine monitors; one more comes on each time.
+ *
  * In every place the newest log arrives (pinned, taped, hung, lit) in the third shot.
  */
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
-const lerpA = (a: number, b: number, k: number) => a + (b - a) * k;
-
-interface Shot { a: THREE.Vector3; b: THREE.Vector3; /** a point, or how far below the mentor's eyes to aim */ look: THREE.Vector3 | number }
-interface Place {
-  mentor: THREE.Group;
-  /** what the mentor is looking at while busy */
-  busy: THREE.Vector3;
-  /** the place, the mentor, the mentor from another side, the logs, close */
-  shots: [Shot, Shot, Shot, Shot, Shot];
-  /** others in the place whose faces live */
-  others: THREE.Group[];
-  update(t: number, dt: number): void;
-  /** the newest log arrives */
-  reveal(): void;
-  ambience: 'space' | 'interior';
-}
-interface Ctx {
-  scene: THREE.Scene; glow: THREE.Texture; sky: THREE.Texture | null; env: THREE.Texture; rand: () => number; low: boolean; lamps: Lamps;
-  /** how many circuits are claimed, this one included */ n: number;
-  /** log titles, c1 up to this one */ titles: string[];
-  ms: MentorScene;
-}
-
 export class MentorScene implements CutscenePlayer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.05, 20000);
@@ -76,7 +57,8 @@ export class MentorScene implements CutscenePlayer {
     const f = FACTIONS.find(x => x.id === faction)!;
     const titles = Array.from({ length: circuit }, (_, i) => f.circuits[`c${i + 1}`]?.log.title ?? '');
     const ctx: Ctx = { scene: this.scene, glow, sky, env, rand: rng(9000 + circuit * 17), low: quality === 'low', lamps: lampsFor(quality), n: circuit, titles, ms: this };
-    this.p = faction === 'coalition' ? hangar3(ctx) : faction === 'thrask' ? yards(ctx) : faction === 'choir' ? band(ctx) : unionHall(ctx);
+    this.p = faction === 'coalition' ? hangar3(ctx) : faction === 'thrask' ? yards(ctx) : faction === 'choir' ? band(ctx)
+      : faction === 'deep' ? powderStore(ctx) : faction === 'pro' ? greenRoom(ctx) : unionHall(ctx);
     this.ambience = this.p.ambience;
     // the mentor faces their work, then turns (the short way round) to where you stand in the second shot
     const at0 = this.p.mentor.position, face = (to: THREE.Vector3) => Math.atan2(-(to.x - at0.x), -(to.z - at0.z));
@@ -110,36 +92,6 @@ export class MentorScene implements CutscenePlayer {
     animateCharacter(p.mentor, t, { talk, gaze: t < this.cuts[1] - 1.4 || i === 3 ? p.busy : i === 2 ? p.shots[1].b : cam.position });
   }
   dispose() { disposeTree(this.scene, [this.glow, this.env]); }
-}
-
-/** a race ship parked: engines cold, `len` long, its belly on y = 0 */
-function parked(kind: ShipKind, glow: THREE.Texture, env: THREE.Texture, len: number, engines = false) {
-  const m = buildShip(kind, glow, env);
-  if (!engines) { for (const f of m.flames) f.visible = false; for (const s of m.glows) s.visible = false; }
-  // nav lights sized for a ship at racing distance are blobs this close, and the lit trim blooms; a cold engine's throat is dark
-  m.lit.color.multiplyScalar(engines ? 0.6 : 0.3);
-  const box = new THREE.Box3().setFromObject(m.group), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-  const k = len / Math.max(sz.x, sz.z, 1e-3);
-  m.group.traverse(o => {
-    if (o instanceof THREE.Sprite && !m.glows.includes(o)) o.scale.setScalar(0.22 / k); // about a hand across
-    const mat = (o as THREE.Mesh).material;
-    if (!engines && mat instanceof THREE.MeshBasicMaterial && !mat.toneMapped && (o as THREE.Mesh).geometry?.type === 'CircleGeometry') mat.color.multiplyScalar(0.12);
-    // a mirror-smooth canopy catches the hangar lights in a pinpoint the bloom turns into a flare; a little haze on it
-    if (mat instanceof THREE.MeshStandardMaterial && mat.roughness < 0.2) { mat.roughness = 0.4; mat.envMapIntensity *= 0.5; }
-  });
-  m.group.position.set(-c.x, -box.min.y, -c.z);
-  const holder = new THREE.Group(); holder.add(m.group); holder.scale.setScalar(k);
-  return holder;
-}
-
-/** a log as each people keeps it: a card, a page, a tag; `n` its circuit, `title` the log's */
-function logCard(w: number, h: number, n: number, title: string, bg: string, ink: string, accent: string, px = 256) {
-  const s = new Screen(w, h, bg, px);
-  const [a, b] = title.split(' · ');
-  s.lines([{ text: `C${String(n).padStart(2, '0')}`, size: Math.round(px * 0.17), color: accent, weight: 900 }, { text: a ?? '', size: Math.round(px * 0.1), color: ink, weight: 800 },
-    { text: b ?? '', size: Math.round(px * 0.085), color: ink, weight: 600 }]);
-  (s.mesh.material as THREE.MeshBasicMaterial).color.setScalar(0.62);
-  return s;
 }
 
 // ---------------------------------------------------------------- the Belt: Ring 9, the union hall, after hours

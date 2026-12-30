@@ -9,6 +9,18 @@ export function glowTexture(): THREE.Texture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/**
+ * The cut-scenes' glow: a hot core and a long tail that reaches nothing smoothly. (glowTexture's straight falloff stops
+ * at a visible rim, which reads as a flat disc on anything that stands still on screen.)
+ */
+export function softGlowTexture(): THREE.Texture {
+  const n = 128, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d')!, g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  for (let i = 0; i <= 32; i++) { const r = i / 32, a = 0.72 * Math.exp(-((r * 4.6) ** 2)) + 0.3 * (1 - r) ** 3.2; g.addColorStop(r, `rgba(255,255,255,${Math.min(1, a).toFixed(4)})`); }
+  x.fillStyle = g; x.fillRect(0, 0, n, n);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 /** Hull panels with random lit windows, used for wrecks and the Dauntless tunnel. */
 export function windowTexture(seed = 1, base = '#2a1c38', warm = false): { map: THREE.Texture; emissive: THREE.Texture } {
   let s = seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);

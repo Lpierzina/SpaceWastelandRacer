@@ -58,6 +58,8 @@ import { CoalitionSeat } from './render/seatCoalition';
 import { ThraskSeat } from './render/seatThrask';
 import { ChoirSeat } from './render/seatChoir';
 import { BeltSeat } from './render/seatBelt';
+import { DeepSeat } from './render/seatDeep';
+import { ProSeat } from './render/seatPro';
 import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
 import { MpSession } from './net/session';
@@ -663,7 +665,7 @@ class App implements AppApi {
   /** Campaign opener: the Battle of Lyra's Veil cut-scene, then the explainer cards, then `done`. */
   playIntro(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
-    this.runScene(new Cutscene(this.view.glowTexture, sky, env, this.view.quality), captionsFor(this.save.campaign.faction),
+    this.runScene(new Cutscene(this.view.sceneGlow, sky, env, this.view.quality), captionsFor(this.save.campaign.faction),
       () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); }), this.teller());
   }
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
@@ -671,7 +673,7 @@ class App implements AppApi {
     if (!sceneFor(circuit)) { done(); return; }
     // each circuit's own sky: the circuit number less one (c1 the Veil Graveyard's nebula ... c10 the Veil Heart)
     const { sky, env } = this.view.backdrop((Number(circuit.slice(1)) - 1) as SkyId);
-    const q = this.view.quality, glow = this.view.glowTexture;
+    const q = this.view.quality, glow = this.view.sceneGlow;
     const cs = circuit === 'c1' ? new GraveyardCutscene(glow, sky, env, q) : circuit === 'c2' ? new TitansCutscene(glow, sky, env, q) : circuit === 'c3' ? new JadeheartCutscene(glow, sky, env, q) :
       circuit === 'c10' ? new VeilHeartCutscene(glow, sky, env, q) : circuit === 'c9' ? new HalcyonCutscene(glow, sky, env, q) : circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
     const seen = this.save.campaign.scenes;
@@ -687,7 +689,7 @@ class App implements AppApi {
   playEnding(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
     const kind = this.save.campaign.ship, me = campaignRacer(this.save, kind);
-    const cs = new EndingCutscene(this.view.glowTexture, sky, env, this.view.quality, kind, me.color, this.save.campaign.faction);
+    const cs = new EndingCutscene(this.view.sceneGlow, sky, env, this.view.quality, kind, me.color, this.save.campaign.faction);
     this.runScene(cs, endingCaptionsFor(this.save.campaign.faction), () => {
       const seen = this.save.campaign.scenes;
       if (!seen.includes('ending')) { seen.push('ending'); this.persist(); }
@@ -695,20 +697,21 @@ class App implements AppApi {
     }, this.teller());
   }
   /**
-   * Four Seats: the minute the war began, from inside your own people's ship (data/storyScenes.ts). Only your people's;
+   * The Seats: the minute the war began, from inside your own people's ship (data/storyScenes.ts). Only your people's;
    * straight to `done` before you have one.
    */
   playSeat(done: () => void) {
     const f = this.save.campaign.faction; if (!f) { done(); return; }
-    const { sky, env } = this.view.backdrop(f === 'belt' ? 3 : 0);
-    const q = this.view.quality, glow = this.view.glowTexture, seat = SEAT_SCENES[f];
-    const cs = f === 'coalition' ? new CoalitionSeat(glow, sky, env, q) : f === 'thrask' ? new ThraskSeat(glow, sky, env, q) : f === 'choir' ? new ChoirSeat(glow, sky, env, q) : new BeltSeat(glow, sky, env, q);
+    const { sky, env } = this.view.backdrop(f === 'belt' || f === 'deep' ? 3 : f === 'pro' ? 4 : 0);
+    const q = this.view.quality, glow = this.view.sceneGlow, seat = SEAT_SCENES[f];
+    const cs = f === 'coalition' ? new CoalitionSeat(glow, sky, env, q) : f === 'thrask' ? new ThraskSeat(glow, sky, env, q) : f === 'choir' ? new ChoirSeat(glow, sky, env, q)
+      : f === 'deep' ? new DeepSeat(glow, sky, env, q) : f === 'pro' ? new ProSeat(glow, sky, env, q) : new BeltSeat(glow, sky, env, q);
     this.runScene(cs, seat.captions, () => { this.markSeen(seat.id); done(); });
   }
   /** "Field Support, 02:10": Halcyon at work four hours before the talks (once circuit 7 is claimed). */
   playFieldSupport(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
-    this.runScene(new FieldSupportScene(this.view.glowTexture, sky, env, this.view.quality), fieldCaptionsFor(this.save.campaign.faction),
+    this.runScene(new FieldSupportScene(this.view.sceneGlow, sky, env, this.view.quality), fieldCaptionsFor(this.save.campaign.faction),
       () => { this.markSeen(FIELD_SUPPORT.id); done(); }, this.teller());
   }
   /**
@@ -718,8 +721,8 @@ class App implements AppApi {
   playDebrief(circuit: string, done: () => void) {
     const f = this.save.campaign.faction, d = f ? debriefFor(f, circuit) : undefined;
     if (!f || !d) { done(); return; }
-    const { sky, env } = this.view.backdrop(f === 'coalition' ? 4 : f === 'thrask' ? 5 : f === 'choir' ? 7 : 3);
-    const cs = new MentorScene(this.view.glowTexture, sky, env, this.view.quality, f, Number(circuit.slice(1)), d.captions, d.length);
+    const { sky, env } = this.view.backdrop(f === 'coalition' || f === 'pro' ? 4 : f === 'thrask' ? 5 : f === 'choir' ? 7 : 3);
+    const cs = new MentorScene(this.view.sceneGlow, sky, env, this.view.quality, f, Number(circuit.slice(1)), d.captions, d.length);
     this.runScene(cs, d.captions, () => { this.markSeen(d.id); done(); }, this.teller());
   }
   /** who tells the story: your people's mentor (nobody before you have a people) */

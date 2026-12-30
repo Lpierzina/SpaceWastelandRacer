@@ -17,7 +17,7 @@ import { AutoResolutions, RefreshRate, autoMax, refreshFrom, targetFps, type Aut
 export type { AutoPhase } from './autoRes';
 import { GpuTimer } from './gpuTimer';
 import { UltraAO } from './ultraAo';
-import { glowTexture } from './textures';
+import { glowTexture, softGlowTexture } from './textures';
 import { buildShip, disposeShip, setShipDetail, lookOf, pieces, type ShipModel } from './shipMesh';
 import type { GhostPose } from '../game/ghost';
 import { World } from './world';
@@ -391,6 +391,9 @@ export class GameView {
   }
   /** the shared additive glow sprite texture */
   get glowTexture() { return this.glow; }
+  /** the cut-scenes' own, softer (render/textures.ts) */
+  get sceneGlow() { return (this.softGlow ??= softGlowTexture()); }
+  private softGlow: THREE.Texture | null = null;
   /** the detail level for scenes built elsewhere (Ultra builds them as High; it adds its own on top when drawing) */
   get quality() { return sceneDetail(this.opts.quality); }
   /** the graphics preset itself */

@@ -141,7 +141,7 @@ function weather(kind: ShipKind): HTMLCanvasElement {
 
 // ------------------------------------------------------------------------------------------------ peoples' marks
 /** the hull's own people, when the look names none */
-const OWN: Record<ShipKind, string> = { scrap: 'belt', phantom: 'coalitionGhost', hauler: 'thrask', drone: 'choir', bomber: 'belt', junky: 'pro' };
+const OWN: Record<ShipKind, string> = { scrap: 'belt', phantom: 'coalitionGhost', hauler: 'thrask', drone: 'choir', bomber: 'deep', junky: 'pro' };
 
 /** a people's mark, radius r, centred at (a, h) in quarter `reg` (all original emblems) */
 function mark(c: Ctx, reg: Region, faction: string, a: number, h: number, r: number) {
@@ -165,6 +165,13 @@ function mark(c: Ctx, reg: Region, faction: string, a: number, h: number, r: num
       c.strokeStyle = 'rgba(120,240,255,0.95)'; c.lineWidth = r * 0.16;
       for (let i = 1; i <= 3; i++) { c.beginPath(); c.arc(-r * 0.9, 0, r * 0.55 * i, -0.7, 0.7); c.stroke(); }
       c.fillStyle = 'rgba(160,250,255,1)'; c.beginPath(); c.arc(-r * 0.9, 0, r * 0.18, 0, Math.PI * 2); c.fill(); break;
+    }
+    case 'deep': { // the Ashfall deep crews: one eye, a lamp lit in it, under a pick
+      c.strokeStyle = cream; c.lineWidth = r * 0.18; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-r, -r * 0.2); c.quadraticCurveTo(0, r * 0.95, r, -r * 0.2); c.quadraticCurveTo(0, -r * 1.35, -r, -r * 0.2); c.stroke();
+      c.beginPath(); c.moveTo(-r * 0.95, r * 0.72); c.quadraticCurveTo(0, r * 1.5, r * 0.95, r * 0.72); c.stroke();
+      c.fillStyle = '#ffc040'; c.beginPath(); c.arc(0, -r * 0.2, r * 0.36, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(30,10,6,0.95)'; c.beginPath(); c.arc(0, -r * 0.2, r * 0.15, 0, Math.PI * 2); c.fill(); break;
     }
     case 'pro': { // the Pro Circuit: a winner's cup's worth of chequers in a ring
       c.strokeStyle = '#ffffff'; c.lineWidth = r * 0.16; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
