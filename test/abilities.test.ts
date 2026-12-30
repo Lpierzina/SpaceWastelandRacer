@@ -94,7 +94,7 @@ describe('abilities', () => {
   });
 
   it('each has its own cooldown, 20% longer for every place above last, and never more than double', () => {
-    expect(Object.fromEntries(Object.entries(ABILITY).map(([k, a]) => [k, a.cooldown]))).toEqual({ towHook: 10, phaseDash: 18, ramCharge: 5, empPulse: 12, bombDrop: 9, juiceUp: 5 });
+    expect(Object.fromEntries(Object.entries(ABILITY).map(([k, a]) => [k, a.cooldown]))).toEqual({ towHook: 10, phaseDash: 18, ramCharge: 12, empPulse: 12, bombDrop: 9, juiceUp: 5 });
     const muls = (n: number) => { const { race, ships } = startRace(...Array.from({ length: n }, () => 'vex')); ships.forEach((s, i) => { s.progress = 2000 - i * 50; }); race.updateOrder(); return ships.map(s => +race.cooldownMul(s).toFixed(2)); };
     expect(muls(6)).toEqual([2, 1.8, 1.6, 1.4, 1.2, 1]);
     expect(muls(9)).toEqual([2, 2, 2, 2, 1.8, 1.6, 1.4, 1.2, 1]);
@@ -229,9 +229,10 @@ describe('flying rewards', () => {
   it('a near miss is a burst worth a share of top speed, more for a slower ship', () => {
     const { ships } = startRace('nyla', 'k7', 'vex', 'grokk');
     const share = ships.map(sh => Race.burstKick(sh, 1) / sh.st.maxSpeed);
-    // the Pink Phantom, the fastest, gets the base share; each slower ship more, the Iron Hauler most
-    expect(share[0]).toBeCloseTo(FLIGHT.burstKick);
-    for (let i = 1; i < 4; i++) expect(share[i]).toBeGreaterThan(share[i - 1]);
+    // the Pink Phantom and (since 1.43.2) the Echo Drone, the fastest, get the base share; each slower ship more, the Iron Hauler most
+    expect(ships[1].st.maxSpeed).toBe(ships[0].st.maxSpeed);
+    expect(share[0]).toBeCloseTo(FLIGHT.burstKick); expect(share[1]).toBeCloseTo(share[0]);
+    for (let i = 2; i < 4; i++) expect(share[i]).toBeGreaterThan(share[i - 1]);
     expect(share[3] / share[0]).toBeGreaterThan(1.4);
     expect(share[3] / share[0]).toBeLessThanOrEqual(FLIGHT.burstSlowMax);
     // in units/s too: a near miss moves the Hauler on more than it moves the Phantom

@@ -20,7 +20,7 @@ describe('ship balance (1.28.0, from playtesting)', () => {
       vex: { speed: 6, armor: 6, handling: 6, boost: 8 },
       nyla: { speed: 9, armor: 2, handling: 6, boost: 5 },
       grokk: { speed: 5, armor: 10, handling: 3, boost: 7 },
-      k7: { speed: 8, armor: 4, handling: 10, boost: 6 },
+      k7: { speed: 9, armor: 4, handling: 10, boost: 6 }, // (speed 8 before 1.43.2)
     });
   });
 

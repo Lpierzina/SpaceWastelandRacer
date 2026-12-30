@@ -157,9 +157,8 @@ const shove = (sh: Ship, by: number, cap: number) => { sh.v = Math.max(sh.v, Mat
  * last adds the share `place` of it, up to `most` times the whole, so the leader waits twice as long as last place from six
  * ships up (without the limit, the leader of nine would wait 2.6 times as long). It goes by the place you hold at the
  * time, not the one you fired in: drop back, and the rest of it runs faster. It runs whenever a charge is missing, but not
- * while the effect lasts (a Hauler's shield outlasts its cooldown: it would never come down), and keeps running through a
- * wreck. On a track that suits the ability it is `suited` times as long. Alone on the track (a Time Trial) it is last
- * place's.
+ * while the effect lasts (a shield in last place would hardly ever come down), and keeps running through a wreck. On a
+ * track that suits the ability it is `suited` times as long. Alone on the track (a Time Trial) it is last place's.
  */
 export const CHARGES = { most: 3, lap: 1 };
 export const COOLDOWN = { place: 0.2, most: 2, suited: 0.75 };
@@ -185,8 +184,9 @@ export const ABILITY = {
    */
   phaseDash: { cooldown: 18, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
-   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard */
-  ramCharge: { cooldown: 5, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
+   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard. The cooldown was 5 s before
+   *  1.43.2: once it brought charges back, the shield was up for most of a race, and the Hauler won 30% of them */
+  ramCharge: { cooldown: 12, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
    *  after a jam wears off no EMP takes hold (on a grid full of drones, one ship was jammed again and again) */
   empPulse: { cooldown: 12, range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
