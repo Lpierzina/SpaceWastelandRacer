@@ -11,9 +11,9 @@ describe('bindings', () => {
     expect(steerText(b, 'kbd')).toBe('W A S D or arrow keys');
     expect(steerText(b, 'pad')).toBe('Left stick or D-pad');
     expect(actionText(b, 'kbd', 'boost')).toBe('Shift');
-    expect(actionText(b, 'pad', 'boost')).toBe('A, RB or RT');
+    expect(actionText(b, 'pad', 'boost')).toBe('RB or RT');
     expect(actionText(b, 'pad', 'brake')).toBe('LT or B');
-    expect(controlsFor('kbd')).toEqual([['Steer', 'W A S D or arrow keys'], ['Boost', 'Shift, or hold the left mouse button'], ['Brake', 'Space'], ['Ability', 'E, or the right mouse button'], ['Pause', 'Esc']]);
+    expect(controlsFor('kbd')).toEqual([['Steer', 'W A S D or arrow keys'], ['Boost', 'Shift, or hold the left mouse button'], ['Reserves', 'Q or F'], ['Brake', 'Space'], ['Ability', 'E, or the right mouse button'], ['Pause', 'Esc']]);
     expect(b.pad.left).toEqual([PAD.LEFT]);
   });
 
@@ -78,8 +78,25 @@ describe('bindings', () => {
     expect(b.kbd.right).toEqual(['KeyD', 'ArrowRight']); // its only key was Left's: the defaults
     expect(b.kbd.boost).toEqual(['ShiftLeft', 'ShiftRight']);
     expect(b.pad.brake).toEqual([PAD.X]);
-    expect(b.pad.boost).toEqual([PAD.A, PAD.RB, PAD.RT]);
+    expect(b.pad.boost).toEqual([PAD.RB, PAD.RT]);
     expect(sanitizeBindings(null)).toEqual(defaultBindings());
+  });
+
+  it('a save from before the Reserves gives them the A button, and keeps every other choice', () => {
+    const was = () => { const b = JSON.parse(JSON.stringify(defaultBindings())); for (const d of ['kbd', 'pad']) delete b[d].reserve; b.pad.boost = [PAD.A, PAD.RB, PAD.RT]; return b; };
+    expect(sanitizeBindings(was())).toEqual(defaultBindings());
+    // Q on something else, along with another key: Q goes to the Reserves only if that something keeps one
+    let b = was(); b.kbd.brake = ['Space', 'KeyQ']; b = sanitizeBindings(b);
+    expect(b.kbd.brake).toEqual(['Space']); expect(b.kbd.reserve).toEqual(['KeyQ', 'KeyF']);
+    b = was(); b.kbd.ability = ['KeyQ']; b = sanitizeBindings(b);
+    expect(b.kbd.ability).toEqual(['KeyQ']); expect(b.kbd.reserve).toEqual(['KeyF']);
+    // A alone on the boost: it stays there, and the Reserves take a free button
+    b = was(); b.pad.boost = [PAD.A]; b = sanitizeBindings(b);
+    expect(b.pad.boost).toEqual([PAD.A]); expect(b.pad.reserve).toEqual([PAD.X]);
+    b = was(); b.kbd.ability = ['KeyQ']; b.kbd.brake = ['KeyF']; b = sanitizeBindings(b);
+    expect(b.kbd).toMatchObject({ ability: ['KeyQ'], brake: ['KeyF'], reserve: ['KeyR'] });
+    // once they have a button of their own, nothing moves
+    const mine = assign(defaultBindings(), 'pad', 'boost', 0, PAD.X).bindings; expect(sanitizeBindings(mine)).toEqual(mine);
   });
 });
 
@@ -162,5 +179,21 @@ describe('input', () => {
     key('keydown', 'KeyQ'); key('keyup', 'KeyQ');
     expect(input.perkTap).toBe(true);
     input.bindings = defaultBindings();
+  });
+
+  it('the A that closed a menu burns no Reserves until it has been let go; a quick tap in the race counts', () => {
+    const res = () => input.raceControls(false, idleControls()).reserve;
+    input.bindings = defaultBindings(); input.inRace = false; input.reserveTap = false;
+    press(PAD.A); input.poll(0.016); input.inRace = true;
+    expect(res()).toBe(false); input.poll(0.016); expect(res()).toBe(false); // still held from the menu
+    press(); input.poll(0.016); expect(res()).toBe(false);
+    press(PAD.A); input.poll(0.016); expect(res()).toBe(true);
+    press(); input.poll(0.016); expect(res()).toBe(false);
+    // down and up again between two frames
+    key('keydown', 'KeyF'); key('keyup', 'KeyF'); expect(res()).toBe(true);
+    input.reserveTap = false; expect(res()).toBe(false);
+    // the same tap in a menu is no tap in the race
+    input.inRace = false; key('keydown', 'KeyF'); key('keyup', 'KeyF'); input.inRace = true; expect(res()).toBe(false);
+    input.inRace = false;
   });
 });

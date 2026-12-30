@@ -3,14 +3,14 @@
  * Esc; the D-pad or stick, A, B), and the mouse keeps left = boost, right = ability, so a player can always find
  * their way back to this screen however the race controls are set.
  */
-export type BindAction = 'left' | 'right' | 'up' | 'down' | 'brake' | 'boost' | 'ability';
+export type BindAction = 'left' | 'right' | 'up' | 'down' | 'brake' | 'boost' | 'reserve' | 'ability';
 export type BindDevice = 'kbd' | 'pad';
 /** keyboard: KeyboardEvent.code values (where the key is, not what it prints); gamepad: standard-mapping button indices */
 export interface Bindings { kbd: Record<BindAction, string[]>; pad: Record<BindAction, number[]> }
 
-export const BIND_ACTIONS: BindAction[] = ['left', 'right', 'up', 'down', 'brake', 'boost', 'ability'];
+export const BIND_ACTIONS: BindAction[] = ['left', 'right', 'up', 'down', 'brake', 'boost', 'reserve', 'ability'];
 export const BIND_LABEL: Record<BindAction, string> = {
-  left: 'Turn left', right: 'Turn right', up: 'Climb', down: 'Dive', brake: 'Brake', boost: 'Boost', ability: 'Ability',
+  left: 'Turn left', right: 'Turn right', up: 'Climb', down: 'Dive', brake: 'Brake', boost: 'Boost', reserve: 'Reserves', ability: 'Ability',
 };
 /** at most this many keys or buttons on one action, per device */
 export const MAX_BINDS = 3;
@@ -21,11 +21,11 @@ export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8
 export const defaultBindings = (): Bindings => ({
   kbd: {
     left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
-    brake: ['Space'], boost: ['ShiftLeft', 'ShiftRight'], ability: ['KeyE'],
+    brake: ['Space'], boost: ['ShiftLeft', 'ShiftRight'], reserve: ['KeyQ', 'KeyF'], ability: ['KeyE'],
   },
   pad: {
     left: [PAD.LEFT], right: [PAD.RIGHT], up: [PAD.UP], down: [PAD.DOWN],
-    brake: [PAD.LT, PAD.B], boost: [PAD.A, PAD.RB, PAD.RT], ability: [PAD.Y, PAD.LB],
+    brake: [PAD.LT, PAD.B], boost: [PAD.RB, PAD.RT], reserve: [PAD.A], ability: [PAD.Y, PAD.LB],
   },
 });
 
@@ -123,7 +123,17 @@ export function sanitizeBindings(v: unknown): Bindings {
   const def = defaultBindings();
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const one = <T extends string | number>(dev: BindDevice, ok: (x: unknown) => x is T): Record<BindAction, T[]> => {
-    const src = (r[dev] && typeof r[dev] === 'object' ? r[dev] : {}) as Record<string, unknown>;
+    const src = { ...(r[dev] && typeof r[dev] === 'object' ? r[dev] : {}) } as Record<string, unknown>;
+    // a save from before the Reserves (1.43.0): the A button was a third one for the boost, and is theirs now. If it (or Q
+    // and F) is the only one on something, they take the first that is free instead: nobody's own layout is thrown away
+    if (Object.keys(src).length && !Array.isArray(src.reserve)) {
+      const on = (x: T) => BIND_ACTIONS.filter(a => Array.isArray(src[a]) && (src[a] as unknown[]).includes(x));
+      const free = (x: T) => on(x).every(a => (src[a] as unknown[]).length > 1);
+      const want = (def[dev].reserve as T[]).filter(free), spare = (dev === 'pad' ? [PAD.X, PAD.L3, PAD.R3] : ['KeyR', 'KeyC', 'KeyV', 'KeyX']) as T[];
+      const take = want.length ? want : spare.filter(x => !on(x).length).slice(0, 1);
+      for (const a of BIND_ACTIONS) if (Array.isArray(src[a])) src[a] = (src[a] as unknown[]).filter(x => !take.includes(x as T));
+      src.reserve = take;
+    }
     const used = new Set<T>();
     const res = {} as Record<BindAction, T[]>;
     for (const a of BIND_ACTIONS) {
@@ -158,7 +168,7 @@ export function steerText(b: Bindings, dev: BindDevice): string {
   }
   return (dev === 'pad' ? 'Left stick; ' : '') + order.map(a => `${BIND_LABEL[a].toLowerCase()} ${list(b, dev, a).map(x => bindName(dev, x)).join('/')}`).join(', ');
 }
-/** "Shift" when both shifts are on the action, else every key's name: "A, RB or RT" */
+/** "Shift" when both shifts are on the action, else every key's name: "RB or RT" */
 export function actionText(b: Bindings, dev: BindDevice, a: BindAction): string {
   let names = list(b, dev, a).map(x => bindName(dev, x));
   if (dev === 'kbd' && names.includes('Left Shift') && names.includes('Right Shift')) names = ['Shift', ...names.filter(x => !x.endsWith(' Shift'))];

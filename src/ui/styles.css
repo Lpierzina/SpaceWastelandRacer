@@ -382,6 +382,11 @@ table.res.trial tr.tot td { border-top: 1px solid rgba(255, 255, 255, .3); color
 body.touch .hud .meter em.bk { display: none; }
 .hud .meter.on .bar { box-shadow: 0 0 12px var(--c); }
 .hud .meter.low .bar i { opacity: .45; }
+/* the Reserves: green, dead once they are gone; lit up while a near miss is open for a trick */
+.hud .meter.res.on > span b { color: #aaffc4; text-shadow: 0 0 8px #3dff7a; }
+.hud .meter.res.spent { opacity: .45; }
+.hud .meter.res.trick .bar { border-color: #aaffc4; box-shadow: 0 0 14px #3dff7a; }
+.hud .meter.res.trick > span b::after { content: " TRICK!"; color: #fff; text-shadow: 0 0 8px #3dff7a; }
 .hud .meter.empty .bar { animation: boostEmpty .15s steps(2) 5; border-color: #ff5060; }
 .hud .meter.empty > span::after { content: "EMPTY"; color: #ff6070; font-size: max(var(--min-text), .7em); letter-spacing: .1em; }
 /* a low hull: its own meter turns red and throbs, CRITICAL under its name (the warning used to sit mid-screen) */
@@ -489,6 +494,11 @@ body.touch .hud .meter em.bk { display: none; }
 .hud .ability b { color: color-mix(in srgb, var(--c) 72%, #fff); letter-spacing: .06em; }
 .hud .ability.ready { color: #fff; }
 .hud .ability.ready b { text-shadow: 0 0 10px var(--c); }
+/* a pip for each charge; the spent ones dim */
+.hud .ability i { font-style: normal; font-size: 1.15em; line-height: 1; letter-spacing: .08em; color: color-mix(in srgb, var(--c) 72%, #fff); margin: 0 2px; }
+.hud .ability s { text-decoration: none; color: #fff; opacity: .22; }
+.hud .ability.gain i { display: inline-block; animation: charge .9s ease-out; }
+@keyframes charge { 25% { transform: scale(1.9); text-shadow: 0 0 14px var(--c); } }
 /* the cooldown: a thin bar filling under the line */
 .hud .ability.wait::before, .hud .ability.wait::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -.35); height: max(2px, calc(var(--u) * .3)); border-radius: 2px; background: rgba(255, 255, 255, .16); }
 .hud .ability.wait::after { background: var(--c); transform: scaleX(var(--cd, 0)); transform-origin: right; }
@@ -581,7 +591,7 @@ body.touch .hud .ability { text-align: center; }
 .tbtn.perk.used { opacity: .65; border-color: color-mix(in srgb, var(--c) 45%, transparent); box-shadow: none;
   background: conic-gradient(color-mix(in srgb, var(--c) 38%, rgba(10, 4, 20, .55)) calc(var(--cd, 0) * 1turn), rgba(10, 4, 20, .55) 0); }
 .tbtn.perk.ready { animation: pulse 1.2s ease-in-out infinite; }
-/* the seconds left of its cooldown */
+/* the seconds left of its cooldown, or a pip for each charge */
 .tbtn.perk::after { content: attr(data-left); position: absolute; bottom: 14%; left: 0; right: 0; text-align: center; font-size: .75em; letter-spacing: .1em; }
 @keyframes pulse { 50% { box-shadow: 0 0 26px var(--c); } }
 
@@ -602,6 +612,7 @@ body.tilt .tstick:not(.on)::after { content: "TILT"; position: absolute; left: 0
   box-shadow: 0 0 14px color-mix(in srgb, var(--c) 40%, transparent); transition: transform .06s, background .06s; }
 .tbtn.on { transform: scale(.92); background: color-mix(in srgb, var(--c) 55%, rgba(10, 4, 20, .4)); }
 .tbtn.boost { --c: #3ff0ff; right: 0; bottom: 0; width: 50%; height: 50%; }
+.tbtn.reserve { --c: #3dff7a; right: 50%; bottom: 45%; width: 31%; height: 31%; font-size: clamp(calc(8px * var(--ts)), calc(var(--t) * 1.15), calc(11px * var(--ts))); }
 .tbtn.brake { --c: #ff5f7a; right: 56%; bottom: 0; width: 36%; height: 36%; }
 .tbtn.perk { --c: #ffd04a; right: 4%; bottom: 56%; width: 36%; height: 36%; }
 .tpause { position: absolute; left: 50%; top: calc(var(--u) * 1.5); transform: translateX(-50%); width: clamp(40px, calc(var(--u) * 7), 56px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;

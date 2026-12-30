@@ -7,7 +7,7 @@ import { guardBloom } from './pixelGuard';
 import { lens, LENS } from './lens';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Track } from '../game/track';
-import { RESPAWN_TIME, type Race, type RaceEvent, type Ship } from '../game/race';
+import { RESPAWN_TIME, TRICK, type Race, type RaceEvent, type Ship } from '../game/race';
 import type { Quality } from '../core/save';
 import type { ShipKind } from '../data/racers';
 import { raceNumber } from '../data/rivals';
@@ -720,7 +720,9 @@ export class GameView {
     const st = STYLE[v.model.kind], k = 1 - Math.exp(-st.rollRate * dt), kp = 1 - Math.exp(-8 * dt);
     v.roll += (Math.max(-st.rollMax, Math.min(st.rollMax, -sh.yawRate * st.roll - sh.vx * 0.008)) - v.roll) * k; v.pitch += (sh.vy * 0.004 - v.pitch) * kp;
     const shudder = v.model.kind === 'scrap' && sh.boosting ? (Math.random() - 0.5) * 0.03 : 0;
-    _q.setFromEuler(_e.set(v.pitch, 0, v.roll + shudder)); g.quaternion.multiply(_q);
+    // a trick: once round the nose, easing in and out of it
+    const u = sh.trickT > 0 && sh.respawn <= 0 ? 1 - sh.trickT / TRICK.time : 0, spin = -sh.trickDir * Math.PI * 2 * u * u * (3 - 2 * u);
+    _q.setFromEuler(_e.set(v.pitch, 0, v.roll + shudder + spin)); g.quaternion.multiply(_q);
     if (st.bob) g.position.addScaledVector(_u, Math.sin(this.clock * 2.6 + sh.id * 1.7) * st.bob);
     // (your own, with the crash cam: in pieces until it respawns)
     g.visible = !(sh.respawn > 0 && (Math.floor(sh.respawn * 8) % 2 === 0 || (sh.isPlayer && this.canCrash()))) && sh.respawn < 2.6
@@ -795,7 +797,7 @@ export class GameView {
     this.updateSkyFx(dt, pp.prog);
     this.sparks.update(dt * this.crash.rate);
     this.shipFx.update(dt, this.camera, this.renderer.domElement.height, this.thrustOf);
-    this.speed.update(dt, player.v, player.boosting);
+    this.speed.update(dt, player.v, player.boosting, player.onReserves);
     const warm = this.crashWarm === 1 && !this.crash.on && this.crash.state === 'built';
     if (warm) this.crash.warm(this.camera);
     this.draw();

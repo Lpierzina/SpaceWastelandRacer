@@ -44,14 +44,17 @@ export class RemoteShips {
       s = { ...d, p: d.p + d.v * Math.cos(d.yw) * Math.cos(d.pt) * dt, x: d.x + d.v * Math.sin(d.yw) * Math.cos(d.pt) * dt, y: d.y + d.v * Math.sin(d.pt) * dt };
     }
     ship.progress = s.p; ship.x = s.x; ship.y = s.y; ship.yaw = s.yw; ship.pitch = s.pt; ship.v = s.v;
-    ship.lap = Math.max(0, Math.floor(s.l)); ship.hull = Math.max(0, Math.min(1, s.h)) * ship.st.maxHull;
+    const lap = Math.max(0, Math.floor(s.l)); while (ship.lap < lap) { ship.lap++; ship.gainCharge(); }
+    ship.lap = lap; ship.hull = Math.max(0, Math.min(1, s.h)) * ship.st.maxHull;
     const f = s.f;
-    ship.boosting = (f & FLAG.boost) !== 0;
+    ship.boosting = (f & FLAG.boost) !== 0; ship.onReserves = (f & FLAG.reserves) !== 0;
+    if (!(f & FLAG.trick)) ship.spun = false; else if (!ship.spun) { ship.spun = true; ship.startTrick(-ship.trickDir); } // it has started a spin
     // wrecked: drawn blinking out (the view hides a ship while respawn is high and blinks it below 2.6)
     ship.respawn = f & FLAG.wrecked ? Math.max(ship.respawn, 2) : 0;
     ship.jammed = f & FLAG.jammed ? Math.max(ship.jammed, 0.2) : 0;
     if (f & FLAG.jammed) ship.jamGuard = Math.max(ship.jamGuard, ship.jamShrug); // whoever jammed it, it shrugs off the next
     const active = (f & (FLAG.phasing | FLAG.ramming | FLAG.towing | FLAG.surge)) !== 0;
+    if (active && ship.abilityT <= 0) ship.spendCharge();
     ship.abilityT = active ? Math.max(ship.abilityT, 0.2) : 0;
     if (active) ship.cooldown = ship.cooldownFull; // it starts when what we see is over (Race.cool)
     ship.vx = ship.vy = 0;

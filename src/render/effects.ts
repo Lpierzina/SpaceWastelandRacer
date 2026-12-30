@@ -50,7 +50,8 @@ export class SpeedLines {
     this.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffc8f0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.lines.frustumCulled = false;
   }
-  update(dt: number, speed: number, boost: boolean) {
+  update(dt: number, speed: number, boost: boolean, reserves = false) {
+    (this.lines.material as THREE.LineBasicMaterial).color.set(reserves ? 0x7dffa8 : 0xffc8f0);
     const k = Math.max(0, (speed - 120) / 260) + (boost ? 0.4 : 0);
     (this.lines.material as THREE.LineBasicMaterial).opacity = Math.min(0.28, k * 0.22);
     const len = 2 + speed * 0.022 * (boost ? 1.8 : 1);

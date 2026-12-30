@@ -1,4 +1,4 @@
-import { ABILITY, FLIGHT, GHOST_LINE, LAST_PLACE, RING_RUSH, Race, SALVAGE_SPEED, type Ship } from '../game/race';
+import { ABILITY, CHARGES, FLIGHT, GHOST_LINE, LAST_PLACE, RING_RUSH, Race, SALVAGE_SPEED, type Ship } from '../game/race';
 import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
 import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
@@ -84,7 +84,10 @@ export class Hud {
   /** salvage pods carried: a segment each, and the top speed they're worth; flashes red when a crash spills them */
   private pods = h('div', 'perkline pods'); private podsKey = '';
   /** the keys and buttons named on the boost meter and the ability line (setBindings) */
-  private boostKeys = h('em', 'bk k-key', 'SHIFT · L-CLICK'); private boostPad = h('em', 'bk k-pad', 'A · RT');
+  private boostKeys = h('em', 'bk k-key', 'SHIFT · L-CLICK'); private boostPad = h('em', 'bk k-pad', 'RB · RT');
+  private reserve = h('i'); private reserveMeter!: HTMLElement; private reserveKeys = h('em', 'bk k-key', 'Q · F'); private reservePad = h('em', 'bk k-pad', 'A');
+  /** the charges shown last, and until when a new one is shown off */
+  private charges = 0; private gainUntil = 0;
   private abilityKeys = '<span class="k-key">E</span><span class="k-pad">Y</span>';
   /** big centre banner (lap n, final lap, finish), the final-lap distance-to-finish bar, the checkered finish flash */
   private banner = h('div', 'banner'); private bannerTimer = 0;
@@ -114,8 +117,10 @@ export class Hud {
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
     this.boostMeter = meter('BOOST', this.boost, '#3ff0ff');
     this.boostMeter.firstElementChild!.append(this.boostKeys, this.boostPad);
+    this.reserveMeter = meter('<b>RESERVES</b>', this.reserve, '#3dff7a'); this.reserveMeter.classList.add('res');
+    this.reserveMeter.firstElementChild!.append(this.reserveKeys, this.reservePad);
     this.hullMeter = meter('HULL', this.hull, '#ff5fb8');
-    br.append(this.ability, this.boostMeter, this.rings, this.hullMeter, this.pods, this.shield, this.perk);
+    br.append(this.ability, this.boostMeter, this.reserveMeter, this.rings, this.hullMeter, this.pods, this.shield, this.perk);
     const cb = h('div', 'cbar'); cb.append(this.comboBar); this.combo.append(this.comboText, cb);
     this.wind.append(this.windArr, this.windLabel);
     const bl = h('div', 'bl'); bl.append(this.wind, this.map);
@@ -166,10 +171,12 @@ export class Hud {
   }
 
   /** Boost pressed with an empty bar: flash the meter so it's clear why nothing happened. */
-  boostEmpty() {
-    this.boostMeter.classList.remove('empty'); void this.boostMeter.offsetWidth; this.boostMeter.classList.add('empty');
-    clearTimeout(this.emptyTimer); this.emptyTimer = window.setTimeout(() => this.boostMeter.classList.remove('empty'), 900);
+  boostEmpty(m = this.boostMeter) {
+    m.classList.remove('empty'); void m.offsetWidth; m.classList.add('empty');
+    clearTimeout(this.emptyTimer); this.emptyTimer = window.setTimeout(() => { this.boostMeter.classList.remove('empty'); this.reserveMeter.classList.remove('empty'); }, 900);
   }
+  /** the same for the Reserves: once they are gone, they are gone */
+  reserveEmpty() { this.boostEmpty(this.reserveMeter); }
 
   /** Through a ring: the boost it gave (0..1 of the bar) by the multiplier, and the meter lights up when it's more than the leader gets. */
   ringBoost(gain: number, more: boolean) {
@@ -376,7 +383,11 @@ export class Hud {
     this.updateGhost(race, player);
     this.boost.style.width = `${player.boost * 100}%`;
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
-    this.boostMeter.classList.toggle('on', player.boosting);
+    this.boostMeter.classList.toggle('on', player.boosting && !player.onReserves);
+    this.reserve.style.width = `${player.reserve * 100}%`;
+    this.reserveMeter.classList.toggle('on', player.onReserves);
+    this.reserveMeter.classList.toggle('spent', player.reserve <= 0.005);
+    this.reserveMeter.classList.toggle('trick', race.phase === 'racing' && !player.finished && player.trickOpen(race.time));
     // the further back you are, the more boost each ring gives (alone in a Time Trial there's no place to fall back to)
     // (and a Boost Junky's rings give more wherever they are, in a Time Trial too); in last place, what that adds to a boost
     const mul = race.ringMul(player), junky = player.st.perk === 'ringRush' ? RING_RUSH.ring : 1, last = race.isLast(player), rk = (this.trial && junky === 1) || player.finished ? '' : `${last ? `LAST: BOOST <b>+${Math.round(LAST_PLACE.power * 100)}%</b> · RINGS` : 'RING BOOST'} <b>×${+(mul * junky).toFixed(junky > 1 ? 2 : 1)}</b>${this.ringGained ? ` ${this.ringGained}` : ''}`;
@@ -411,7 +422,7 @@ export class Hud {
       : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
     this.vig.classList.toggle('crit', critical);
     this.updateCallout(race, player);
-    this.updateAbility(player);
+    this.updateAbility(player, final);
     this.updateStandings(race, player);
     this.drawMap(race, player);
   }
@@ -510,6 +521,7 @@ export class Hud {
     const shift = kb.includes('Left Shift') && kb.includes('Right Shift') ? 'SHIFT' : kb[0].toUpperCase();
     this.boostKeys.textContent = `${shift} · L-CLICK`;
     this.boostPad.textContent = (pb.length > 2 ? [pb[0], pb[pb.length - 1]] : pb).join(' · ');
+    this.reserveKeys.textContent = b.kbd.reserve.map(keyName).join(' · ').toUpperCase(); this.reservePad.textContent = b.pad.reserve.map(buttonName).join(' · ');
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     this.abilityKeys = `<span class="k-key">${esc(keyName(b.kbd.ability[0]))}</span><span class="k-pad">${esc(buttonName(b.pad.ability[0]))}</span>`;
   }
@@ -517,17 +529,21 @@ export class Hud {
   /** a crash spilled the salvage: the meter flashes red once */
   spilt() { this.pods.classList.remove('spilt'); void this.pods.offsetWidth; this.pods.classList.add('spilt'); }
 
-  private updateAbility(p: Ship) {
+  private updateAbility(p: Ship, final: boolean) {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
     else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' || p.ability === 'juiceUp' ? `+${Math.round((ABILITY[p.ability].topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
     // counting down at the pace of the place you hold now, with a bar filling under it (the seconds jump when your place changes)
+    else if (p.charges <= 0) { state = final ? 'ALL USED' : '+1 NEXT LAP'; cls = ''; }
     else if (p.cooldown > 0) { state = `READY IN ${Math.ceil(p.cooldownLeft)}s`; cls = 'wait'; }
     else { state = 'READY'; cls = p.abilityReady ? 'ready' : ''; }
-    const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';
+    const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> <i>${'◆'.repeat(p.charges)}<s>${'◆'.repeat(CHARGES.most - p.charges)}</s></i> ${state}` : '';
     if (this.ability.innerHTML !== html) this.ability.innerHTML = html;
-    this.ability.className = `ability ${cls}`;
+    // (a lap gave a charge back: the line pops)
+    if (p.charges > this.charges && p.lap > 0) this.gainUntil = performance.now() + 900;
+    this.charges = p.charges;
+    this.ability.className = `ability ${cls}${performance.now() < this.gainUntil ? ' gain' : ''}`;
     if (cls === 'wait') this.ability.style.setProperty('--cd', (1 - p.cooldown / p.cooldownFull).toFixed(3));
     this.ability.style.setProperty('--c', r.color);
   }

@@ -125,11 +125,15 @@ interface Per {
   /** what's owed to each kind of particle (see many()), the time to the next backfire, a bang's flash */ acc: Record<string, number>; backfire: number; bang: number;
   /** a sputter in progress (the flame drops out), a hit's hot flash, damage (0..1, eased) */ cough: number; flash: number; dmg: number;
   rings: Ring[]; paint: { color: THREE.Color; emissive: THREE.Color; ei: number }[]; lit: THREE.Color; core: THREE.MeshBasicMaterial[]; coreBase: THREE.Color[];
+  /** the flames' and glows' own colours, and how far they are to the Reserves' green now, 0..1 */
+  flame: THREE.Color[]; glow: THREE.Color[]; green: number;
   diamonds: THREE.SpriteMaterial | null; hurt: THREE.Vector3[];
   /** the stick a moment ago (for the manoeuvring thrusters' puffs) */ yawWas: number; pitchWas: number; rcsCool: number;
 }
 
 const _w = new THREE.Vector3(), _v = new THREE.Vector3(), _r = new THREE.Vector3(), _a = new THREE.Vector3(), _back = new THREE.Vector3(), _up = new THREE.Vector3(), _c = new THREE.Color();
+/** what burns when it's the Reserves */
+const RESERVES = new THREE.Color(0x12e650), RESERVES_CORE = new THREE.Color(0x35ff78);
 const SMOKE = new THREE.Color(0x9a8c80), OILY = new THREE.Color(0x4a423c), BLACK = new THREE.Color(0x0e0a08), FIRE = new THREE.Color(0xff7a20), EMBER = new THREE.Color(0xd83a10);
 /** the manoeuvring thrusters' puffs, per hull */
 const RCS: Record<ShipKind, number> = { scrap: 0xfff0d8, phantom: 0xffe0f4, hauler: 0xfff4e0, drone: 0x7ff0ff, bomber: 0xffe8c8, junky: 0xe6ffc0 };
@@ -166,7 +170,8 @@ export class ShipFx {
         ship, m, st: STYLE[m.kind], prev: new THREE.Vector3(), vel: new THREE.Vector3(), seen: false, wasBoost: false,
         acc: {}, backfire: 3 + Math.random() * 5, bang: 0, cough: 0, flash: 0, dmg: 0, rings: [],
         paint: m.paint.map(p => ({ color: p.color.clone(), emissive: p.emissive.clone(), ei: p.emissiveIntensity })),
-        lit: m.lit.color.clone(), core, coreBase: core.map(c => c.color.clone()),
+        lit: m.lit.color.clone(), core, coreBase: core.map(c => c.color.clone()), green: 0,
+        flame: m.flames.map(f => (f.material as THREE.MeshBasicMaterial).color.clone()), glow: m.glows.map(g => g.material.color.clone()),
         diamonds: dia ? dia.material : null,
         // where it smokes and burns from when damaged: the hull's own hurt points (render/shipDetail.ts), else out along each wing
         hurt: m.hurt.length >= 2 ? m.hurt : [tl.clone().multiplyScalar(0.45).setY(0.6), tr.clone().multiplyScalar(0.3).setY(0.5)],
@@ -218,7 +223,8 @@ export class ShipFx {
       mat.color.copy(b.color).lerp(SCORCH, scorch);
       mat.emissive.copy(b.emissive).lerp(FLASH, p.flash); mat.emissiveIntensity = b.ei * (1 - scorch * 0.7) + p.flash * 1.1;
     });
-    m.lit.color.copy(p.lit).multiplyScalar(boost ? (m.kind === 'drone' ? 1.9 : 1.6) : 1); // the lit trim flares on boost
+    p.green += ((boost && sh.onReserves ? 1 : 0) - p.green) * (1 - Math.exp(-14 * dt)); if (p.green < 0.004) p.green = 0;
+    m.lit.color.copy(p.lit).lerp(RESERVES, p.green * 0.85).multiplyScalar(boost ? (m.kind === 'drone' ? 1.9 : 1.6) : 1); // the lit trim flares on boost
     // the flames: each hull its own shape; a damaged engine (and every Scrap Comet now and then) coughs
     p.cough = Math.max(0, p.cough - dt);
     const coughs = (m.kind === 'scrap' ? 0.5 : 0) + Math.max(0, p.dmg - 0.7) * 6;
@@ -228,8 +234,12 @@ export class ShipFx {
     m.flames.forEach((f, i) => {
       const b = m.baseFlame[i], jit = 1 - st.flicker * 0.5 + Math.random() * st.flicker;
       f.scale.set(b * st.w * wb, b * st.w * wb, b * st.l * (2 + thrust * 7) * jit * fl);
-      p.core[i].color.copy(p.coreBase[i]).lerp(m.kind === 'hauler' ? HOT : WHITE, boost ? 0.75 : 0);
+      p.core[i].color.copy(p.coreBase[i]).lerp(m.kind === 'hauler' ? HOT : WHITE, boost ? 0.75 : 0).lerp(RESERVES_CORE, p.green);
     });
+    // on the Reserves everything it burns is green (p.green), and its lit trim with it
+    m.flames.forEach((f, i) => (f.material as THREE.MeshBasicMaterial).color.copy(p.flame[i]).lerp(RESERVES, p.green));
+    m.glows.forEach((gl, i) => gl.material.color.copy(p.glow[i]).lerp(RESERVES, p.green));
+    const tint = (c: THREE.Color) => (p.green > 0.5 ? RESERVES : c);
     p.bang = Math.max(0, p.bang - dt);
     m.glows.forEach((gl, i) => gl.scale.setScalar(m.baseFlame[i] * st.w * (3 + thrust * 3) * fl * (1 + p.bang * 12)));
     if (p.diamonds) p.diamonds.opacity = boost ? 1 : 0.55 + Math.random() * 0.1;
@@ -263,7 +273,7 @@ export class ShipFx {
           for (let k = 0; k < 14 * rate; k++) this.glow.emit(at, carry(0.84, 40, 25), SPARK, 0.4, 0.45, 0, 1, 0.4);
           for (let k = 0; k < 4; k++) this.smoke.emit(at, carry(0.86, 8, 10), BLACK, 2.2, 1, 2.4, 0.8);
         }
-        if (boost) for (let k = many('spark', 90); k > 0; k--) this.glow.emit(from(any()), carry(0.84, 18, 30), SPARK, 0.35, 0.4, 0, 1, 0.4);
+        if (boost) for (let k = many('spark', 90); k > 0; k--) this.glow.emit(from(any()), carry(0.84, 18, 30), tint(SPARK), 0.35, 0.4, 0, 1, 0.4);
         break;
       }
       case 'phantom': {
@@ -271,7 +281,7 @@ export class ShipFx {
         const turn = Math.abs(sh.yawRate);
         if (boost || turn > 0.9) {
           const a = boost ? 0.7 : Math.min(0.5, (turn - 0.9) * 0.8);
-          _c.set(boost ? 0xff8ad8 : 0xe8e0ff);
+          _c.set(boost ? (p.green > 0.5 ? 0x7dffa8 : 0xff8ad8) : 0xe8e0ff);
           for (let k = many('trail', 80); k > 0; k--) for (const tip of m.tips) this.glow.emit(from(tip), carry(0.97, 1, 0), _c, 0.55, 0.45, 0.3, a);
         }
         if (started) { p.bang = 0.1; for (const n of m.nozzles) this.glow.emit(from(n), carry(0.9, 0, 4), _c.set(0xffc0f0), 4, 0.16, 1, 1); }
@@ -282,20 +292,20 @@ export class ShipFx {
         // it), a cloud of black smoke and embers
         for (let k = many('puff', 16); k > 0; k--) this.smoke.emit(from(any()), carry(0.9, 5, 10), OILY, 2.4, 1, 2.6, 0.65);
         if (started) {
-          const ring = new THREE.Mesh(this.shock, new THREE.MeshBasicMaterial({ color: 0xff9a40, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+          const ring = new THREE.Mesh(this.shock, new THREE.MeshBasicMaterial({ color: sh.onReserves ? RESERVES : 0xff9a40, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
           ring.position.set(0, m.nozzles[0].y, m.nozzles[0].z + 1); g.add(ring); this.waves.push({ mesh: ring, t: 0 });
           for (const n of m.nozzles) for (let k = 0; k < 2; k++) this.smoke.emit(from(n), carry(0.85, 10, 8), BLACK, 2.6, 1.1, 2, 0.75);
         }
-        if (boost) for (let k = many('spark', 30); k > 0; k--) this.glow.emit(from(any()), carry(0.86, 10, 20), FIRE, 0.45, 0.5, 0, 1, 0.4);
+        if (boost) for (let k = many('spark', 30); k > 0; k--) this.glow.emit(from(any()), carry(0.86, 10, 20), tint(FIRE), 0.45, 0.5, 0, 1, 0.4);
         break;
       }
       case 'drone': {
         for (let k = many('ring', boost ? 14 : 3.5); k > 0; k--) {
           const at = any();
-          const r = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: m.engineColor.clone().multiplyScalar(1.3), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+          const r = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: tint(m.engineColor).clone().multiplyScalar(1.3), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
           r.position.copy(at); g.add(r); p.rings.push({ mesh: r, t: 0, at: at.clone() });
         }
-        if (boost) for (let k = many('spark', 30); k > 0; k--) this.glow.emit(from(m.nozzles[1] ?? m.nozzles[0]), carry(0.9, 6, 14), m.engineColor, 0.5, 0.35, 0, 1, 0.4);
+        if (boost) for (let k = many('spark', 30); k > 0; k--) this.glow.emit(from(m.nozzles[1] ?? m.nozzles[0]), carry(0.9, 6, 14), tint(m.engineColor), 0.5, 0.35, 0, 1, 0.4);
         break;
       }
       case 'bomber': {
@@ -303,7 +313,7 @@ export class ShipFx {
         for (let k = many('puff', 12); k > 0; k--) this.smoke.emit(from(any()), carry(0.89, 5, 11), OILY, 1.9, 0.9, 2.6, 0.5);
         for (let k = many('grit', boost ? 9 : 2.5); k > 0; k--) this.smoke.emit(from(_a.set((Math.random() - 0.5) * 2.4, 1.3, (Math.random() - 0.5) * 3)), carry(0.95, 4, 3), SMOKE, 0.32, 0.8, 0.4, 0.9);
         if (started) for (const n of m.nozzles) for (let k = 0; k < 7 * rate; k++) this.glow.emit(from(n), carry(0.85, 26, 22), FIRE, 0.7, 0.5, 0, 1, 0.4);
-        if (boost) for (let k = many('spark', 60); k > 0; k--) this.glow.emit(from(any()), carry(0.86, 13, 24), Math.random() < 0.5 ? FIRE : SPARK, 0.42, 0.55, 0, 1, 0.4);
+        if (boost) for (let k = many('spark', 60); k > 0; k--) this.glow.emit(from(any()), carry(0.86, 13, 24), tint(Math.random() < 0.5 ? FIRE : SPARK), 0.42, 0.55, 0, 1, 0.4);
         break;
       }
       case 'junky': {
@@ -314,7 +324,7 @@ export class ShipFx {
         };
         for (let k = many('lick', boost ? 120 : 14 + thrust * 14); k > 0; k--) lick(boost ? 1 : 0);
         if (started) { p.bang = 0.12; for (let k = 0; k < 20 * rate; k++) lick(1.4); this.glow.emit(from(m.nozzles[0]), carry(0.9, 0, 4), m.engineColor, 6, 0.2, 1, 1); }
-        if (boost) for (let k = many('spark', 50); k > 0; k--) this.glow.emit(from(m.nozzles[0]), carry(0.86, 14, 30), m.engineColor, 0.45, 0.4, 0, 1, 0.4);
+        if (boost) for (let k = many('spark', 50); k > 0; k--) this.glow.emit(from(m.nozzles[0]), carry(0.86, 14, 30), tint(m.engineColor), 0.45, 0.4, 0, 1, 0.4);
         break;
       }
     }

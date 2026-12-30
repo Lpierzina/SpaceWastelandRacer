@@ -107,7 +107,7 @@ export const NEWCOMERS: RacerDef[] = [
     stats: { speed: 7, armor: 5, handling: 5, boost: 4 },
     perk: 'ringRush', perkName: 'Ring Rush', perkText: 'Rings give 75% more boost. The bar refills itself 75% faster, and starts after 2s, not 3.',
     ability: 'juiceUp', abilityName: 'Juice Up', abilityShort: 'JUICE',
-    abilityText: 'Crack a reserve bottle: 75% of your boost back at once, and +5% speed for 4s.',
+    abilityText: 'Crack a bottle: 75% of your boost back at once, and +5% speed for 4s.',
     quote: 'The doctors said less boost. So I got new doctors.',
     aiSkill: 0.88, aiAggro: 0.9,
   },

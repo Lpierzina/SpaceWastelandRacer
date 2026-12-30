@@ -106,8 +106,9 @@ Join the Ashfall Belt Union, the Coalition 7th Fleet, the Thrask Hegemony, the C
 [h2]Fly it your way[/h2]
 [list]
 [*][b]Free flight.[/b] The throttle is always on. You steer the nose, brake, boost and find your line through the debris.
-[*][b]Six ships, six abilities.[/b] Harpoon the leader with Vex's Tow Hook, phase straight through wreckage with Nyla's Phase Dash, plough a path with Grokk's Ram Charge, jam the pack with K-7's EMP Pulse, leave a mining charge behind you with Oggo's Bomb Drop, or down a bottle of boost with Fizz's Juice Up. Two uses a lap: pick your moments.
+[*][b]Six ships, six abilities.[/b] Harpoon the leader with Vex's Tow Hook, phase straight through wreckage with Nyla's Phase Dash, plough a path with Grokk's Ram Charge, jam the pack with K-7's EMP Pulse, leave a mining charge behind you with Oggo's Bomb Drop, or down a bottle of boost with Fizz's Juice Up. Three charges and one more every lap: pick your moments.
 [*][b]Never out of it.[/b] Every ring you fly through gives you boost, and the further back you are, the more it gives.
+[*][b]One tank of Reserves.[/b] A second, faster boost that has to last the whole race. Hit it right after a near miss and your ship pulls a spin for even more speed.
 [*][b]Near misses pay.[/b] Skim the debris for combo credits, boost and a burst of speed, grab gold salvage for more top speed (crash, and you lose half of it), and fly the gates clean for bonuses.
 [*][b]Upgrades you can see.[/b] Every ship is built up on its own, from stock: spend your winnings in the Garage and watch each part go on its hull. Master a ship on loan, then buy it in the Hangar.
 [/list]

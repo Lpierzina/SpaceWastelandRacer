@@ -23,7 +23,9 @@ export type BotLevel = Difficulty;
 /** state flags (`f`) */
 export const FLAG = { boost: 1, wrecked: 2, phasing: 4, ramming: 8, jammed: 16, finished: 32, towing: 64,
   /** a burst of speed from an ability: a bomb just dropped, a reserve bottle cracked (1.39.0) */
-  surge: 128 } as const;
+  surge: 128,
+  /** its boost is its Reserves (1.43.0; an older game sees a boost), and the spin of a trick */
+  reserves: 256, trick: 512 } as const;
 
 /** a racer in a room: a player, or a bot (`bot`) the host's game flies */
 export interface NetPlayer { id: string; name: string; racer: string; slot: number; ready: boolean; bot?: boolean }
@@ -78,6 +80,8 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export function encodeState(sh: Ship): StateData {
   let f = 0;
   if (sh.boosting) f |= FLAG.boost;
+  if (sh.onReserves) f |= FLAG.reserves;
+  if (sh.trickT > 0) f |= FLAG.trick;
   if (sh.respawn > 0) f |= FLAG.wrecked;
   if (sh.phasing) f |= FLAG.phasing;
   if (sh.ramming) f |= FLAG.ramming;

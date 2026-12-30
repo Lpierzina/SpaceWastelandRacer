@@ -225,19 +225,20 @@ export class AudioSys {
 
   /** how fast you were last going (your wreck winds down from there) */
   private rev = 0;
-  engine(speed: number, boosting: boolean, on: boolean) {
+  /** `reserves`: the boost is the Reserves (a tighter, higher burn) */
+  engine(speed: number, boosting: boolean, on: boolean, reserves = false) {
     if (!this.ctx) return; const t = this.now, e = this.eng;
     const s = Math.max(0, speed), f = 38 + s * 0.085; if (on) this.rev = s;
     for (const { o, mul } of e.oscs) o.frequency.setTargetAtTime(f * mul, t, 0.06);
     e.filter.frequency.setTargetAtTime(220 + s * 1.4 + (boosting ? 900 : 0), t, 0.08);
     e.gain.gain.setTargetAtTime(on ? 0.06 + Math.min(0.04, s / 6000) : 0, t, 0.12);
-    e.whine.frequency.setTargetAtTime(420 + s * 0.9 + (boosting ? 260 : 0), t, 0.15);
+    e.whine.frequency.setTargetAtTime(420 + s * 0.9 + (boosting ? (reserves ? 520 : 260) : 0), t, 0.15);
     e.whineGain.gain.setTargetAtTime(on ? 0.006 + Math.min(0.018, s / 90000) : 0, t, 0.15);
     e.roarF.frequency.setTargetAtTime(180 + s * 0.55, t, 0.1);
     e.roarGain.gain.setTargetAtTime(on ? 0.12 + Math.min(0.22, s / 6000) : 0, t, 0.12);
     e.sub.frequency.setTargetAtTime(f * 0.5, t, 0.1);
     e.subGain.gain.setTargetAtTime(on ? 0.12 : 0, t, 0.15);
-    e.boostF.frequency.setTargetAtTime(boosting ? 1500 : 600, t, 0.1);
+    e.boostF.frequency.setTargetAtTime(boosting ? (reserves ? 2300 : 1500) : 600, t, 0.1);
     e.boostGain.gain.setTargetAtTime(on && boosting ? 0.32 : 0, t, boosting ? 0.05 : 0.18);
   }
 
@@ -506,6 +507,18 @@ export class AudioSys {
   }
   miss() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.15); this.osc(o, 'sawtooth', 160, t, 0.01, 0.1, 0.35, 105); this.osc(o, 'square', 80, t, 0.01, 0.05, 0.35, 55); }
   /** boost pressed with an empty bar: the engine coughing */
+  trick(dir: number) {
+    if (!this.ctx) return; const ctx = this.ctx, t = this.now;
+    // the hull goes round: air that swings from one ear to the other and back while its pitch climbs, over a kick, and a
+    // bright fifth as it comes level again
+    const pan = ctx.createStereoPanner(); pan.connect(this.sfx); pan.pan.setValueAtTime(-dir * 0.8, t); pan.pan.linearRampToValueAtTime(dir * 0.8, t + 0.25); pan.pan.linearRampToValueAtTime(-dir * 0.5, t + 0.5);
+    this.nz(pan, 'pink', 'bandpass', t, 0.06, 0.5, 0.52, 500, 3200, 1.8);
+    this.nz(pan, 'white', 'bandpass', t + 0.05, 0.1, 0.12, 0.42, 2600, 7000, 1.2);
+    const o = this.out(1, 0.25);
+    this.osc(o, 'sine', 150, t, 0.004, 0.26, 0.4, 52);
+    this.osc(o, 'triangle', 330, t, 0.03, 0.07, 0.5, 1320);
+    for (const [f, d] of [[1174, 0.42], [1760, 0.48]]) this.osc(o, 'sine', f, t + d, 0.004, 0.06, 0.4);
+  }
   empty() {
     if (!this.ctx) return; const t = this.now, o = this.out(1, 0.05);
     for (const d of [0, 0.11]) { this.nz(o, 'brown', 'lowpass', t + d, 0.003, 0.4, 0.08, 500, 120, 2); this.osc(o, 'square', 200 - d * 200, t + d, 0.003, 0.04, 0.08); }

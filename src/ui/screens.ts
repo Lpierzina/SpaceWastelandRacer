@@ -14,7 +14,7 @@ import { sectionColor } from './hud';
 import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type QuickMode, type SaveData } from '../core/save';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
-import { cooldownOf, cooldownText, SHORTER } from '../game/race';
+import { CHARGES_TEXT, cooldownOf, cooldownText, SHORTER } from '../game/race';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
 import { fittedLine, partRow, stageHtml, statBars } from './shipBits';
 import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
@@ -279,7 +279,7 @@ export class Screens {
       const suits = !!track && suitsAbility(track, r.ability);
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(r.stats)}
-        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>Cooldown: ${mode === 'trial' ? `${Math.round(cooldownOf(r.ability, suits) * 10) / 10}s` : cooldownText(r.ability, suits)}${suits ? ` (${SHORTER.replace(' cooldown', '')} on this track)` : ''}.</em></div>
+        <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${CHARGES_TEXT}. Cooldown: ${mode === 'trial' ? `${Math.round(cooldownOf(r.ability, suits) * 10) / 10}s` : cooldownText(r.ability, suits)}${suits ? ` (${SHORTER.replace(' cooldown', '')} on this track)` : ''}.</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
       return { el: c, twoTap: true, onConfirm: () => { if (mode === 'gp') this.app.startGrandPrix(r.id); else this.app.startRace(r.id); } };

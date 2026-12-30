@@ -3,7 +3,7 @@ import { Track } from './game/track';
 import { moodAt } from './data/scoreCues';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, TRICK, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
@@ -562,7 +562,7 @@ class App implements AppApi {
         break;
       case 'fx': {
         const from = mr.ships.get(m.from);
-        if (m.kind === 'emp' && from?.remote) from.cooldown = from.cooldownFull; // (an EMP has no effect time to see it by)
+        if (m.kind === 'emp' && from?.remote) from.spendCharge(); // (an EMP has no effect time to see it by)
         // a bomb rolled out of another player's ship: it hangs in our race too, and takes the ships we fly
         if (m.kind === 'bomb') { if (from && race.phase === 'racing') race.dropBomb(from, m.a, m.b, m.c ?? 0); break; }
         // our bomb caught someone: their game says so
@@ -865,7 +865,7 @@ class App implements AppApi {
       // online: the countdown runs to the server's GO; other ships are drawn a little behind the live clock (more when polling)
       if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
       const netT = mr ? this.mp.net.serverNow() - this.mp.net.interpDelay : 0;
-      if (this.acc >= SIM_DT) this.input.perkTap = false; // this frame's steps see the press
+      if (this.acc >= SIM_DT) this.input.perkTap = this.input.reserveTap = false; // this frame's steps see the press
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;
         this.view.snapshot();
@@ -882,7 +882,7 @@ class App implements AppApi {
         // re-centre tilt on every count so the neutral pose is how the player holds the device at GO
         if (n !== this.lastCount && n <= 3) { this.lastCount = n; this.audio.countdown(false); this.input.tilt.calibrate(); }
       }
-      this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0);
+      this.audio.engine(player.v, player.boosting, this.mode === 'race' && player.respawn <= 0, player.onReserves);
       if (this.mode === 'race') { this.beamSounds(race, player); this.heartSounds(race, player); }
       if (!mr) this.placeGhost(race, player, intro ? 1 : this.acc / SIM_DT);
       this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
@@ -895,8 +895,9 @@ class App implements AppApi {
       const low = player.ramming && player.abilityT <= ABILITY.ramCharge.warn;
       if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
       this.shieldLow = low;
-      if (player.abilityT > 0) this.touch.setAbility(player.racer.abilityShort, 'active');
-      else this.touch.setAbility(player.racer.abilityShort, player.cooldown > 0 ? 'used' : 'ready', Math.ceil(player.cooldownLeft), 1 - player.cooldown / player.cooldownFull);
+      if (player.abilityT > 0) this.touch.setAbility(player.racer.abilityShort, 'active', player.charges);
+      else if (player.charges <= 0) this.touch.setAbility(player.racer.abilityShort, 'used', 0, 0, 0);
+      else this.touch.setAbility(player.racer.abilityShort, player.cooldown > 0 ? 'used' : 'ready', player.charges, Math.ceil(player.cooldownLeft), 1 - player.cooldown / player.cooldownFull);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -1104,6 +1105,11 @@ class App implements AppApi {
         case 'wall': if (e.ship.isPlayer) { this.audio.wall(); this.buzz(0.3, 0.15, 90); } break;
         case 'shipBump': if (e.a.isPlayer || e.b.isPlayer) this.buzz(0.4, 0.25, 110); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
+        case 'reserveEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.reserveEmpty(); } break;
+        case 'trick': if (e.ship.isPlayer) {
+          this.audio.trick(e.ship.trickDir); this.buzz(0.45, 0.6, 130); window.setTimeout(() => this.buzz(0.1, 0.5, 260), 140);
+          this.hud.toast(`TRICK!  ▲ +${Math.round(TRICK.speed * 100)}% SPEED${e.boost > 0.004 ? ` · +${Math.round(e.boost * 100)}% BOOST` : ''}`, '#3dff7a');
+        } break;
         case 'gate': if (e.ship.isPlayer) {
           const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place
           this.audio.gate(k); if (k > 0.05) this.buzz(0.1 * k, 0.15 + 0.45 * k, 90 + 60 * k);
@@ -1128,6 +1134,7 @@ class App implements AppApi {
           break;
         case 'lap': if (e.ship.isPlayer && e.lap < race.laps) {
           this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps, race.track.def.lapNames?.[e.lap]);
+          if (e.charge) this.hud.toast(`+1 ${e.ship.racer.abilityName.toUpperCase()}`, e.ship.racer.color);
           if (race.track.def.heart && e.lap + 1 === race.laps) this.veilFinalLap();
         } break;
         case 'heartHit': if (e.ship.isPlayer) { this.audio.hit(0.7); this.buzz(0.8, 0.5, 340); this.hud.toast(e.ship.ramming ? 'PULSE · RAM SHIELD HOLDS' : 'CAUGHT BY THE HEART', '#c77dff'); } break;

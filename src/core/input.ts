@@ -5,7 +5,7 @@ import { PAD, defaultBindings, reservedButton, setKeyLayout, type BindDevice, ty
 export type Device = 'kbd' | 'pad' | 'touch';
 
 /** Written by the on-screen touch controls (src/ui/touch.ts). */
-export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean }
+export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean; reserve: boolean }
 export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'debug';
 
 const KEY_NAV: Record<string, NavAction> = {
@@ -25,11 +25,17 @@ export class Input {
   private stickHeld: NavAction | null = null;
   private stickTimer = 0;
   private pad: Gamepad | null = null;
-  readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false };
+  readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false, reserve: false };
   /** an ability press since the last sim step: a tap shorter than a frame still counts (cleared by the game loop) */
   perkTap = false;
+  /** the same for the Reserves: a tap in a near miss is a trick, however quick */
+  reserveTap = false;
   /** set by the game while a race is running: mouse buttons fly the ship (left = boost, right = ability) */
-  inRace = false;
+  get inRace() { return this.racing; }
+  set inRace(on: boolean) { if (on && !this.racing) this.reserveUp = false; this.racing = on; }
+  private racing = false;
+  /** the A that closed a menu is still down: it mustn't burn Reserves, which never come back, until it has been let go once */
+  private reserveUp = true;
   private mouseBoost = false; private mousePerk = false;
   readonly tilt = new TiltSteer();
   /** the race controls' keys and buttons (from Settings; menus keep their own fixed keys) */
@@ -57,6 +63,7 @@ export class Input {
       if (!e.repeat) {
         const nav = KEY_NAV[e.code]; if (nav) this.emit(nav); if (e.code === 'Escape') this.emit('pause');
         if (this.bindings.kbd.ability.includes(e.code)) this.perkTap = true;
+        if (this.inRace && this.bindings.kbd.reserve.includes(e.code)) this.reserveTap = true;
       }
       this.keys.add(e.code);
     });
@@ -145,6 +152,7 @@ export class Input {
     let brake = key(kb.brake) ? 1 : 0;
     let boost = key(kb.boost) || (this.inRace && this.mouseBoost);
     let perk = key(kb.ability) || (this.inRace && this.mousePerk);
+    let reserve = key(kb.reserve);
     const p = this.pad;
     if (p && !this.waiting) {
       const dz = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
@@ -160,15 +168,17 @@ export class Input {
       if (ay) sy = -ay;
       brake = Math.max(brake, most(pb.brake)); // analogue on a trigger
       boost = boost || any(pb.boost);
+      reserve = reserve || any(pb.reserve);
       perk = perk || any(pb.ability);
     }
     const t = this.touch;
     if (t.sx || t.sy) { sx = t.sx; sy = t.sy; } // thumb stick, when touched, always wins
     else if (this.tilt.enabled && this.lastDevice === 'touch') { sx = this.tilt.sx; sy = this.tilt.sy; }
-    brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk || this.perkTap;
+    brake = Math.max(brake, t.brake); boost = boost || t.boost; perk = perk || t.perk || this.perkTap; reserve = reserve || t.reserve || this.reserveTap;
+    if (!reserve) this.reserveUp = true;
     if (invertY) sy = -sy;
     out.steerX = Math.max(-1, Math.min(1, sx)); out.steerY = Math.max(-1, Math.min(1, sy));
-    out.brake = brake; out.throttle = 1 - brake * 0.8; out.boost = boost; out.perk = perk;
+    out.brake = brake; out.throttle = 1 - brake * 0.8; out.boost = boost; out.perk = perk; out.reserve = reserve && this.reserveUp;
     return out;
   }
 }

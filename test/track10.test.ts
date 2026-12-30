@@ -168,26 +168,29 @@ describe('Track 10: The Veil Heart', () => {
   });
 
   it('a full grid races the final: every legend scores its own way', () => {
-    const race = new Race(track);
-    const grid = gridFor('track10', 'you');
-    const pilots = grid.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 71 + i));
-    race.countdown = 0.01;
-    const ev: Record<string, number> = {};
-    for (let i = 0; i < 120 * 360 && race.phase !== 'done'; i++) {
-      race.step(1 / 120, pilots.map(p => p.update(race, 1 / 120)));
-      for (const e of race.drainEvents()) ev[e.type] = (ev[e.type] ?? 0) + 1;
+    // two races: with five uses of an ability in one (1.43.0), a single race can go by without a spar in reach of a free hook
+    const ev: Record<string, number> = {}, sum: Record<string, number> = {};
+    for (const seed of [71, 81]) {
+      const race = new Race(track), grid = gridFor('track10', 'you');
+      const pilots = grid.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), seed + i));
+      race.countdown = 0.01;
+      for (let i = 0; i < 120 * 360 && race.phase !== 'done'; i++) {
+        race.step(1 / 120, pilots.map(p => p.update(race, 1 / 120)));
+        for (const e of race.drainEvents()) ev[e.type] = (ev[e.type] ?? 0) + 1;
+      }
+      expect(race.phase).toBe('done');
+      expect(race.ships.filter(sh => sh.finished).length).toBeGreaterThan(race.ships.length / 2);
+      const by = (id: string) => race.ships.find(s => s.racer.id === id)!;
+      for (const [k, v] of Object.entries({ slings: by('vex').anchorSlings, relics: by('vex').relics, phased: by('nyla').pulsesPhased, smashed: by('grokk').smashCount })) sum[k] = (sum[k] ?? 0) + v;
+      // every legend finishes the final
+      for (const id of ['vex', 'nyla', 'grokk', 'k7']) expect(by(id).finished, id).toBe(true);
     }
-    expect(race.phase).toBe('done');
-    expect(race.ships.filter(sh => sh.finished).length).toBeGreaterThan(race.ships.length / 2);
     for (const k of ['heartHit', 'gravitySling', 'anchorSling', 'heartWake']) expect(ev[k] ?? 0, k).toBeGreaterThan(0);
-    const by = (id: string) => race.ships.find(s => s.racer.id === id)!;
     // Vex: hooks the wreck spars and collects the salvage; Nyla: phases the pulses; Grokk: ploughs the wreckage
-    expect(by('vex').anchorSlings).toBeGreaterThan(0);
-    expect(by('vex').relics).toBeGreaterThan(0);
-    expect(by('nyla').pulsesPhased).toBeGreaterThan(0);
-    expect(by('grokk').smashCount).toBeGreaterThan(1); // (2 to 9 over nine such races, 5.7 on average)
-    // every legend finishes the final
-    for (const id of ['vex', 'nyla', 'grokk', 'k7']) expect(by(id).finished, id).toBe(true);
+    expect(sum.slings).toBeGreaterThan(0);
+    expect(sum.relics).toBeGreaterThan(0);
+    expect(sum.phased).toBeGreaterThan(0);
+    expect(sum.smashed).toBeGreaterThan(2);
   });
 });
 
