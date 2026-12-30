@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softEdge } from './sceneKit';
 import { greeble } from './greeble';
 import { Particles } from './battle';
 import { box, glowSprite, type SetPiece } from './ashfall';
@@ -6,7 +7,7 @@ import { corvaneHub, corvaneMaterials, NAVY_LIGHT, PINK, type CorvaneMaterials }
 import { buildCapital, familyMaterials } from './capitalRegistry';
 import { halcyonCourier, type CourierModel } from './courier';
 import { buildShip, type ShipModel } from './shipMesh';
-import { bannerTexture, hazardTexture } from './textures';
+import { holoSignTexture, hazardTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
@@ -50,7 +51,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const GOLD = new THREE.Color(0xffd890), PINKC = new THREE.Color(PINK);
 
 const banner = (text: string, color: string, w: number, h: number) =>
-  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: holoSignTexture(text, color), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 
 interface Racer { model: ShipModel; x: number; y: number; lag: number }
 interface Guard { model: ShipModel; x: number; y: number; at: number }
@@ -164,7 +165,7 @@ export class CorvaneCutscene implements CutscenePlayer {
     g.add(box(12, 12, 140, this.mats.dark, -20, -9, -100));
     const nyla = buildShip('phantom', this.glow, this.env); nyla.group.scale.setScalar(4.5); nyla.group.rotation.y = 0.6; g.add(nyla.group);
     for (const f of nyla.flames) f.visible = false;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(38, 150, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(38, 150, 48, 1, true), softEdge(new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 'beam'));
     cone.position.y = 66; g.add(cone);
     g.add(greeble(g, { count: 320, size: 4.5, seed: 8, lights: 0.14 }));
     this.scene.add(g);

@@ -21,7 +21,9 @@ float star(vec3 d, float res, float thresh) {
   vec3 c = floor(d * res); float r = h(c);
   if (r <= thresh) return 0.0;
   vec3 cp = (c + 0.5) / res; float dd = length(d - normalize(cp)) * res;
-  return smoothstep(0.6, 0.0, dd) * (0.5 + 2.5 * (r - thresh) / (1.0 - thresh));
+  // a few bright ones and many faint, small ones, as in a real sky (all much alike, they look like snow)
+  float m = (r - thresh) / (1.0 - thresh);
+  return smoothstep(0.3 + 0.36 * m * m, 0.0, dd) * (0.4 + 0.7 * m + 2.4 * m * m * m * m);
 }
 // Aurum Drift: near-black space, a band of gold dust with dark lanes, a warm distant star and a dense golden starfield.
 #if THEME == 1

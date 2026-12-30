@@ -8,6 +8,7 @@
  * rattle; the Veil Heart is a real two-beat heartbeat with a wash of light behind it.
  */
 import type { AbilityId } from '../data/racers';
+import { Score, type Mood } from './score';
 
 type NoiseKind = 'white' | 'pink' | 'brown';
 export type Ambience = 'space' | 'interior' | 'cockpit' | null;
@@ -32,7 +33,7 @@ const OPEN = 20000;
 
 export class AudioSys {
   private ctx: AudioContext | null = null;
-  private master!: GainNode; private music!: GainNode; private sfx!: GainNode;
+  private master!: GainNode; private music!: GainNode; private loop!: GainNode; private sfx!: GainNode;
   /** the music passes through this on its way out: wide open, but for `muffle` */
   private under!: BiquadFilterNode;
   private verbIn!: GainNode; private delayIn!: GainNode;
@@ -58,6 +59,7 @@ export class AudioSys {
     this.master = ctx.createGain(); this.master.connect(glue); glue.connect(lim); lim.connect(ctx.destination);
     this.under = ctx.createBiquadFilter(); this.under.type = 'lowpass'; this.under.frequency.value = OPEN; this.under.Q.value = 0.5; this.under.connect(this.master);
     this.music = ctx.createGain(); this.music.connect(this.under);
+    this.loop = ctx.createGain(); this.loop.connect(this.music);
     this.sfx = ctx.createGain(); this.sfx.connect(this.master);
     for (const k of ['white', 'pink', 'brown'] as NoiseKind[]) this.buf[k] = this.makeNoise(k, 3);
     // reverb: a generated hall, sent to by both buses
@@ -71,6 +73,7 @@ export class AudioSys {
     this.delayIn.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(this.music);
     this.master.gain.value = this.vol.master; this.music.gain.value = this.vol.music * 0.5 * this.duckLvl; this.sfx.gain.value = this.vol.sfx;
     this.buildEngine(); this.buildBeds();
+    this.film = new Score(ctx, this.music, this.verbIn, this.delayIn);
     this.seqTime = ctx.currentTime + 0.1;
     // the music is scheduled from a timer as well as from the frame loop: when the picture is slow (the GPU the
     // bottleneck, frames late) the notes still go out on time
@@ -581,6 +584,19 @@ export class AudioSys {
   }
   /** tow-hook slingshot: released, and flung */
   sling() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.25); this.osc(o, 'sawtooth', 220, t, 0.01, 0.07, 0.35, 1800); this.nz(o, 'pink', 'bandpass', t, 0.08, 0.25, 0.3, 500, 4000, 1.5); this.metal(o, t, 900, 0.03, 0.3); }
+  /** a title coming up on screen: where we are (soft), a chapter (big), a machine's log (dry ticks, one a row), a line */
+  title(kind: 'place' | 'chapter' | 'log' | 'line', rows = 1) {
+    if (!this.ctx) return; const t = this.now;
+    if (kind === 'log') { const o = this.out(1, 0.12); for (let i = 0; i < rows; i++) for (const d of [0, 0.045, 0.1]) this.osc(o, 'square', 1180 + i * 60, t + 0.12 + i * 0.16 + d, 0.001, 0.016, 0.022); this.osc(o, 'sine', 110, t, 0.1, 0.1, 1.6); return; }
+    const o = this.out(1, 0.7), big = kind === 'chapter' ? 1 : kind === 'line' ? 0.6 : 0.35;
+    // a low drum in a big hall, the air it moves, and brass far behind it opening and closing
+    this.osc(o, 'sine', 74, t, 0.006, 0.5 * big, 2.2, 36); this.nz(o, 'brown', 'lowpass', t, 0.02, 0.45 * big, 1.6, 300, 60, 0.6);
+    this.nz(o, 'pink', 'bandpass', t, 0.5, 0.05 * big, 1.8, 900, 2600, 0.7);
+    if (kind === 'place') return;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.8; f.connect(o);
+    f.frequency.setValueAtTime(140, t); f.frequency.linearRampToValueAtTime(260 + big * 800, t + 0.7); f.frequency.exponentialRampToValueAtTime(140, t + 3.2);
+    for (const [n, v] of [[73.4, 0.07], [110, 0.05], [146.8, 0.045], [220, 0.02]] as const) for (const d of [-8, 8]) this.osc(f, 'sawtooth', n, t, 0.25, v * big, 3, undefined, d);
+  }
   /** the pre-race intro: the camera sweeping down in behind your ship */
   swoosh() { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.3); this.nz(o, 'pink', 'bandpass', t, 0.45, 0.32, 0.7, 260, 2600, 1.4); this.nz(o, 'white', 'highpass', t + 0.3, 0.25, 0.08, 0.5, 5000, 2500); this.osc(o, 'sine', 90, t + 0.35, 0.2, 0.18, 0.7, 48); }
   ui(confirm = false) { if (!this.ctx) return; const t = this.now, o = this.out(1, 0.12); this.osc(o, 'square', confirm ? 990 : 660, t, 0.002, 0.035, 0.06); this.osc(o, 'sine', confirm ? 1980 : 1320, t, 0.002, 0.02, 0.06); }
@@ -597,6 +613,16 @@ export class AudioSys {
 
   // ---------------------------------------------------------------- music
   setMusic(on: boolean) { this.musicOn = on; }
+  private film: Score | null = null;
+  /** the music for a cut-scene in place of the race loop (core/score.ts), or null to have the loop back */
+  score(mood: Mood | null) {
+    const f = this.film; if (!f || f.mood === mood) return;
+    const g = this.loop.gain, t = this.now;
+    if (!f.mood || !mood) { g.cancelScheduledValues(t); g.setTargetAtTime(mood ? 0 : 1, t, mood ? 0.35 : 0.7); }
+    f.play(mood);
+  }
+  /** the score stands back for `secs`: a machine is talking */
+  hush(secs: number) { this.film?.hush(secs); }
   /** sixteenths skipped because the page stalled past the lookahead (for tests and the debug overlay) */
   dropped = 0;
   private roots = [57, 53, 48, 55]; // A F C G
@@ -612,6 +638,8 @@ export class AudioSys {
    */
   updateMusic() {
     const ctx = this.ctx; if (!ctx || !this.musicOn) { if (ctx) this.seqTime = ctx.currentTime + 0.05; return; }
+    // a cut-scene has its own; the loop starts again from the top after it
+    if (this.film?.mood) { this.film.update(ctx.currentTime + AudioSys.LOOKAHEAD); this.seqTime = ctx.currentTime + 0.05; this.step = 0; return; }
     const spb = 60 / this.bpm / 4; // sixteenth notes
     const roots = this.roots;
     if (this.seqTime < ctx.currentTime + 0.005) {
@@ -635,26 +663,26 @@ export class AudioSys {
     const ctx = this.ctx!, o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(), end = t + Math.max(dur, attack + 0.02);
     o.type = type; o.frequency.value = f; o.detune.value = detune; fl.type = 'lowpass'; fl.frequency.value = cutoff;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, end);
-    o.connect(fl); fl.connect(g); g.connect(this.music); if (echo) g.connect(this.delayIn);
+    o.connect(fl); fl.connect(g); g.connect(this.loop); if (echo) g.connect(this.delayIn);
     o.start(t); o.stop(end + 0.05);
   }
   private drum(t: number, kind: 'kick' | 'snare' | 'hat') {
     const ctx = this.ctx!;
     if (kind === 'kick') {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-      g.gain.setValueAtTime(0.55, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); g.connect(this.music); o.start(t); o.stop(t + 0.32);
+      g.gain.setValueAtTime(0.55, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); g.connect(this.loop); o.start(t); o.stop(t + 0.32);
       const c = ctx.createBufferSource(); c.buffer = this.buf.white; const cf = ctx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 3000;
       const cg = ctx.createGain(); cg.gain.setValueAtTime(0.06, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
-      c.connect(cf); cf.connect(cg); cg.connect(this.music); c.start(t, Math.random()); c.stop(t + 0.02);
+      c.connect(cf); cf.connect(cg); cg.connect(this.loop); c.start(t, Math.random()); c.stop(t + 0.02);
       return;
     }
     const s = ctx.createBufferSource(); s.buffer = this.buf.white; const f = ctx.createBiquadFilter();
     f.type = kind === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'hat' ? 7500 : 1800; f.Q.value = kind === 'hat' ? 0.7 : 0.8;
     const g = ctx.createGain(), d = kind === 'hat' ? 0.04 : 0.2; g.gain.setValueAtTime(kind === 'hat' ? 0.06 : 0.26, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(f); f.connect(g); g.connect(this.music); s.start(t, Math.random() * 2); s.stop(t + d + 0.02);
+    s.connect(f); f.connect(g); g.connect(this.loop); s.start(t, Math.random() * 2); s.stop(t + d + 0.02);
     if (kind === 'snare') {
       const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(160, t + 0.08);
-      og.gain.setValueAtTime(0.14, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(og); og.connect(this.music); o.start(t); o.stop(t + 0.12);
+      og.gain.setValueAtTime(0.14, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(og); og.connect(this.loop); o.start(t); o.stop(t + 0.12);
       const sv = ctx.createGain(); sv.gain.value = 0.5; g.connect(sv); sv.connect(this.verbIn);
     }
   }

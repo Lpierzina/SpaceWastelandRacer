@@ -13,7 +13,7 @@ import { args, usage, mkdir, launch, open, close, AUDIO_LOG, CAMERA_HOOK, SIM, H
 
 
 /** the game's own interface, less what a trailer does not want: captions, skip prompts, the story teller's tag */
-const CSS = '.cutscene .cap, .cutscene .cskip, .cutscene .teller { display: none !important; } ';
+const CSS = '.cutscene .csub, .cutscene .cplace, .cutscene .ctitle, .cutscene .cdim, .cutscene .cskip { display: none !important; } ';
 
 /**
  * In the page: how many of a screenshot's 32 x 8 cells (base64 JPEG) are the page's own background (#05010c). The

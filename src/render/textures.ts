@@ -385,6 +385,25 @@ export function bannerTexture(text: string, color: string): THREE.Texture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/**
+ * A cut-scene's floating read-out, on black for additive blending: fine letters between two corner brackets, a thin rule
+ * under them and the faint lines of a projector. (The race's banner has chequered ends, which burn out white in a close shot.)
+ */
+export function holoSignTexture(text: string, color: string): THREE.Texture {
+  const W = 1024, H = 200, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!;
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  const face = '600 104px "SW Title", system-ui, sans-serif'; x.font = face; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const sp = x as CanvasRenderingContext2D & { letterSpacing?: string }; if ('letterSpacing' in x) sp.letterSpacing = '10px';
+  const w = Math.min(W - 120, x.measureText(text).width), l = W / 2 - w / 2 - 34, r = W / 2 + w / 2 + 34;
+  x.globalAlpha = 0.1; x.fillStyle = color; x.fillRect(l, 26, r - l, H - 52);
+  x.globalAlpha = 0.85; x.strokeStyle = color; x.lineWidth = 4;
+  for (const [ex, s] of [[l, 1], [r, -1]]) { x.beginPath(); x.moveTo(ex + s * 24, 26); x.lineTo(ex, 26); x.lineTo(ex, H - 26); x.lineTo(ex + s * 24, H - 26); x.stroke(); }
+  x.shadowColor = color; x.shadowBlur = 10; x.fillStyle = color; x.globalAlpha = 0.92; x.fillText(text, W / 2 + 5, 100, W - 120); x.shadowBlur = 0;
+  x.globalAlpha = 0.5; x.fillRect(l + 40, H - 28, r - l - 80, 2);
+  x.globalAlpha = 0.22; x.fillStyle = '#000'; for (let y = 0; y < H; y += 5) x.fillRect(0, y, W, 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
 /** Yellow/black hazard stripes (hangar frames, gun deck edges). */
 export function hazardTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d')!;

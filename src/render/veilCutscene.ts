@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softBand, softEdge } from './sceneKit';
 import { FACTIONS, Particles, fighterGeometry } from './battle';
 import { buildCapital, buildFlagBridgePiece, familyMaterials, glowColor, type BuiltCapital } from './capitalRegistry';
 import { battleLines, brokenHalf } from './capitalScene';
@@ -45,7 +46,7 @@ const sprite = (glow: THREE.Texture, color: number, scale: number, opacity = 1) 
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   s.scale.setScalar(scale); return s;
 };
-const flatRing = (color: number, inner = 0.96) => { const m = new THREE.Mesh(new THREE.RingGeometry(inner, 1, 160), additive(color, 0)); m.rotation.x = -Math.PI / 2; return m; };
+const flatRing = (color: number, inner = 0.96) => { const i = 1 - (1 - inner) * 2.4, m = new THREE.Mesh(new THREE.RingGeometry(i, 1, 160, 6), softBand(additive(color, 0), i)); m.rotation.x = -Math.PI / 2; return m; };
 
 interface Wreck {
   group: THREE.Group; faction: number; lights: BuiltCapital['lights'];
@@ -124,8 +125,8 @@ class Battlefield {
     for (const w of this.wrecks) w.group.updateMatrixWorld(true);
 
     // the Heart, where the talks were
-    this.core = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), additive(HOT, 0.9)); this.core.position.copy(HEART); g.add(this.core);
-    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(150 + i * 110, 32, 16), additive(VIOLET, 0.12 - i * 0.03)); s.position.copy(HEART); g.add(s); this.shells.push(s); }
+    this.core = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), softEdge(additive(HOT, 0.95), 'ball')); this.core.position.copy(HEART); g.add(this.core);
+    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(170 + i * 130, 48, 24), softEdge(additive(VIOLET, 0.2 - i * 0.05), 'ball')); s.position.copy(HEART); g.add(s); this.shells.push(s); }
     this.halo = sprite(glow, VIOLET, 2600, 0.8); this.halo.position.copy(HEART); g.add(this.halo);
     this.hot = sprite(glow, HOT, 700, 0.9); this.hot.position.copy(HEART); g.add(this.hot);
     this.light = new THREE.PointLight(VIOLET, 6, 9000, 1.1); this.light.position.copy(HEART); g.add(this.light);
@@ -269,6 +270,7 @@ export class VeilHeartCutscene implements CutscenePlayer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 60000);
   readonly length = OPEN;
+  readonly look = 'heart' as const;
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onNote: ((s: VeilSound) => void) | null = null;
   time = 0;
@@ -379,6 +381,9 @@ export class EndingCutscene implements CutscenePlayer {
   private world = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(50, 16 / 9, 1, 60000);
   readonly length = END;
+  /** straight cuts in the Heart; from the moment the log is heard, one picture melts into the next */
+  soft(t: number) { return t > HEAR_AT - 0.5 ? 0.6 : 0; }
+  get look() { return this.hearing() ? 'warm' as const : 'heart' as const; }
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: VeilSound) => void) | null = null;

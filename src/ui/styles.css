@@ -180,6 +180,15 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
 .fcard .perk b { display: block; color: var(--c); }
 .fpitch { width: min(92vw, calc(var(--u) * 110)); font-size: calc(var(--t) * 1.75); line-height: 1.5; border-color: color-mix(in srgb, var(--c) 50%, transparent); }
 .fpitch b { color: var(--c); letter-spacing: .08em; } .fpitch .dim { color: var(--dim); font-family: var(--mono); font-size: max(var(--min-text), .9em); }
+/* on a screen wide enough: all six peoples side by side. The preview above shows the mentor, so the small portrait makes room for the words. */
+@media (min-height: 521px) and (min-aspect-ratio: 3/2) {
+  .fcards { width: calc(100vw - var(--sal) - var(--sar) - var(--u) * 5); gap: calc(var(--u) * 1.1); flex-wrap: nowrap; }
+  .fcards .fcard { width: auto; flex: 1 1 0; min-width: 0; padding: calc(var(--u) * 1.2); }
+  .fcard .fface { display: none; } .ftop { grid-template-columns: 1fr; }
+  .fcard .stage { aspect-ratio: 16 / 9; margin-bottom: calc(var(--u) * .9); }
+  .screen.camp:has(> .fcards) { padding-top: calc(var(--sat) + var(--u) * 3); gap: calc(var(--u) * 1.2); }
+  .fcards ~ .fpitch { width: min(94vw, calc(var(--u) * 150)); padding: calc(var(--u) * 1.2) calc(var(--u) * 2); }
+}
 .chead { width: min(92vw, calc(var(--u) * 110)); }
 .cgrid { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * .5) calc(var(--u) * .7); margin-top: calc(var(--u) * 1); font-family: var(--mono); font-size: max(var(--min-text), calc(var(--t) * 1.35)); }
 .cgrid span { color: var(--dim); letter-spacing: .14em; margin-right: calc(var(--u) * .4); }
@@ -220,27 +229,84 @@ h2 { margin: 0; font-size: calc(var(--t) * 5); font-weight: 900; letter-spacing:
 .campres .claimed.unlock { color: #7fc8ff; }
 .lrow.flog { border-left: 4px solid var(--c); }
 
-/* campaign cut-scene */
-.cutscene { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; overflow: hidden; }
-.cutscene .lb { position: absolute; left: 0; right: 0; height: 11%; background: #000; }
-.cutscene .lb.top { top: 0; } .cutscene .lb.bot { bottom: 0; }
-.cutscene .cap { position: absolute; left: 8%; right: 8%; bottom: 13.5%; z-index: 0; text-align: center; font-size: calc(var(--t) * 3); line-height: 1.35; color: #fff;
-  text-shadow: 0 2px 6px #000, 0 0 18px rgba(0, 0, 0, .8); opacity: 0; transition: opacity .7s; }
-/* a soft shade behind a line of story, so it reads over the bright nebula without a hard box */
-.cutscene .cap:not(.big)::before { content: ''; position: absolute; z-index: -1; left: 4%; right: 4%; top: -.7em; bottom: -.7em;
-  background: radial-gradient(closest-side, rgba(6, 2, 14, .62), rgba(6, 2, 14, .4) 55%, rgba(6, 2, 14, 0)); }
-.cutscene .cap.show { opacity: 1; }
-.cutscene .cap.big { --ls: .22em; bottom: auto; top: 40%; font-family: var(--sans); font-weight: 900; letter-spacing: var(--ls); font-size: calc(var(--t) * 5.2);
-  text-shadow: 0 0 calc(var(--u) * 3) var(--pink), 0 2px 8px #000; }
-.cutscene .cap.big.show { animation: capIn 1.2s ease-out both; }
-@keyframes capIn { from { opacity: 0; letter-spacing: calc(var(--ls) * 2.2); } to { opacity: 1; letter-spacing: var(--ls); } }
-.cutscene .cflash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+/* campaign cut-scene (ui/cutsceneUi.ts): --bar is a letterbox bar's height, --tc the teller's colour */
+@font-face { font-family: "SW Title"; src: url(../assets/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "SW Text"; src: url(../assets/fonts/barlow-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+.cutscene { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; overflow: hidden; --bar: 12.8%; --barv: 12.8vh; --cx: calc(var(--u) * 7); }
+.cutscene .cpic { position: absolute; left: 0; right: 0; top: var(--bar); bottom: var(--bar); overflow: hidden; }
+.cutscene .lb { position: absolute; left: 0; right: 0; height: calc(var(--bar) + 1px); background: #000; }
+.cutscene .lb.top { top: -1px; } .cutscene .lb.bot { bottom: -1px; }
+.cutscene .cflash, .cutscene .cfade, .cutscene .cdim, .cutscene .cvig { position: absolute; inset: 0; pointer-events: none; }
+.cutscene .cflash { background: #fff; opacity: 0; }
 .cutscene .cflash.go { animation: cflash 1.4s ease-out both; }
 @keyframes cflash { 0% { opacity: var(--fl, .95); } 100% { opacity: 0; } }
-.cutscene .cfade { position: absolute; inset: 0; background: #000; pointer-events: none; }
-.cutscene .teller { position: absolute; left: calc(var(--sal) + var(--u) * 3); top: calc(3.5% + var(--sat)); font-family: var(--mono); font-size: max(var(--min-text), calc(var(--t) * 1.5));
-  letter-spacing: .18em; color: var(--tc, #fff); opacity: .85; text-shadow: 0 1px 6px #000; }
-.cutscene .cskip { position: absolute; right: calc(var(--sar) + var(--u) * 3); bottom: calc(3.5% + var(--sab)); font-family: var(--mono); font-size: max(var(--min-text), calc(var(--t) * 1.5)); color: rgba(255, 255, 255, .6); }
+.cutscene .cfade { background: #000; }
+/* a soft shade under a centred title; on Low, which has no film finish, it also does the darkening */
+.cutscene .cdim { opacity: 0; background: radial-gradient(ellipse 62% 52% at 50% 50%, rgba(4, 1, 10, .5), rgba(4, 1, 10, 0) 100%); }
+.cutscene.plain .cdim { background: rgba(4, 1, 10, .55); }
+.cutscene .cvig { display: none; }
+.cutscene.plain .cvig { display: block; background: radial-gradient(ellipse 75% 85% at 50% 50%, rgba(3, 0, 8, 0) 45%, rgba(3, 0, 8, .5) 100%); }
+
+/* subtitles: in the bottom bar, clear of the picture */
+.cutscene .csub { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bar); display: flex; align-items: center; justify-content: center; padding: 0 calc(var(--sar) + var(--u) * 3) var(--sab) calc(var(--sal) + var(--u) * 3);
+  font-family: "SW Text", var(--sans); font-weight: 500; font-size: calc(var(--t) * 2.75); line-height: 1.32; color: #f4f1ea; text-align: center; opacity: 0; transition: opacity .28s; }
+.cutscene .csub p { margin: 0; max-width: min(100%, 44em); text-wrap: balance; }
+.cutscene .csub .who { color: var(--gold); letter-spacing: .12em; font-size: .82em; margin-right: .7em; }
+.cutscene .csub.show { opacity: 1; }
+/* a bar too thin for two lines (a phone held sideways, an ultrawide): over the foot of the picture instead, on a shade */
+.cutscene.thin .csub { bottom: 0; height: auto; padding-top: 2.6em; padding-bottom: calc(var(--barv) + var(--u) * 1.6 + var(--sab)); text-shadow: 0 1px 3px #000, 0 0 12px rgba(0, 0, 0, .9);
+  background: linear-gradient(rgba(3, 0, 8, 0), rgba(3, 0, 8, .62) 60%); }
+
+/* where we are: low in the corner as the scene opens, on a soft shade (some skies are bright there) */
+.cutscene .cshade { position: absolute; left: 0; bottom: 0; width: 62%; height: 72%; background: radial-gradient(ellipse at 0% 100%, rgba(4, 1, 10, .66), rgba(4, 1, 10, .34) 42%, rgba(4, 1, 10, 0) 70%); opacity: 0; transition: opacity .9s; pointer-events: none; }
+.cutscene .cshade.show { opacity: 1; }
+.cutscene .cplace { position: absolute; left: calc(var(--sal) + var(--cx)); bottom: calc(var(--u) * 5.5); max-width: 80%; padding-left: calc(var(--u) * 2.4); font-family: "SW Title", var(--sans); font-weight: 600; color: #fff; text-shadow: 0 1px 10px rgba(0, 0, 0, .75);
+  visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; }
+.cutscene .cplace.show { visibility: visible; opacity: 1; transition: none; }
+.cutscene .cplace::before { content: ''; position: absolute; left: 0; top: .1em; bottom: .1em; width: max(2px, calc(var(--u) * .3)); background: var(--tc); transform-origin: 50% 100%; }
+.cutscene .cplace .main { font-size: min(calc(var(--t) * 5.4), 8vw); line-height: 1.06; letter-spacing: .06em; }
+.cutscene .cplace .over, .cutscene .cplace .sub { font-size: max(var(--min-text), calc(var(--t) * 2.1)); line-height: 1.5; letter-spacing: .24em; color: rgba(255, 255, 255, .82); }
+.cutscene .cplace .by { font-family: "SW Text", var(--sans); font-weight: 500; font-size: max(var(--min-text), calc(var(--t) * 1.8)); line-height: 1.7; letter-spacing: .03em; color: var(--tc); filter: brightness(1.25) saturate(.85); }
+.cutscene .cplace > div, .cutscene .ctitle > div { overflow: hidden; }
+.cutscene .cplace span, .cutscene .ctitle span { display: inline-block; }
+.cutscene .cplace.show::before { animation: cGrowY .6s cubic-bezier(.2, .8, .2, 1) both; }
+.cutscene .cplace.show span { animation: cSlide .8s .15s cubic-bezier(.16, .84, .24, 1) both; }
+.cutscene .cplace.show .main span { animation-delay: .25s; } .cutscene .cplace.show .sub span { animation-delay: .4s; } .cutscene .cplace.show .by span { animation-delay: .8s; }
+@keyframes cGrowY { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes cSlide { from { opacity: 0; transform: translateX(-1.1em); } to { opacity: 1; transform: none; } }
+
+/* titles, centred in the picture */
+.cutscene .ctitle { position: absolute; left: 6%; right: 6%; top: 50%; transform: translateY(-50%); text-align: center; font-family: "SW Title", var(--sans); font-weight: 600; color: #fff; text-shadow: 0 2px 24px rgba(0, 0, 0, .7);
+  visibility: hidden; opacity: 0; transition: opacity .55s, visibility 0s .55s; }
+.cutscene .ctitle.show { visibility: visible; opacity: 1; transition: none; }
+.cutscene .ctitle .main { font-size: min(calc(var(--t) * 8.6), 9vw); line-height: 1.1; letter-spacing: .1em; padding-left: .1em; text-wrap: balance; }
+.cutscene .ctitle .main span { max-width: 100%; }
+.cutscene .ctitle.long .main { font-size: min(calc(var(--t) * 5.4), 6.4vw); line-height: 1.24; letter-spacing: .07em; }
+.cutscene .ctitle .sub { font-size: max(var(--min-text), calc(var(--t) * 2.6)); letter-spacing: .34em; padding-left: .34em; margin-top: .5em; color: rgba(255, 255, 255, .8); }
+.cutscene .ctitle.show .main span { animation: cRise 1.1s .1s cubic-bezier(.16, .84, .24, 1) both; }
+.cutscene .ctitle.show .sub span { animation: cRise 1s .5s cubic-bezier(.16, .84, .24, 1) both; }
+/* the circuit about to be raced: its number between two rules that draw themselves out */
+.cutscene .ctitle.chapter .over { display: flex; align-items: center; justify-content: center; gap: 1.1em; margin-bottom: .55em; font-size: max(var(--min-text), calc(var(--t) * 2.6)); letter-spacing: .42em; color: var(--pink2); }
+.cutscene .ctitle.chapter .over span { margin-right: -.42em; }
+.cutscene .ctitle.chapter .over::before, .cutscene .ctitle.chapter .over::after { content: ''; width: min(22vw, calc(var(--u) * 26)); height: max(1px, calc(var(--u) * .14)); background: linear-gradient(90deg, rgba(255, 154, 214, 0), var(--pink2)); }
+.cutscene .ctitle.chapter .over::after { transform: scaleX(-1); }
+.cutscene .ctitle.chapter.show .over::before { transform-origin: 100% 50%; animation: cGrowX 1.1s .1s cubic-bezier(.16, .84, .24, 1) both; }
+.cutscene .ctitle.chapter.show .over::after { transform-origin: 50% 50%; animation: cGrowXr 1.1s .1s cubic-bezier(.16, .84, .24, 1) both; }
+.cutscene .ctitle.chapter.show .over span { animation: cRise .9s cubic-bezier(.16, .84, .24, 1) both; }
+@keyframes cRise { from { opacity: 0; transform: translateY(.42em) scale(1.02); } to { opacity: 1; transform: none; } }
+@keyframes cGrowX { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes cGrowXr { from { transform: scaleX(0); } to { transform: scaleX(-1); } }
+/* a machine's log: its own words, line by line */
+.cutscene .ctitle.log { font-family: var(--mono); font-weight: 700; }
+.cutscene .ctitle.log .lrow { font-size: min(calc(var(--t) * 3.6), 5vw); line-height: 1.55; letter-spacing: .1em; color: #ff5a6a; }
+.cutscene .ctitle.log .lrow:first-child { color: #fff; }
+.cutscene .ctitle.log.show .lrow span { animation: cType .22s calc(var(--i) * .5s + .1s) steps(1, end) both; }
+@keyframes cType { from { opacity: 0; } to { opacity: 1; } }
+
+.cutscene .cskip { position: absolute; right: calc(var(--sar) + var(--u) * 3); top: calc(var(--sat) + max(var(--barv) * .5, var(--u) * 2.4)); transform: translateY(-50%); font-family: "SW Text", var(--sans); font-weight: 500; font-size: max(var(--min-text), calc(var(--t) * 1.8)); color: rgba(255, 255, 255, .72);
+  opacity: 0; transition: opacity .5s; }
+.cutscene .cskip.show { opacity: 1; }
+.cutscene .cskip .key { font-family: var(--mono); font-size: .86em; }
 .cutscene .k-touch, body.touch .cutscene .k-key, body.touch .cutscene .k-pad { display: none; }
 body.touch .cutscene .k-touch { display: inline; }
 body.kbd-hidden .cutscene .k-key, body:not(.kbd-hidden) .cutscene .k-pad { display: none; }
@@ -606,7 +672,6 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   h1.logo { font-size: min(calc(var(--t) * 7), 4.4vw); }
-  .cutscene .cap.big { --ls: .14em; font-size: calc(var(--t) * 4.6); }
   .btn { padding: calc(var(--u) * .9) calc(var(--u) * 2); }
   .menu { gap: calc(var(--u) * .8); }
   /* title: logo beside the menu so everything fits on a phone held sideways */
@@ -650,7 +715,6 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .hud .callout .lbl { font-size: calc(var(--t) * 2); letter-spacing: .08em; }
   body.touch .hud .section.ahead { font-size: calc(var(--t) * 1.9); letter-spacing: .06em; }
   .hud .banner { top: 34%; }
-  .cutscene .cap.big { --ls: .1em; font-size: calc(var(--t) * 4.4); }
 }
 /* the smallest phones: keep the speed readout clear of the pause button */
 @media (orientation: portrait) and (max-width: 360px) {

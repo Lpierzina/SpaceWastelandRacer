@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { lens } from './openerKit';
 import { Particles } from './battle';
 import { box, glowSprite } from './ashfall';
 import { thraskMaterials, CLAN, AMBER, type ThraskMaterials } from './thrask';
 import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { halcyonCourier, type CourierModel } from './courier';
 import { buildShip, type ShipModel } from './shipMesh';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
@@ -50,7 +51,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SPARK = new THREE.Color(0xffe0a0), CLANC = new THREE.Color(CLAN), BLUE = new THREE.Color(0x6fb8ff), RED = new THREE.Color(0xff4a3a);
 
 const banner = (text: string, color: string, w: number, h: number) =>
-  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: holoSignTexture(text, color), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 const fade = (m: THREE.Mesh, o: number) => { (m.material as THREE.MeshBasicMaterial).opacity = o; };
 
 interface Gantry { g: THREE.Group; z0: number; ph: number; torch: THREE.Sprite }
@@ -250,7 +251,7 @@ export class ThraskCutscene implements CutscenePlayer {
   /** Place the camera for time t: one move per shot. */
   private shoot(t: number) {
     const cam = this.camera;
-    let k: number;
+    let k: number, fov = 50;
     if (t < SHOT.yards) { k = smooth(t / SHOT.yards); _v.set(-500, 2600, 3600).lerp(V(-300, 1500, 2300), k); _w.set(0, -900 + k * 700, 0); }
     else if (t < SHOT.slip) { k = smooth((t - SHOT.yards) / (SHOT.slip - SHOT.yards)); _v.set(-1500, 420, 1100).lerp(V(900, 380, 1000), k); _w.set(_v.x * 0.6, -40, 0); }
     else if (t < SHOT.muster) {
@@ -258,8 +259,8 @@ export class ThraskCutscene implements CutscenePlayer {
       // easing back from the hull on the slip, then tilting up to the yard's sign from in front of it (it faces +Z)
       _v.set(140, 40, 520).lerp(V(150, 70, 780), k); _w.set(0, 0, 0).lerp(V(0, 210, 380), smooth((k - 0.5) * 2));
     }
-    else if (t < SHOT.wait) { k = smooth((t - SHOT.muster) / (SHOT.wait - SHOT.muster)); _v.copy(MUSTER).add(V(1100, 160, 2100)).lerp(_a.copy(MUSTER).add(V(700, 60, 1300)), k); _w.copy(this.convoy[0].model.group.position).lerp(MUSTER, 0.45); }
-    else if (t < SHOT.tow) { k = smooth((t - SHOT.wait) / (SHOT.tow - SHOT.wait)); _v.copy(WAIT).add(V(-280, 100, 400)).lerp(_a.copy(WAIT).add(V(-60, 30, 120)), k); _w.copy(WAIT).add(V(150, 20, -800)); } // a slow push in on the tug, alone
+    else if (t < SHOT.wait) { k = smooth((t - SHOT.muster) / (SHOT.wait - SHOT.muster)); const lead = this.convoy[0].model.group.position; _v.copy(lead).add(V(620 - k * 440, 60 - k * 40, 330 - k * 90)); _w.copy(lead).lerp(MUSTER, 0.04 + k * 0.2); } // up from the slips beside them, the warship growing ahead
+    else if (t < SHOT.tow) { k = smooth((t - SHOT.wait) / (SHOT.tow - SHOT.wait)); _v.copy(WAIT).add(V(-280, 100, 400)).lerp(_a.copy(WAIT).add(V(-60, 30, 120)), k); _w.copy(WAIT).add(V(40, 30 - k * 22, -200)); fov = 40; } // a slow push in on the tug, alone
     else if (t < SHOT.hall) {
       k = smooth((t - SHOT.tow) / (SHOT.hall - SHOT.tow));
       const lead = this.tug.group.position;
@@ -268,7 +269,7 @@ export class ThraskCutscene implements CutscenePlayer {
     else if (t < SHOT.broker) { k = smooth((t - SHOT.hall) / (SHOT.broker - SHOT.hall)); _v.copy(HALL).add(V(-160, 150, 640)).lerp(_a.copy(HALL).add(V(50, 120, 420)), k); _w.copy(HALL).add(V(0, 170 + k * 70, -160)); }
     else if (t < SHOT.race) { k = smooth((t - SHOT.broker) / (SHOT.race - SHOT.broker)); _v.copy(BROKER).add(V(-500, -60, 1000)).lerp(_a.copy(BROKER).add(V(-260, -20, 820)), k); _w.copy(BROKER).add(V(0, -80, 200)); }
     else { k = smooth((t - SHOT.race) / (STORY_END - SHOT.race)); _v.set(RX + 90, RY + 40, 2150).lerp(V(RX + 110, RY + 46, 2230), k); _w.set(RX, RY, 1100).lerp(V(RX, RY - 4, 2000), smooth((t - SHOT.race) / 4.2)); }
-    cam.position.copy(_v);
+    lens(cam, fov); cam.position.copy(_v);
     cam.lookAt(_w);
   }
 

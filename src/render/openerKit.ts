@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Particles } from './battle';
 import { buildShip, type ShipModel } from './shipMesh';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 import type { ShipKind } from '../data/racers';
 import { comfort } from './comfort';
 
@@ -25,9 +25,12 @@ export function along(points: [number, number][]) {
   };
 }
 
-/** A floating sign (checkered ends, like the race banners) that turns to face the camera; starts hidden. */
+/** change the lens (degrees from top to bottom of the window): long for something far off, wide for something close */
+export function lens(cam: THREE.PerspectiveCamera, fov: number) { if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); } }
+
+/** A floating read-out that turns to face the camera; starts hidden. */
 export function label(text: string, color: string, w: number) {
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, w * 200 / 1024), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 0,
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, w * 200 / 1024), new THREE.MeshBasicMaterial({ map: holoSignTexture(text, color), transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 }
 export function showLabel(m: THREE.Mesh, p: THREE.Vector3, cam: THREE.Vector3, opacity: number) {

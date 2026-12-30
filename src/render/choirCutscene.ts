@@ -4,7 +4,7 @@ import { glowSprite } from './ashfall';
 import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegistry';
 import { brokenHalf, hullTop } from './capitalScene';
 import { buildShip, type ShipModel } from './shipMesh';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 import { interceptorGeometry, EYE_AT } from './choir';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
@@ -50,7 +50,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SPARK = new THREE.Color(0xff8090), SONGC = new THREE.Color(0xbfe6ff);
 
 const banner = (text: string, color: string, w: number, h: number) =>
-  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: holoSignTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 const fade = (m: THREE.Mesh, o: number) => { (m.material as THREE.MeshBasicMaterial).opacity = o; };
 const window1 = (t: number, a: number, b: number, inS = 0.4, outS = 0.4) => Math.min(smooth((t - a) / inS), 1 - smooth((t - b + outS) / outS));
 

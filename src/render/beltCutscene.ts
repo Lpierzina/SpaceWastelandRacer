@@ -3,7 +3,7 @@ import { Blasts, Particles } from './battle';
 import { beltMaterials, beltTexture, box, glowSprite, lumpyRock, oreBarge, ring9Station, rockMaterial, ROCK_COLORS, type BeltMaterials, type SetPiece } from './ashfall';
 import { buildShip, type ShipModel } from './shipMesh';
 import { CORE_DIR } from './sky';
-import { bannerTexture, windowTexture } from './textures';
+import { holoSignTexture, windowTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
@@ -210,7 +210,7 @@ export class BeltCutscene implements CutscenePlayer {
     g.add(box(8, 8, 140, mats.hazard, CRUSH_X - 62, LINE_Y + 74, LINE_Z), box(8, 8, 140, mats.hazard, CRUSH_X - 62, LINE_Y - 54, LINE_Z));
     const hall = box(220, 300, 260, mats.hull, CRUSH_X + 170, LINE_Y + 40, LINE_Z); g.add(hall);
     g.add(box(60, 60, 60, mats.rust, CRUSH_X + 170, LINE_Y + 220, LINE_Z), box(30, 140, 30, mats.steel, CRUSH_X + 220, LINE_Y + 250, LINE_Z - 60));
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(110, 21), new THREE.MeshBasicMaterial({ map: bannerTexture('LINE 4', '#ffb040'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(110, 21), new THREE.MeshBasicMaterial({ map: holoSignTexture('LINE 4', '#ffb040'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     sign.position.set(CRUSH_X - 61, LINE_Y + 96, LINE_Z); sign.rotation.y = -Math.PI / 2; g.add(sign);
     const jawMat = [mats.hazard, mats.hazard, mats.rust, mats.rust, mats.steel, mats.steel];
     const tooth = new THREE.ConeGeometry(3, 8, 4);
@@ -236,7 +236,7 @@ export class BeltCutscene implements CutscenePlayer {
     const blink = glowSprite(this.glow, 0xff3020, 24); blink.position.set(60, 198, -20); g.add(blink);
     g.add(box(240, 8, 130, mats.rust, 0, -50, 135), box(240, 4, 4, mats.hazard, 0, -46, 200));
     for (let x = -110; x <= 110; x += 44) { const l = glowSprite(this.glow, 0xffa040, 14); l.position.set(x, -42, 200); g.add(l); }
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(150, 29), new THREE.MeshBasicMaterial({ map: bannerTexture('SALVAGE EXCHANGE', '#ffb040'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(150, 29), new THREE.MeshBasicMaterial({ map: holoSignTexture('SALVAGE EXCHANGE', '#ffb040'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     sign.position.set(0, 28, 76); g.add(sign);
     // girders up to the ring
     g.add(beam(V(-70, 55, -20), V(-330, 230, -110), 10, mats.rust), beam(V(-20, 55, -50), V(-250, 300, -130), 8, mats.steel));

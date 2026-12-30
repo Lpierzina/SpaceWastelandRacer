@@ -37,6 +37,8 @@ export class MentorScene implements CutscenePlayer {
   readonly camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.05, 20000);
   readonly length: number;
   readonly ambience: 'space' | 'interior';
+  /** quiet rooms: one picture melts into the next */
+  soft() { return 0.45; }
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   onNote: ((s: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;

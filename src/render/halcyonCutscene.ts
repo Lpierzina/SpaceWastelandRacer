@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Blasts, Particles } from './battle';
 import { box, glowSprite } from './ashfall';
 import { buildShip, type ShipModel } from './shipMesh';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 import { halcyonMaterials, lineHull, warship, LINE_HULLS, ARC, GO, LIVERY, PLASMA_HOT, SPARK, WARN, WORK, type HalcyonMaterials } from './halcyon';
 import { YARD_SUN } from './sky';
 import { familyMaterials } from './capitalRegistry';
@@ -45,7 +45,7 @@ const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const window1 = (t: number, a: number, b: number, inS = 0.4, outS = 0.4) => Math.min(smooth((t - a) / inS), 1 - smooth((t - b + outS) / outS));
 const banner = (text: string, color: string, w: number, h: number) =>
-  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: holoSignTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 const leadZ = (t: number) => {
   if (t <= LEAD[0][0]) return LEAD[0][1];
   for (let i = 1; i < LEAD.length; i++) if (t <= LEAD[i][0]) { const [t0, z0] = LEAD[i - 1], [t1, z1] = LEAD[i]; return z0 + (z1 - z0) * (t - t0) / (t1 - t0); }

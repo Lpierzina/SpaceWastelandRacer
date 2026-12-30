@@ -169,7 +169,7 @@ describe('Circuit 07: Cinder Crown Forge', () => {
   it('the forge pays in parts: thin prize money, and every mission installs parts', () => {
     expect(prizeFor(1, TRACK07.purse)).toBeLessThan(prizeFor(1));
     const ms = missionsIn('c7');
-    expect(ms.length).toBe(6);
+    expect(ms.length).toBe(7);
     expect(ms.filter(m => m.claim).length).toBe(1);
     for (const m of ms) { expect(rewardParts(m).length, m.id).toBeGreaterThanOrEqual(1); expect(LOGS.some(l => l.id === m.log), m.log).toBe(true); }
     expect(ms.reduce((a, m) => a + rewardParts(m).length, 0)).toBeGreaterThanOrEqual(10);

@@ -84,4 +84,13 @@ describe('audio', () => {
     a.setVolumes(0.3, 0.5, 0.5);
     expect(master.targets).toEqual([0.3]);
   });
+
+  it('a cut-scene has its own music, and the race loop comes back after it', () => {
+    const { a, ctx } = boot(), run = (secs: number) => { rec.starts = []; const end = ctx.currentTime + secs; while (ctx.currentTime < end) { ctx.currentTime += 0.04; a.updateMusic(); } return rec.starts.length; };
+    const loop = run(8); a.score('after'); const film = run(8);
+    expect(film).toBeGreaterThan(5); expect(film).toBeLessThan(loop / 4); // no drums under the words
+    a.score('war'); expect(run(8)).toBeGreaterThan(film);
+    ctx.currentTime += 5; rec.starts = []; a.updateMusic(); expect(rec.starts.every(t => t >= ctx.currentTime)).toBe(true);
+    a.score(null); expect(run(8)).toBeGreaterThan(loop * 0.8);
+  });
 });

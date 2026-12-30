@@ -91,8 +91,10 @@ describe('Circuit 5: Corvane Station', () => {
     expect(trial.circuit).toBe('c5'); expect(trial.loaner).toBe(true); expect(trial.ship).toBe('phantom');
     expect(trial.goals).toContainEqual({ kind: 'place', max: 1 });
     expect(Math.max(...SHIPS.filter(s => s.kind !== 'phantom').map(s => s.price)) * 2).toBeLessThan(d.price);
-    // what Corvane pays out on its own isn't enough: you'll have to race for the rest
-    const c5Pay = missionsIn('c5').reduce((a, m) => a + m.reward.credits, 0);
+    // what Corvane pays out on its own isn't enough: you'll have to race for the rest (Crowd Pleaser wants a Boost
+    // Junky of your own, and buying her costs more than it pays)
+    expect(shipDef('junky').price).toBeGreaterThan(missionById('c5-show')!.reward.credits);
+    const c5Pay = missionsIn('c5').filter(m => m.id !== 'c5-show').reduce((a, m) => a + m.reward.credits, 0);
     expect(c5Pay).toBeLessThan(d.price);
     let s = defaultSave();
     expect(shipState(s, 'phantom')).toBe('locked');
