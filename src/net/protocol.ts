@@ -41,10 +41,20 @@ export interface NetGp { race: number; races: number; tracks: string[]; table: G
   shopEndsAt?: number }
 /** the server's Grand Prix rules, sent with its welcome (an older server sends none, and can't run one) */
 export interface GpRules { races: number; points: number[]; prizes: number[]; prices: Record<PartCategory, number[]>;
-  /** credits for each flashy move, the most of each that pay in a race, and the bonus for the flashiest driver of a race (`prizes`: the podium's) */
-  flash: Moves; flashMax: Moves; flashiest: number }
-/** flashy flying in a Grand Prix: near misses (`chain`: from the FLASH_CHAIN-th in a row), overtakes, blowing up, wrecking a rival */
-export type Move = 'near' | 'chain' | 'pass' | 'blown' | 'wreck';
+  /** credits for each flashy move, the most of each that pay in a race, and the bonuses for a race's flashiest driver, the second and the third (`prizes`: the podium's) */
+  flash: Moves; flashMax: Moves; stars: number[];
+  /** points for the fastest lap of a race, and credits for whoever has the fewest points after it */
+  lapPoints: number; underdog: number }
+/** the rules as they come: a server from before 1.4.0 rewards the one flashiest driver, no tricks, no fastest lap and no underdog */
+export type SentGpRules = Omit<GpRules, 'flash' | 'flashMax' | 'stars' | 'lapPoints' | 'underdog'> & Partial<Pick<GpRules, 'stars' | 'lapPoints' | 'underdog'>>
+  & { flash: Partial<Moves>; flashMax: Partial<Moves>; flashiest?: number };
+export const fullRules = (r: SentGpRules): GpRules => {
+  const none: Moves = { near: 0, chain: 0, trick: 0, pass: 0, blown: 0, wreck: 0 };
+  return { races: r.races, points: r.points, prizes: r.prizes, prices: r.prices, flash: { ...none, ...r.flash }, flashMax: { ...none, ...r.flashMax },
+    stars: r.stars ?? (r.flashiest ? [r.flashiest] : []), lapPoints: r.lapPoints ?? 0, underdog: r.underdog ?? 0 };
+};
+/** flashy flying in a Grand Prix: near misses (`chain`: from the FLASH_CHAIN-th in a row), tricks, overtakes, blowing up, wrecking a rival */
+export type Move = 'near' | 'chain' | 'trick' | 'pass' | 'blown' | 'wreck';
 export type Moves = Record<Move, number>;
 export const FLASH_CHAIN = 3;
 /** `bots`, `botLevel`: what the host asked for (the bots that fit are in `players`); `gp` when `format` is a Grand Prix */
@@ -53,13 +63,17 @@ export interface NetRoom { code: string; public: boolean; host: string; phase: R
 export interface StateData { p: number; x: number; y: number; yw: number; pt: number; v: number; l: number; h: number; f: number }
 export interface NetState extends StateData { id: string; k: number }
 export interface ResultEntry { id: string; name: string; racer: string; place: number; time: number | null; bot?: boolean;
-  /** a Grand Prix race: what the place earned */
+  /** a Grand Prix race: what the place earned (with the points for the race's `fastest` lap, if it was theirs) */
   points?: number; prize?: number;
-  /** ... credits for flashy flying (`flashiest`: the race's flashiest driver, whose bonus is in it), and what they did for them */
-  flash?: number; flashiest?: boolean; moves?: Moves }
+  /** ... their quickest lap, seconds (missing: none flown) */
+  lap?: number; fastest?: boolean;
+  /** ... credits for flashy flying (`star`: 1 to 3, the race's flashiest drivers, whose bonuses are in it; an older server marks the `flashiest` only), and what they did for them */
+  flash?: number; star?: number; flashiest?: boolean; moves?: Moves;
+  /** ... credits for having the fewest points in the standings after it */
+  underdog?: number }
 
 export type ServerMsg =
-  | { t: 'welcome'; id: string; name: string; v: number; s: number; tracks: string[]; racers: string[]; roomSize: number; gp?: GpRules }
+  | { t: 'welcome'; id: string; name: string; v: number; s: number; tracks: string[]; racers: string[]; roomSize: number; gp?: SentGpRules }
   | { t: 'pong'; c: number; s: number }
   | { t: 'room'; room: NetRoom | null }
   | { t: 'left'; id: string }

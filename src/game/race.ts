@@ -174,7 +174,7 @@ export const SHORTER = `${Math.round((1 - COOLDOWN.suited) * 100)}% shorter cool
 /** Signature abilities, ready whenever there is a charge (CHARGES, COOLDOWN, Race.useAbility). */
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
-  towHook: { cooldown: 10, range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
+  towHook: { cooldown: 15, range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
   /**
    * Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you, but the ship barely steers (1.29.0), so
    * it's one for the straights. `turnMul` multiplies its turn rate, the share of a bend it follows by itself, and how well
@@ -182,14 +182,14 @@ export const ABILITY = {
    * and a dash in a hard bend still gained 284 units to a straight's 305. As it is, a pilot a quarter of a second late
    * runs 85 % of the way out to the wall there and mostly misses the gate; on a straight, 17 %.
    */
-  phaseDash: { cooldown: 18, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
+  phaseDash: { cooldown: 25, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
-   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard. The cooldown was 5 s before
-   *  1.43.2: once it brought charges back, the shield was up for most of a race, and the Hauler won 30% of them */
-  ramCharge: { cooldown: 12, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
+   *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard. With the cooldown at 5 s,
+   *  as in 1.43.1, the shield was up for most of a race, and the Hauler won 30% of them */
+  ramCharge: { cooldown: 8, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
    *  after a jam wears off no EMP takes hold (on a grid full of drones, one ship was jammed again and again) */
-  empPulse: { cooldown: 12, range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
+  empPulse: { cooldown: 18, range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
   /**
    * The Asteroid Bomber (1.35.0): a mining charge rolls out of the tail and hangs where it was dropped. It goes off when a
    * racer comes within `touch` of it, or after `fuse` seconds, and hits every racer within `blast` but the one who dropped
@@ -197,10 +197,10 @@ export const ABILITY = {
    * `edge` of that at the rim. Out of phase or shields up, nothing happens to you. Dropping it, the ship is `topMul`
    * times as fast at the top end for `time` seconds.
    */
-  bombDrop: { cooldown: 9, time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
+  bombDrop: { cooldown: 17, time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
   /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: it stays ready), and
    *  the ship is `topMul` times as fast at the top end for `time` seconds, boosting or not (1.36.1) */
-  juiceUp: { cooldown: 5, boost: 0.75, time: 4, topMul: 1.05 },
+  juiceUp: { cooldown: 7, boost: 0.75, time: 4, topMul: 1.05 },
 };
 export const RESPAWN_TIME = 3;
 /** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */

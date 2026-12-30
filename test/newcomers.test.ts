@@ -103,7 +103,7 @@ describe('Asteroid Bomber: Bomb Drop', () => {
   it('leaves a bomb behind the ship and gives it +10% top speed for 3 seconds', () => {
     const { race, ships: [b] } = start('bomber'); put(b, quiet, 5, -3);
     const top = () => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(b), was = top();
-    expect(race.useAbility(b)).toBe(true); expect(b.cooldown).toBe(9);
+    expect(race.useAbility(b)).toBe(true); expect(b.cooldown).toBe(17);
     expect(race.bombs).toHaveLength(1); expect(race.bombs[0]).toMatchObject({ owner: b, x: 5, y: -3, fuse: 3 });
     expect(race.bombs[0].progress).toBeLessThan(b.progress);
     expect(B.time).toBe(3); expect(b.abilityT).toBe(3); expect(top() / was).toBeCloseTo(1.1);
@@ -154,7 +154,7 @@ describe('Boost Junky', () => {
   });
   it('Juice Up: 75% of a full bar back at once, no more than full; with a full bar it stays ready', () => {
     const { race, ships: [j] } = start('junky');
-    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.75); expect(j.cooldown).toBe(5);
+    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.75); expect(j.cooldown).toBe(7);
     j.boost = 1; race.drainEvents(); j.abilityT = j.cooldown = 0; expect(race.useAbility(j)).toBe(false); expect(j.abilityReady).toBe(true);
     expect(race.drainEvents().map(e => e.type)).toEqual(['abilityFail']);
     j.boost = 0.6; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBe(1); expect(j.abilityReady).toBe(false);
@@ -165,7 +165,7 @@ describe('Boost Junky', () => {
     const was = top(); j.boosting = true; const boosted = top(); j.boosting = false; j.boost = 0;
     expect(race.useAbility(j)).toBe(true); expect(j.abilityT).toBe(4); expect(top() / was).toBeCloseTo(1.05); j.boosting = true; expect(top() / boosted).toBeCloseTo(1.05);
     fly(3.9); expect(top() / was).toBeCloseTo(1.05); fly(0.2); expect(j.abilityT).toBe(0); expect(top()).toBeCloseTo(was);
-    expect(j.cooldown).toBeGreaterThan(4.8); fly(5); expect(j.abilityReady).toBe(true);
+    expect(j.cooldown).toBeGreaterThan(6.8); fly(7); expect(j.abilityReady).toBe(true);
   });
 });
 

@@ -851,8 +851,10 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .gp-race { width: min(calc(var(--u) * 80), 94vw); } .gp-race.mp-results > * { grid-template-columns: calc(var(--u) * 4) 1fr calc(var(--u) * 11) calc(var(--u) * 9) calc(var(--u) * 11) calc(var(--u) * 8); }
 .gp-split .mp-results > p { display: grid; gap: calc(var(--u) * 2); margin: 0; padding: 0 calc(var(--u) * 1.4) 0 calc(var(--u) * 2.1); }
 .gp-split .mp-results > p > * { font: normal max(var(--min-text), calc(var(--t) * 1.3)) var(--mono); letter-spacing: .06em; color: var(--dim); text-align: right; }
-.gp-race i, .gp-flash { text-align: right; } .mp-results .gp-flash { color: #7dffb0; } .mp-results .gp-flash.star { font-weight: 700; } .gp-flash.star::before { content: "★"; }
-.gp-star { font-weight: 900; letter-spacing: .08em; font-size: calc(var(--t) * 2.2); color: #7dffb0; text-align: center; } .gp-star small { font: normal max(var(--min-text), calc(var(--t) * 1.5)) var(--mono); color: var(--dim); letter-spacing: 0; margin-left: .6em; }
+.gp-race i, .gp-flash { text-align: right; } .mp-results .gp-flash { color: #7dffb0; } .mp-results .gp-flash.star { font-weight: 700; } .gp-flash.star::before { content: "★"; } .gp-flash.s2::before { color: #cfd6e4; } .gp-flash.s3::before { color: #d08a4e; } .mp-results .gp-flash.s1::before { color: var(--gold); }
+.gp-race em.lap { color: #c79bff; }
+.gp-star { font-weight: 900; letter-spacing: .08em; font-size: calc(var(--t) * 2.2); color: #7dffb0; text-align: center; } .gp-star small { font: normal max(var(--min-text), calc(var(--t) * 1.5)) var(--mono); color: var(--dim); letter-spacing: 0; margin-left: .3em; }
+.gp-star > span { display: inline-block; margin: 0 .5em; } .gp-star i { font: 700 .8em var(--mono); color: var(--dim); } .gp-also { color: #c79bff; font-size: calc(var(--t) * 1.8); }
 .gp-rules.gp-rules { max-width: min(calc(var(--u) * 165), 94vw); letter-spacing: .03em; text-align: center; }
 .gp-race em, .gp-table em { text-align: right; } .gp-race .gp-pay { color: var(--gold); opacity: .8; text-align: right; }
 .gp-table { width: min(calc(var(--u) * 62), 94vw); } .gp-table.mp-results > * { grid-template-columns: calc(var(--u) * 4) 1fr calc(var(--u) * 17) calc(var(--u) * 8); }
@@ -882,7 +884,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .gp-race { width: min(calc(var(--u) * 76), 52vw); } .gp-table { width: min(calc(var(--u) * 58), 40vw); }
   .gp-race.mp-results > * { grid-template-columns: calc(var(--u) * 3) 1fr calc(var(--u) * 9) calc(var(--u) * 8) calc(var(--u) * 9) calc(var(--u) * 7); gap: calc(var(--u) * 1); }
   .gp-table.mp-results > * { grid-template-columns: calc(var(--u) * 3) 1fr calc(var(--u) * 16) calc(var(--u) * 7); gap: calc(var(--u) * 1); }
-  .results .gp-own, .results .gp-where, .gp-podium .gp-where, .gp-head { display: none; }
+  .results .gp-own, .gp-podium .gp-where, .gp-head { display: none; } .gp-star { font-size: calc(var(--t) * 1.9); line-height: 1.15; } .gp-also { font-size: calc(var(--t) * 1.6); }
   .gp-step { width: 15vw; } .gp-step.s1 { width: 20vw; } .gp-step small { display: none; }
   .gp-block { height: calc(var(--u) * 4); padding: 0 calc(var(--u) * 1.2); } .s1 .gp-block { height: calc(var(--u) * 8); } .s2 .gp-block { height: calc(var(--u) * 6); } .gp-block span { font-size: calc(var(--t) * 3.4); }
 }

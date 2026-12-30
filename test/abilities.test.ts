@@ -94,7 +94,7 @@ describe('abilities', () => {
   });
 
   it('each has its own cooldown, 20% longer for every place above last, and never more than double', () => {
-    expect(Object.fromEntries(Object.entries(ABILITY).map(([k, a]) => [k, a.cooldown]))).toEqual({ towHook: 10, phaseDash: 18, ramCharge: 12, empPulse: 12, bombDrop: 9, juiceUp: 5 });
+    expect(Object.fromEntries(Object.entries(ABILITY).map(([k, a]) => [k, a.cooldown]))).toEqual({ towHook: 15, phaseDash: 25, ramCharge: 8, empPulse: 18, bombDrop: 17, juiceUp: 7 });
     const muls = (n: number) => { const { race, ships } = startRace(...Array.from({ length: n }, () => 'vex')); ships.forEach((s, i) => { s.progress = 2000 - i * 50; }); race.updateOrder(); return ships.map(s => +race.cooldownMul(s).toFixed(2)); };
     expect(muls(6)).toEqual([2, 1.8, 1.6, 1.4, 1.2, 1]);
     expect(muls(9)).toEqual([2, 2, 2, 2, 1.8, 1.6, 1.4, 1.2, 1]);

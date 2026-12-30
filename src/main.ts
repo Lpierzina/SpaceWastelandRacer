@@ -87,6 +87,8 @@ interface MpRace {
   remote: RemoteShips; lastSend: number; seq: number; finishSent: boolean;
   /** the room's bots this game flies (as host), and those whose finish has been sent */
   flown: Set<Ship>; botsDone: Set<Ship>;
+  /** bots taken over from a host who left, until their first line: we can't say how long that lap took */
+  partLap: Set<Ship>;
   /** every bot in the race, whoever flies it */
   bots: Set<Ship>;
   /** a Grand Prix: what flashy flying pays, and how often we have blown up (only the first few count) */
@@ -501,7 +503,7 @@ class App implements AppApi {
     }
     race.countdown = Math.max(0, (m.startAt - this.mp.net.serverNow()) / 1000);
     this.pilots = [...flown].map((sh, i) => this.botPilot(sh, i));
-    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set(), bots, gp: gp?.race ? this.mp.rules : null, blown: 0 };
+    this.mpRace = { race: m.race, startAt: m.startAt, me, ships, ids, remote: new RemoteShips(), lastSend: 0, seq: 0, finishSent: false, flown, botsDone: new Set(), partLap: new Set(), bots, gp: gp?.race ? this.mp.rules : null, blown: 0 };
     race.countPasses = !!this.mpRace.gp;
     this.mpMenu = false;
     this.screens.mp.showing = null;
@@ -525,7 +527,7 @@ class App implements AppApi {
     for (const [sh, id] of mr.ids) {
       if (!sh.remote || sh.gone || !room.players.some(p => p.id === id && p.bot)) continue;
       race.adopt(sh);
-      mr.remote.forget(id); mr.flown.add(sh);
+      mr.remote.forget(id); mr.flown.add(sh); mr.partLap.add(sh);
       if (sh.finished) mr.botsDone.add(sh);
       this.pilots.push(this.botPilot(sh, this.pilots.length));
       n++;
@@ -539,7 +541,7 @@ class App implements AppApi {
    */
   private flash(sh: Ship, k: Move, by?: Ship): string {
     const mr = this.mpRace, gp = mr ? mr.gp : this.gpRace ? this.solo.rules : null;
-    if (!gp || sh.remote || sh.finished || this.race?.phase !== 'racing') return '';
+    if (!gp?.flash[k] || sh.remote || sh.finished || this.race?.phase !== 'racing') return ''; // (an older server doesn't pay for tricks)
     if (!mr) {
       if (by && by !== sh && this.solo.move(by.racer.id, 'wreck') && by.isPlayer) this.wrecked(by, sh, this.flashPaid('wreck', gp));
       return this.solo.move(sh.racer.id, k) && sh.isPlayer ? this.flashPaid(k, gp) : '';
@@ -549,6 +551,11 @@ class App implements AppApi {
     return this.flashPaid(k, gp);
   }
   private flashPaid(k: Move, gp: GpRules) { if (this.hud.flash) this.hud.flash.n += gp.flash[k]; return `  +${gp.flash[k].toLocaleString()}₡`; }
+  /** a Grand Prix online: a lap by our ship, or a bot we fly, for the race's fastest (`part`: a bot we took over in the middle of it) */
+  private sendLap(sh: Ship, time: number) {
+    const mr = this.mpRace; if (!mr?.gp?.lapPoints || sh.remote) return;
+    this.mp.net.send({ t: 'lap', race: mr.race, time, ...(mr.partLap.delete(sh) ? { part: true } : {}), ...(mr.flown.has(sh) ? { as: mr.ids.get(sh) } : {}) });
+  }
   /** a rival blew up, and it was our doing */
   private wrecked(me: Ship, who: Ship, pts: string) { if (this.mode === 'race') this.hud.toast(`WRECKED ${who.racer.nick}${pts}`, me.racer.color); this.buzz(0.4, 0.5, 220); }
 
@@ -1009,7 +1016,7 @@ class App implements AppApi {
 
   /** a race of the Grand Prix: its points and credits, then the shop, or after the last the podium. Your save's credits, parts, bests and career don't change */
   private finishGpRace(race: Race) {
-    const m = this.solo.finish(race.order.map(s => ({ id: s.racer.id, time: s.totalTime }))), gp = m.gp!, last = this.save.grandPrix;
+    const m = this.solo.finish(race.order.map(s => ({ id: s.racer.id, time: s.totalTime, lap: s.lapTimes.length ? Math.min(...s.lapTimes) : undefined }))), gp = m.gp!, last = this.save.grandPrix;
     if (gp.final) { last.flown++; if (gp.table[0].id === this.solo.me) last.won++; this.persist(); }
     const after = (go: () => void) => () => { this.clearRace(); go(); };
     setTimeout(() => {
@@ -1106,9 +1113,9 @@ class App implements AppApi {
         case 'shipBump': if (e.a.isPlayer || e.b.isPlayer) this.buzz(0.4, 0.25, 110); break;
         case 'boostEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.boostEmpty(); } break;
         case 'reserveEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.reserveEmpty(); } break;
-        case 'trick': if (e.ship.isPlayer) {
+        case 'trick': { const pts = this.flash(e.ship, 'trick'); if (!e.ship.isPlayer) break;
           this.audio.trick(e.ship.trickDir); this.buzz(0.45, 0.6, 130); window.setTimeout(() => this.buzz(0.1, 0.5, 260), 140);
-          this.hud.toast(`TRICK!  ▲ +${Math.round(TRICK.speed * 100)}% SPEED${e.boost > 0.004 ? ` · +${Math.round(e.boost * 100)}% BOOST` : ''}`, '#3dff7a');
+          this.hud.toast(`TRICK!  ▲ +${Math.round(TRICK.speed * 100)}% SPEED${e.boost > 0.004 ? ` · +${Math.round(e.boost * 100)}% BOOST` : ''}${pts}`, '#3dff7a');
         } break;
         case 'gate': if (e.ship.isPlayer) {
           const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place
@@ -1132,7 +1139,7 @@ class App implements AppApi {
             this.hud.toast(`${def.recorderName} ${found.size} / 3`, '#ff5050');
           }
           break;
-        case 'lap': if (e.ship.isPlayer && e.lap < race.laps) {
+        case 'lap': this.sendLap(e.ship, e.time); if (e.ship.isPlayer && e.lap < race.laps) {
           this.audio.lap(); this.hud.lapBanner(e.lap + 1, race.laps, race.track.def.lapNames?.[e.lap]);
           if (e.charge) this.hud.toast(`+1 ${e.ship.racer.abilityName.toUpperCase()}`, e.ship.racer.color);
           if (race.track.def.heart && e.lap + 1 === race.laps) this.veilFinalLap();

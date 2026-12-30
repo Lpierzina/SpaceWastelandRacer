@@ -37,7 +37,7 @@ export function shuffled(n: number, random = Math.random, from = ALL_TRACKS): st
   return out;
 }
 
-export const noMoves = (): Moves => ({ near: 0, chain: 0, pass: 0, blown: 0, wreck: 0 });
+export const noMoves = (): Moves => ({ near: 0, chain: 0, trick: 0, pass: 0, blown: 0, wreck: 0 });
 /** what a racer's moves are worth */
 export const flashOf = (m: Moves) => (Object.keys(GP_RULES.flash) as Move[]).reduce((n, k) => n + GP_RULES.flash[k] * m[k], 0);
 
@@ -56,8 +56,8 @@ export function standings(rows: GpRow[]): GpRow[] {
 const TASTE: Record<PartCategory, number> = { engine: 4, thrusters: 2, armor: 2, boost: 3, nanites: 1 };
 
 /**
- * A Grand Prix against the AI, by the online one's rules: five races with the same rivals, Formula 1 points for places,
- * credits for flashy flying to spend on parts between the races, all of it gone at the end. The rules and the sums only:
+ * A Grand Prix against the AI, by the online one's rules: five races with the same rivals, Formula 1 points for places
+ * and some for the fastest lap, credits for flashy flying to spend on parts between the races, all of it gone at the end. The rules and the sums only:
  * main.ts flies the races and the screens are the online ones (ui/gpScreens.ts).
  */
 export class SoloGp implements GpSession {
@@ -150,20 +150,24 @@ export class SoloGp implements GpSession {
     return true;
   }
 
-  /** the race is over, `order` first to last: points and credits for everyone, the rivals' shopping, and what the results screen shows */
-  finish(order: { id: string; time: number }[]): Extract<ServerMsg, { t: 'results' }> {
+  /** the race is over, `order` first to last (`lap`: their fastest): points and credits for everyone, the rivals' shopping, and what the results screen shows */
+  finish(order: { id: string; time: number; lap?: number }[]): Extract<ServerMsg, { t: 'results' }> {
     const run = this.run!, track = this.track;
     const results: ResultEntry[] = order.map((o, i) => {
       const row = run.rows.find(r => r.id === o.id)!, moves = this.moves.get(o.id) ?? noMoves();
-      return { id: o.id, name: row.name, racer: row.racer, place: i + 1, time: o.time, points: GP_RULES.points[i] ?? 0, prize: GP_RULES.prizes[i] ?? 0, flash: flashOf(moves), moves: { ...moves } };
+      return { id: o.id, name: row.name, racer: row.racer, place: i + 1, time: o.time, points: GP_RULES.points[i] ?? 0, prize: GP_RULES.prizes[i] ?? 0, flash: flashOf(moves), moves: { ...moves }, ...(o.lap ? { lap: o.lap } : {}) };
     });
-    // level on flash: whoever finished ahead
-    const star = results.reduce<ResultEntry | null>((a, r) => (r.flash! > (a?.flash ?? 0) ? r : a), null);
-    if (star) { star.flash! += GP_RULES.flashiest; star.flashiest = true; }
+    // level on flash, or on a lap time: whoever finished ahead (a sort keeps the order of equals)
+    results.filter(r => r.flash).sort((a, b) => b.flash! - a.flash!).slice(0, GP_RULES.stars.length).forEach((r, i) => { r.flash! += GP_RULES.stars[i]; r.star = i + 1; });
+    const quick = results.reduce<ResultEntry | null>((a, r) => ((r.lap ?? Infinity) < (a?.lap ?? Infinity) ? r : a), null);
+    if (quick) { quick.fastest = true; quick.points! += GP_RULES.lapPoints; }
     for (const r of results) {
       const row = run.rows.find(x => x.id === r.id)!;
       row.points += r.points!; row.flash += r.flash!; row.money += r.prize! + r.flash!; row.places.push(r.place);
     }
+    // the foot of the standings, with this race counted in
+    const table = standings(run.rows), last = table[table.length - 1];
+    results.find(r => r.id === last.id)!.underdog = GP_RULES.underdog; last.money += GP_RULES.underdog;
     run.race++;
     const final = run.race >= run.tracks.length;
     if (!final) this.rivalsShop(run);
