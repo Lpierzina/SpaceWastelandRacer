@@ -12,7 +12,7 @@ import {
   applyMission, buyShip, campaignRacer, checkMission, logTotals, missionBlock, missionShip, selectShip, setFaction, shipState, type RunSummary,
 } from '../src/game/campaign';
 import { Track } from '../src/game/track';
-import { Race } from '../src/game/race';
+import { cooldownOf, Race } from '../src/game/race';
 import { shipStats } from '../src/game/stats';
 
 const run = (o: Partial<RunSummary> = {}): RunSummary => ({
@@ -176,21 +176,21 @@ describe('your side of the story', () => {
 });
 
 describe('track affinity', () => {
-  it('the suited ability charges three times a lap, the others twice', () => {
+  it('the suited ability has a 25% shorter cooldown', () => {
     const track = new Track(TRACKS[0]);
     const race = new Race(track, 3);
     const k7 = RACERS.find(r => r.id === 'k7')!, vex = RACERS.find(r => r.id === 'vex')!;
     expect(track.def.affinity).toBe(k7.ability);
     const a = race.addShip(k7, shipStats(k7), true), b = race.addShip(vex, shipStats(vex), false);
-    expect(a.abilityPerLap).toBe(3); expect(b.abilityPerLap).toBe(2);
+    expect(a.cooldownFull).toBe(9); expect(b.cooldownFull).toBe(10);
   });
   it('a track can suit a second ability: every ship in the Hangar has a track of its own', () => {
     expect(suitedTo(trackById('track04')).map(s => s.ability)).toEqual(['ramCharge', 'bombDrop']);
     expect(suitedTo(trackById('track09')).map(s => s.ability)).toEqual(['phaseDash', 'juiceUp']);
     for (const r of QUICK_RACERS) expect(TRACKS.some(t => suitedTo(t).some(s => s.ability === r.ability && s.why.length > 20)), r.id).toBe(true);
     for (const [r, id] of [[NEWCOMERS[0], 'track04'], [NEWCOMERS[1], 'track09']] as const) {
-      const race = new Race(new Track(trackById(id)), 3); expect(race.addShip(r, shipStats(r), true).abilityPerLap).toBe(3);
-      const other = new Race(new Track(trackById('track01')), 3); expect(other.addShip(r, shipStats(r), true).abilityPerLap).toBe(2);
+      const race = new Race(new Track(trackById(id)), 3); expect(race.addShip(r, shipStats(r), true).cooldownFull).toBe(cooldownOf(r.ability) * 0.75);
+      const other = new Race(new Track(trackById('track01')), 3); expect(other.addShip(r, shipStats(r), true).cooldownFull).toBe(cooldownOf(r.ability));
     }
     for (const r of QUICK_RACERS) expect(suitsAbility(trackById('track10'), r.ability)).toBe(true); // the Veil Heart favours nobody
   });

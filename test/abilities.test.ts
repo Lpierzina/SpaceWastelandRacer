@@ -34,35 +34,50 @@ function quietSpot() {
 }
 
 describe('abilities', () => {
-  it('fire twice per lap, whenever you like, and refill on the next lap', () => {
-    const { race, ships: [nyla] } = startRace('nyla');
-    expect(nyla.abilityReady).toBe(true); expect(nyla.abilityLeft).toBe(2);
+  it('are ready at the start, then again after a cooldown that begins when the effect is over', () => {
+    const { race, ships: [nyla] } = startRace('nyla'), D = ABILITY.phaseDash;
+    const run = (s: number) => { for (let i = 0; i < Math.round(60 * s); i++) race.step(1 / 60, [ctl()]); };
+    expect(nyla.abilityReady).toBe(true); expect(nyla.cooldown).toBe(0);
     race.step(1 / 60, [ctl({ perk: true })]);
     expect(types(race)).toContain('ability');
-    expect(nyla.phasing).toBe(true);
-    expect(nyla.abilityReady).toBe(false);
-    // holding or re-pressing the button does nothing while the first one is still running: no charge is wasted
+    expect(nyla.phasing).toBe(true); expect(nyla.abilityReady).toBe(false);
+    // holding or re-pressing the button does nothing while it runs, or while it cools
     race.step(1 / 60, [ctl({ perk: false })]);
     race.step(1 / 60, [ctl({ perk: true })]);
     expect(nyla.abilityUses).toBe(1);
-    // the effect runs out
-    for (let i = 0; i < 60 * (ABILITY.phaseDash.time + 0.2); i++) race.step(1 / 60, [ctl()]);
-    expect(nyla.phasing).toBe(false);
-    // the second one, right after it if you like; then the lap's are gone
-    expect(nyla.abilityReady).toBe(true); expect(nyla.abilityLeft).toBe(1);
-    race.step(1 / 60, [ctl({ perk: true })]);
-    expect(nyla.abilityUses).toBe(2);
-    for (let i = 0; i < 60 * (ABILITY.phaseDash.time + 0.2); i++) race.step(1 / 60, [ctl()]);
-    expect(nyla.abilityLeft).toBe(0); expect(nyla.abilityReady).toBe(false);
-    race.step(1 / 60, [ctl({ perk: true })]);
-    expect(nyla.abilityUses).toBe(2);
-    // next lap: both back (one left over doesn't add a third)
-    nyla.lap++;
-    expect(nyla.abilityLeft).toBe(2); expect(nyla.abilityReady).toBe(true);
-    race.step(1 / 60, [ctl()]);
-    race.step(1 / 60, [ctl({ perk: true })]);
-    expect(nyla.abilityUses).toBe(3);
-    nyla.lap++; expect(nyla.abilityLeft).toBe(2);
+    expect(nyla.cooldown).toBe(D.cooldown); // not a second of it gone while the dash lasts
+    run(D.time); expect(nyla.phasing).toBe(false); expect(nyla.cooldown).toBeGreaterThan(D.cooldown - 0.2);
+    race.step(1 / 60, [ctl({ perk: true })]); expect(nyla.abilityUses).toBe(1);
+    run(D.cooldown - 0.3); expect(nyla.abilityReady).toBe(false); expect(nyla.cooldownLeft).toBeLessThan(0.4); expect(types(race)).not.toContain('abilityReady');
+    // a new lap changes nothing any more; the clock does, and says so once
+    nyla.lap++; race.step(1 / 60, [ctl()]); expect(nyla.abilityReady).toBe(false);
+    run(0.5); expect(nyla.cooldown).toBe(0); expect(types(race).filter(e => e === 'abilityReady')).toHaveLength(1);
+    race.step(1 / 60, [ctl({ perk: true })]); expect(nyla.abilityUses).toBe(2);
+  });
+
+  it('each has its own cooldown, 20% longer for every place above last, and never more than double', () => {
+    expect(Object.fromEntries(Object.entries(ABILITY).map(([k, a]) => [k, a.cooldown]))).toEqual({ towHook: 10, phaseDash: 18, ramCharge: 5, empPulse: 12, bombDrop: 9, juiceUp: 5 });
+    const muls = (n: number) => { const { race, ships } = startRace(...Array.from({ length: n }, () => 'vex')); ships.forEach((s, i) => { s.progress = 2000 - i * 50; }); race.updateOrder(); return ships.map(s => +race.cooldownMul(s).toFixed(2)); };
+    expect(muls(6)).toEqual([2, 1.8, 1.6, 1.4, 1.2, 1]);
+    expect(muls(9)).toEqual([2, 2, 2, 2, 1.8, 1.6, 1.4, 1.2, 1]);
+    expect(muls(2)).toEqual([1.2, 1]); expect(muls(1)).toEqual([1]); // alone on the track: the short one
+  });
+
+  it('the cooldown follows the place you hold: drop back and the rest of it runs faster; someone who left counts for nothing', () => {
+    const { race, ships } = startRace('k7', 'vex', 'grokk'), b = ships[0];
+    const at = (p: number, s: number) => { for (let i = 0; i < Math.round(60 * s); i++) { park(b, p); park(ships[1], 2000); park(ships[2], 1500); race.step(1 / 60, ships.map(() => ctl())); } };
+    at(3000, 0.05); b.cooldown = 9;
+    at(3000, 1.4); expect(b.cooldown).toBeCloseTo(8, 1); expect(b.cooldownLeft).toBeCloseTo(8 * 1.4, 1); // in the lead of three: 1.4 s for one of its nine
+    at(1700, 1.2); expect(b.cooldown).toBeCloseTo(7, 1);
+    at(1000, 1); expect(b.cooldown).toBeCloseTo(6, 1); expect(b.cooldownLeft).toBeCloseTo(6, 1);
+    ships[2].gone = true; at(3000, 1.2); expect(b.cooldown).toBeCloseTo(5, 1);
+  });
+
+  it('a wreck ends the effect, and the cooldown runs on while the ship is gone', () => {
+    const { race, ships: [g] } = startRace('grokk');
+    expect(race.useAbility(g)).toBe(true); g.respawn = 3;
+    for (let i = 0; i < 60; i++) race.step(1 / 60, [ctl()]);
+    expect(g.ramming).toBe(false); expect(g.cooldown).toBeCloseTo(ABILITY.ramCharge.cooldown - 1, 1); expect(g.abilityReady).toBe(false);
   });
 
   it('Tow Hook needs a rival ahead and is not used up without one', () => {
@@ -110,11 +125,11 @@ describe('abilities', () => {
     const E = ABILITY.empPulse, hold = (secs: number) => { for (let i = 0; i < 60 * secs; i++) { park(k7, 2000); park(a, 2100); race.step(1 / 60, [ctl(), ctl()]); } };
     park(k7, 2000); park(a, 2100);
     expect(race.useAbility(k7)).toBe(true); expect(a.jammed).toBeGreaterThan(0);
-    // a double press: the second charge waits
+    // a double press wastes nothing
     expect(race.useAbility(k7)).toBe(false); expect(k7.abilityUses).toBe(1);
-    hold(E.jam + 1);
+    hold(E.jam + 1); k7.cooldown = 0;
     expect(a.jammed).toBeLessThanOrEqual(0);
-    expect(race.useAbility(k7)).toBe(false); expect(types(race)).toContain('abilityFail'); expect(k7.abilityLeft).toBeGreaterThan(0);
+    expect(race.useAbility(k7)).toBe(false); expect(types(race)).toContain('abilityFail'); expect(k7.abilityReady).toBe(true);
     hold(E.shrug);
     expect(race.useAbility(k7)).toBe(true); expect(a.jammed).toBeGreaterThan(0);
   });

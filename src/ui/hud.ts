@@ -411,7 +411,7 @@ export class Hud {
       : player.edge > 0.2 ? `inset 0 0 calc(var(--u) * 14) rgba(63,240,255,${(player.edge * 0.35).toFixed(2)})` : '';
     this.vig.classList.toggle('crit', critical);
     this.updateCallout(race, player);
-    this.updateAbility(player, final);
+    this.updateAbility(player);
     this.updateStandings(race, player);
     this.drawMap(race, player);
   }
@@ -517,16 +517,18 @@ export class Hud {
   /** a crash spilled the salvage: the meter flashes red once */
   spilt() { this.pods.classList.remove('spilt'); void this.pods.offsetWidth; this.pods.classList.add('spilt'); }
 
-  private updateAbility(p: Ship, final: boolean) {
+  private updateAbility(p: Ship) {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
-    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' || p.ability === 'juiceUp' ? `+${Math.round((ABILITY[p.ability].topMul - 1) * 100)}% SPEED${p.abilityReady ? ` · ${p.abilityLeft} LEFT` : ''}` : 'ACTIVE'; cls = 'active'; }
-    else if (p.abilityLeft > 0) { state = `READY · ${p.abilityLeft} LEFT`; cls = p.abilityReady ? 'ready' : ''; }
-    else { state = final ? 'ALL USED' : 'RECHARGES NEXT LAP'; cls = ''; }
+    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' || p.ability === 'juiceUp' ? `+${Math.round((ABILITY[p.ability].topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
+    // counting down at the pace of the place you hold now, with a bar filling under it (the seconds jump when your place changes)
+    else if (p.cooldown > 0) { state = `READY IN ${Math.ceil(p.cooldownLeft)}s`; cls = 'wait'; }
+    else { state = 'READY'; cls = p.abilityReady ? 'ready' : ''; }
     const html = state ? `${cls === 'ready' ? keys : ''}<b>${r.abilityName.toUpperCase()}</b> ${state}` : '';
     if (this.ability.innerHTML !== html) this.ability.innerHTML = html;
     this.ability.className = `ability ${cls}`;
+    if (cls === 'wait') this.ability.style.setProperty('--cd', (1 - p.cooldown / p.cooldownFull).toFixed(3));
     this.ability.style.setProperty('--c', r.color);
   }
 

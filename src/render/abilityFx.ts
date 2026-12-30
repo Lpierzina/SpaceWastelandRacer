@@ -12,7 +12,7 @@ interface Per { ship: Ship; color: THREE.Color; aura: THREE.Sprite; shield: THRE
 interface Mine { root: THREE.Group; body: THREE.Mesh; lamp: THREE.Sprite; halo: THREE.Sprite; reach: THREE.Mesh; id: number; phase: number }
 interface Blast { ball: THREE.Mesh; core: THREE.Sprite; shell: THREE.Mesh; t: number }
 
-/** how many bombs (and blasts) can be on the screen at once: a ship drops two a lap, and one lasts three seconds */
+/** how many bombs (and blasts) can be on the screen at once: one lasts three seconds, and its ship's next is at least nine away */
 const MINES = 4, JUICE = 0.9;
 /** how often a bomb's lamp blinks (a second), with `fuse` seconds to go */
 export const blinkRate = (fuse: number) => 2 + 7 * (1 - Math.min(1, Math.max(0, fuse / ABILITY.bombDrop.fuse))) ** 1.5;

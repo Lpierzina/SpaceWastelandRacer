@@ -131,15 +131,29 @@ export const BOOST_PAD = { boost: 0.075, shove: 70, cap: 1.45 };
  *  its speed: before, a pad or a slingshot pulled it back to the cap */
 const shove = (sh: Ship, by: number, cap: number) => { sh.v = Math.max(sh.v, Math.min(sh.v + by, sh.st.maxSpeed * cap)); };
 
-/** charges a lap for a signature ability, and one more on a track that suits it (1.27.0; before, 1 and 2) */
-export const ABILITY_USES = { perLap: 2, suited: 1 };
-export const SUITED_USES = ABILITY_USES.perLap + ABILITY_USES.suited;
-/** how the menus say it: 'twice', 'three times' (a lap) */
-export const times = (n: number) => ['once', 'twice', 'three times'][n - 1] ?? `${n} times`;
-/** Signature abilities: ABILITY_USES a lap, whenever you like, refilled at the line (see Race.useAbility). */
+/**
+ * Signature abilities run on a timer (1.43.0; before, two charges a lap, and three on a track that suits the ability).
+ * Each has a cooldown of its own (`cooldown` in ABILITY, seconds): that is what last place waits. Every place above last
+ * adds the share `place` of it, up to `most` times the whole, so the leader waits twice as long as last place from six
+ * ships up (without the limit, the leader of nine would wait 2.6 times as long). It goes by the place you hold at the
+ * time, not the one you fired in: drop back, and the rest of it runs faster. It starts when the effect is over, not at
+ * the press (a Hauler's shield lasts longer than its cooldown), and keeps running through a wreck. On a track that suits
+ * the ability it is `suited` times as long. Alone on the track (a Time Trial) it is last place's.
+ */
+export const COOLDOWN = { place: 0.2, most: 2, suited: 0.75 };
+/** an ability's cooldown in last place, s: shorter where the track suits it */
+export const cooldownOf = (a: AbilityId, suited = false) => ABILITY[a].cooldown * (suited ? COOLDOWN.suited : 1);
+/** how the menus say it: '10s in last place, up to 20s in the lead' */
+export const cooldownText = (a: AbilityId, suited = false) => {
+  const s = (t: number) => `${Math.round(t * 10) / 10}s`, c = cooldownOf(a, suited);
+  return `${s(c)} in last place, up to ${s(c * COOLDOWN.most)} in the lead`;
+};
+/** what a track that suits an ability gives it, in the menus' words */
+export const SHORTER = `${Math.round((1 - COOLDOWN.suited) * 100)}% shorter cooldown`;
+/** Signature abilities, ready at the start and again after a cooldown (COOLDOWN, Race.useAbility). */
 export const ABILITY = {
   /** Vex: harpoon the nearest rival ahead within range, get reeled in fast, slingshot off the cable */
-  towHook: { range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
+  towHook: { cooldown: 10, range: 420, minRange: 15, time: 2.2, topMul: 1.45, accelMul: 3, pull: 2.6, catchGap: 18, sling: 75, sparPull: 2.6 },
   /**
    * Nyla: out of phase: faster, and nothing (debris, beams, ships) can touch you, but the ship barely steers (1.29.0), so
    * it's one for the straights. `turnMul` multiplies its turn rate, the share of a bend it follows by itself, and how well
@@ -147,13 +161,13 @@ export const ABILITY = {
    * and a dash in a hard bend still gained 284 units to a straight's 305. As it is, a pilot a quarter of a second late
    * runs 85 % of the way out to the wall there and mostly misses the gate; on a straight, 17 %.
    */
-  phaseDash: { time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
+  phaseDash: { cooldown: 18, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
    *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard */
-  ramCharge: { time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
+  ramCharge: { cooldown: 5, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
-   *  after a jam wears off no EMP takes hold (with two a lap from every drone, one ship was jammed again and again) */
-  empPulse: { range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
+   *  after a jam wears off no EMP takes hold (on a grid full of drones, one ship was jammed again and again) */
+  empPulse: { cooldown: 12, range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
   /**
    * The Asteroid Bomber (1.35.0): a mining charge rolls out of the tail and hangs where it was dropped. It goes off when a
    * racer comes within `touch` of it, or after `fuse` seconds, and hits every racer within `blast` but the one who dropped
@@ -161,13 +175,11 @@ export const ABILITY = {
    * `edge` of that at the rim. Out of phase or shields up, nothing happens to you. Dropping it, the ship is `topMul`
    * times as fast at the top end for `time` seconds.
    */
-  bombDrop: { time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
-  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: the charge is kept), and
+  bombDrop: { cooldown: 9, time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
+  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: it stays ready), and
    *  the ship is `topMul` times as fast at the top end for `time` seconds, boosting or not (1.36.1) */
-  juiceUp: { boost: 0.75, time: 4, topMul: 1.05 },
+  juiceUp: { cooldown: 5, boost: 0.75, time: 4, topMul: 1.05 },
 };
-/** at least this long between two uses, s */
-const ABILITY_GAP = 1;
 export const RESPAWN_TIME = 3;
 /** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */
 export const BUMP = 18;
@@ -291,12 +303,12 @@ export class Ship {
   readonly nearSeen = new Map<number, number>();
   /** near-miss chain: current and best combo, time of the last near miss; credits earned by flying well */
   combo = 0; bestCombo = 0; comboTime = -10; styleCredits = 0; perfectGates = 0;
-  /** ability: the lap it was last used in and the charges spent in that lap, seconds of effect left, uses this race */
-  abilityLap = -1; abilitySpent = 0; abilityT = 0; abilityUses = 0;
-  /** seconds until the next charge can be fired (an EMP has no effect time: a double press must not waste one) */
-  abilityWait = 0;
-  /** charges per lap (ABILITY_USES), one more on a track that suits this ability (TrackDef.affinity); set by Race.addShip */
-  abilityPerLap: number = ABILITY_USES.perLap;
+  /** ability: seconds of effect left, uses this race */
+  abilityT = 0; abilityUses = 0;
+  /** what is left of the cooldown, s as last place counts them, and the whole of it on this track (set by Race.addShip) */
+  cooldown = 0; cooldownFull = 0;
+  /** how many times as long it takes in the place the ship holds now (Race.cooldownMul) */
+  cooldownMul = 1;
   /** times the ability did its job (mastery trials): slingshots, rivals jammed, debris smashed or rivals shoved, obstacles phased through */
   abilityHits = 0;
   /** debris smashed (ram charge or ram plow), rivals shoved with a ram charge */
@@ -355,11 +367,10 @@ export class Ship {
     return false;
   }
   get ability(): AbilityId { return this.racer.ability; }
-  /** charges left this lap (they refill at the line; what you didn't use is gone) */
-  get abilityLeft() { return this.abilityPerLap - (this.abilityLap === this.lap ? this.abilitySpent : 0); }
-  /** the ability can be fired: a charge left, and the last one has run out */
-  /** (a second bottle needn't wait for the speed of the first to run out: it starts the four seconds again) */
-  get abilityReady() { return this.abilityLeft > 0 && (this.abilityT <= 0 || this.racer.ability === 'juiceUp') && this.abilityWait <= 0 && !this.finished && this.respawn <= 0; }
+  /** the ability can be fired: the last one has run out, and its cooldown after it */
+  get abilityReady() { return this.abilityT <= 0 && this.cooldown <= 0 && !this.finished && this.respawn <= 0; }
+  /** seconds until it is ready again, if the ship keeps its place (while the effect lasts, counted from its end) */
+  get cooldownLeft() { return this.cooldown * this.cooldownMul; }
   get phasing() { return this.abilityT > 0 && this.racer.ability === 'phaseDash'; }
   /** how well the ship steers now: heavy while a Phase Dash runs */
   get steerMul() { return this.phasing ? ABILITY.phaseDash.turnMul : 1; }
@@ -425,6 +436,8 @@ export type RaceEvent =
   | { type: 'heartWake'; ship: Ship }
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[]; bomb?: Bomb }
   | { type: 'abilityFail'; ship: Ship }
+  /** the cooldown is over */
+  | { type: 'abilityReady'; ship: Ship }
   /** boost pressed with too little charge to fire */
   | { type: 'boostEmpty'; ship: Ship }
   | { type: 'hookSling'; ship: Ship; target: Ship }
@@ -476,7 +489,7 @@ export class Race {
     const i = this.ships.length;
     const row = Math.floor(i / 2), col = i % 2;
     const s = new Ship(i, racer, st, isPlayer, -40 - row * 34, col ? 14 : -14);
-    s.abilityPerLap = suitsAbility(this.track.def, racer.ability) ? SUITED_USES : ABILITY_USES.perLap;
+    s.cooldownFull = cooldownOf(racer.ability, suitsAbility(this.track.def, racer.ability));
     s.jamShrug = this.track.def.jamGuard ?? ABILITY.empPulse.shrug;
     this.ships.push(s); this.order.push(s);
     return s;
@@ -498,6 +511,20 @@ export class Race {
     return n < 2 ? 1 : 1 + (RING_BOOST.last - 1) * clamp((this.placeOf(ship) - 1) / (n - 1), 0, 1);
   }
 
+  /** how many times last place's cooldown this ship waits now: 1 in last place, and COOLDOWN.place more for every place above it */
+  cooldownMul(ship: Ship): number {
+    let n = 0; for (const s of this.ships) if (!s.gone) n++;
+    return Math.min(COOLDOWN.most, 1 + COOLDOWN.place * Math.max(0, n - this.placeOf(ship)));
+  }
+
+  /** the cooldown runs once the effect is over, at the pace of the place the ship holds now */
+  private cool(sh: Ship, dt: number) {
+    sh.cooldownMul = this.cooldownMul(sh);
+    if (sh.cooldown <= 0 || sh.abilityT > 0) return;
+    sh.cooldown -= dt / sh.cooldownMul;
+    if (sh.cooldown <= 0) { sh.cooldown = 0; if (!sh.finished) this.events.push({ type: 'abilityReady', ship: sh }); }
+  }
+
   /** Advance the simulation by dt seconds. controls[i] belongs to ships[i]. */
   step(dt: number, controls: Controls[]) {
     if (this.phase === 'countdown') {
@@ -512,11 +539,11 @@ export class Race {
     if (tr.guns.length) this.updateGuns(dt);
     for (const sh of this.ships) {
       if (sh.jamGuard > 0) sh.jamGuard -= dt; // ours to count for remote ships too
+      this.cool(sh, dt); // (theirs too, from what we see them do: the ⚡ in the standings)
       if (sh.remote) continue; // flown elsewhere: its state comes from the network
       const c = sh.finished && sh.isPlayer ? autoPilot(tr, sh) : controls[sh.id] ?? idleControls();
       if (sh.grace > 0) sh.grace -= dt;
       if (sh.jammed > 0) sh.jammed -= dt;
-      if (sh.abilityWait > 0) sh.abilityWait -= dt;
       if (sh.respawn > 0) {
         sh.respawn -= dt; sh.abilityT = 0; sh.onLine = false; sh.hookTarget = null; sh.hookAnchor = null;
         if (sh.respawn <= 0) {
@@ -1017,7 +1044,7 @@ export class Race {
     if (this.time - sh.wallTime > 0.5) { sh.wallTime = this.time; this.events.push({ type: 'wall', ship: sh }); }
   }
 
-  /** Fire a ship's ability. Tow Hook and EMP need a rival in range, and Juice Up some room in the bar: without, nothing is used up. */
+  /** Fire a ship's ability. Tow Hook and EMP need a rival in range, and Juice Up some room in the bar: without, it stays ready. */
   useAbility(sh: Ship): boolean {
     if (!sh.abilityReady || this.phase !== 'racing') return false;
     const rivals = this.ships.filter(o => o !== sh && o.respawn <= 0 && !o.finished && !o.gone);
@@ -1064,8 +1091,7 @@ export class Race {
         sh.boost = Math.min(1, sh.boost + ABILITY.juiceUp.boost); sh.abilityT = ABILITY.juiceUp.time; sh.abilityHits++;
         break;
     }
-    if (sh.abilityLap !== sh.lap) { sh.abilityLap = sh.lap; sh.abilitySpent = 0; }
-    sh.abilitySpent++; sh.abilityUses++; sh.abilityWait = ABILITY_GAP;
+    sh.abilityUses++; sh.cooldown = sh.cooldownFull;
     this.events.push({ type: 'ability', ship: sh, ability: sh.ability, target, victims, bomb });
     return true;
   }

@@ -562,6 +562,7 @@ class App implements AppApi {
         break;
       case 'fx': {
         const from = mr.ships.get(m.from);
+        if (m.kind === 'emp' && from?.remote) from.cooldown = from.cooldownFull; // (an EMP has no effect time to see it by)
         // a bomb rolled out of another player's ship: it hangs in our race too, and takes the ships we fly
         if (m.kind === 'bomb') { if (from && race.phase === 'racing') race.dropBomb(from, m.a, m.b, m.c ?? 0); break; }
         // our bomb caught someone: their game says so
@@ -894,7 +895,8 @@ class App implements AppApi {
       const low = player.ramming && player.abilityT <= ABILITY.ramCharge.warn;
       if (low && !this.shieldLow && this.mode === 'race') { this.audio.shieldLow(); this.buzz(0.15, 0.35, 120); }
       this.shieldLow = low;
-      this.touch.setAbility(player.racer.abilityShort, player.abilityT > 0 && !player.abilityReady ? 'active' : player.abilityLeft > 0 ? 'ready' : 'used', player.abilityLeft);
+      if (player.abilityT > 0) this.touch.setAbility(player.racer.abilityShort, 'active');
+      else this.touch.setAbility(player.racer.abilityShort, player.cooldown > 0 ? 'used' : 'ready', Math.ceil(player.cooldownLeft), 1 - player.cooldown / player.cooldownFull);
       // a race that runs slow with nothing left for AUTO to do: a note that a lighter preset is on the pause menu
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
@@ -1088,6 +1090,8 @@ class App implements AppApi {
         case 'overtake': { const pts = this.flash(e.ship, 'pass'); if (e.ship.isPlayer) this.hud.toast(`PASSED ${e.rival.racer.nick}${pts}`, '#ffd04a'); break; }
         case 'ability': this.onAbility(e, race); break;
         case 'abilityFail': if (e.ship.isPlayer) { this.audio.miss(); this.hud.toast(e.ship.racer.ability === 'juiceUp' ? 'BOOST ALREADY FULL' : `${e.ship.racer.abilityShort}: NO TARGET IN RANGE`, '#ffb060'); } break;
+        // the cooldown is over: heard and felt, so nobody has to watch the timer
+        case 'abilityReady': if (e.ship.isPlayer && e.ship.respawn <= 0 && this.mode === 'race') { this.audio.abilityReady(); this.buzz(0.05, 0.3, 70); } break;
         case 'bomb': this.onBomb(e, race); break;
         case 'hookSling':
           if (e.ship.isPlayer) { this.audio.sling(); this.hud.toast(`SLINGSHOT PAST ${e.target.racer.nick}!`, e.ship.racer.color); }

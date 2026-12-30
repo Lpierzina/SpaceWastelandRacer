@@ -53,6 +53,7 @@ export class RemoteShips {
     if (f & FLAG.jammed) ship.jamGuard = Math.max(ship.jamGuard, ship.jamShrug); // whoever jammed it, it shrugs off the next
     const active = (f & (FLAG.phasing | FLAG.ramming | FLAG.towing | FLAG.surge)) !== 0;
     ship.abilityT = active ? Math.max(ship.abilityT, 0.2) : 0;
+    if (active) ship.cooldown = ship.cooldownFull; // it starts when what we see is over (Race.cool)
     ship.vx = ship.vy = 0;
   }
 }
