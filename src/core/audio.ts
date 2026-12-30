@@ -5,10 +5,12 @@
  *
  * The sounds are layered the way a film mix layers them: an explosion is a crack, a body, a sub-bass drop, a tail of
  * falling debris and the hall answering; a door is the end of a hydraulic hiss, a thud, a ringing plate and a
- * rattle; the Veil Heart is a real two-beat heartbeat with a wash of light behind it.
+ * rattle; the Veil Heart is a real two-beat heartbeat with a wash of light behind it. A ship being destroyed has a
+ * file of its own (wreckSound.ts), as has the music under the cut-scenes (score.ts).
  */
-import type { AbilityId } from '../data/racers';
+import type { AbilityId, ShipKind } from '../data/racers';
 import { Score, type Mood } from './score';
+import { WreckSound, type WreckShot } from './wreckSound';
 
 type NoiseKind = 'white' | 'pink' | 'brown';
 export type Ambience = 'space' | 'interior' | 'cockpit' | null;
@@ -36,6 +38,10 @@ export class AudioSys {
   private master!: GainNode; private music!: GainNode; private loop!: GainNode; private sfx!: GainNode;
   /** the music passes through this on its way out: wide open, but for `muffle` */
   private under!: BiquadFilterNode;
+  /** and the race's effects through these: muffled and turned down with it */
+  private world!: BiquadFilterNode; private worldLvl!: GainNode;
+  /** your own ship's end, past all that */
+  private own!: GainNode; private wrecks: WreckSound | null = null;
   private verbIn!: GainNode; private delayIn!: GainNode;
   private buf = {} as Record<NoiseKind, AudioBuffer>;
   private eng!: EngineNodes;
@@ -60,7 +66,10 @@ export class AudioSys {
     this.under = ctx.createBiquadFilter(); this.under.type = 'lowpass'; this.under.frequency.value = OPEN; this.under.Q.value = 0.5; this.under.connect(this.master);
     this.music = ctx.createGain(); this.music.connect(this.under);
     this.loop = ctx.createGain(); this.loop.connect(this.music);
-    this.sfx = ctx.createGain(); this.sfx.connect(this.master);
+    this.world = ctx.createBiquadFilter(); this.world.type = 'lowpass'; this.world.frequency.value = OPEN; this.world.Q.value = 0.5;
+    this.worldLvl = ctx.createGain(); this.world.connect(this.worldLvl); this.worldLvl.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.connect(this.world);
+    this.own = ctx.createGain(); this.own.gain.value = this.vol.sfx; this.own.connect(this.master);
     for (const k of ['white', 'pink', 'brown'] as NoiseKind[]) this.buf[k] = this.makeNoise(k, 3);
     // reverb: a generated hall, sent to by both buses
     const verb = ctx.createConvolver(); verb.buffer = this.makeIR(3.4, 2.6);
@@ -74,6 +83,9 @@ export class AudioSys {
     this.master.gain.value = this.vol.master; this.music.gain.value = this.vol.music * 0.5 * this.duckLvl; this.sfx.gain.value = this.vol.sfx;
     this.buildEngine(); this.buildBeds();
     this.film = new Score(ctx, this.music, this.verbIn, this.delayIn);
+    this.wrecks = new WreckSound({
+      ctx, verb: this.verbIn, osc: this.osc.bind(this), nz: this.nz.bind(this), metal: this.metal.bind(this), shaper: this.shaper.bind(this),
+    }, this.own, this.sfx);
     this.seqTime = ctx.currentTime + 0.1;
     // the music is scheduled from a timer as well as from the frame loop: when the picture is slow (the GPU the
     // bottleneck, frames late) the notes still go out on time
@@ -100,7 +112,7 @@ export class AudioSys {
     // glide, never step: a slider dragged in Settings would otherwise zipper
     const t = this.now;
     if (!this.hidden) this.master.gain.setTargetAtTime(master, t, 0.03);
-    this.music.gain.setTargetAtTime(music * 0.5 * this.duckLvl, t, 0.03); this.sfx.gain.setTargetAtTime(sfx, t, 0.03);
+    this.music.gain.setTargetAtTime(music * 0.5 * this.duckLvl, t, 0.03); this.sfx.gain.setTargetAtTime(sfx, t, 0.03); this.own.gain.setTargetAtTime(sfx, t, 0.03);
   }
 
   // ---------------------------------------------------------------- building blocks
@@ -211,9 +223,11 @@ export class AudioSys {
     this.eng = { oscs, filter, gain, whine, whineGain, roarF, roarGain, boostF, boostGain, sub, subGain };
   }
 
+  /** how fast you were last going (your wreck winds down from there) */
+  private rev = 0;
   engine(speed: number, boosting: boolean, on: boolean) {
     if (!this.ctx) return; const t = this.now, e = this.eng;
-    const s = Math.max(0, speed), f = 38 + s * 0.085;
+    const s = Math.max(0, speed), f = 38 + s * 0.085; if (on) this.rev = s;
     for (const { o, mul } of e.oscs) o.frequency.setTargetAtTime(f * mul, t, 0.06);
     e.filter.frequency.setTargetAtTime(220 + s * 1.4 + (boosting ? 900 : 0), t, 0.08);
     e.gain.gain.setTargetAtTime(on ? 0.06 + Math.min(0.04, s / 6000) : 0, t, 0.12);
@@ -410,33 +424,21 @@ export class AudioSys {
     this.nz(o, 'brown', 'lowpass', t + 0.1, 0.25, 0.8, 3.2, 160, 50, 0.6);
     this.crackle(o, t + 0.15, 2.2, 28, 0.18, 2200);
   }
-  /**
-   * Your ship going, heard with time slowed down (render/crashCam.ts): the hull groaning for `hold` seconds, then the
-   * blast, its body and its sub drop stretched out and falling, torn plates ringing lower and lower; the engines at
-   * `engines`; and a rush of air drawn back in that ends on the cut to the race, `total` seconds after the crash.
-   */
-  crash(hold: number, engines: number, total: number) {
-    if (!this.ctx) return; const t = this.now, o = this.out(1, 0.4), b = t + hold, e = t + engines;
-    // the hull giving way
-    this.metal(o, t, 170, 0.12, 0.7); this.nz(o, 'white', 'bandpass', t, hold * 0.9, 0.22, 0.05, 700, 3600, 1.4);
-    this.osc(o, 'sawtooth', 58, t, hold * 0.8, 0.12, 0.12, 128); this.crackle(o, t, hold, 9, 0.14, 3200);
-    // the blast
-    this.nz(o, 'white', 'highpass', b, 0.002, 0.75, 0.1, 1800, 900, 0.5);
-    const sh = this.shaper(2.5); sh.connect(o);
-    this.nz(sh, 'pink', 'lowpass', b, 0.01, 1.2, 2.4, 3000, 75, 0.8);
-    this.osc(o, 'sine', 82, b, 0.005, 0.8, 2.5, 18);
-    this.nz(o, 'brown', 'lowpass', b + 0.1, 0.3, 0.8, 2.2, 170, 45, 0.6);
-    this.crackle(o, b + 0.12, total - hold - 0.4, 24, 0.12, 1500);
-    for (const [d, f, v] of [[0.28, 190, 0.07], [0.8, 128, 0.055], [1.55, 94, 0.045]] as const) { this.metal(o, b + d, f, v, 1.5); this.osc(o, 'triangle', f * 1.5, b + d, 0.02, v * 0.6, 0.9, f * 0.7); }
-    // the engines
-    this.nz(sh, 'pink', 'lowpass', e, 0.01, 0.55, 1.2, 1600, 70, 0.8); this.osc(o, 'sine', 64, e, 0.006, 0.45, 1.3, 20);
-    // and back
-    const air = this.nz(o, 'pink', 'bandpass', t + total - 0.55, 0.52, 0.5, 0.09, 260, 260, 0.8).frequency; air.exponentialRampToValueAtTime(2600, t + total - 0.02);
-  }
-  /** the music as if under water (time slowed down), or back as it was */
+  /** your ship is gone (core/wreckSound.ts). `shot`: the crash cam's, null with it off */
+  wreck(kind: ShipKind, shot: WreckShot | null) { if (this.ctx) this.wrecks!.start(kind, shot, this.rev); }
+  /** the crash cam is `t` seconds in: its sound keeps step with the picture */
+  wreckAt(t: number) { if (this.ctx) this.wrecks!.at(t); }
+  /** the crash cam is over */
+  wreckEnd() { if (this.ctx) this.wrecks!.stop(); }
+  /** back in the race: your engine catches */
+  relight(kind: ShipKind) { if (this.ctx) this.wrecks!.relight(kind); }
+  /** a rival's ship is gone: `v` 0..1 how near, `pan` which side */
+  rivalWreck(kind: ShipKind, v: number, pan: number) { if (this.ctx) this.wrecks!.rival(kind, v, pan); }
+  /** time slowed down: the music and the race as if under water, the race further off as well. Or back as they were */
   muffle(on: boolean) {
-    if (!this.ctx) return; const f = this.under.frequency, t = this.now;
-    f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.exponentialRampToValueAtTime(on ? 420 : OPEN, t + (on ? 0.12 : 0.25));
+    if (!this.ctx) return; const t = this.now, secs = on ? 0.12 : 0.25, g = this.worldLvl.gain;
+    for (const [f, to] of [[this.under.frequency, 420], [this.world.frequency, 360]] as const) { f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.exponentialRampToValueAtTime(on ? to : OPEN, t + secs); }
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? 0.4 : 1, t + secs);
   }
   /** a distant capital-ship explosion: a long low roll, quieter and darker with distance (v 0..1) */
   boom(v: number) {

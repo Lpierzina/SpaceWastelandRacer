@@ -683,10 +683,11 @@ export class GameView {
 
   /** the crash cam is switched on and your ship's pieces are ready */
   private canCrash() { return this.opts.crashCam !== false && (this.crash.state === 'ready' || this.crash.state === 'built'); }
-  /** the crash cam will show the next crash (its sound differs) */
-  get crashReady() { return this.canCrash(); }
   /** the crash cam is on the screen */
   get crashing() { return this.crash.on; }
+  /** seconds into it, and what comes close to its camera (for the sound) */
+  get crashTime() { return this.crash.time; }
+  get crashPasses() { return this.crash.passes; }
 
   /** between setShips and the first crash: cut your ship up a little each frame (an eighth of it at most, so a slow
    *  computer is ready in time too), then have its shaders and buffers made ready */

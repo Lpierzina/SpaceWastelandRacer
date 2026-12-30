@@ -885,6 +885,7 @@ class App implements AppApi {
       if (this.mode === 'race') { this.beamSounds(race, player); this.heartSounds(race, player); }
       if (!mr) this.placeGhost(race, player, intro ? 1 : this.acc / SIM_DT);
       this.view.renderRace(race, player, intro ? 1 : this.acc / SIM_DT, dt, this.time, this.intro ? this.introT : undefined);
+      if (this.mode === 'race') this.wreckSounds(race, player);
       this.intro?.update(this.introT, dt);
       this.hud.crashing = this.view.crashing;
       this.hud.update(race, player, dt);
@@ -1050,7 +1051,7 @@ class App implements AppApi {
     window.setTimeout(() => this.audio.musicFade(1, 3.5), 1800);
   }
   /** back to normal (a new race, the menus): no transmission, the music at full volume and the track's own loop */
-  private resetRaceAudio() { this.slowed = false; this.audio.muffle(false); this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
+  private resetRaceAudio() { this.slowed = this.wreckDue = false; this.down.clear(); this.audio.wreckEnd(); this.audio.muffle(false); this.audio.transmissionStop(); this.audio.musicFade(1, 0.4); this.audio.setProgression(this.track.def.music, this.track.def.tempo); }
 
   private handleEvents(events: RaceEvent[], race: Race) {
     if (!events.length) return;
@@ -1136,10 +1137,11 @@ class App implements AppApi {
         } break;
         case 'destroyed': {
           const pts = this.flash(e.ship, 'blown', e.by);
-          if (e.ship.isPlayer) { this.crashSound(); this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); if (pts) this.hud.toast(`BLOWN UP IN STYLE${pts}`, '#ff9a3a'); }
+          if (e.ship.isPlayer) { this.wreckDue = true; this.buzz(1, 1, 450); if (e.spilled) this.spillToast(e.spilled); if (pts) this.hud.toast(`BLOWN UP IN STYLE${pts}`, '#ff9a3a'); }
           else if (race.track.guns.length && Math.abs(race.track.delta(race.ships.find(s => s.isPlayer)!.progress, e.ship.progress)) < 900) this.hud.toast(e.ship.racer.ship === 'drone' ? `${e.ship.racer.nick} DOWN · THE WING SHOT ITS OWN` : `${e.ship.racer.nick} SHOT DOWN`, '#ff6070');
           break;
         }
+        case 'respawned': if (e.ship.isPlayer && !e.ship.finished) this.audio.relight(e.ship.racer.ship); break;
         case 'lockOn': if (e.ship.isPlayer) { this.audio.miss(); this.buzz(0.2, 0.1, 90); } break;
         case 'lockHit':
           if (e.ship.isPlayer) { this.audio.hit(0.8); this.buzz(0.9, 0.5, 320); this.hud.toast(`HIT BY CH-${String(e.gun.serial).padStart(2, '0')}`, '#ff4050'); }
@@ -1160,11 +1162,26 @@ class App implements AppApi {
     }
   }
 
-  /** your ship is destroyed: the crash cam has its own sound, slowed down with the picture */
-  private crashSound() { if (this.view.crashReady) this.audio.crash(CRASH.hold, CRASH.engines, RESPAWN_TIME); else this.audio.explode(); }
-  /** the crash cam: the music goes under water while time is slowed */
+  /** your ship was destroyed this frame: its sound starts once the picture has shown whether the crash cam has it */
+  private wreckDue = false;
+  /** rivals out of the race just now (their ids) */
+  private down = new Set<number>();
+  /** Ships being destroyed: yours in step with the crash cam, rivals' from where they are (online ones too: only their state says so) */
+  private wreckSounds(race: Race, player: Ship) {
+    const cam = this.view.crashing;
+    if (this.wreckDue) { this.wreckDue = false; this.audio.wreck(player.racer.ship, cam ? { ...CRASH, total: RESPAWN_TIME, passes: this.view.crashPasses } : null); }
+    if (cam) this.audio.wreckAt(this.view.crashTime);
+    for (const sh of race.ships) {
+      if (sh === player || sh.gone) continue;
+      if (sh.respawn <= 0) { this.down.delete(sh.id); continue; }
+      if (this.down.has(sh.id)) continue; this.down.add(sh.id);
+      const ahead = race.track.delta(player.progress, sh.progress), dx = sh.x - player.x, d = Math.hypot(ahead, dx, sh.y - player.y);
+      this.audio.rivalWreck(sh.racer.ship, Math.max(0, 1 - d / 800) ** 1.4, dx / (14 + d * 0.12));
+    }
+  }
+  /** the crash cam: the music and the race go under water while time is slowed */
   private slowed = false;
-  private crashAudio() { const on = this.view.crashing; if (on !== this.slowed) { this.slowed = on; this.audio.muffle(on); } }
+  private crashAudio() { const on = this.view.crashing; if (on !== this.slowed) { this.slowed = on; this.audio.muffle(on); if (!on) this.audio.wreckEnd(); } }
 
   /** Abilities: the player's own (sound + toast), rivals' when they hit the player or fire close by. */
   private onAbility(e: Extract<RaceEvent, { type: 'ability' }>, race: Race) {

@@ -73,6 +73,9 @@ describe('the crash cam', () => {
     const m = ship(kind), c = cam(m); expect(c.state).toBe('built');
     for (let k = 0; k < 4; k++) {
       expect(c.start(tr, 1, m.group, 300 + k * 400, 0, 0, F, U)).toBe(true); expect(c.on).toBe(true);
+      // what goes by the lens, for the sound: a few pieces and splinters, once the hull has gone and before the shot is over, some a side
+      expect(c.passes.filter(p => !p.chip).length).toBeGreaterThan(2); expect(c.passes.length).toBeLessThanOrEqual(11);
+      for (const p of c.passes) { expect(p.at).toBeGreaterThan(CRASH.hold); expect(p.at).toBeLessThan(RESPAWN_TIME - 0.5); expect(Math.abs(p.pan)).toBeLessThanOrEqual(1); expect(p.near).toBeGreaterThan(0.5); expect(p.near).toBeLessThan(16); }
       const spread = () => pieces(c).reduce((a, p) => a + p.obj.position.length(), 0), from = spread(), at = new THREE.Vector3();
       for (let t = 0; t < RESPAWN_TIME; t += 1 / 30) {
         c.update(1 / 30); c.group.updateMatrixWorld(true); const eye = c.look(false).pos;

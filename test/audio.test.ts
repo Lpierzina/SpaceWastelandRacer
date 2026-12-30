@@ -93,4 +93,12 @@ describe('audio', () => {
     ctx.currentTime += 5; rec.starts = []; a.updateMusic(); expect(rec.starts.every(t => t >= ctx.currentTime)).toBe(true);
     a.score(null); expect(run(8)).toBeGreaterThan(loop * 0.8);
   });
+
+  it('slows the race down with the picture: its effects and the music dulled, your own wreck not, and all of it back after', () => {
+    const { a } = boot(), n = a as unknown as Record<'world' | 'under' | 'worldLvl' | 'own', FakeNode>;
+    const ramps: Record<string, number[]> = {}; for (const [k, p] of [['world', n.world.frequency], ['under', n.under.frequency], ['lvl', n.worldLvl.gain], ['own', n.own.gain]] as const) { ramps[k] = []; p.exponentialRampToValueAtTime = p.linearRampToValueAtTime = ((v: number) => { ramps[k].push(v); return p; }) as never; }
+    a.wreck('scrap', { hold: 0.3, engines: 1.15, total: 3, passes: [] }); a.muffle(true); a.wreckAt(1); a.muffle(false); a.wreckEnd();
+    expect(ramps.world[0]).toBeLessThan(600); expect(ramps.under[0]).toBeLessThan(600); expect(ramps.lvl[0]).toBeLessThan(0.6);
+    expect(ramps.world[1]).toBeGreaterThan(15000); expect(ramps.lvl[1]).toBe(1); expect(ramps.own).toEqual([]);
+  });
 });
