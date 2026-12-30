@@ -5,7 +5,7 @@ import { buildCapital, familyMaterials, type BuiltCapital } from './capitalRegis
 import { hullTop, namedRand } from './capitalScene';
 import { halcyonCourier, type CourierModel } from './courier';
 import { buildShip, type ShipModel } from './shipMesh';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
@@ -55,7 +55,7 @@ const SPARK = new THREE.Color(0xffe0a0), EMBERC = new THREE.Color(0xff7a30), CAB
 const CROWN_LEN = 2600; // (the same hull as Field Support's and Titan's Fall's: namedRand)
 
 const banner = (text: string, color: string, w: number, h: number) =>
-  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bannerTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: holoSignTexture(text, color), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 const fade = (m: THREE.Mesh, o: number) => { (m.material as THREE.MeshBasicMaterial).opacity = o; };
 
 export class CinderCutscene implements CutscenePlayer {

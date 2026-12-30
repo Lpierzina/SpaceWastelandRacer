@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildCapital, familyMaterials } from './capitalRegistry';
 import { halcyonCourier, type CourierModel } from './courier';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 import { rng } from '../core/rng';
 import { namedRand } from './capitalScene';
 import { disposeTree } from './dispose';
@@ -101,7 +101,7 @@ export class FieldSupportScene implements CutscenePlayer {
     const thumb = block(0.05, 0.045, 0.12, glove, -0.12, 0.01, -0.05); thumb.rotation.y = 0.6; hand.add(thumb);
     hand.add(block(0.24, 0.1, 0.12, cuff, 0, 0.01, 0.16), block(0.2, 0.09, 0.5, glove, 0, 0.01, 0.46));
     this.card = new THREE.Group();
-    const cardFace = new THREE.MeshBasicMaterial({ map: bannerTexture('HDS · FIELD SUPPORT', '#f0d890'), toneMapped: false });
+    const cardFace = new THREE.MeshBasicMaterial({ map: holoSignTexture('HDS · FIELD SUPPORT', '#f0d890'), toneMapped: false });
     const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.008, 0.19), [std(0xe8e2d4, 0.4, 0.2), std(0xe8e2d4, 0.4, 0.2), cardFace, std(0xe8e2d4, 0.4, 0.2), std(0xe8e2d4, 0.4, 0.2), std(0xe8e2d4, 0.4, 0.2)]);
     this.card.add(c); this.card.position.set(0, -0.04, -0.3); hand.add(this.card);
     desk.add(hand);
@@ -118,12 +118,12 @@ export class FieldSupportScene implements CutscenePlayer {
     this.zeroCore = new THREE.Mesh(new THREE.OctahedronGeometry(1.4), new THREE.MeshBasicMaterial({ color: ZERO_B, toneMapped: false })); this.zeroCore.position.set(0, -0.2, -3.6); bay.add(this.zeroCore);
     this.zeroB = sprite(glow, 0xc8a0ff, 12, 0.9); this.zeroB.position.set(0, -0.2, -3); bay.add(this.zeroB);
     const bayLight = new THREE.PointLight(0xc8a0ff, 30, 30, 1.6); bayLight.position.set(0, 0, -1); bay.add(bayLight);
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.4), new THREE.MeshBasicMaterial({ map: bannerTexture('NODE 0-B CRADLE', '#ffb050'), transparent: true, toneMapped: false }));
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.4), new THREE.MeshBasicMaterial({ map: holoSignTexture('NODE 0-B CRADLE', '#ffb050'), transparent: true, toneMapped: false }));
     label.position.set(0, 7.4, 0.75); bay.add(label);
     for (const s of [-1, 1]) {
       const d = block(8.2, 12.4, 0.6, std(0x6a7284, 0.5, 0.85)); d.geometry.translate(-s * 4.1, 0, 0); d.position.set(s * 8, 0, 0.35); bay.add(d); this.doors.push(d);
     }
-    this.stamp = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), additive(0xff5040, 0)); (this.stamp.material as THREE.MeshBasicMaterial).map = bannerTexture('SEALED 02:40 · HDS', '#ff6a50'); this.stamp.position.set(0, 0, 0.8); bay.add(this.stamp);
+    this.stamp = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), additive(0xff5040, 0)); (this.stamp.material as THREE.MeshBasicMaterial).map = holoSignTexture('SEALED 02:40 · HDS', '#ff6a50'); this.stamp.position.set(0, 0, 0.8); bay.add(this.stamp);
     this.suit = character(EVA(0xd8d0c2, 0xffb050), { scale: 2.2 });
     this.suit.position.set(13, -5, 2.4); this.suit.rotation.y = -Math.PI / 2 - 0.5; bay.add(this.suit);
     // the hull round the bay: plate seams and blisters, hazard stripes round the opening; inside, the cradle's arms and

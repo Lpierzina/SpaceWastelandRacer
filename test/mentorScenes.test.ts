@@ -68,7 +68,8 @@ describe('debriefs: your mentor, in their own place, after each claim', () => {
   });
 
   it('every debrief calls you what your people call you, at least once', () => {
-    const forms: Record<string, RegExp> = { belt: /Rigger|kid/, coalition: /Flight Officer|pilot/, thrask: /small friend|Hauler/i, choir: /Unit/ };
+    const forms: Record<string, RegExp> = { belt: /Rigger|kid/, coalition: /Flight Officer|pilot/, thrask: /small friend|Hauler/i, choir: /Unit/,
+      deep: /Shotfirer/, pro: /Wildcard/ };
     for (const f of FACTIONS) for (const [c, lines] of Object.entries(NARRATION[f.id].debriefs)) expect(lines.join(' '), `${f.id} ${c}`).toMatch(forms[f.id]);
   });
 });

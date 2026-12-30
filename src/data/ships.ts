@@ -29,6 +29,10 @@ export interface ShipDef {
 export const SHIPS: ShipDef[] = [
   { kind: 'scrap', owner: 'vex', faction: 'belt', price: 0, trial: 'c1-hook',
     suitedNote: 'Titan\'s Fall: the Comet Tail strings the pack out nose to tail, always someone to hook.' },
+  { kind: 'bomber', owner: 'bomber', faction: 'deep', price: 4500, trial: 'c2-charge',
+    suitedNote: 'Ashfall Belt: the ore lines and crusher gates squeeze the pack up behind you, right where the charges go.' },
+  { kind: 'junky', owner: 'junky', faction: 'pro', price: 8000, trial: 'c3-juice',
+    suitedNote: 'Halcyon Yards: the longest lap in the Championship, and a bottle for every straight in it.' },
   { kind: 'hauler', owner: 'grokk', faction: 'thrask', price: 6000, trial: 'c4-hauler', legacyTrial: 'v4:hauler-trial',
     suitedNote: 'Ashfall Belt: ore buckets, crusher jaws and the ash storm can\'t stop a Ram Charge.' },
   // The Echo Drone is K-7's own frame: on sale once you enter the Silent Choir (its sisters' graveyard), and given free to

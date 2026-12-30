@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { greeble } from './greeble';
 import { box, glowSprite } from './ashfall';
-import { bannerTexture } from './textures';
+import { holoSignTexture } from './textures';
 
 /**
  * The white-gold Halcyon courier with no transponder: seen loading fire-control cores at Ring 9 (circuit 4) and at
@@ -34,7 +34,7 @@ export function halcyonCourier(glow: THREE.Texture, env: THREE.Texture | null): 
     const tip = glowSprite(glow, side > 0 ? 0x40ff80 : 0xff3020, 10); tip.position.set(-40, 1, 52 * side); g.add(tip);
   }
   for (const x of [12, -18]) { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 8, 32), gold); r.rotation.y = Math.PI / 2; const k = Math.sqrt(1 - (x / 50) ** 2); r.scale.set(13.2 * k, 8.7 * k, 1); r.position.x = x; g.add(r); }
-  const logo = new THREE.MeshBasicMaterial({ map: bannerTexture('HALCYON', '#f0d890'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const logo = new THREE.MeshBasicMaterial({ map: holoSignTexture('HALCYON', '#f0d890'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   for (const side of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(36, 7), logo); p.position.set(0, 2, 12.4 * side); if (side < 0) p.rotation.y = Math.PI; g.add(p); }
   const flameGeo = new THREE.ConeGeometry(0.8, 1, 12, 1, true); flameGeo.rotateZ(Math.PI / 2); flameGeo.translate(-0.5, 0, 0);
   const flames: THREE.Mesh[] = [], glows: THREE.Sprite[] = [];

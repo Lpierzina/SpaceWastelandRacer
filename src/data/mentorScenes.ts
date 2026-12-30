@@ -17,6 +17,8 @@ export const MENTOR_PLACES: Record<FactionId, { place: string; title: string }> 
   coalition: { place: 'Corvane Station · Hangar 3', title: 'HANGAR 3' },
   thrask: { place: 'Thrask Minor · the Marr yards', title: 'MARR YARDS' },
   choir: { place: 'The harmony band', title: 'HARMONY BAND' },
+  deep: { place: 'Hollow Nine · the powder store', title: 'POWDER STORE' },
+  pro: { place: 'Fizz\'s trailer · the green room', title: 'GREEN ROOM' },
 };
 
 /** the last circuit with a debrief (the final has the ending instead) */

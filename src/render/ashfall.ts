@@ -3,7 +3,7 @@ import { panelSizes, rockDetail } from './surfaceDetail';
 import { fitOutside } from './clearance';
 import { Track, type Belt, type Crusher, type Section } from '../game/track';
 import { frameQuat, type WallDetail } from './titans';
-import { bannerTexture, hallMaterial, hazardTexture, plateMaterial, windowTexture } from './textures';
+import { holoSignTexture, hallMaterial, hazardTexture, plateMaterial, windowTexture } from './textures';
 import { comfort, blink, signal } from './comfort';
 
 /*
@@ -321,7 +321,7 @@ export function ring9Station(mats: BeltMaterials, glow: THREE.Texture, rand: () 
   }
   g.add(ex);
   // the station's name across the top of the ring, facing the approach
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(220, 43), new THREE.MeshBasicMaterial({ map: bannerTexture('MINING RING 9', '#ffb040'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(220, 43), new THREE.MeshBasicMaterial({ map: holoSignTexture('MINING RING 9', '#ffb040'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   sign.position.set(0, RR - 70, 30); g.add(sign);
   return { group: g, update: time => { spin.rotation.z = time * 0.03; lights.forEach((l, i) => { l.material.opacity = Math.sin(time * 2 + i) > 0.3 ? 1 : 0.2; }); } };
 }

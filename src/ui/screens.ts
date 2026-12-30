@@ -1,5 +1,5 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
-import { QUICK_RACERS, RACERS, type ShipKind } from '../data/racers';
+import { QUICK_RACERS, type ShipKind } from '../data/racers';
 import { SHIPS, shipOwner } from '../data/ships';
 import { shows, type Fresh } from '../render/shipUpgrades';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
@@ -9,7 +9,7 @@ import { DIFFICULTIES } from '../game/difficulty';
 import { ACCOMPLISHMENTS, CAREER, accomplishmentsFor, type AccomplishmentDef } from '../data/accomplishments';
 import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
-import type { TrackDef } from '../data/trackTypes';
+import { suitedTo, suitsAbility, type TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
 import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type QuickMode, type SaveData } from '../core/save';
 import type { Platform } from '../platform/types';
@@ -254,7 +254,7 @@ export class Screens {
       const best = this.save.bestLaps[t.id], ghost = trial ? this.app.ghostTime(t.id) : Infinity;
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
       c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
-        <div class="perk">${t.blurb}</div>${t.everyAbility ? `<div class="perk ab">⚡ <b>Every ability</b> charges ${times(SUITED_USES)} per lap here</div>` : t.affinity ? `<div class="perk ab">⚡ <b>${RACERS.find(r => r.ability === t.affinity)?.abilityName}</b> charges ${times(SUITED_USES)} per lap here</div>` : ''}
+        <div class="perk">${t.blurb}</div>${t.everyAbility ? `<div class="perk ab">⚡ <b>Every ability</b> charges ${times(SUITED_USES)} per lap here</div>` : `<div class="perk ab">⚡ <b>${suitedTo(t).map(s => QUICK_RACERS.find(r => r.ability === s.ability)?.abilityName).join('</b> and <b>')}</b> charge${t.alsoSuits ? '' : 's'} ${times(SUITED_USES)} per lap here</div>`}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
@@ -277,7 +277,7 @@ export class Screens {
     const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
     const items: Item[] = QUICK_RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
-      const suits = !!track && (r.ability === track.affinity || !!track.everyAbility);
+      const suits = !!track && suitsAbility(track, r.ability);
       c.innerHTML = `${stageHtml(sc, specs[i])}<div class="nm">${r.name}</div><div class="nk">"${r.nick}" · ${r.role}</div>
         <div class="sh">${r.shipName.toUpperCase()}</div><div class="cl">${r.shipClass}</div>${statBars(r.stats)}
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${suits ? `${capital(times(SUITED_USES))} per lap on this track.` : `${capital(times(ABILITY_USES.perLap))} per lap.`}</em></div>

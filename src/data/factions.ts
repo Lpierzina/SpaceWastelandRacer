@@ -2,9 +2,11 @@ import type { PerkId, ShipKind } from './racers';
 import { CUTSCENE_CAPTIONS, type Caption } from './cutsceneScript';
 import { CIRCUIT_SCENES, ENDING_SCENE } from './circuitScenes';
 import { NARRATION } from './narration';
+import { DEEP_PEOPLE } from './deepStory';
+import { PRO_PEOPLE } from './proStory';
 
 /**
- * The four peoples a campaign pilot can come from. Your people decide:
+ * The six peoples a campaign pilot can come from. Your people decide:
  * - your pilot's perk (always on, whatever you fly), which suits your people's own ship best;
  * - your home ship: flying it gives the home-ship bond (+1 to every stat);
  * - your mentor on the pit channel, and how the opening cut-scene tells the battle;
@@ -12,7 +14,7 @@ import { NARRATION } from './narration';
  * Every faction's logs come at the same truth from a different direction (see docs/CAMPAIGN.md).
  */
 
-export type FactionId = 'belt' | 'coalition' | 'thrask' | 'choir';
+export type FactionId = 'belt' | 'coalition' | 'thrask' | 'choir' | 'deep' | 'pro';
 
 export interface FactionLog { id: string; circuit: string; title: string; source: string; text: string }
 
@@ -23,7 +25,7 @@ export interface FactionDef {
   people: string;
   color: string;
   /** racer id: your mentor on the pit channel, and the speaker of your faction's lines */
-  mentor: 'vex' | 'nyla' | 'grokk' | 'k7';
+  mentor: 'vex' | 'nyla' | 'grokk' | 'k7' | 'bomber' | 'junky';
   homeShip: ShipKind;
   perk: PerkId;
   /** what Race Control and your mentor call you */
@@ -263,6 +265,8 @@ export const FACTIONS: FactionDef[] = [
           text: 'Batch 7: 1,040 cores. Shipped to Coalition Procurement: 520. Shipped to Hegemony Logistics: 520. Harmony band: shared, by design, "for interoperability". Command key: one, held by HDS Field Support. Batch 7-II: in assembly. Node 0-B: on test, designation TALLY. K-7 read the bench record twice, then said: "Unit. They did not make a mistake. We were the product."' } },
     },
   },
+  DEEP_PEOPLE,
+  PRO_PEOPLE,
 ];
 
 export const factionById = (id: string | null | undefined): FactionDef | undefined => FACTIONS.find(f => f.id === id);

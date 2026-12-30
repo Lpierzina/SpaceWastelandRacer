@@ -40,7 +40,10 @@ export class MenuHost {
   private armed = -1;
   private prompts = h('div', 'prompts');
   device: Device = 'kbd';
+  /** where the mouse last was: only one that moves takes the focus, not one a new screen (or a scroll) puts an item under */
+  private mouse = [NaN, NaN];
   constructor(private root: HTMLElement, private audio: AudioSys) {
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse') this.mouse = [e.clientX, e.clientY]; });
     // prompt chips are buttons too, so Back is always reachable by mouse or touch
     this.prompts.addEventListener('click', e => {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act as NavAction | undefined;
@@ -56,7 +59,9 @@ export class MenuHost {
     this.close();
     this.cur = s; this.armed = -1; s.focus = Math.min(s.focus ?? 0, Math.max(0, s.items.length - 1));
     s.items.forEach((it, i) => {
-      it.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.setFocus(i); });
+      it.el.addEventListener('pointermove', e => {
+        if (e.pointerType === 'mouse' && s.focus !== i && (e.clientX !== this.mouse[0] || e.clientY !== this.mouse[1])) this.setFocus(i);
+      });
       it.el.addEventListener('click', e => {
         const dir = (e.target as HTMLElement).closest<HTMLElement>('[data-dir]')?.dataset.dir;
         if (dir && (it.onLeft || it.onRight)) { this.setFocus(i, true); this.audio.ui(); (dir === '-1' ? it.onLeft : it.onRight)?.(); return; }

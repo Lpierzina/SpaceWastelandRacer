@@ -68,15 +68,44 @@ export function room(w: number, h: number, d: number, mat: THREE.MeshStandardMat
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.y = h / 2; return m;
 }
 
+/**
+ * Light with a shape (a bubble of glow, a searchlight's beam, a shock wave's shell), without the hard outline a plain
+ * see-through sphere or cone has: `ball` is thickest in the middle and gone at its edge, `beam` also dies away from its
+ * point, `rim` is seen towards its edge. Give it an additive MeshBasicMaterial; its colour and opacity still work.
+ */
+export function softEdge<M extends THREE.MeshBasicMaterial>(m: M, kind: 'ball' | 'beam' | 'rim'): M {
+  const a = { ball: 'softK * softK * (3.0 - 2.0 * softK) * softK', beam: 'softK * softK * vSoftT * vSoftT * 1.6', rim: '(1.0 - softK) * (1.0 - softK) * (1.0 - softK) * smoothstep(0.0, 0.3, softK) * 2.0' }[kind];
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vSoftA, vSoftB; varying float vSoftT;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vSoftA = normalMatrix * normal; vSoftB = mvPosition.xyz; vSoftT = uv.y;');
+    sh.fragmentShader = 'varying vec3 vSoftA, vSoftB; varying float vSoftT;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+      `#include <opaque_fragment>\n  float softK = clamp(abs(dot(vSoftA, vSoftB)) / max(1e-6, length(vSoftA) * length(vSoftB)), 0.0, 1.0);\n  gl_FragColor.a *= ${a};`);
+  };
+  m.customProgramCacheKey = () => 'softEdge|' + kind;
+  return m;
+}
+
+/** The same for a flat wave front (a RingGeometry of outer radius 1): brightest just behind its leading edge, gone at both. */
+export function softBand<M extends THREE.MeshBasicMaterial>(m: M, inner: number): M {
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying float vSoftT;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  vSoftT = (length(position.xy) - ${inner.toFixed(3)}) / ${(1 - inner).toFixed(3)};`);
+    sh.fragmentShader = 'varying float vSoftT;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  float softT = clamp(vSoftT, 0.0, 1.0); gl_FragColor.a *= softT * softT * softT * softT * (1.0 - softT) * 12.2;');
+  };
+  m.customProgramCacheKey = () => 'softBand|' + inner.toFixed(3);
+  return m;
+}
+
 /** A starry black backdrop, for scenes that do not use a circuit's sky. */
 export function starfield(n: number, radius: number, rand: () => number, color = 0xffffff) {
-  const pos = new Float32Array(n * 3);
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color(), base = new THREE.Color(color);
   for (let i = 0; i < n; i++) {
+    // most are faint, a few are bright; some a little blue, some a little gold
+    const m = rand(), l = 0.12 + 0.3 * m + 1.5 * m ** 9; c.copy(base).multiplyScalar(l); if (m * 7 % 1 < 0.25) { c.r *= 0.72; c.g *= 0.86; } else if (m * 7 % 1 > 0.85) { c.g *= 0.88; c.b *= 0.66; }
+    col.set([c.r, c.g, c.b], i * 3);
     const u = rand() * 2 - 1, a = rand() * Math.PI * 2, r = Math.sqrt(1 - u * u);
     pos.set([Math.cos(a) * r * radius, u * radius, Math.sin(a) * r * radius], i * 3);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  return new THREE.Points(g, new THREE.PointsMaterial({ color, size: 1.6, sizeAttenuation: false, fog: false }));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 1.7, sizeAttenuation: false, fog: false }));
 }
 
 /** One-shot cues on a clock: `cue(id, at, fn)` runs `fn` the first frame `time` passes `at`. */

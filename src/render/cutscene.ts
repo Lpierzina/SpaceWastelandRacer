@@ -14,6 +14,7 @@ import { Breakup, FACE_MID as BOW_FACE } from './breakup';
 import { CORE_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
+import type { Look } from './film';
 
 /**
  * The campaign opener: the Battle of Lyra's Veil, twelve years ago, in about 77 seconds, shot by shot. The shots are
@@ -60,7 +61,7 @@ const T_BREAK = 46.2;
 function softRing(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d')!, g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
-  for (const [at, a] of [[0, 0], [0.6, 0], [0.84, 0.28], [0.93, 1], [0.97, 0.4], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`);
+  for (const [at, a] of [[0, 0], [0.5, 0], [0.8, 0.07], [0.93, 0.26], [0.968, 0.8], [0.982, 0.3], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`);
   x.fillStyle = g; x.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -118,6 +119,12 @@ export interface CutscenePlayer {
   onNote?: ((sound: 'node' | 'k7' | 'pulse' | 'great') => void) | null;
   /** a dip to black mid-scene (0..1), for a cut between times; none by default */
   dip?(t: number): number;
+  /** how its picture is graded (render/film.ts); by default from the room it is in */
+  readonly look?: Look;
+  /** seconds a cut takes to fade into the next picture at this moment; 0 (a straight cut) by default */
+  soft?(t: number): number;
+  /** the distance in focus, when it isn't what is in the middle of the frame */
+  readonly focus?: number;
   update(dt: number, viewH: number): void;
   dispose(): void;
 }

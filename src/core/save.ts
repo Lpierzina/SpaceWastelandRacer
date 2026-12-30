@@ -107,7 +107,7 @@ export const HAULER_V4_TRIAL = 'v4:hauler-trial';
 export const PHANTOM_V5_TRIAL = 'v5:phantom-trial';
 /** marker in `done` for a pilot who passed the Echo Drone's trial at Jadeheart (saves before v7): they can still buy one */
 export const DRONE_V6_TRIAL = 'v6:drone-trial';
-const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir'];
+const FACTION_IDS: FactionId[] = ['belt', 'coalition', 'thrask', 'choir', 'deep', 'pro'];
 
 export type QuickMode = 'race' | 'gp' | 'trial';
 

@@ -27,6 +27,7 @@ export const TRACK09: TrackDef = {
   points: MAP.map(([x, y, h]) => [(x - 640) * SCALE, h * 1.8, (y - 480) * SCALE]),
   affinity: 'phaseDash',
   affinityWhy: 'Halcyon builds the Pink Phantom here, and the yard\'s machines were made to let their own ships through: phase a welding beam, a crane load or a closing clamp.',
+  alsoSuits: { ability: 'juiceUp', why: 'The longest lap in the Championship: a bottle for the dive, one for the exhaust row, one to beat the launch.' },
   purse: 3,
   finishBonus: 3000,
   sections: [

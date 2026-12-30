@@ -54,6 +54,9 @@ export class UltraAO extends GTAOPass {
     renderer.autoClear = autoClear;
   }
 
+  /** the solid parts' depth, from the last frame drawn */
+  get depth(): THREE.DepthTexture { return (this as unknown as GtaoInternals).normalRenderTarget.depthTexture as THREE.DepthTexture; }
+
   /** the gbuffer is drawn in render(), with only the solid parts showing */
   _overrideVisibility() {}
 

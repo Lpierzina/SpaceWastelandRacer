@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { panelSizes } from './surfaceDetail';
 import { Track, type Door, type Section, type Tractor } from '../game/track';
 import { frameQuat, type WallDetail } from './titans';
-import { bannerTexture, hallMaterial, windowTexture } from './textures';
+import { holoSignTexture, hallMaterial, windowTexture } from './textures';
 import { box, glowSprite, type SetPiece } from './ashfall';
 import { buildCapital, familyMaterials } from './capitalRegistry';
 
@@ -82,7 +82,7 @@ export function corvaneHub(mats: CorvaneMaterials, glow: THREE.Texture, rand: ()
     }
   }
   const beacon = glowSprite(glow, PINK, 260, 0.9); beacon.position.y = 700; g.add(beacon);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(520, 100), new THREE.MeshBasicMaterial({ map: bannerTexture('CORVANE STATION', '#ff8fc8'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(520, 100), new THREE.MeshBasicMaterial({ map: holoSignTexture('CORVANE STATION', '#ff8fc8'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   sign.position.set(0, 430, 160); g.add(sign);
   return { group: g, update: time => {
     rings.forEach(r => { r.rotation.y = time * 0.025 * r.userData.dir; });
@@ -106,7 +106,7 @@ export function anchorage(track: Track, s: number, mats: CorvaneMaterials, glow:
   ring.add(new THREE.Mesh(new THREE.TorusGeometry(R + 38, 3, 6, 64), mats.pink));
   const lights: THREE.Sprite[] = [];
   for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, l = glowSprite(glow, i % 2 ? PINK : NAVY_LIGHT, 22); l.position.set(Math.cos(a) * (R + 26), Math.sin(a) * (R + 26), 8); ring.add(l); lights.push(l); }
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(170, 34), new THREE.MeshBasicMaterial({ map: bannerTexture('CORVANE STATION', '#ff8fc8'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(170, 34), new THREE.MeshBasicMaterial({ map: holoSignTexture('CORVANE STATION', '#ff8fc8'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   sign.position.set(0, R + 58, 0); ring.add(sign);
   g.add(ring);
   return { group: g, update: (time, dt) => { hub.update(time, dt); lights.forEach((l, i) => { l.material.opacity = (Math.sin(time * 4 - i * 0.7) > 0 ? 1 : 0.25); }); } };

@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { Track } from './game/track';
+import { moodAt } from './data/scoreCues';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
 import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
@@ -58,6 +59,8 @@ import { CoalitionSeat } from './render/seatCoalition';
 import { ThraskSeat } from './render/seatThrask';
 import { ChoirSeat } from './render/seatChoir';
 import { BeltSeat } from './render/seatBelt';
+import { DeepSeat } from './render/seatDeep';
+import { ProSeat } from './render/seatPro';
 import { FieldSupportScene } from './render/fieldSupport';
 import { CutsceneUi } from './ui/cutsceneUi';
 import { MpSession } from './net/session';
@@ -128,7 +131,7 @@ class App implements AppApi {
    * press should do one thing, not end a scene and then the scene after it, or skip the intro and then pause */
   private backActed = false;
   private ear: EngineEar | null = null;
-  private csUi = new CutsceneUi(() => this.endCutscene());
+  private csUi = new CutsceneUi(() => this.endCutscene()); private sceneId = '';
   /** the on-screen keyboard for a controller, where Steam's can't come up (ui/padKeyboard.ts) */
   private osk = new PadKeyboard(c => this.audio.ui(c));
   private pilots: AiPilot[] = [];
@@ -663,7 +666,7 @@ class App implements AppApi {
   /** Campaign opener: the Battle of Lyra's Veil cut-scene, then the explainer cards, then `done`. */
   playIntro(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
-    this.runScene(new Cutscene(this.view.glowTexture, sky, env, this.view.quality), captionsFor(this.save.campaign.faction),
+    this.runScene('intro', new Cutscene(this.view.sceneGlow, sky, env, this.view.quality), captionsFor(this.save.campaign.faction),
       () => this.screens.campaign.explainer(() => { this.save.campaign.introSeen = true; this.persist(); done(); }), this.teller());
   }
   /** A circuit's cut-scene (see data/circuitScenes.ts), then `done`; straight to `done` for a circuit without one. */
@@ -671,11 +674,11 @@ class App implements AppApi {
     if (!sceneFor(circuit)) { done(); return; }
     // each circuit's own sky: the circuit number less one (c1 the Veil Graveyard's nebula ... c10 the Veil Heart)
     const { sky, env } = this.view.backdrop((Number(circuit.slice(1)) - 1) as SkyId);
-    const q = this.view.quality, glow = this.view.glowTexture;
+    const q = this.view.quality, glow = this.view.sceneGlow;
     const cs = circuit === 'c1' ? new GraveyardCutscene(glow, sky, env, q) : circuit === 'c2' ? new TitansCutscene(glow, sky, env, q) : circuit === 'c3' ? new JadeheartCutscene(glow, sky, env, q) :
       circuit === 'c10' ? new VeilHeartCutscene(glow, sky, env, q) : circuit === 'c9' ? new HalcyonCutscene(glow, sky, env, q) : circuit === 'c8' ? new ChoirCutscene(glow, sky, env, q) : circuit === 'c7' ? new CinderCutscene(glow, sky, env, q) : circuit === 'c6' ? new ThraskCutscene(glow, sky, env, q) : circuit === 'c5' ? new CorvaneCutscene(glow, sky, env, q) : new BeltCutscene(glow, sky, env, q);
     const seen = this.save.campaign.scenes;
-    this.runScene(cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
+    this.runScene(circuit, cs, sceneCaptionsFor(circuit, this.save.campaign.faction), () => {
       if (!seen.includes(circuit)) { seen.push(circuit); this.persist(); }
       done();
     }, this.teller());
@@ -687,28 +690,29 @@ class App implements AppApi {
   playEnding(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
     const kind = this.save.campaign.ship, me = campaignRacer(this.save, kind);
-    const cs = new EndingCutscene(this.view.glowTexture, sky, env, this.view.quality, kind, me.color, this.save.campaign.faction);
-    this.runScene(cs, endingCaptionsFor(this.save.campaign.faction), () => {
+    const cs = new EndingCutscene(this.view.sceneGlow, sky, env, this.view.quality, kind, me.color, this.save.campaign.faction);
+    this.runScene('ending', cs, endingCaptionsFor(this.save.campaign.faction), () => {
       const seen = this.save.campaign.scenes;
       if (!seen.includes('ending')) { seen.push('ending'); this.persist(); }
       this.screens.extra.credits(done, true);
     }, this.teller());
   }
   /**
-   * Four Seats: the minute the war began, from inside your own people's ship (data/storyScenes.ts). Only your people's;
+   * The Seats: the minute the war began, from inside your own people's ship (data/storyScenes.ts). Only your people's;
    * straight to `done` before you have one.
    */
   playSeat(done: () => void) {
     const f = this.save.campaign.faction; if (!f) { done(); return; }
-    const { sky, env } = this.view.backdrop(f === 'belt' ? 3 : 0);
-    const q = this.view.quality, glow = this.view.glowTexture, seat = SEAT_SCENES[f];
-    const cs = f === 'coalition' ? new CoalitionSeat(glow, sky, env, q) : f === 'thrask' ? new ThraskSeat(glow, sky, env, q) : f === 'choir' ? new ChoirSeat(glow, sky, env, q) : new BeltSeat(glow, sky, env, q);
-    this.runScene(cs, seat.captions, () => { this.markSeen(seat.id); done(); });
+    const { sky, env } = this.view.backdrop(f === 'belt' || f === 'deep' ? 3 : f === 'pro' ? 4 : 0);
+    const q = this.view.quality, glow = this.view.sceneGlow, seat = SEAT_SCENES[f];
+    const cs = f === 'coalition' ? new CoalitionSeat(glow, sky, env, q) : f === 'thrask' ? new ThraskSeat(glow, sky, env, q) : f === 'choir' ? new ChoirSeat(glow, sky, env, q)
+      : f === 'deep' ? new DeepSeat(glow, sky, env, q) : f === 'pro' ? new ProSeat(glow, sky, env, q) : new BeltSeat(glow, sky, env, q);
+    this.runScene(`seat:${f}`, cs, seat.captions, () => { this.markSeen(seat.id); done(); });
   }
   /** "Field Support, 02:10": Halcyon at work four hours before the talks (once circuit 7 is claimed). */
   playFieldSupport(done: () => void) {
     const { sky, env } = this.view.backdrop(0);
-    this.runScene(new FieldSupportScene(this.view.glowTexture, sky, env, this.view.quality), fieldCaptionsFor(this.save.campaign.faction),
+    this.runScene('field', new FieldSupportScene(this.view.sceneGlow, sky, env, this.view.quality), fieldCaptionsFor(this.save.campaign.faction),
       () => { this.markSeen(FIELD_SUPPORT.id); done(); }, this.teller());
   }
   /**
@@ -718,9 +722,9 @@ class App implements AppApi {
   playDebrief(circuit: string, done: () => void) {
     const f = this.save.campaign.faction, d = f ? debriefFor(f, circuit) : undefined;
     if (!f || !d) { done(); return; }
-    const { sky, env } = this.view.backdrop(f === 'coalition' ? 4 : f === 'thrask' ? 5 : f === 'choir' ? 7 : 3);
-    const cs = new MentorScene(this.view.glowTexture, sky, env, this.view.quality, f, Number(circuit.slice(1)), d.captions, d.length);
-    this.runScene(cs, d.captions, () => { this.markSeen(d.id); done(); }, this.teller());
+    const { sky, env } = this.view.backdrop(f === 'coalition' || f === 'pro' ? 4 : f === 'thrask' ? 5 : f === 'choir' ? 7 : 3);
+    const cs = new MentorScene(this.view.sceneGlow, sky, env, this.view.quality, f, Number(circuit.slice(1)), d.captions, d.length);
+    this.runScene('debrief', cs, d.captions, () => { this.markSeen(d.id); done(); }, this.teller());
   }
   /** who tells the story: your people's mentor (nobody before you have a people) */
   private teller() {
@@ -728,26 +732,29 @@ class App implements AppApi {
     return m ? { name: m.name, color: m.color } : undefined;
   }
   private markSeen(id: string) { const seen = this.save.campaign.scenes; if (!seen.includes(id)) { seen.push(id); this.persist(); } }
-  private runScene(cs: CutscenePlayer, caps: Caption[], after: () => void, teller?: { name: string; color: string }) {
+  private runScene(id: string, cs: CutscenePlayer, caps: Caption[], after: () => void, teller?: { name: string; color: string }) {
     this.menu.close(); clearTimeout(this.previewTimer);
     this.audio.unlock();
     cs.onBlast = (v, big, flash) => {
       const now = performance.now();
+      this.view.sceneHit(big ? 0.9 : v * 0.55);
       if (big) { this.csUi.flash(flash); this.audio.explode(); }
       if (v > 0.03 && now - this.lastBoom > 120) { this.lastBoom = now; this.audio.boom(v); }
     };
     cs.onClang = v => this.audio.clang(v);
-    cs.onNote = n => { if (n === 'pulse') this.audio.heartPulse(0.8); else if (n === 'great') this.audio.greatPulse(); else this.audio.note(n); };
-    this.cutscene = cs; this.mode = 'cutscene';
+    cs.onNote = n => { if (n === 'node') this.audio.hush(4); if (n === 'pulse') this.audio.heartPulse(0.8); else if (n === 'great') this.audio.greatPulse(); else this.audio.note(n); };
+    this.cutscene = cs; this.sceneId = id; this.mode = 'cutscene'; this.audio.score(moodAt(id, 0));
+    this.csUi.onTitle = c => { this.audio.title(c.kind, c.rows?.length); if (c.kind === 'log') this.audio.hush(4); };
     this.ear = new EngineEar(cs.scene); this.audio.ambience(cs.ambience ?? 'space');
-    this.csUi.show(this.ui, caps, cs.length, teller);
+    this.view.startScene();
+    this.csUi.show(this.ui, caps, cs.length, teller, this.view.quality === 'low');
     this.afterCutscene = after;
   }
   private endCutscene() {
     if (!this.cutscene) return;
     this.cutscene.dispose(); this.cutscene = null; this.ear = null;
-    this.audio.ambience(null); this.audio.flyby({ level: 0, pan: 0, rate: 1 }, { level: 0, pan: 0, rate: 1 });
-    this.csUi.hide(); this.mode = 'menu';
+    this.audio.score(null); this.audio.ambience(null); this.audio.flyby({ level: 0, pan: 0, rate: 1 }, { level: 0, pan: 0, rate: 1 });
+    this.csUi.hide(); this.view.endScene(); this.mode = 'menu';
     const next = this.afterCutscene; this.afterCutscene = null; next?.();
   }
   quitToMenu() { this.saveGhosts(); this.ghostRun = null; this.view.setGhost(null); if (this.mpRace) this.mp.leave(); this.dropMpRace(); this.screens.title(); }
@@ -768,7 +775,7 @@ class App implements AppApi {
     if (a === 'debug') { this.toggleDebug(); return; }
     if (this.osk.open && this.osk.nav(a)) { this.acted(a); return; }
     if (a === 'pause' && this.backActed) return;
-    if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') { this.acted(a); this.endCutscene(); } return; }
+    if (this.mode === 'cutscene') { if (a === 'confirm' || a === 'back' || a === 'pause') { this.acted(a); this.csUi.press(); } return; }
     if (this.menu.active && (this.mode !== 'race' || this.mpMenu)) { this.acted(a); this.menu.nav(a); return; }
     if (this.mode === 'race' && this.intro) { if (a === 'confirm' || a === 'back' || a === 'pause') { this.acted(a); this.skipIntro(); } return; }
     // over the line: confirm or back drops the finish camera straight back to the chase view
@@ -891,11 +898,12 @@ class App implements AppApi {
       if (this.mode === 'race' && !intro && !mr && race.phase === 'racing' && this.advice.update(dt, this.view.struggling())) this.notePreset();
       if (race.phase === 'done' && this.mode === 'race' && !mr) this.finishRace(race);
     } else if (this.mode === 'cutscene' && this.cutscene) {
-      this.cutscene.update(dt, this.view.viewHeight);
-      this.csUi.update(this.cutscene.time, this.cutscene.dip?.(this.cutscene.time) ?? 0);
-      this.view.renderScene(this.cutscene.scene, this.cutscene.camera, this.cutscene.bloom);
-      if (this.ear) { const e = this.ear.update(this.cutscene.camera, dt); this.audio.flyby(e.small, e.big); }
-      if (this.cutscene.done) this.endCutscene();
+      const cs = this.cutscene; cs.update(dt, this.view.viewHeight);
+      this.csUi.update(cs.time, cs.dip?.(cs.time) ?? 0); this.audio.score(moodAt(this.sceneId, cs.time));
+      this.view.renderScene(cs.scene, cs.camera, { dt, look: cs.look ?? (cs.ambience === 'interior' ? 'warm' : cs.ambience === 'cockpit' ? 'cold' : 'space'), bloom: cs.bloom,
+        focus: cs.focus, dissolve: cs.soft?.(cs.time) ?? 0, title: this.csUi.titleLevel });
+      if (this.ear) { const e = this.ear.update(cs.camera, dt); this.audio.flyby(e.small, e.big); }
+      if (cs.done) this.endCutscene();
     } else if (race && this.mode === 'paused') {
       this.view.renderRace(race, race.ships.find(s => s.isPlayer)!, 1, 0, this.time);
     } else {

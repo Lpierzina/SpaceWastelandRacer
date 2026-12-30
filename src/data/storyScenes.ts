@@ -6,7 +6,7 @@ import type { Beat } from './circuitScenes';
 /**
  * Words for the story scenes that are not a circuit's opener (the visuals are in render/seat*.ts and render/fieldSupport.ts):
  *
- * - **Four Seats**: the minute the war began, 06:10:40 to 06:11:10, seen from inside one ship per people. You see only
+ * - **The Seats** (six): the minute the war began, 06:10:40 to 06:11:10, seen from inside one ship per people. You see only
  *   your own people's seat, the first time you open a circuit after the opening (circuit 1 in a new campaign), and
  *   again whenever you switch people. Every seat hides who signed the order: that waits for circuit 8.
  * - **Field Support, 02:10**: Halcyon at work four hours before the talks. Plays once you have claimed circuit 7.
@@ -84,6 +84,37 @@ export const SEAT_SCENES: Record<FactionId, StoryScene> = {
       { t0: 43.2, t1: 48.8, text: 'A hull plate shifts. He keeps the core. He loses the arm.' },
       { t0: 49.2, t1: 58.1, text: 'At the dock a white courier with no transponder pays cash for every crate. Nobody asks who sent it.' },
       { t0: 58.5, t1: 63.3, text: 'SOMEBODY ALWAYS PAYS. NOBODY ASKED WHO.', big: true },
+    ],
+  },
+  // Hollow Nine's deep face: Oggo with the key in his hand (render/seatDeep.ts)
+  deep: {
+    id: 'seat-deep', title: 'Shot 4,118', length: 60.8,
+    beats: [[5, 5], [13.2, 10], [20, 15], [27.8, 20], [32.4, 23.6], [38, 28], [45.4, 33.4], [54.6, 39], [60.8, 45.2]],
+    captions: [
+      { t0: 0.8, t1: 4.6, text: 'TWELVE YEARS AGO · HOLLOW NINE · THE DEEP LEVEL', big: true },
+      { t0: 5.0, t1: 12.8, text: 'Oggo Blink, shotfirer. Eleven on the shift. Eleven lamps, eleven tallies on the board.' },
+      { t0: 13.2, t1: 19.6, text: 'OGGO: "Nobody runs. Nobody rushes. The key stays in my hand."' },
+      { t0: 20.0, t1: 27.4, text: '06:11:00. One high note, out of every cap on the face. The key has not turned.' },
+      { t0: 27.8, t1: 32.0, text: 'OGGO: "Drop it. Drop it and RUN."' },
+      { t0: 32.4, t1: 37.6, text: 'The whole face comes down at once.' },
+      { t0: 38.0, t1: 45.0, text: 'He counts the lamps coming out of the dust. Seven. Eight. Nine.' },
+      { t0: 45.4, t1: 54.0, text: 'The board asks who fired the shot. He leaves the line blank. He has left it blank ever since.' },
+      { t0: 54.6, t1: 60.2, text: 'HE ONLY HAS ONE EYE. IT WAS ON THE KEY.', big: true },
+    ],
+  },
+  // the Kestrel Ring, live to nine systems: Fizz twentieth on the grid (render/seatPro.ts)
+  pro: {
+    id: 'seat-pro', title: 'Lights Out', length: 63.6,
+    beats: [[5, 5], [14.8, 10], [21.4, 14.6], [30, 19.6], [37.2, 25.4], [46.2, 30.8], [57.4, 37], [63.6, 43.2]],
+    captions: [
+      { t0: 0.8, t1: 4.6, text: 'TWELVE YEARS AGO · THE KESTREL RING · LIVE', big: true },
+      { t0: 5.0, t1: 14.4, text: 'Fizz Nackle, rookie, twentieth on the grid. The sponsor has moved the start by eleven minutes.' },
+      { t0: 14.8, t1: 21.0, text: 'PIT WALL: "Lights are on, Fizz. Wait for the beep."' },
+      { t0: 21.4, t1: 29.6, text: '06:11:00. One high note, out of every speaker in the place. It isn\'t the beep.' },
+      { t0: 30.0, t1: 36.8, text: 'Twenty drivers floor it. Nobody asks who gave the order.' },
+      { t0: 37.2, t1: 45.8, text: 'Lap three. A slip of paper reaches the commentary box. The sponsor says: stay with the race.' },
+      { t0: 46.2, t1: 56.8, text: 'Fizz wins. Nine systems on their feet. A long way off, two fleets are tearing each other to pieces, and nobody has said so.' },
+      { t0: 57.4, t1: 63.0, text: 'EVERYBODY WAS WATCHING. THAT WAS THE IDEA.', big: true },
     ],
   },
 };

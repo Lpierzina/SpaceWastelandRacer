@@ -202,7 +202,7 @@ describe('Phase Dash is for the straights (1.29.0)', () => {
     expect(straight.length).toBeGreaterThan(3); expect(hard.length).toBeGreaterThan(3);
     expect(mean(straight.map(([t, s]) => wide(t, s, true)))).toBeLessThan(0.12);
     expect(mean(hard.map(([t, s]) => wide(t, s, false)))).toBeLessThan(0.2);
-    expect(mean(hard.map(([t, s]) => wide(t, s, true)))).toBeGreaterThan(0.5);
+    expect(mean(hard.map(([t, s]) => wide(t, s, true)))).toBeGreaterThan(0.4); // (1.41.0: a shorter dash, so not as far)
   });
 
   it('steering comes back when it ends', () => {
@@ -220,7 +220,7 @@ describe('Phase Dash is for the straights (1.29.0)', () => {
       race.countdown = 0.01; const uses = race.ships.map(() => 0);
       for (let i = 0; i < 60 * 300 && race.phase !== 'done'; i++) {
         race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60))); race.drainEvents();
-        race.ships.forEach((sh, k) => { if (sh.ability === 'phaseDash' && sh.abilityUses > uses[k]) { uses[k] = sh.abilityUses; expect(peak(tr, sh.progress, 600), `${id} at ${Math.round(sh.progress)}`).toBeLessThan(0.0021); } });
+        race.ships.forEach((sh, k) => { if (sh.ability === 'phaseDash' && sh.abilityUses > uses[k]) { uses[k] = sh.abilityUses; expect(peak(tr, sh.progress, 450), `${id} at ${Math.round(sh.progress)}`).toBeLessThan(0.0021); } });
       }
       used += uses[0] + uses[1]; had += 2 * tr.def.laps * (tr.def.affinity === 'phaseDash' ? 3 : 2);
     }

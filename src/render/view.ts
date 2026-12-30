@@ -17,7 +17,10 @@ import { AutoResolutions, RefreshRate, autoMax, refreshFrom, targetFps, type Aut
 export type { AutoPhase } from './autoRes';
 import { GpuTimer } from './gpuTimer';
 import { UltraAO } from './ultraAo';
-import { glowTexture } from './textures';
+import { glowTexture, softGlowTexture } from './textures';
+import { Film, type Look } from './film';
+import { Director } from './director';
+import { barFor } from './letterbox';
 import { buildShip, disposeShip, setShipDetail, lookOf, pieces, type ShipModel } from './shipMesh';
 import type { GhostPose } from '../game/ghost';
 import { World } from './world';
@@ -248,6 +251,7 @@ export class GameView {
     if (key !== this.autoKey) { this.autoKey = key; this.autos.reset(1); }
     this.renderer.setPixelRatio(this.pixelRatio());
     // free the previous post-processing chain (render targets) before building a new one
+    this.endScene();
     this.bloom?.dispose(); this.ao?.dispose(); this.composer?.dispose(); this.ao = null;
     if (opts.quality === 'low') { this.composer = null; this.bloom = null; this.renderPass = null; }
     else {
@@ -391,6 +395,9 @@ export class GameView {
   }
   /** the shared additive glow sprite texture */
   get glowTexture() { return this.glow; }
+  /** the cut-scenes' own, softer (render/textures.ts) */
+  get sceneGlow() { return (this.softGlow ??= softGlowTexture()); }
+  private softGlow: THREE.Texture | null = null;
   /** the detail level for scenes built elsewhere (Ultra builds them as High; it adds its own on top when drawing) */
   get quality() { return sceneDetail(this.opts.quality); }
   /** the graphics preset itself */
@@ -404,23 +411,33 @@ export class GameView {
     const n = this.plated.get(scene) ?? 0; this.plated.set(scene, n + 1);
     if (n % 60 === 0) detail(scene);
   }
-  /** Render another scene (the campaign cut-scene) through the same bloom and tone mapping; `bloom`: the scene's own strength. */
-  renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloom?: number) {
+  /**
+   * Render another scene (a campaign cut-scene), carried by the director and finished on film (render/film.ts). Low
+   * draws it straight to the screen, inside the wide frame's bars.
+   */
+  renderScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera, f: { dt: number; look: Look; bloom?: number; focus?: number; dissolve: number; title: number; hand?: number }) {
     lens.value = 0;
     this.plate(scene);
     if (Math.abs(camera.aspect - this.camera.aspect) > 1e-3) { camera.aspect = this.camera.aspect; camera.updateProjectionMatrix(); }
     this.renderer.info.reset();
-    if (this.composer && this.renderPass) {
-      this.renderPass.scene = scene; this.renderPass.camera = camera;
-      if (this.ao) { this.ao.scene = scene; this.ao.camera = camera; }
-      const strength = this.bloom?.strength ?? 0;
-      if (this.bloom && bloom !== undefined) this.bloom.strength = bloom;
-      this.composer.render();
-      if (this.bloom) this.bloom.strength = strength;
-      this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
+    const cam = this.director.follow(camera, f.dt, f.hand);
+    if (this.composer && this.bloom) {
+      this.film ??= new Film(this.renderer, this.opts.quality, this.bloom, this.ao, () => this.composer!.readBuffer);
+      this.film.render(scene, cam, { ...f, cut: this.director.cut });
       if (this.ao) { this.ao.scene = this.scene; this.ao.camera = this.camera; }
-    } else this.renderer.render(scene, camera);
+    } else {
+      const r = this.renderer, bar = Math.floor(barFor(innerWidth, innerHeight) * innerHeight) - 1;
+      r.setScissor(0, bar, innerWidth, innerHeight - 2 * bar); r.setScissorTest(true);
+      r.render(scene, cam); r.setScissorTest(false);
+    }
   }
+  /** a cut-scene begins: a new operator, who starts with a cut */
+  startScene() { this.director = new Director(); }
+  /** a cut-scene is over: its targets go */
+  endScene() { this.film?.dispose(); this.film = null; }
+  /** something went up in a cut-scene (0..1): the camera takes the jolt, if Camera shake is on */
+  sceneHit(strength: number) { if (this.opts.cameraShake) this.director.hit(strength); }
+  private film: Film | null = null; private director = new Director();
 
   /** Put a track's world on screen: the one built before if it's kept, or built now (a race start: see prepareTrack). */
   setTrack(track: Track) {

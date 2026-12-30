@@ -7,6 +7,7 @@ import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
+import { softEdge } from './sceneKit';
 import { Pack, V, along, gates, label, paintedName, showLabel, smooth, updateGates, win, type Gate } from './openerKit';
 
 /**
@@ -115,7 +116,7 @@ export class GraveyardCutscene implements CutscenePlayer {
     for (const s of [-1, 1]) { this.tug.add(box(16, 16, 40, td, s * 44, -6, 50)); const e = glowSprite(glow, 0xffb060, 34, 0.8); e.position.set(s * 44, -6, 74); this.tug.add(e); }
     for (let i = 0; i < 6; i++) { const w = glowSprite(glow, 0xffe0a0, 6, 0.9); w.position.set(-36, 30 - (i % 2) * 8, -40 + i * 12); this.tug.add(w); }
     this.beacon = glowSprite(glow, GOLD, 50, 1); this.beacon.position.set(0, 68, 10); this.tug.add(this.beacon);
-    this.beam = new THREE.Mesh(new THREE.ConeGeometry(30, 400, 16, 1, true), new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.beam = new THREE.Mesh(new THREE.ConeGeometry(30, 400, 48, 1, true), softEdge(new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }), 'beam'));
     this.beam.geometry.translate(0, -200, 0); this.beam.position.set(0, 68, 10); this.tug.add(this.beam);
     this.tug.position.copy(TUG); this.tug.rotation.y = 0.5; scene.add(this.tug);
 

@@ -105,5 +105,7 @@ describe('story scenes: Four Seats, Field Support, Who Hears It', () => {
     expect(endingCaptionsFor('coalition')[8].text).toMatch(/Nyla Vos/);
     expect(endingCaptionsFor('thrask')[8].text).toMatch(/G\. MARR/);
     expect(endingCaptionsFor('choir')[8].text).toMatch(/blue/);
+    expect(endingCaptionsFor('deep')[8].text).toMatch(/ALL CLEAR/);
+    expect(endingCaptionsFor('pro')[8].text).toMatch(/LIVE/);
   });
 });

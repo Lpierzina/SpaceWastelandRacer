@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { Blasts, Bolts, Particles } from './battle';
 import { box, glowSprite } from './ashfall';
-import { Screen } from './sceneKit';
+import { Screen, softEdge } from './sceneKit';
+import { buildCapital } from './capitalRegistry';
+import { FRAGMENT_KINDS, STRIPES, fragmentGeometry } from './fragments';
 import { PLANET_DIR } from './sky';
 import { rng } from '../core/rng';
 import { disposeTree } from './dispose';
 import { CIRCUIT_SCENES, storyClock } from '../data/circuitScenes';
 import type { CutscenePlayer } from './cutscene';
-import { Pack, V, along, label, showLabel, smooth, win } from './openerKit';
+import { Pack, V, along, label, lens, showLabel, smooth, win } from './openerKit';
 import { blink as blinkRate } from './comfort';
 
 /**
@@ -42,6 +44,7 @@ export class JadeheartCutscene implements CutscenePlayer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 60000);
   readonly length = LENGTH;
+  readonly look = 'dim' as const;
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   onNote: ((sound: 'node' | 'k7' | 'pulse' | 'great') => void) | null = null;
@@ -50,7 +53,7 @@ export class JadeheartCutscene implements CutscenePlayer {
   private st = 0;
   private rand = rng(3003);
   private platforms: Platform[] = [];
-  private derelict = new THREE.Group(); private derelictHit = false;
+  private derelict = new THREE.Group(); private pieces: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3 }[] = []; private derelictHit = false;
   private screen: Screen; private screenBlink = -1;
   private wave: THREE.Mesh; private ring: THREE.Mesh;
   private pack: Pack;
@@ -98,11 +101,16 @@ export class JadeheartCutscene implements CutscenePlayer {
 
     // a derelict drifting across the guns' line
     const dm = new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 0.7, metalness: 0.4 });
-    this.derelict.add(box(60, 24, 34, dm), box(30, 14, 20, dark, -20, 18, 0), box(14, 14, 40, dark, 30, -6, 0));
+    this.derelict.add(buildCapital('belt.hauler', { glow, rand, quality, length: 240, state: 'damaged' }).group);
+    // what is left of it afterwards
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(fragmentGeometry(FRAGMENT_KINDS[i % 4], STRIPES.plain, 40 + i, 'field'), dm); m.scale.setScalar(3 + rand() * 6); m.visible = false; scene.add(m);
+      const v = V(rand() - 0.5, rand() - 0.5, rand() - 0.5); this.pieces.push({ m, v: v.multiplyScalar((24 + rand() * 46) / Math.max(0.2, v.length())), w: V(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(3) });
+    }
     scene.add(this.derelict);
 
     // the note: a violet shell rolling out from the Veil Heart
-    this.wave = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.MeshBasicMaterial({ color: VIOLET, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.wave = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), softEdge(new THREE.MeshBasicMaterial({ color: VIOLET, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }), 'rim'));
     this.wave.position.copy(NOTE_SRC); scene.add(this.wave);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0025, 6, 200), new THREE.MeshBasicMaterial({ color: 0xd8b0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     this.ring.position.copy(NOTE_SRC).setY(0); this.ring.rotation.x = Math.PI / 2; scene.add(this.ring);
@@ -173,7 +181,9 @@ export class JadeheartCutscene implements CutscenePlayer {
       this.derelictHit = true; this.blasts.boom(this.derelict.position, 150); this.onBlast?.(0.8, false);
       for (let i = 0; i < 40; i++) this.sparks.emit(_v.copy(this.derelict.position).add(V((rand() - 0.5) * 80, (rand() - 0.5) * 60, (rand() - 0.5) * 60)), 30 + rand() * 30, new THREE.Color(0xff8a40), t, 1.2);
       this.derelict.visible = false;
+      for (const p of this.pieces) { p.m.visible = true; p.m.position.copy(this.derelict.position).addScaledVector(p.v, 0.3); p.m.rotation.set(rand() * 6, rand() * 6, rand() * 6); }
     }
+    if (this.derelictHit) for (const p of this.pieces) { p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += p.w.x * dt; p.m.rotation.y += p.w.y * dt; }
     // the console: TARGET ACQUIRED blinks
     const blink = Math.floor(t * 2.5) % 2;
     if (t > SHOT.order - 0.5 && t < SHOT.note + 1 && blink !== this.screenBlink) { this.screenBlink = blink; this.drawConsole(blink === 0); }
@@ -198,7 +208,7 @@ export class JadeheartCutscene implements CutscenePlayer {
   }
 
   private shoot(t: number) {
-    const cam = this.camera; let k: number;
+    const cam = this.camera; let k: number, fov = 50;
     const lead = this.pack.lead;
     if (t < SHOT.orbit) {
       // out over the platforms, the gas giant filling the sky behind them
@@ -208,16 +218,16 @@ export class JadeheartCutscene implements CutscenePlayer {
       k = smooth((t - SHOT.orbit) / (SHOT.platforms - SHOT.orbit)); _v.set(140 + k * 40, 120 - k * 30, 80 + k * 260); _w.copy(PLATFORMS[0]);
     } else if (t < SHOT.fire) {
       // low beside the line of platforms, rising along it; the derelict drifting in
-      k = smooth((t - SHOT.platforms) / (SHOT.fire - SHOT.platforms)); _v.set(-120 + k * 140, 110 + k * 190, -420 + k * 440); _w.set(-260 + k * 210, 0, 1300 + k * 100);
+      k = smooth((t - SHOT.platforms) / (SHOT.fire - SHOT.platforms)); _v.set(-120 + k * 140, 110 + k * 190, -420 + k * 440); _w.set(-260 + k * 210, 10, 1300 + k * 100); fov = 27;
     } else if (t < SHOT.order) {
       // the batteries take it apart: round behind the nearest platform as they fire
-      k = smooth((t - SHOT.fire) / (SHOT.order - SHOT.fire)); _v.set(320 - k * 160, 170 + k * 60, 420 + k * 260); _w.copy(this.derelict.position).lerp(V(-300, 40, 1200), 0.2);
+      k = smooth((t - SHOT.fire) / (SHOT.order - SHOT.fire)); _v.set(320 - k * 160, 170 + k * 60, 420 + k * 260); _w.copy(this.derelict.position).lerp(V(-300, 40, 1200), 0.2); fov = 30;
     } else if (t < SHOT.note) {
       // the console
       k = smooth((t - SHOT.order) / (SHOT.note - SHOT.order)); _v.copy(CONSOLE).add(V(-70 + k * 40, 12 - k * 10, -20 + k * 20)); _w.copy(CONSOLE);
     } else if (t < SHOT.race) {
       // pull back: the note rolls through, and every eye turns at once
-      k = smooth((t - SHOT.note) / (SHOT.race - SHOT.note)); _v.set(-60 + k * 200, 140 + k * 260, -200 - k * 500); _w.set(-100, 0, 1200);
+      k = smooth((t - SHOT.note) / (SHOT.race - SHOT.note)); _v.set(-60 + k * 200, 140 + k * 260, -200 - k * 500); _w.set(-100, 0, 1200); fov = 36;
     } else if (t < SHOT.end) {
       // through the crossfire behind the leader
       k = smooth((t - SHOT.race) / (SHOT.end - SHOT.race)); _v.copy(lead).add(V(26 - k * 20, 22, -160)); _w.copy(lead).add(V(0, 12, 400));
@@ -225,7 +235,7 @@ export class JadeheartCutscene implements CutscenePlayer {
       // ahead of them, looking back: the pack, the batteries, the planet
       k = smooth((t - SHOT.end) / (STORY_END - SHOT.end)); _v.set(-160 + k * 40, 60 + k * 30, 3600 - k * 100); _w.copy(lead).add(V(0, 20, -200));
     }
-    cam.position.copy(_v); cam.lookAt(_w);
+    lens(cam, fov); cam.position.copy(_v); cam.lookAt(_w);
   }
 
   dispose() {

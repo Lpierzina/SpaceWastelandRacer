@@ -38,6 +38,7 @@ export class TitansCutscene implements CutscenePlayer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 40000);
   readonly length = LENGTH;
+  readonly look = 'dim' as const;
   onBlast: ((volume: number, big: boolean) => void) | null = null;
   onClang: ((volume: number) => void) | null = null;
   time = 0;
