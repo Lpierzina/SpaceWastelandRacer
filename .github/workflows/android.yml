@@ -52,7 +52,7 @@ jobs:
           retention-days: 30
 
   try:
-    # the app on Android 16, the version it is built for
+    # the app on Android 16, the version it is built for, and on Android 14
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -60,10 +60,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 36, gpu: lavapipe }
+          # swangle: the emulator's own software drawing. Its usual one (swiftshader) crashes when a race loads
           - { api: 36, gpu: swangle }
-          - { api: 36, gpu: guest }
-          - { api: 34, gpu: swiftshader_indirect }
+          - { api: 34, gpu: swangle }
     env:
       IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd

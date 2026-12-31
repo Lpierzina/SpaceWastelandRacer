@@ -86,7 +86,7 @@ try {
   back(); await wait(900); check('back pauses the race', await paused()); shot('8-paused');
   back(); await wait(900); check('back again flies on', !(await paused()));
   sh('input', 'keyevent', 'KEYCODE_HOME'); await wait(2500); check('home leaves the app', !inFront().startsWith(PKG), inFront());
-  launch(); await wait(2500); check('coming back finds the race paused', await paused()); shot('9-back-from-home');
+  launch(); await wait(2500); check('coming back finds the race paused', await paused()); const back2 = await page('[innerWidth, innerHeight]'); check('and still sideways', back2[0] > back2[1], back2.join('x')); shot('9-back-from-home');
   await tap(d, 'Quit'); await until('the title screen', title); await wait(500);
   });
 

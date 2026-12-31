@@ -12,6 +12,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Surface;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -136,6 +137,13 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** The way round the phone is held now. Not SCREEN_ORIENTATION_LOCKED: that would keep the home screen's upright one when the player comes back mid-race. */
+    @SuppressWarnings("deprecation")
+    private int sideways() {
+        int r = (Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay()).getRotation();
+        return r == Surface.ROTATION_0 || r == Surface.ROTATION_90 ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+    }
+
     /** in a race the whole screen is the thumb stick's and the buttons': a drag from the edge is steering, not "back" */
     private void edges() {
         if (web == null || Build.VERSION.SDK_INT < 29) return;
@@ -189,7 +197,7 @@ public final class MainActivity extends Activity {
         public void racing(boolean on) {
             runOnUiThread(() -> {
                 racing = on;
-                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                setRequestedOrientation(on ? sideways() : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 edges();
             });
         }
