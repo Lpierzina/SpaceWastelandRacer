@@ -13,7 +13,7 @@ const sh = (...a) => adb('shell', ...a).toString().trim();
 const results = [];
 /** one part of the flight: if it fails, say so, take a picture, start the app again and go on with the next */
 const part = async (name, fn) => {
-  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, e.message); shot(`x-${name.replace(/\W+/g, '-')}`); await restart().catch(e => check('the app starts again', false, e.message)); }
+  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${inFront()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); shot(`x-${name.replace(/\W+/g, '-')}`); await restart().catch(e => check('the app starts again', false, e.message)); }
 };
 const restart = async () => { sh('am', 'force-stop', PKG); await wait(1500); launch(); await connect(); await until('the title screen', title, 120_000); await wait(800); };
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `: ${detail}`}`); };
@@ -55,6 +55,8 @@ const inFront = () => /mCurrentFocus=.*?(\S+)\}/.exec(sh('dumpsys', 'window'))?.
 
 try {
   console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
+  // Android's own "Viewing full screen" note, shown once on a new phone, would take the first tap
+  sh('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
   adb('install', '-r', '-g', apk); sh('logcat', '-c'); console.log(launch());
   await connect();
   let scale = 1;
@@ -90,11 +92,11 @@ try {
 
   await part('save file', async () => {
   await tap(d, 'Settings'); await tap(d, 'Save data'); await tap(d, 'Export'); await wait(4000); shot('10-export');
-  const spot = re => { sh('uiautomator', 'dump', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(sh('cat', '/sdcard/ui.xml')); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
-  const save = await until('the phone asking where to save', async () => spot('save'), 30_000); sh('input', 'tap', ...save); await wait(2500);
+  let seen = ''; const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${inFront()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
+  const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
   const file = sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0]; let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
-  await tap(d, 'Import'); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000); sh('input', 'tap', ...pick); await wait(2500);
+  await tap(d, 'Import'); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await wait(2500);
   check('and brought back in', /LOAD THIS SAVE/.test(await text(d)), (await text(d)).slice(0, 80)); shot('12-imported'); await tap(d, 'Load it'); await wait(600);
   if (!(await title())) back(); await wait(500); if (!(await title())) back(); await until('the title screen', title); await wait(500);
   });
