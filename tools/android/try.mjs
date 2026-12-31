@@ -13,7 +13,7 @@ const sh = (...a) => adb('shell', ...a).toString().trim();
 const results = [];
 /** one part of the flight: if it fails, say so, take a picture, start the app again and go on with the next */
 const part = async (name, fn) => {
-  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${inFront()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); shot(`x-${name.replace(/\W+/g, '-')}`); await restart().catch(e => check('the app starts again', false, e.message)); }
+  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${inFront()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => shot(`x-${name.replace(/\W+/g, '-')}`))().catch(() => {}); await restart().catch(e => check('the app starts again', false, e.message)); }
 };
 const restart = async () => { sh('am', 'force-stop', PKG); await wait(1500); launch(); await connect(); await until('the title screen', title, 120_000); await wait(800); };
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `: ${detail}`}`); };
@@ -51,7 +51,7 @@ const send = (method, params = {}) => new Promise((ok, no) => {
 const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
 const title = () => page(`!!document.querySelector('.screen.title .btn')`);
 const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start', '-W', '-n', `${PKG}/com.spacewasters.wreckracing.MainActivity`);
-const inFront = () => /mCurrentFocus=.*?(\S+)\}/.exec(sh('dumpsys', 'window'))?.[1] ?? '';
+const inFront = () => { try { return /mCurrentFocus=.*?(\S+)\}/.exec(sh('dumpsys', 'window'))?.[1] ?? ''; } catch { return 'the phone does not answer'; } };
 
 try {
   console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
@@ -108,6 +108,6 @@ try {
   back(); await wait(2000); check('back on the title screen leaves the app', !inFront().startsWith(PKG), inFront());
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
-const log = sh('logcat', '-d'); writeFileSync(`${out}/logcat.txt`, log);
+let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
 check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
 writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2)); process.exit(results.every(r => r.ok) ? 0 : 1);

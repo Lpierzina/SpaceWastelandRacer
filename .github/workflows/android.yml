@@ -80,7 +80,7 @@ jobs:
       - name: Start the emulator
         timeout-minutes: 7
         run: |
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 3 > emulator.log 2>&1 &
           PID=$!
           for i in $(seq 1 120); do
             if [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then echo "ready after $((i * 3)) seconds"; exit 0; fi
@@ -90,9 +90,12 @@ jobs:
           done
           echo "the emulator did not get ready"; tail -60 emulator.log; exit 1
       - name: Fly the app
+        timeout-minutes: 12
         run: |
+          # the emulator draws without a graphics card: the same phone with a smaller, coarser screen
+          adb shell wm size 576x1280; adb shell wm density 224; sleep 3
           export GAME_VERSION=$(node -p "require('./package.json').version")
-          node tools/android/try.mjs SpaceWasters-test.apk try
+          node tools/android/try.mjs SpaceWasters-test.apk try || { echo "emulator: $(pgrep -c qemu) running"; free -m | head -2; tail -40 emulator.log; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
