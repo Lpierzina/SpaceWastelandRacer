@@ -1,5 +1,6 @@
 package com.spacewasters.wreckracing;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -150,8 +151,9 @@ public final class MainActivity extends Activity {
 
     @Override
     @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation") // only phones before Android 13 come here: later ones use the callback set in onCreate
     public void onBackPressed() {
-        back(); // before Android 13
+        back();
     }
 
     @Override

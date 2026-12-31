@@ -811,7 +811,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .credit .cl { color: #fff; font-size: calc(var(--t) * 2.4); font-weight: 700; line-height: 1.35; }
 .credits-end { font-family: var(--mono); letter-spacing: .3em; color: var(--gold); margin-top: calc(var(--u) * 6); font-size: max(var(--min-text), calc(var(--t) * 1.5)); }
 .credits-screen.roll .credits-scroll { overflow: hidden; }
-.credits-screen.roll .credits-body { padding-top: 64vh; animation: credits-roll 34s linear forwards; }
+.credits-screen.roll .credits-body { padding-top: 64vh; animation: credits-roll 41s linear forwards; }
 @keyframes credits-roll { to { transform: translateY(calc(-100% + 64vh)); } }
 .btn.pulse { animation: btn-pulse 1.4s ease-in-out infinite; }
 @keyframes btn-pulse { 50% { box-shadow: 0 0 calc(var(--u) * 2) #3ff0ff; } }
