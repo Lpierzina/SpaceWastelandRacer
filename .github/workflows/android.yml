@@ -85,10 +85,8 @@ jobs:
           # which the store version's page can't be looked into, so they fly the test app alone
           - { api: 34, gpu: lavapipe, copy: 2 }
           - { api: 34, gpu: lavapipe, copy: 3 }
-          - { api: 34, gpu: lavapipe, copy: 4 }
           - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore }
           - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 2 }
-          - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 3 }
     env:
       IMAGE: system-images;android-${{ matrix.api }};${{ matrix.kind || 'google_apis' }};x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd

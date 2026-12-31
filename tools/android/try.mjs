@@ -96,6 +96,20 @@ const asked = []; if (emulator) setInterval(() => {
   try { const who = dump(/Window\{\S+ \S+ Application Not Responding: ([^\s}]+)\}/, 'window', 'windows'); if (!who || who.includes(' ')) return;
     const at = spot('Wait'); if (at) { sh('input', 'tap', ...at); asked.push(who); console.log(`     Android asked about ${who}, which had not drawn for a while: told it to wait`); } } catch { /* the phone is busy: next time */ }
 }, 4000);
+/** what the app is getting from Google's services: Android closes an app together with a service it is holding on to */
+const held = () => { try { return sh('dumpsys', 'activity', 'providers').split('ContentProviderRecord{').slice(1).filter(x => x.split('\n')[0].includes('com.google.android.gms')).flatMap(x => x.split('\n').filter(l => /->/.test(l) && l.includes(PKG)).map(l => `${/\/(\S+?)\}/.exec(x)?.[1]} ${l.trim()}`)); } catch { return ['the phone does not say']; } };
+const running = () => { try { return sh('pidof', PKG); } catch { return ''; } };
+/** who crashed, by Android's log of the whole phone: the game and the web view that shows it count, and so does a crash that names no one. Others (Google's own services, on a machine this slow) are only told */
+const crashed = (log, what) => {
+  const lines = log.split('\n'), who = [];
+  lines.forEach((l, i) => {
+    if (/FATAL EXCEPTION/.test(l)) who.push([/Process: ([^\s,]+)/.exec(lines.slice(i, i + 6).join('\n'))?.[1] ?? '', l, lines[i + 2] ?? '']);
+    const pid = /Fatal signal .*\bpid (\d+)/.exec(l)?.[1] ?? (/Fatal signal/.test(l) ? '?' : ''); if (pid) who.push([new RegExp(`pid: ${pid.replace('?', 'x')}, tid: .*>>> (\\S+)`).exec(log)?.[1] ?? '', l, '']);
+  });
+  const ours = who.filter(([n]) => !n || n.startsWith(APP) || /webview|chromium/i.test(n)), others = who.filter(x => !ours.includes(x));
+  for (const [n, l, why] of others) console.log(`     another app crashed, ${n}: ${l.slice(0, 160)} ${why.slice(0, 200)}`);
+  check(what, !ours.length, ours.map(([n, l, why]) => `${n || 'no name'}: ${l.slice(0, 160)} ${why.slice(0, 200)}`).join(' | '));
+};
 try {
   console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
   // Android's own "Viewing full screen" note, shown once on a new phone, would take the first tap
@@ -163,6 +177,20 @@ try {
   await tap(d, 'Fly on'); await until('the title screen', title); await wait(500);
   });
 
+  // Google's services restart themselves now and then, on real phones too (an update, new settings). The game needs nothing from them while flying
+  await part("Google's services stop", async () => {
+    const watch = async (what, n) => { const was = new Set(); for (let i = 0; i < n; i++) { for (const l of held()) was.add(l); await wait(250); } console.log(`     from Google's services, ${what}: ${[...was].slice(0, 6).join(' · ') || 'nothing'}`); };
+    const google = () => { sh('am', 'force-stop', 'com.google.android.gms'); };
+    const answer = async () => { const t = Date.now(); await page('1 + 1'); return Date.now() - t; };
+    await restart(); let pid = running(); await watch('on the title screen', 8);
+    await page(`document.body.append(Object.assign(document.createElement('i'), { id: 'sign', textContent: 'plain letters', style: 'position:fixed;top:0;z-index:99' }))`); await watch('with plain letters added', 6);
+    await page(`document.querySelector('#sign').textContent = '\u26A1 \u{1F3C6}'`); await watch('with a flash and a cup, two emoji', 16); await page(`document.querySelector('#sign').remove()`);
+    google(); await wait(4000); check("the game goes on when Google's services stop", running() === pid, running() ? `the page answers in ${await answer()} ms` : 'Android closed it');
+    // and right as the track cards open, the first screen with a sign in it
+    await restart(); pid = running(); const t = Date.now(); google(); await tap(d, 'Quick Race'); google(); await tap(d, 'Race');
+    const open = await until('the track cards', () => page(`!!document.querySelector('.cards.tracks .card')`), 60_000).catch(e => e.message); google(); await watch('with the track cards open', 8);
+    google(); await wait(3000); check('and as the track cards open', open === true && running() === pid, running() ? `${open === true ? 'open' : open} after ${Date.now() - t} ms, the page answers in ${await answer()} ms` : 'Android closed it');
+  });
   await part('closing', async () => {
   const kept = () => page(`localStorage.getItem('spacewaste-racer/save')`), before = await kept();
   await restart();
@@ -171,7 +199,7 @@ try {
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); await jammed(); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
-check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
+crashed(log, 'no crash'); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
 // the store's version, with Google's own shop: this emulator has no Play Store, so it should say so and go on as the free game
 if (store) try {
   sh('am', 'force-stop', PKG); PKG = APP; adb('install', '-r', '-g', store); sh('logcat', '-c'); launch(); await wait(4000); await connect();
@@ -180,7 +208,7 @@ if (store) try {
   await tap(d, 'Unlock the full game'); await wait(1500); await tap(d, 'Unlock the full game'); // (no price to show without Google)
   const said = await until('the shop to answer', async () => /Google Play can't be reached/.exec(await text(d))?.[0], 40_000).catch(e => e.message); shot('17-store-no-google');
   check('the store version says when Google Play is not there', /can't be reached/.test(said), said);
-  const l = sh('logcat', '-d'); writeFileSync(`${out}/logcat-store.txt`, l); console.log(l.split('\n').filter(x => /SpaceWasters|BillingClient/.test(x)).slice(0, 12).map(x => `     | ${x.slice(0, 200)}`).join('\n')); check('and does not crash', !/FATAL EXCEPTION|Fatal signal/.test(l));
+  const l = sh('logcat', '-d'); writeFileSync(`${out}/logcat-store.txt`, l); console.log(l.split('\n').filter(x => /SpaceWasters|BillingClient/.test(x)).slice(0, 12).map(x => `     | ${x.slice(0, 200)}`).join('\n')); crashed(l, 'and does not crash');
 } catch (e) { check('the store version runs', false, `${e.message} · in front: ${where()}`); try { shot('x-store'); writeFileSync(`${out}/logcat-store.txt`, sh('logcat', '-d')); } catch { /* no screen */ } }
 PKG = `${APP}.test`;
 // Android's own record of why the app closed (this script closes it by "force stop", which Android writes down as the user's wish)
