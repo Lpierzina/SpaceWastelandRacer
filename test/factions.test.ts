@@ -182,7 +182,7 @@ describe('track affinity', () => {
     const k7 = RACERS.find(r => r.id === 'k7')!, vex = RACERS.find(r => r.id === 'vex')!;
     expect(track.def.affinity).toBe(k7.ability);
     const a = race.addShip(k7, shipStats(k7), true), b = race.addShip(vex, shipStats(vex), false);
-    expect(a.cooldownFull).toBe(13.5); expect(b.cooldownFull).toBe(15); // (18 s and 15 s)
+    expect(a.cooldownFull).toBe(15); expect(b.cooldownFull).toBe(15); // (20 s and 15 s)
   });
   it('a track can suit a second ability: every ship in the Hangar has a track of its own', () => {
     expect(suitedTo(trackById('track04')).map(s => s.ability)).toEqual(['ramCharge', 'bombDrop']);

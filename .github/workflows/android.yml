@@ -52,7 +52,7 @@ jobs:
           retention-days: 30
 
   try:
-    # the app on Android 16, the version it is built for, and on Android 14
+    # the app on Android 16, the version it is built for, and on Android 15 and 14
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -60,11 +60,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # swangle: the emulator's own software drawing. Its usual one (swiftshader) crashes when a race loads
-          - { api: 36, gpu: swangle }
-          - { api: 34, gpu: swangle }
+          # lavapipe: software drawing. The emulator's usual one (swiftshader) crashes when a race loads, and swangle
+          # sometimes locks up, the phone's own screens included ("stuck fence. Indicates GPU hang", Android 14)
+          - { api: 36, gpu: lavapipe }
+          - { api: 35, gpu: lavapipe }
           - { api: 34, gpu: lavapipe }
-          - { api: 35, gpu: swangle }
     env:
       IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd

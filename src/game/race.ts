@@ -97,7 +97,7 @@ export const SALVAGE_SPEED = { per: 0.01, max: 20, spill: 0.5, scrape: 0.1, even
  * fast at the top end (1.30.0). It takes effect within `on` units of the line, about a ship's length, and lasts until the
  * ship is `off` away, so it doesn't flicker at the edge. A simulated person is within 6 units about half the time.
  */
-export const GHOST_LINE = { speed: 1.05, on: 6, off: 9 };
+export const GHOST_LINE = { speed: 1.07, on: 6, off: 9 };
 
 /**
  * Gate rings charge the boost bar, by the share `base` (and `perfect` more through the middle). The further back you
@@ -182,14 +182,14 @@ export const ABILITY = {
    * and a dash in a hard bend still gained 284 units to a straight's 305. As it is, a pilot a quarter of a second late
    * runs 85 % of the way out to the wall there and mostly misses the gate; on a straight, 17 %.
    */
-  phaseDash: { cooldown: 25, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
+  phaseDash: { cooldown: 23, time: 1.2, topMul: 1.5, accelMul: 3.5, turnMul: 0.2 },
   /** Grokk: shields up: smashes any debris, shrugs off beams and barrels, shoves rivals off their line. It's up long
    *  enough to forget (10 s; 3 before 1.28.0), so the last `warn` seconds are shown and heard. With the cooldown at 5 s,
    *  as in 1.43.1, the shield was up for most of a race, and the Hauler won 30% of them */
   ramCharge: { cooldown: 8, time: 10, topMul: 1.12, accelMul: 1.6, reach: 15, shoveSpeed: 0.78, shoveKnock: 70, warn: 2 },
   /** K-7: rivals within range lose half their boost, can't boost and lose top speed for a moment; for `shrug` seconds
    *  after a jam wears off no EMP takes hold (on a grid full of drones, one ship was jammed again and again) */
-  empPulse: { cooldown: 18, range: 280, jam: 2.6, slow: 0.84, boostKeep: 0.5, shrug: 8 },
+  empPulse: { cooldown: 20, range: 280, jam: 1.3, slow: 0.84, boostKeep: 0.5, shrug: 8 },
   /**
    * The Asteroid Bomber (1.35.0): a mining charge rolls out of the tail and hangs where it was dropped. It goes off when a
    * racer comes within `touch` of it, or after `fuse` seconds, and hits every racer within `blast` but the one who dropped
