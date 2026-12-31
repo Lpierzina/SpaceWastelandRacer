@@ -12,6 +12,7 @@ import { TRACKS } from '../data/tracks';
 import { suitedTo, suitsAbility, type TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
 import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type QuickMode, type SaveData } from '../core/save';
+import { FLIGHT_HELP, FLIGHT_HELPS } from '../core/flightHelp';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { chargesText, SHORTER } from '../game/race';
@@ -411,12 +412,16 @@ export class Screens {
     const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(15); };
     items.push(row('AI difficulty', DIFFICULTIES[di()].label, () => stepDiff(-1), () => stepDiff(1)));
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(16));
+      // (the desktop game never helps, so a Deck or a laptop with a touch screen isn't offered it)
+      if (this.app.platform.info.kind !== 'desktop') {
+        const at = items.length, step = (d: number) => { s.flightHelp = FLIGHT_HELPS[Math.min(FLIGHT_HELPS.length - 1, Math.max(0, FLIGHT_HELPS.indexOf(s.flightHelp) + d))]; apply(at); };
+        items.push(row('Flight help', FLIGHT_HELP[s.flightHelp].label, () => step(-1), () => step(1)));
+      }
+      const at = items.length, flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(at));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
-      items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(17); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(17); }));
-      const show = () => { this.app.toggleDebug(); redraw(18); }; // (F3 on a keyboard, View on a pad)
+      const turn = (d: number) => { s.tiltSensitivity = Math.min(2, Math.max(0.5, Math.round((s.tiltSensitivity + d) * 10) / 10)); apply(at + 1); };
+      items.push(row('Tilt sensitivity', pct(s.tiltSensitivity), () => turn(-0.1), () => turn(0.1)));
+      const show = () => { this.app.toggleDebug(); redraw(at + 2); }; // (F3 on a keyboard, View on a pad)
       items.push(row('Show frame rate', this.app.debugShown ? 'ON' : 'OFF', show, show));
     }
     const here = items.length;
@@ -429,7 +434,8 @@ export class Screens {
     if (adv) el.append(box, h('div', 'tag gfxhint', `This race ran at about ${adv.fps} fps on ${adv.from.toUpperCase()}, more than AUTO resolution can make up: ${adv.to.toUpperCase()} or lighter will run smoother`));
     else el.append(box);
     const sharper = !s.autoResolution && resShown > 1 ? `Resolution ${pct(resShown)}: smoother edges, more work for the graphics card, and it stays there in heavy moments (AUTO would lower it) · ` : '';
-    el.append(h('div', 'tag controls-help', `${sharper}AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
+    const helps = this.app.showTouchOptions() && this.app.platform.info.kind !== 'desktop' ? 'Flight help: a co-pilot draws your touch steering toward the rings · ' : '';
+    el.append(h('div', 'tag controls-help', `${sharper}${helps}AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 

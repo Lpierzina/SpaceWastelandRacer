@@ -294,6 +294,8 @@ export class Ship {
   wallTime = 0;
   /** steering assist (player setting; AI flies without it) */
   assist = false;
+  /** how far outside a gate still counts as through it, units (flight help on a touch screen, copilot.ts; 0 for everyone else) */
+  gateSlack = 0;
   /** seconds of post-hit invulnerability left */
   grace = 0;
   nearMisses = 0;
@@ -675,7 +677,7 @@ export class Race {
         const gp = sh.gateLap * L + g.s;
         if (sh.progress < gp) break;
         const off = Math.hypot(sh.x - g.cx, sh.y - g.cy);
-        if (off <= tr.def.gateRadius) {
+        if (off <= tr.def.gateRadius + sh.gateSlack) {
           const perfect = off <= tr.def.gateRadius * FLIGHT.perfectGate;
           const credits = perfect ? FLIGHT.perfectGateCredits : 0;
           if (perfect) { sh.perfectGates++; sh.credits += credits; sh.styleCredits += credits; }

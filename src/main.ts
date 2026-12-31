@@ -5,6 +5,8 @@ import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
 import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, TRICK, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
+import { CoPilot } from './game/copilot';
+import { flightHelp } from './core/flightHelp';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
 import { fitsTo, fitted, forgePrize, installParts, partStock, prizeFor } from './game/economy';
@@ -139,6 +141,8 @@ class App implements AppApi {
   private pilots: AiPilot[] = [];
   private controls: Controls[] = [];
   private playerControls = idleControls();
+  /** the player's controls for one step, with a touch player's flight help worked in (game/copilot.ts) */
+  private flown = idleControls(); private copilot: CoPilot | null = null;
   private acc = 0;
   private last = performance.now();
   private time = 0;
@@ -442,6 +446,7 @@ class App implements AppApi {
     this.endIntro();
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
+    this.copilot = new CoPilot(race.ships.find(s => s.isPlayer)!);
     this.view.setShips(race.ships);
     this.hud.setShips(race.ships);
     this.hud.baseCredits = this.save.credits; this.hud.online = race.net;
@@ -858,6 +863,16 @@ class App implements AppApi {
     this.debug = h('div', 'debug'); this.ui.append(this.debug);
   }
 
+  /** a touch player's flight help right now (Settings › Flight help); nothing for anyone else */
+  private flightHelp() { return flightHelp(this.save.settings.flightHelp, this.input.lastDevice, this.platform.info.kind); }
+  /** the player's controls for this step: theirs, untouched, unless they fly by touch with flight help on */
+  private withHelp(race: Race, pull: number): Controls {
+    if (!pull || !this.copilot) return this.playerControls;
+    const c = Object.assign(this.flown, this.playerControls);
+    [c.steerX, c.steerY] = this.copilot.steer(race, SIM_DT, c.steerX, c.steerY, pull);
+    return c;
+  }
+
   // ---------------------------------------------------------------- loop
   private frame(now: number) {
     requestAnimationFrame(t => this.frame(t));
@@ -883,12 +898,13 @@ class App implements AppApi {
       if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
       const netT = mr ? this.mp.net.serverNow() - this.mp.net.interpDelay : 0;
       if (this.acc >= SIM_DT) this.input.perkTap = this.input.reserveTap = false; // this frame's steps see the press
+      const help = this.flightHelp(); player.gateSlack = help.slack;
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;
         this.view.snapshot();
         if (mr) for (const [sh, id] of mr.ids) if (sh.remote && !sh.gone) mr.remote.apply(sh, id, netT - this.acc * 1000);
         for (const p of this.pilots) this.controls[p.ship.id] = p.update(race, SIM_DT);
-        this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.playerControls : idleControls();
+        this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.withHelp(race, help.pull) : idleControls();
         race.step(SIM_DT, this.controls);
         if (this.ghostRun && !mr) this.stepGhost(race, player);
         this.handleEvents(race.drainEvents(), race);
