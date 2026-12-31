@@ -12,7 +12,13 @@ const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 });
 const sh = (...a) => adb('shell', ...a).toString().trim();
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `: ${detail}`}`); };
-const shot = name => writeFileSync(`${out}/${name}.png`, adb('exec-out', 'screencap', '-p'));
+/** a picture of the screen, and in words what is in it: how bright, and how many different colours (a black or blank screen has a few) */
+const shot = name => {
+  writeFileSync(`${out}/${name}.png`, adb('exec-out', 'screencap', '-p'));
+  const raw = adb('exec-out', 'screencap'), head = raw.length - raw.readUInt32LE(0) * raw.readUInt32LE(4) * 4, seen = new Set(); let light = 0, n = 0;
+  for (let i = head; i + 3 < raw.length; i += 4 * 97) { const [r, g, b] = [raw[i], raw[i + 1], raw[i + 2]]; light += (r + g + b) / 3; n++; seen.add((r >> 4 << 8) | (g >> 4 << 4) | b >> 4); }
+  console.log(`     picture ${name}: ${raw.readUInt32LE(0)}x${raw.readUInt32LE(4)}, brightness ${Math.round(light / n)} of 255, ${seen.size} colours`); return seen.size;
+};
 
 // ---------------------------------------------------------------- the page, over the debugging socket
 let ws, id = 0; const waiting = new Map(), errors = [];
@@ -59,8 +65,8 @@ try {
   check('sideways, over the whole screen with the bars hidden', Math.abs(at.size[0] * scale - w) < 4 && Math.abs(at.size[1] * scale - h) < 4, `${at.size.map(v => Math.round(v * scale)).join('x')} of ${w}x${h}`);
   check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the app is asked for by name', at.version === `v${process.env.GAME_VERSION ?? at.version.slice(1)}`, at.version);
 
-  await toRace(d); await wait(1500); shot('6-race');
-  check('flying', await page(`!!document.querySelector('.hud .spd')`), `${await fps(d)} frames a second (an emulator without a graphics card)`);
+  await toRace(d); await wait(1500); const colours = shot('6-race');
+  check('the race is drawn', colours > 60, `${colours} colours`); check('flying', await page(`!!document.querySelector('.hud .spd')`), `${await fps(d)} frames a second (an emulator without a graphics card)`);
   const tilt = () => page(`document.body.classList.contains('tilt')`), knob = () => page(`(e => e && getComputedStyle(e).transform + e.style.cssText)(document.querySelector('.tstick .knob, .tstick > *'))`);
   const level = await knob(); adb('emu', 'sensor', 'set', 'acceleration', '8.5:4.9:0'); await wait(1500); // the wheel turned 30 degrees
   check('tilt steering: the phone reports how it is held', await tilt()); check('tilt steering: turning it steers', (await knob()) !== level, `${level} > ${await knob()}`); shot('7-tilted');
