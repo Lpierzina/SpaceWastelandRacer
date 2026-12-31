@@ -109,6 +109,7 @@ This study recommends. It doesn't decide. The calls below need knowledge only th
 | Release date | **Decided: as soon as Steam allows**, late January to 16 February 2027, without Next Fest ([LAUNCH.md](LAUNCH.md)) | Readiness; the store review and two-week Coming Soon lead time |
 | Launch discount | **Decided: 20% ($7.99) for 14 days** | Whether to take the smaller 10–15% instead and give up the wishlist email |
 | Later discounts | 25%, 33%, 40% through 2027; 50% and deeper from 2028 | Actual sales and reviews, read in Steamworks' discount reports |
+| Google Play | **Decided:** after Steam, a free download with a one-time $4.99 unlock ($3.99 for the first two weeks); steps and reasons in [GOOGLE_PLAY.md](GOOGLE_PLAY.md) | How it runs on real phones; whether to sell under their own name and address or a company's |
 | Regional prices | Accept Multi-variable; check Poland; set MENA-USD and LATAM-USD | Any market they know better |
 | AI disclosure wording | Done in [STORE_PAGE.md](STORE_PAGE.md#content-survey): "no image, music or voice generator", nothing generated while you play, concept-art line fixed | Whether to add "reviewed and edited by the developer"; confirming how the concept images were made |
 | Online server | Keep it running for web and Steam players alike | Hosting cost and upkeep |
