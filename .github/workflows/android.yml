@@ -56,8 +56,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, gpu: lavapipe }
+          - { api: 36, gpu: swangle }
+          - { api: 36, gpu: guest }
+          - { api: 34, gpu: swiftshader_indirect }
     env:
-      IMAGE: system-images;android-36;google_apis;x86_64
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +88,7 @@ jobs:
       - name: Start the emulator
         timeout-minutes: 7
         run: |
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 3 > emulator.log 2>&1 &
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 -cores 3 > emulator.log 2>&1 &
           PID=$!
           for i in $(seq 1 120); do
             if [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then echo "ready after $((i * 3)) seconds"; exit 0; fi
@@ -95,11 +103,11 @@ jobs:
           # the emulator draws without a graphics card: the same phone with a smaller, coarser screen
           adb shell wm size 576x1280; adb shell wm density 224; sleep 3
           export GAME_VERSION=$(node -p "require('./package.json').version")
-          node tools/android/try.mjs SpaceWasters-test.apk try || { echo "emulator: $(pgrep -c qemu) running"; free -m | head -2; tail -40 emulator.log; exit 1; }
+          node tools/android/try.mjs SpaceWasters-test.apk try || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-try
+          name: android-try-${{ matrix.api }}-${{ matrix.gpu }}
           path: |
             try
             emulator.log
