@@ -45,7 +45,7 @@ async function connect() {
   await send('Runtime.enable');
 }
 const send = (method, params = {}) => new Promise((ok, no) => {
-  const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error(`${method} timed out`)); }, 20_000);
+  const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error(`${method} timed out`)); }, 60_000);
   waiting.set(n, m => { clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); }); ws.send(JSON.stringify({ id: n, method, params }));
 });
 const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
@@ -64,7 +64,7 @@ try {
   const paused = () => page(`document.querySelector('.screen h2')?.innerText === 'PAUSED'`);
   await until('the title screen', title, 120_000); scale = await page('devicePixelRatio');
   // sideways, as the phone is held to play
-  adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); await wait(3000); shot('1-title');
+  adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); await wait(5000); shot('1-title');
   const at = await page(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), c = getComputedStyle(document.documentElement);
     return { webview: +(navigator.userAgent.match(/Chrome.([0-9]+)/)?.[1] ?? 0), secure: isSecureContext, size: [innerWidth, innerHeight], scale: devicePixelRatio, gpu: x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null, touch: document.body.classList.contains('touch'),
       version: document.querySelector('.topbar .tag')?.textContent, vibrate: 'vibrate' in navigator, quality: document.querySelector('canvas#game')?.width }; })()`);

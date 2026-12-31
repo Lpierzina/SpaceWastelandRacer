@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import java from '../android/app/src/main/java/com/spacewasters/wreckracing/MainActivity.java?raw';
 import gradle from '../android/app/build.gradle?raw';
+import { touchFirst } from '../src/core/input';
 import { androidPlatform, type AndroidBridge } from '../src/platform/android';
 
 const bridge = () => ({ racing: vi.fn(), leave: vi.fn(), saveFile: vi.fn() } satisfies AndroidBridge);
@@ -12,6 +13,11 @@ describe('the Android app', () => {
     expect(p.info.kind).toBe('android'); expect(p.info.canQuit).toBe(false); expect(p.steam).toBeNull();
     const doc = { documentElement: { requestFullscreen: vi.fn() }, fullscreenElement: null }; vi.stubGlobal('document', doc);
     p.info.setFullscreen(true); expect(doc.documentElement.requestFullscreen).not.toHaveBeenCalled();
+  });
+  it('starts as a touch game even with a mouse attached; a browser goes by its main pointer', () => {
+    vi.stubGlobal('window', { spacewastersAndroid: bridge() }); vi.stubGlobal('matchMedia', () => ({ matches: false })); expect(touchFirst()).toBe(true);
+    vi.stubGlobal('window', {}); expect(touchFirst()).toBe(false);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' })); expect(touchFirst()).toBe(true);
   });
   it('passes the game\'s calls to the app, and the phone\'s back button to the game', () => {
     const page = new EventTarget(); vi.stubGlobal('addEventListener', page.addEventListener.bind(page));

@@ -530,7 +530,7 @@ The save and the log (`logs/main.log`) are in `%APPDATA%\SpaceWasters` on Window
 
 ## Android app
 
-`android/` wraps the same game for Android 8 and later. The game's files are inside the app, so everything but online races works without a connection. The phone's **back** button pauses a race and goes back in the menus, races stay sideways when you tilt the phone, and *Settings › Save data* saves and loads through the phone's own file picker.
+`android/` wraps the same game for Android 8 and later. The game's files are inside the app, so everything but online races works without a connection. It starts with the touch controls and a phone's graphics settings, even with a mouse or a keyboard attached. The phone's **back** button pauses a race and goes back in the menus, races stay sideways when you tilt the phone, and *Settings › Save data* saves and loads through the phone's own file picker.
 
 - **Get the test build:** GitHub builds it on every push that changes the app or the version. Open *Actions › Android test app*, pick a run, and download `SpaceWasters-android-test`. Unzip it, open the `.apk` on the phone and allow the install.
 - **Build it yourself:** `npm run android`, with the Android SDK and Java 17 or later installed. The app lands in `android/app/build/outputs/apk/debug/`.

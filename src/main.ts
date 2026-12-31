@@ -16,7 +16,7 @@ import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishm
 import { PART_MARKS, marksFitted, type Marks, type PartCategory } from './data/parts';
 import { deserialize, serialize, QUALITIES, type Quality, type SaveData } from './core/save';
 import { PresetAdvice } from './render/autoRes';
-import { Input, type CaptureResult, type NavAction } from './core/input';
+import { touchFirst, Input, type CaptureResult, type NavAction } from './core/input';
 import type { BindDevice } from './core/bindings';
 import { setComfort } from './render/comfort';
 import { AudioSys } from './core/audio';
@@ -279,7 +279,7 @@ class App implements AppApi {
   currentTrackId() { return this.track.def.id; }
 
   /** a phone, a tablet or a Steam Deck: on battery, so automatic resolution stops at the screen's own */
-  private handheld() { return !!this.platform.info.deck || !!window.matchMedia?.('(pointer: coarse)').matches; }
+  private handheld() { return !!this.platform.info.deck || touchFirst(); }
 
   // ---------------------------------------------------------------- AppApi
   persist() { void this.platform.save.save(serialize(this.save)); }
