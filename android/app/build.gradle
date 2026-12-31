@@ -1,0 +1,50 @@
+import groovy.json.JsonSlurper
+
+plugins { id 'com.android.application' }
+
+// the game itself: `npm run build` writes it to dist/, and the app carries it whole, so it starts without a connection
+def web = rootProject.file('../dist')
+def version = new JsonSlurper().parse(rootProject.file('../package.json')).version
+def (major, minor, patch) = version.tokenize('.')*.toInteger()
+
+android {
+    namespace = 'com.spacewasters.wreckracing'
+    compileSdk = 36
+    defaultConfig {
+        // Google Play keeps this name for good once the first build is uploaded
+        applicationId = 'com.spacewasters.wreckracing'
+        minSdk = 26
+        targetSdk = 36
+        versionName = version
+        versionCode = major * 10000 + minor * 100 + patch
+    }
+    sourceSets.main.assets.srcDirs = [web]
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        // a throwaway key, public on purpose: every test build is signed alike, so a new one installs over the last and
+        // keeps the save. It can't sign anything for Google Play
+        test {
+            storeFile = rootProject.file('test.keystore')
+            storePassword = 'android'
+            keyAlias = 'test'
+            keyPassword = 'android'
+        }
+    }
+    buildTypes {
+        // the test app: a name of its own, so it sits beside the Google Play version
+        debug {
+            applicationIdSuffix = '.test'
+            versionNameSuffix = '-test'
+            signingConfig = signingConfigs.test
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    doFirst {
+        if (!new File(web, 'index.html').exists()) throw new GradleException('No game in dist/: run `npm run build` first')
+    }
+}

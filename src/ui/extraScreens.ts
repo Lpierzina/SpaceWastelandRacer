@@ -212,10 +212,13 @@ export class ExtraScreens {
   }
 
   private exportSave() {
-    const blob = new Blob([serialize(this.app.save)], { type: 'application/json' });
+    const text = serialize(this.app.save), name = `spacewasters-save-${new Date().toISOString().slice(0, 10)}.json`;
+    const { saveFile } = this.app.platform.info;
+    if (saveFile) { saveFile(name, text); return; }
+    const blob = new Blob([text], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `spacewasters-save-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }

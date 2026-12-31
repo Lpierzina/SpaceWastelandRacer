@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// Flies the Android test app on an emulator (or a phone plugged in with USB debugging on) the way a player would, by
+// real taps and keys, and says what works: node tools/android/try.mjs <app.apk> <folder for screenshots>
+// Needs adb. It reads the page through the web view's debugging socket, which only test builds open.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fps, tap, text, toRace, until, wait } from './flow.mjs';
+
+const [apk, out = 'android-try'] = process.argv.slice(2), PKG = 'com.spacewasters.wreckracing.test', PORT = 9333;
+mkdirSync(out, { recursive: true });
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 });
+const sh = (...a) => adb('shell', ...a).toString().trim();
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `: ${detail}`}`); };
+const shot = name => writeFileSync(`${out}/${name}.png`, adb('exec-out', 'screencap', '-p'));
+
+// ---------------------------------------------------------------- the page, over the debugging socket
+let ws, id = 0; const waiting = new Map(), errors = [];
+async function connect() {
+  ws?.close();
+  const pid = await until('the app to run', async () => sh('pidof', PKG));
+  const url = await until('the game page', async () => {
+    adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
+    const pages = await (await fetch(`http://localhost:${PORT}/json`)).json();
+    return pages.find(p => p.url.includes('index.html'))?.webSocketDebuggerUrl;
+  });
+  ws = new WebSocket(url); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
+    else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
+  };
+  await send('Runtime.enable');
+}
+const send = (method, params = {}) => new Promise((ok, no) => {
+  const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error(`${method} timed out`)); }, 20_000);
+  waiting.set(n, m => { clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); }); ws.send(JSON.stringify({ id: n, method, params }));
+});
+const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start', '-W', '-n', `${PKG}/com.spacewasters.wreckracing.MainActivity`);
+const inFront = () => /mCurrentFocus=.*?(\S+)\}/.exec(sh('dumpsys', 'window'))?.[1] ?? '';
+
+try {
+  console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
+  adb('install', '-r', '-g', apk); sh('logcat', '-c'); console.log(launch());
+  await connect();
+  let scale = 1; const title = () => page(`!!document.querySelector('.screen.title .btn')`);
+  const d = { page, back, shot, touch: (x, y) => sh('input', 'tap', String(Math.round(x * scale)), String(Math.round(y * scale))) };
+  const paused = () => page(`document.querySelector('.screen h2')?.innerText === 'PAUSED'`);
+  await until('the title screen', title, 120_000); scale = await page('devicePixelRatio');
+  // sideways, as the phone is held to play
+  adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); await wait(3000); shot('1-title');
+  const at = await page(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), c = getComputedStyle(document.documentElement);
+    return { webview: +(navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] ?? 0), secure: isSecureContext, size: [innerWidth, innerHeight], scale: devicePixelRatio, gpu: x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null, touch: document.body.classList.contains('touch'),
+      version: document.querySelector('.topbar .tag')?.textContent, vibrate: 'vibrate' in navigator, quality: document.querySelector('canvas#game')?.width }; })()`);
+  console.log(JSON.stringify(at));
+  const [w, h] = (/Override size: (\d+x\d+)/.exec(sh('wm', 'size')) ?? /(\d+x\d+)/.exec(sh('wm', 'size')))[1].split('x').map(Number).sort((a, b) => b - a);
+  check('sideways, over the whole screen with the bars hidden', Math.abs(at.size[0] * scale - w) < 4 && Math.abs(at.size[1] * scale - h) < 4, `${at.size.map(v => Math.round(v * scale)).join('x')} of ${w}x${h}`);
+  check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the app is asked for by name', at.version === `v${process.env.GAME_VERSION ?? at.version.slice(1)}`, at.version);
+
+  await toRace(d); await wait(1500); shot('6-race');
+  check('flying', await page(`!!document.querySelector('.hud .spd')`), `${await fps(d)} frames a second (an emulator without a graphics card)`);
+  const tilt = () => page(`document.body.classList.contains('tilt')`), knob = () => page(`(e => e && getComputedStyle(e).transform + e.style.cssText)(document.querySelector('.tstick .knob, .tstick > *'))`);
+  const level = await knob(); adb('emu', 'sensor', 'set', 'acceleration', '8.5:4.9:0'); await wait(1500); // the wheel turned 30 degrees
+  check('tilt steering: the phone reports how it is held', await tilt()); check('tilt steering: turning it steers', (await knob()) !== level, `${level} > ${await knob()}`); shot('7-tilted');
+  adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0');
+  back(); await wait(900); check('back pauses the race', await paused()); shot('8-paused');
+  back(); await wait(900); check('back again flies on', !(await paused()));
+  sh('input', 'keyevent', 'KEYCODE_HOME'); await wait(2500); check('home leaves the app', !inFront().startsWith(PKG), inFront());
+  launch(); await wait(2500); check('coming back finds the race paused', await paused()); shot('9-back-from-home');
+  await tap(d, 'Quit'); await until('the title screen', title); await wait(500);
+
+  await tap(d, 'Settings'); await tap(d, 'Save data'); await tap(d, 'Export'); await wait(4000); shot('10-export');
+  const spot = re => { sh('uiautomator', 'dump', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(sh('cat', '/sdcard/ui.xml')); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
+  const save = await until('the phone asking where to save', async () => spot('save'), 30_000); sh('input', 'tap', ...save); await wait(2500);
+  const file = sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0]; let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
+  check('the save can be exported as a file', ok, file);
+  await tap(d, 'Import'); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000); sh('input', 'tap', ...pick); await wait(2500);
+  check('and brought back in', /LOAD THIS SAVE/.test(await text(d)), (await text(d)).slice(0, 80)); shot('12-imported'); await tap(d, 'Load it'); await wait(600);
+  back(); await wait(500); back(); await until('the title screen', title); await wait(500);
+
+  const kept = () => page(`localStorage.getItem('spacewaste-racer/save')`), before = await kept();
+  sh('am', 'force-stop', PKG); await wait(1500); launch(); await connect(); await until('the title screen', title, 120_000);
+  check('the save is kept when the app is closed', before && (await kept()) === before, `${before?.length} characters`);
+  back(); await wait(2000); check('back on the title screen leaves the app', !inFront().startsWith(PKG), inFront());
+} catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
+const log = sh('logcat', '-d'); writeFileSync(`${out}/logcat.txt`, log);
+check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
+writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2)); process.exit(results.every(r => r.ok) ? 0 : 1);

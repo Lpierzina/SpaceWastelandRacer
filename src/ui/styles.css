@@ -690,11 +690,21 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   h1.logo { font-size: min(calc(var(--t) * 7), 4.4vw); }
   .btn { padding: calc(var(--u) * .9) calc(var(--u) * 2); }
   .menu { gap: calc(var(--u) * .8); }
-  /* title: logo beside the menu so everything fits on a phone held sideways */
-  .screen.title { flex-direction: row; justify-content: center; gap: calc(var(--u) * 6); }
-  .screen.title .topbar { position: absolute; top: calc(var(--sat) + var(--u) * 2); left: calc(var(--sal) + var(--u) * 3); right: calc(var(--sar) + var(--u) * 3); width: auto; }
-  .screen.title .brand { align-self: center; }
-  .screen.title .menu { align-self: center; }
+  /* title: the logo, over the flashing lights warning, beside the menu, so everything fits on a phone held sideways */
+  .screen.title { display: grid; grid-template-columns: minmax(0, 40fr) minmax(0, 52fr); align-content: center; align-items: center; gap: calc(var(--u) * 2.5) calc(var(--u) * 4); }
+  .screen.title .topbar { position: absolute; top: calc(var(--sat) + var(--u) * 2); left: calc(var(--sal) + var(--u) * 3); width: 40%; }
+  .screen.title::before, .screen.title::after { content: none; }
+  body.touch .screen.title .prompts { display: none; }
+  body.touch .screen.title { padding-bottom: calc(var(--sab) + var(--u) * 2); }
+  .screen.title .brand { grid-column: 1; grid-row: 1; min-width: 0; align-self: center; }
+  .screen.title .brand .tag { text-align: center; }
+  .screen.title .menu { grid-column: 2; grid-row: 1 / span 2; width: 100%; min-width: 0; gap: calc(var(--u) * .6); }
+  .screen.title .menu .btn { padding: calc(var(--u) * .65) calc(var(--u) * 1.8); }
+  .screen.title .menu .btn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen.title .sub { letter-spacing: .3em; gap: calc(var(--u) * 1.2); white-space: nowrap; }
+  .screen.title .sub i { width: calc(var(--u) * 5); }
+  .screen.title:not(:has(.flash-note)) .brand { grid-row: 1 / span 2; }
+  .screen.title .flash-note { grid-column: 1; grid-row: 2; align-self: end; max-width: 100%; padding: calc(var(--u) * .65) calc(var(--u) * 1.4); }
   .card img { width: 62%; margin: 0 auto; }
   .card .stage { width: 62%; margin: 0 auto; }
   .fcard .stage { display: none; }

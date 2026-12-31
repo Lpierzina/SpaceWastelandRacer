@@ -52,6 +52,7 @@ export class MenuHost {
   }
 
   get active() { return this.cur !== null; }
+  get onTitle() { return !!this.cur?.el.classList.contains('title'); }
   /** the item with the focus */
   get focused() { return this.cur?.focus ?? 0; }
 

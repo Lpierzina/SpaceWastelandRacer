@@ -393,7 +393,8 @@ export class Screens {
       vol('master', 0), vol('music', 1), vol('sfx', 2),
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(qs.length - 1, qs.indexOf(s.quality) + 1)]; apply(3); }),
       row('Resolution', resLabel(), () => stepRes(-1), () => stepRes(1)),
-      tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
+      // (the Android app is never anything else)
+      this.app.platform.info.kind === 'android' ? row('Fullscreen', 'ALWAYS', () => {}, () => {}) : tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
       tog('Steering assist', 'steeringAssist', 8),
       row('Race speed', speedLabel(), () => stepSpeed(-1), () => stepSpeed(1)),
       tog('Corner calls', 'cornerCalls', 10),

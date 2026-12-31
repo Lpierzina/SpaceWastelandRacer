@@ -4,7 +4,7 @@ export interface SaveStore { load(): Promise<string | null>; save(data: string):
 export interface GhostStore { load(): Promise<(string | null)[]>; save(data: string): Promise<void> }
 export interface Achievements { unlock(id: string): void; isUnlocked(id: string): boolean }
 export interface PlatformInfo {
-  kind: 'web' | 'desktop'; canQuit: boolean; quit(): void; setFullscreen(on: boolean): void;
+  kind: 'web' | 'desktop' | 'android'; canQuit: boolean; quit(): void; setFullscreen(on: boolean): void;
   /** Steam is running and the game is connected to it */
   steam: boolean;
   /** running on a Steam Deck */
@@ -13,6 +13,14 @@ export interface PlatformInfo {
   playerName: string;
   /** cb() when the machine goes to sleep or locks (the desktop build; a browser only hides the page) */
   onSuspend?(cb: () => void): void;
+  /** the phone's own back button or gesture (the Android app, like the three below) */
+  onBack?(cb: () => void): void;
+  /** on a track or off it: the app holds the screen the way up it is, for tilt steering */
+  racing?(on: boolean): void;
+  /** leaves the app, still loaded, for whatever the phone showed before */
+  leave?(): void;
+  /** writes a file where the player says (without it, the browser's download) */
+  saveFile?(name: string, text: string): void;
 }
 /** what your Steam friends see you doing: a token from steam/rich_presence_english.vdf, the values it fills in, and plain text */
 export interface Presence { display: string; params: Record<string, string>; text: string }

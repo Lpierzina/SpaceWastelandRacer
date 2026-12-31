@@ -1,0 +1,84 @@
+name: Android test app
+
+# Builds the Android app (android/) and flies it on an emulator. Download it from the run's Artifacts: a test build,
+# signed with the public key in android/test.keystore, for installing by hand. Google Play gets its own signed build.
+# Runs when the app or the game's version changes, on any branch, or by hand (Actions › Android test app).
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', 'src/platform/android.ts', 'tools/android/**', 'package.json', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - name: Build the game
+        run: npm run build
+      - name: Build the app
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug lintDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk SpaceWasters-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpaceWasters-android-test
+          path: SpaceWasters-test.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  try:
+    # the app on Android 16, the version it is built for
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: SpaceWasters-android-test
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          (yes || true) | "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
+          echo no | "$SDK/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 300 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+      - name: Fly the app
+        run: |
+          export GAME_VERSION=$(node -p "require('./package.json').version")
+          node tools/android/try.mjs SpaceWasters-test.apk try
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-try
+          path: |
+            try
+            emulator.log
+          retention-days: 7

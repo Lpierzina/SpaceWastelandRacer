@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- public/icon.svg's ship and ring, 64 units across, inside the circle every launcher shows -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.05" android:scaleY="1.05" android:translateX="20.4" android:translateY="18.3">
+        <group android:rotation="-18" android:pivotX="32" android:pivotY="35">
+            <path android:pathData="M9,35a23,8 0,1 1,46 0a23,8 0,1 1,-46 0z"
+                android:strokeColor="#8c3ff0ff" android:strokeWidth="2" />
+        </group>
+        <path android:pathData="M27,44L32,61L37,44z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="32" android:startY="44" android:endX="32" android:endY="61">
+                    <item android:offset="0" android:color="#fff3c0" />
+                    <item android:offset="0.45" android:color="#ffc23d" />
+                    <item android:offset="1" android:color="#00ff7a1a" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M32,7L44,40L38,37L32,45L26,37L20,40z" android:strokeColor="#2a0a3a"
+            android:strokeWidth="1.5" android:strokeLineJoin="round">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="32" android:startY="7" android:endX="32" android:endY="45">
+                    <item android:offset="0" android:color="#ffd2f2" />
+                    <item android:offset="0.55" android:color="#ff6fcf" />
+                    <item android:offset="1" android:color="#b8329a" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M32,15L35.5,30L32,33L28.5,30z" android:fillColor="#e63ff0ff" />
+        <path android:pathData="M20,40L11,46L24,38.5zM44,40L53,46L40,38.5z" android:fillColor="#ffc23d" />
+    </group>
+</vector>

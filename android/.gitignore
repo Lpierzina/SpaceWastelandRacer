@@ -1,0 +1,6 @@
+.gradle/
+.idea/
+build/
+local.properties
+# the key that signs releases for Google Play never goes in the repository (test.keystore signs test builds only)
+upload.keystore

@@ -227,6 +227,7 @@ class App implements AppApi {
     // the machine going to sleep (a Steam Deck's power button) or locking: the desktop build says so
     this.platform.info.onSuspend?.(() => { if (this.mode === 'race') this.pause(); });
     this.input.onNav(a => this.onNav(a));
+    this.platform.info.onBack?.(() => this.phoneBack());
     const onDevice = (d: typeof this.input.lastDevice) => {
       this.menu.setDevice(d);
       document.body.classList.toggle('kbd-hidden', d === 'pad');
@@ -455,6 +456,7 @@ class App implements AppApi {
     this.menu.close();
     this.mode = 'race'; this.acc = 0; this.lastCount = 4;
     if (this.wantsTilt()) this.hud.toast('HOLD STEADY · CENTRING TILT', '#ffd04a');
+    this.platform.info.racing?.(true);
     // keep the OS from flipping landscape/portrait while the player turns the device (works where supported, e.g. Android fullscreen)
     if (this.wantsTilt()) {
       const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
@@ -634,7 +636,7 @@ class App implements AppApi {
   /** off the track, to a menu of whoever asks */
   private clearRace() {
     this.gpRace = false;
-    screen.orientation?.unlock?.(); this.resetRaceAudio();
+    screen.orientation?.unlock?.(); this.platform.info.racing?.(false); this.resetRaceAudio();
     this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false);
   }
 
@@ -789,6 +791,13 @@ class App implements AppApi {
     // over the line: confirm or back drops the finish camera straight back to the chase view
     if (this.mode === 'race' && (a === 'confirm' || a === 'back') && this.race?.ships.find(s => s.isPlayer)?.finished) { this.acted(a); this.view.skipFinishCam(); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
+  }
+  /** the phone's back button: the pause button in a race, out of the app on the title screen, a screen back elsewhere */
+  private phoneBack() {
+    const flying = this.mode === 'race' && !this.intro && !this.mpMenu && !this.race?.ships.find(s => s.isPlayer)?.finished;
+    if (flying) this.pause();
+    else if (this.mode === 'menu' && this.menu.onTitle) this.platform.info.leave?.();
+    else this.onNav('back');
   }
   /**
    * A text box was selected (the multiplayer name or room code). With a keyboard the cursor goes in it; on a touch screen
