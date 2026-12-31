@@ -13,7 +13,7 @@ const sh = (...a) => adb('shell', ...a).toString().trim();
 const emulator = adb('get-serialno').toString().startsWith('emulator'), results = [];
 /** one part of the flight: if it fails, say so, take a picture, start the app again and go on with the next */
 const part = async (name, fn) => {
-  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${inFront()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => shot(`x-${name.replace(/\W+/g, '-')}`))().catch(() => {}); await restart().catch(e => check('the app starts again', false, e.message)); }
+  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${where()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => shot(`x-${name.replace(/\W+/g, '-')}`))().catch(() => {}); await restart().catch(e => check('the app starts again', false, e.message)); }
 };
 const restart = async () => { sh('am', 'force-stop', PKG); await wait(1500); launch(); await connect(); await until('the title screen', title, 120_000); await wait(800); };
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `: ${detail}`}`); };
@@ -53,7 +53,12 @@ const send = (method, params = {}) => new Promise((ok, no) => {
 const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
 const title = () => page(`!!document.querySelector('.screen.title .btn')`);
 const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start', '-W', '-n', `${PKG}/com.spacewasters.wreckracing.MainActivity`);
-const inFront = () => { try { return /mCurrentFocus=.*?(\S+)\}/.exec(sh('dumpsys', 'window'))?.[1] ?? ''; } catch { return 'the phone does not answer'; } };
+// The activity Android runs in front. Not the window that gets the keys: on an Android 14 emulator that one stayed the game
+// while the phone's own "save as" screen was in the picture. If the two differ, where() says so.
+const dump = (re, ...of) => { try { return re.exec(sh('dumpsys', ...of))?.[1] ?? ''; } catch { return 'the phone does not answer'; } };
+const keys = () => dump(/mCurrentFocus=.*?(\S+)\}/, 'window');
+const inFront = () => dump(/topResumedActivity=ActivityRecord\{\S+ \S+ ([^\s}]+)/, 'activity', 'activities') || keys();
+const where = () => { const a = inFront(), k = keys(); return k && k.split('/')[0] !== a.split('/')[0] ? `${a} (but the keys go to ${k})` : a; };
 
 try {
   console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
@@ -89,14 +94,14 @@ try {
   const soon = fn => until('', fn, 20_000).then(() => true, () => false);
   back(); check('back pauses the race', await soon(paused)); shot('8-paused');
   back(); check('back again flies on', await soon(async () => (await paused()) === false));
-  sh('input', 'keyevent', 'KEYCODE_HOME'); check('home leaves the app', await soon(async () => !inFront().startsWith(PKG)), inFront()); await wait(1500);
+  sh('input', 'keyevent', 'KEYCODE_HOME'); check('home leaves the app', await soon(async () => !inFront().startsWith(PKG)), where()); await wait(1500);
   launch(); check('coming back finds the race paused', await soon(paused)); await wait(1500); const back2 = await page('[innerWidth, innerHeight]'); check('and still sideways', back2[0] > back2[1], back2.join('x')); shot('9-back-from-home');
   await tap(d, 'Quit'); await until('the title screen', title); await wait(500);
   });
 
   await part('save file', async () => {
   await tap(d, 'Settings'); await tap(d, 'Save data'); const picker = async () => /documentsui/.test(inFront()); await tapOver(d, 'Export', picker); await wait(4000); shot('10-export');
-  let seen = ''; const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${inFront()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
+  let seen = ''; const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
   const file = await until('', async () => sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0], 20_000, 1000).catch(() => ''); await wait(1000); let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
@@ -109,7 +114,7 @@ try {
   const kept = () => page(`localStorage.getItem('spacewaste-racer/save')`), before = await kept();
   await restart();
   check('the save is kept when the app is closed', before && (await kept()) === before, `${before?.length} characters`);
-  back(); check('back on the title screen leaves the app', await until('', async () => !inFront().startsWith(PKG), 20_000).catch(() => false), inFront());
+  back(); check('back on the title screen leaves the app', await until('', async () => !inFront().startsWith(PKG), 20_000).catch(() => false), where()); await wait(1500); shot('13-left');
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
