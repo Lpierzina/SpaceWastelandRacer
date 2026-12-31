@@ -81,8 +81,16 @@ jobs:
           - { api: 36, gpu: lavapipe }
           - { api: 35, gpu: lavapipe }
           - { api: 34, gpu: lavapipe }
+          # for one run: is it Android 14's image from 2023, or Android 14? The newer images are Google's shop phones, on
+          # which the store version's page can't be looked into, so they fly the test app alone
+          - { api: 34, gpu: lavapipe, copy: 2 }
+          - { api: 34, gpu: lavapipe, copy: 3 }
+          - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore }
+          - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 2 }
+          - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 3 }
+          - { api: 34, gpu: lavapipe, kind: google_apis_playstore }
     env:
-      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+      IMAGE: system-images;android-${{ matrix.api }};${{ matrix.kind || 'google_apis' }};x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +110,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          yes 2>/dev/null | "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -c 2000 sdk.log; exit 1; }
+          yes 2>/dev/null | "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -c 2000 sdk.log; "$SDK/sdkmanager" --list | grep "android-34.*x86_64"; exit 1; }
           mkdir -p "$ANDROID_AVD_HOME"; echo no | "$SDK/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 --force
           df -h / | tail -1; ls -l /dev/kvm; "$ANDROID_HOME/emulator/emulator" -accel-check || true
       - name: Start the emulator
@@ -126,11 +134,11 @@ jobs:
           adb shell settings put global hide_error_dialogs 1 # or "... isn't responding" sits on top of the game and takes the taps
           for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
           export GAME_VERSION=$(node -p "require('./package.json').version")
-          node tools/android/try.mjs SpaceWasters-test.apk try store-check.apk || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
+          node tools/android/try.mjs SpaceWasters-test.apk try ${{ matrix.kind && ' ' || 'store-check.apk' }} || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-try-${{ matrix.api }}-${{ matrix.gpu }}
+          name: android-try-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.kind || 'plain' }}-${{ matrix.copy || 1 }}
           path: |
             try
             emulator.log

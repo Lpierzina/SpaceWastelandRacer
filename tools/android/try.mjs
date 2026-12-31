@@ -14,8 +14,14 @@ const sh = (...a) => adb('shell', ...a).toString().trim();
 const emulator = adb('get-serialno').toString().startsWith('emulator'), results = [];
 /** one part of the flight: if it fails, say so, take a picture, start the app again and go on with the next */
 const part = async (name, fn) => {
-  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${where()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => shot(`x-${name.replace(/\W+/g, '-')}`))().catch(() => {}); await restart().catch(e => check('the app starts again', false, e.message)); }
+  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${where()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => { shot(`x-${name.replace(/\W+/g, '-')}`); await jammed(); })().catch(e => console.log(e.message)); await restart().catch(e => check('the app starts again', false, e.message)); }
 };
+/** the game hangs on an emulator: is it the game, or the phone? What the emulator is doing, what Android wrote about graphics, and whether the phone's own Settings app, which has nothing to do with the game, still draws */
+const jammed = async () => { if (!emulator) return; const say = (t, x) => console.log(`     ${t}\n${x.map(l => `     | ${l.trim().slice(0, 210)}`).join('\n')}`), run = (...a) => { try { return execFileSync(a[0], a.slice(1), { timeout: 20_000, maxBuffer: 1 << 28 }).toString().split('\n'); } catch (e) { return [`(${e.message.split('\n')[0]})`]; } };
+  say('the emulator at work', run('bash', '-c', 'top -H -b -n 2 -d 2 -p "$(pgrep -d, qemu)" | tac | sed "/^ *PID/q" | tac | head -9'));
+  say('Android about its graphics', run('adb', 'logcat', '-d').filter(l => /fence|GPU|ANR in|BLASTBuffer|not responding|Davey|HWUI|EGL_|GLES|chromium.*(ERROR|WARNING:gl|gpu)|dequeueBuffer|hwcomposer/i.test(l)).slice(-25));
+  const from = sh('date', '+%s'); try { execFileSync('adb', ['shell', 'am', 'start', '-W', '-S', '-a', 'android.settings.SETTINGS'], { timeout: 60_000 }); } catch { /* the picture tells */ } await wait(12_000);
+  const n = shot('x-phones-own-settings'); say(`the phone's own Settings app: in front ${where()}, ${n} colours`, run('adb', 'logcat', '-d', '-T', `${from}.000`).filter(l => /ANR in|fence|not responding/i.test(l)).slice(-6)); sh('input', 'keyevent', '3'); };
 const restart = async () => { sh('am', 'force-stop', PKG); await wait(1500); launch(); await connect(); await until('the title screen', title, 120_000); await wait(800); };
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `: ${detail}`}`); };
 /** a picture of the screen, and in words what is in it: how bright, and how many different colours (a black or blank screen has a few) */
@@ -141,7 +147,7 @@ try {
   check('the save is kept when the app is closed', before && (await kept()) === before, `${before?.length} characters`);
   back(); check('back on the title screen leaves the app', await until('', async () => !inFront().startsWith(PKG), 20_000).catch(() => false), where()); await wait(1500); shot('13-left');
   });
-} catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
+} catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); await jammed(); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
 check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
 // the store's version, with Google's own shop: this emulator has no Play Store, so it should say so and go on as the free game
