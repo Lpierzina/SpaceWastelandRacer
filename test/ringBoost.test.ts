@@ -95,15 +95,21 @@ describe('last place: a stronger boost that burns slower, until you aren\'t last
 });
 
 describe('rivals and their cooldowns', () => {
+  // over six races: in a single one, a rival with a broken hull may nurse it home without boosting, and a Junky whose bar
+  // stays full has no room for a Juice Up
   it('fire at a good moment, or before long: nobody leaves it lying around, and those at the back get more of them', () => {
-    const race = new Race(track), pilots = QUICK_RACERS.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 60 + i)), at = new Map<number, number>();
-    race.countdown = 0.01; let early = 0;
-    for (let i = 0; i < 60 * 300 && race.phase !== 'done'; i++) {
-      race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60)));
-      for (const e of race.drainEvents()) if (e.type === 'ability') { const p = race.placeOf(e.ship); at.set(p, (at.get(p) ?? 0) + 1); if (race.time < 8) early++; }
+    const at = new Map<number, number>(), uses = new Map<string, number>(), N = 6; let early = 0;
+    for (let k = 0; k < N; k++) {
+      const race = new Race(track), pilots = QUICK_RACERS.map((r, i) => new AiPilot(race.addShip(r, shipStats(r), false), 60 + i + k * 100));
+      race.countdown = 0.01;
+      for (let i = 0; i < 60 * 300 && race.phase !== 'done'; i++) {
+        race.step(1 / 60, pilots.map(p => p.update(race, 1 / 60)));
+        for (const e of race.drainEvents()) if (e.type === 'ability') { const p = race.placeOf(e.ship); at.set(p, (at.get(p) ?? 0) + 1); if (race.time < 8) early++; }
+      }
+      for (const s of race.ships) uses.set(s.racer.id, (uses.get(s.racer.id) ?? 0) + s.abilityUses);
     }
     expect(early).toBe(0); // the grid is bunched up in the opening seconds
-    for (const s of race.ships) expect(s.abilityUses, s.racer.id).toBeGreaterThanOrEqual(2);
+    for (const r of QUICK_RACERS) expect(uses.get(r.id)! / N, r.id).toBeGreaterThanOrEqual(3);
     const n = (...p: number[]) => p.reduce((t, k) => t + (at.get(k) ?? 0), 0);
     expect(n(4, 5, 6)).toBeGreaterThan(n(1, 2, 3));
   });
