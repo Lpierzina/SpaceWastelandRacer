@@ -56,7 +56,7 @@ const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start'
 // The activity Android runs in front. Not the window that gets the keys: on an Android 14 emulator that one stayed the game
 // while the phone's own "save as" screen was in the picture. If the two differ, where() says so.
 const dump = (re, ...of) => { try { return re.exec(sh('dumpsys', ...of))?.[1] ?? ''; } catch { return 'the phone does not answer'; } };
-const keys = () => dump(/mCurrentFocus=.*?(\S+)\}/, 'window');
+const keys = () => dump(/mCurrentFocus=Window\{\S+ \S+ ([^}]+)\}/, 'window');
 const inFront = () => dump(/topResumedActivity=ActivityRecord\{\S+ \S+ ([^\s}]+)/, 'activity', 'activities') || keys();
 const where = () => { const a = inFront(), k = keys(); return k && k.split('/')[0] !== a.split('/')[0] ? `${a} (but the keys go to ${k})` : a; };
 
@@ -65,6 +65,9 @@ try {
   // Android's own "Viewing full screen" note, shown once on a new phone, would take the first tap
   sh('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
   if (emulator) sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); // "System UI isn't responding", on a machine this slow
+  // one that was up before that takes every tap. It goes with its app (never the game: that one is for the checks to find)
+  const frozen = /^Application Not Responding: (\S+)/.exec(keys())?.[1];
+  if (emulator && frozen && !frozen.startsWith(PKG)) { console.log(`     the phone's own ${frozen} had stopped responding: closed it`); sh('am', 'force-stop', frozen); await wait(3000); }
   adb('install', '-r', '-g', apk); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch());
   await connect();
   let scale = 1;
