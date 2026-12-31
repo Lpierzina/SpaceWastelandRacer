@@ -16,7 +16,10 @@ const sh = (...a) => adb('shell', ...a).toString().trim();
 const emulator = adb('get-serialno').toString().startsWith('emulator'), results = [];
 /** one part of the flight: if it fails, say so, take a picture, start the app again and go on with the next */
 const part = async (name, fn) => {
-  try { await fn(); } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${where()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => { shot(`x-${name.replace(/\W+/g, '-')}`); await jammed(); })().catch(e => console.log(e.message)); await restart().catch(e => check('the app starts again', false, e.message)); }
+  try { try { await fn(); } catch (e) {
+    const n = exits().filter(withGoogle).length; if (n <= known) throw e; known = n; // (on that old web view only, and once: everything in this part has to work the second time)
+    console.log(`     Google's services restarted, and Android closed the game with them (web view ${view}). Once more: ${name}`); await restart(); await fn(); }
+  } catch (e) { check(`${name}: got to the end`, false, `${e.message} · in front: ${where()} · the page says: ${(await text({ page }).catch(() => '?')).slice(0, 120)}`); await (async () => { shot(`x-${name.replace(/\W+/g, '-')}`); await jammed(); })().catch(e => console.log(e.message)); await restart().catch(e => check('the app starts again', false, e.message)); }
 };
 /** the game hangs on an emulator: is it the game, or the phone? What the emulator is doing, what Android wrote about graphics, and whether the phone's own Settings app, which has nothing to do with the game, still draws */
 const jammed = async () => { if (!emulator) return; const say = (t, x) => console.log(`     ${t}\n${x.map(l => `     | ${l.trim().slice(0, 210)}`).join('\n')}`), run = (...a) => { try { return execFileSync(a[0], a.slice(1), { timeout: 20_000, maxBuffer: 1 << 28 }).toString().split('\n'); } catch (e) { return [`(${e.message.split('\n')[0]})`]; } };
@@ -97,7 +100,12 @@ const asked = []; if (emulator) setInterval(() => {
     const at = spot('Wait'); if (at) { sh('input', 'tap', ...at); asked.push(who); console.log(`     Android asked about ${who}, which had not drawn for a while: told it to wait`); } } catch { /* the phone is busy: next time */ }
 }, 4000);
 /** what the app is getting from Google's services: Android closes an app together with a service it is holding on to */
-const held = () => { try { return sh('dumpsys', 'activity', 'providers').split('ContentProviderRecord{').slice(1).filter(x => x.split('\n')[0].includes('com.google.android.gms')).flatMap(x => x.split('\n').filter(l => /->/.test(l) && l.includes(PKG)).map(l => `${/\/(\S+?)\}/.exec(x)?.[1]} ${l.trim()}`)); } catch { return ['the phone does not say']; } };
+const held = (PKG = `${APP}.test`) => { try { return sh('dumpsys', 'activity', 'providers').split('ContentProviderRecord{').slice(1).filter(x => x.split('\n')[0].includes('com.google.android.gms')).flatMap(x => x.split('\n').filter(l => /->/.test(l) && l.includes(PKG)).map(l => `${/\/(\S+?)\}/.exec(x)?.[1]} ${l.trim()}`)); } catch { return ['the phone does not say']; } };
+// The web view of 2023 (113, on Android 14's first image) keeps a line to Google's font service for as long as an app runs, so
+// Android closes the app whenever Google's services restart. 124 and newer do not. This is Android's own record of that very thing
+const NO_LINE = 124; let view = 0, known = 0;
+const withGoogle = x => view > 0 && view < NO_LINE && /DEPENDENCY DIED/.test(x) && /depends on provider com\.google\.android\.gms\/\.fonts\.provider/.test(x);
+const exits = () => { try { return sh('dumpsys', 'activity', 'exit-info', `${APP}.test`).split('ApplicationExitInfo #').slice(1).map(x => x.replace(/\s+/g, ' ')); } catch { return []; } }; // before Android 11 there is none
 const running = () => { try { return sh('pidof', PKG); } catch { return ''; } };
 /** who crashed, by Android's log of the whole phone: the game and the web view that shows it count, and so does a crash that names no one. Others (Google's own services, on a machine this slow) are only told */
 const crashed = (log, what) => {
@@ -125,7 +133,7 @@ try {
   const at = await page(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'), c = getComputedStyle(document.documentElement);
     return { webview: +(navigator.userAgent.match(/Chrome.([0-9]+)/)?.[1] ?? 0), secure: isSecureContext, size: [innerWidth, innerHeight], scale: devicePixelRatio, gpu: x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null, touch: document.body.classList.contains('touch'),
       version: document.querySelector('.topbar .tag')?.textContent, vibrate: 'vibrate' in navigator, quality: document.querySelector('canvas#game')?.width }; })()`);
-  console.log(JSON.stringify(at));
+  console.log(JSON.stringify(at)); view = at.webview;
   const [w, h] = (/Override size: (\d+x\d+)/.exec(sh('wm', 'size')) ?? /(\d+x\d+)/.exec(sh('wm', 'size')))[1].split('x').map(Number).sort((a, b) => b - a);
   check('sideways, over the whole screen with the bars hidden', Math.abs(at.size[0] * scale - w) < 4 && Math.abs(at.size[1] * scale - h) < 4, `${at.size.map(v => Math.round(v * scale)).join('x')} of ${w}x${h}`);
   check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the version', at.version.split(' ')[0] === `v${process.env.GAME_VERSION ?? at.version.split(' ')[0].slice(1)}`, at.version);
@@ -182,11 +190,18 @@ try {
     const watch = async (what, n) => { const was = new Set(); for (let i = 0; i < n; i++) { for (const l of held()) was.add(l); await wait(250); } console.log(`     from Google's services, ${what}: ${[...was].slice(0, 6).join(' · ') || 'nothing'}`); };
     const google = () => { sh('am', 'force-stop', 'com.google.android.gms'); };
     const answer = async () => { const t = Date.now(); await page('1 + 1'); return Date.now() - t; };
-    await restart(); let pid = running(); await watch('on the title screen', 8);
-    await page(`document.body.append(Object.assign(document.createElement('i'), { id: 'sign', textContent: 'plain letters', style: 'position:fixed;top:0;z-index:99' }))`); await watch('with plain letters added', 6);
-    await page(`document.querySelector('#sign').textContent = '\u26A1 \u{1F3C6}'`); await watch('with a flash and a cup, two emoji', 16); await page(`document.querySelector('#sign').remove()`);
+    await restart(); let pid = running(); await watch('on the title screen', 4);
+    if (view < NO_LINE && held().length) {
+      // is it the game, or the web view? The same with an empty page in Android's own little test app for web views
+      const SHELL = 'org.chromium.webview_shell', has = /webview_shell/.test(sh('pm', 'list', 'packages', SHELL)); console.log(`     the game started at ${sh('logcat', '-d').split('\n').filter(l => l.includes(`Start proc ${pid}:`)).map(l => l.slice(0, 18))[0]}, and it is ${sh('date', '+%T')} on the phone with ${held()[0] ?? 'no line to Google'}`);
+      if (has) { console.log(`     ${sh('am', 'start', '-W', '-n', `${SHELL}/.WebViewBrowserActivity`, '-a', 'android.intent.action.VIEW', '-d', 'data:text/html,empty').replace(/\s+/g, ' ').slice(0, 200)}`); await wait(8000); shot('18-empty-page'); }
+      const theirs = has ? held(SHELL) : []; check('the old web view keeps a line to Google with an empty page too, so it is not the game', theirs.length > 0, has ? theirs[0] ?? 'no line' : 'no test app for web views here');
+      const save = () => page(`localStorage.getItem('spacewaste-racer/save')`); await restart(); const before = await save(); google(); await wait(4000);
+      const shut = !running(); check(shut ? "Android closed the game with Google's services, says its own record" : "the game goes on when Google's services stop", !shut || exits().some(withGoogle)); await restart(); known = exits().filter(withGoogle).length;
+      check('and the save is still there', before && (await save()) === before, `${before?.length} characters`); return;
+    }
     google(); await wait(4000); check("the game goes on when Google's services stop", running() === pid, running() ? `the page answers in ${await answer()} ms` : 'Android closed it');
-    // and right as the track cards open, the first screen with a sign in it
+    // and right as the track cards open
     await restart(); pid = running(); const t = Date.now(); google(); await tap(d, 'Quick Race'); google(); await tap(d, 'Race');
     const open = await until('the track cards', () => page(`!!document.querySelector('.cards.tracks .card')`), 60_000).catch(e => e.message); google(); await watch('with the track cards open', 8);
     google(); await wait(3000); check('and as the track cards open', open === true && running() === pid, running() ? `${open === true ? 'open' : open} after ${Date.now() - t} ms, the page answers in ${await answer()} ms` : 'Android closed it');
@@ -212,8 +227,8 @@ if (store) try {
 } catch (e) { check('the store version runs', false, `${e.message} · in front: ${where()}`); try { shot('x-store'); writeFileSync(`${out}/logcat-store.txt`, sh('logcat', '-d')); } catch { /* no screen */ } }
 PKG = `${APP}.test`;
 // Android's own record of why the app closed (this script closes it by "force stop", which Android writes down as the user's wish)
-let exits = ''; try { exits = sh('dumpsys', 'activity', 'exit-info', PKG); } catch { /* before Android 11 there is none */ }
-const closed = exits.split('ApplicationExitInfo #').slice(1).map(x => x.replace(/\s+/g, ' ')).filter(x => x.includes(`process=${PKG} `) && !/USER REQUESTED/.test(x)); // (not the page's own process, tidied up when the app closes)
+const all = exits().filter(x => x.includes(`process=${PKG} `) && !/USER REQUESTED/.test(x)), closed = all.filter(x => !withGoogle(x)); // (not the page's own process, tidied up when the app closes)
+if (all.length > closed.length) console.log(`     closed by Android with Google's services, by the old web view: ${all.length - closed.length} times`);
 check('the app never closed by itself', !closed.length, closed.map(x => /timestamp=.*?(?= traceFile| state=|$)/.exec(x)?.[0] ?? x).join(' | ').slice(0, 1500));
 const stopped = log.split('\n').filter(l => /the page stopped: /.test(l)).map(l => l.replace(/^(\S+ \S+).*the page stopped: /, '$1 ')); // (the app starts the game again when only the page goes)
 check('the page never stopped', !stopped.length, stopped.join(' | '));
