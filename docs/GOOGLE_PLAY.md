@@ -50,6 +50,7 @@ The app from Google Play starts as the free version, and *Unlock the full game* 
 - **Slow payments** (cash at a counter, a parent's approval) show as *Payment under way* and unlock when Google says the money is there.
 - **Refunds** lock the full game again the next time Google answers. No answer changes nothing.
 - **Google's three-day rule.** Google refunds a purchase that the app doesn't confirm within three days ([Google](https://developer.android.com/google/play/billing/lifecycle/one-time)). The app confirms it as soon as it sees it, and tries again whenever it opens.
+- **What it asks of the phone.** Google's billing library adds two permissions, both granted without asking the player: buying inside the app, and seeing whether there is a connection. The game sends Google nothing about the player; the data safety form still has to say that purchases go through Google Play.
 - **Not checked on a server.** Someone who changes the app or breaks into their phone's system could unlock it without paying. For a $4.99 game a server of its own to stop that isn't worth it.
 
 **The test app has a pretend shop.** *SpaceWasters Test* never talks to Google and never takes money: it asks how the purchase should go (buy, pay later, refused, no connection). To lock it again, hold a finger on its icon and pick **Refund**. The pretend shop is only in the test app; every build checks that the store version doesn't contain it.
@@ -61,7 +62,7 @@ The app from Google Play starts as the free version, and *Unlock the full game* 
 | Android test app, built and flown on an emulator by GitHub | Claude | Done (1.45.0), see [the README](../README.md#android-app). The emulator has no graphics card, so it says nothing about speed on a real phone |
 | Try it on real phones: speed, heat, battery, tilt steering | Developer and testers | To do; it decides whether the rest is worth doing |
 | Developer account (above) | Developer | To do; $25 |
-| The $4.99 unlock through Google's billing, with the free part limited to the demo's | Claude | Built (1.48.0), see [The unlock](#the-unlock). Google's own shop is untested until the account exists |
+| The $4.99 unlock through Google's billing, with the free part limited to the demo's | Claude | Built (1.48.0), see [The unlock](#the-unlock). Google's own shop is untested until the account exists: so far it has only run against a stand-in for Google's library |
 | The product `full_game` in the Play Console, and a test purchase | Both | After the first signed build is uploaded |
 | Online races working again: the free part includes them | Both | To do before the release |
 | A signed release build. Its key stays out of the repository | Both | To do |
