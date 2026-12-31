@@ -134,7 +134,7 @@ export class AiPilot {
     this.c.throttle = 1; this.c.brake = 0;
     const straight = tr.curvature(sh.progress, 220) < 0.08;
     // save up, then spend it in one go: a bar that isn't being used refills only after a pause (FLIGHT.boostWait)
-    this.c.boost = (sh.boosting && !sh.onReserves ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && sh.hullFrac > 0.25;
+    this.c.boost = (sh.boosting && !sh.onReserves ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && !this.nursing(race);
     this.c.reserve = this.wantReserves(race, straight);
     // ability: a press is one step of the button going down
     const want = this.wantAbility(race);
@@ -301,6 +301,9 @@ export class AiPilot {
     return sh.x * hx + sh.y * hy > tr.def.radius * WELL.lane;
   }
 
+  /** a broken hull: no boosting, bring it home... unless there is no place left to lose */
+  private nursing(race: Race) { return this.ship.hullFrac <= 0.25 && !race.isLast(this.ship); }
+
   /**
    * The Reserves: some of them go on spins in the rush of a near miss (the better and bolder the pilot, the oftener), the
    * rest on the straights, spread over the race so that there's some left for the last lap: best once the boost is low.
@@ -308,7 +311,7 @@ export class AiPilot {
   private wantReserves(race: Race, straight: boolean): boolean {
     const sh = this.ship, { aiSkill: skill, aiAggro: aggro } = sh.racer;
     const left = clamp(1 - sh.progress / (race.laps * race.track.length), 0, 1);
-    if (race.phase !== 'racing' || sh.finished || (sh.hullFrac <= 0.25 && left > 0.25)) return this.burning = false; // (nursing a wreck home, until the end is in sight)
+    if (race.phase !== 'racing' || sh.finished || (this.nursing(race) && left > 0.25)) return this.burning = false; // (nursing a wreck home, until the end is in sight)
     if (sh.trickOpen(race.time) && sh.reserve > left * 0.6) {
       if (this.trickFor !== sh.comboTime) { this.trickFor = sh.comboTime; this.trickIn = this.rand() < skill * 0.5 + aggro * 0.2 ? 0.15 + this.rand() * 0.4 : Infinity; }
       if (this.trickIn < Infinity) { this.burning = false; return race.time - sh.comboTime > this.trickIn; } // (off until then: it takes a fresh press)

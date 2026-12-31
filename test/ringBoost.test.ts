@@ -94,6 +94,18 @@ describe('last place: a stronger boost that burns slower, until you aren\'t last
   });
 });
 
+describe('rivals with a broken hull', () => {
+  const pushes = (place: number, hull: number) => {
+    const { race, ships } = field(5), sh = ships[place]; sh.hull = sh.st.maxHull * hull; sh.boost = 1; sh.boosting = true; // (mid-burn: they only light it on a straight)
+    const c = new AiPilot(sh, 3).update(race, 1 / 60); return c.boost || c.reserve;
+  };
+  it('nurse it home without boosting, except in last place, where there is nothing left to lose', () => {
+    expect([0, 2, 4].map(p => pushes(p, 0.9))).toEqual([true, true, true]);
+    expect([0, 2, 3].map(p => pushes(p, 0.2))).toEqual([false, false, false]);
+    expect(pushes(4, 0.2)).toBe(true);
+  });
+});
+
 describe('rivals and their cooldowns', () => {
   // over six races: in a single one, a rival with a broken hull may nurse it home without boosting, and a Junky whose bar
   // stays full has no room for a Juice Up
