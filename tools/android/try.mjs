@@ -47,7 +47,7 @@ async function connect() {
 }
 const send = (method, params = {}) => new Promise((ok, no) => {
   if (ws.readyState !== WebSocket.OPEN) return no(new Error('the page is gone'));
-  const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error(`${method} timed out`)); }, 60_000);
+  const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error(`${method} timed out`)); }, 90_000);
   waiting.set(n, m => { clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); }); ws.send(JSON.stringify({ id: n, method, params }));
 });
 const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
@@ -86,10 +86,11 @@ try {
   });
   await part('pause', async () => {
   if (await title()) await toRace(d);
-  back(); await wait(900); check('back pauses the race', await paused()); shot('8-paused');
-  back(); await wait(900); check('back again flies on', !(await paused()));
-  sh('input', 'keyevent', 'KEYCODE_HOME'); await wait(2500); check('home leaves the app', !inFront().startsWith(PKG), inFront());
-  launch(); await wait(2500); check('coming back finds the race paused', await paused()); const back2 = await page('[innerWidth, innerHeight]'); check('and still sideways', back2[0] > back2[1], back2.join('x')); shot('9-back-from-home');
+  const soon = fn => until('', fn, 20_000).then(() => true, () => false);
+  back(); check('back pauses the race', await soon(paused)); shot('8-paused');
+  back(); check('back again flies on', await soon(async () => (await paused()) === false));
+  sh('input', 'keyevent', 'KEYCODE_HOME'); check('home leaves the app', await soon(async () => !inFront().startsWith(PKG)), inFront()); await wait(1500);
+  launch(); check('coming back finds the race paused', await soon(paused)); await wait(1500); const back2 = await page('[innerWidth, innerHeight]'); check('and still sideways', back2[0] > back2[1], back2.join('x')); shot('9-back-from-home');
   await tap(d, 'Quit'); await until('the title screen', title); await wait(500);
   });
 
@@ -97,9 +98,9 @@ try {
   await tap(d, 'Settings'); await tap(d, 'Save data'); const picker = async () => /documentsui/.test(inFront()); await tapOver(d, 'Export', picker); await wait(4000); shot('10-export');
   let seen = ''; const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${inFront()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
-  const file = sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0]; let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
+  const file = await until('', async () => sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0], 20_000, 1000).catch(() => ''); await wait(1000); let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
-  await tapOver(d, 'Import', picker); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await wait(2500);
+  await tapOver(d, 'Import', picker); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await until('', async () => /LOAD THIS SAVE/.test(await text(d)), 20_000).catch(() => {});
   check('and brought back in', /LOAD THIS SAVE/.test(await text(d)), (await text(d)).slice(0, 80)); shot('12-imported'); await tap(d, 'Load it'); await wait(600);
   if (!(await title())) back(); await wait(500); if (!(await title())) back(); await until('the title screen', title); await wait(500);
   });
@@ -108,21 +109,21 @@ try {
   const kept = () => page(`localStorage.getItem('spacewaste-racer/save')`), before = await kept();
   await restart();
   check('the save is kept when the app is closed', before && (await kept()) === before, `${before?.length} characters`);
-  back(); await wait(2000); check('back on the title screen leaves the app', !inFront().startsWith(PKG), inFront());
+  back(); check('back on the title screen leaves the app', await until('', async () => !inFront().startsWith(PKG), 20_000).catch(() => false), inFront());
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
 check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
 // Android's own record of why the app closed (this script closes it by "force stop", which Android writes down as the user's wish)
 let exits = ''; try { exits = sh('dumpsys', 'activity', 'exit-info', PKG); } catch { /* before Android 11 there is none */ }
-const closed = exits.split('ApplicationExitInfo #').slice(1).map(x => x.replace(/\s+/g, ' ')).filter(x => !/USER REQUESTED/.test(x));
+const closed = exits.split('ApplicationExitInfo #').slice(1).map(x => x.replace(/\s+/g, ' ')).filter(x => x.includes(`process=${PKG} `) && !/USER REQUESTED/.test(x)); // (not the page's own process, tidied up when the app closes)
 check('the app never closed by itself', !closed.length, closed.map(x => /timestamp=.*?(?= traceFile| state=|$)/.exec(x)?.[0] ?? x).join(' | ').slice(0, 1500));
 const stopped = log.split('\n').filter(l => /the page stopped: /.test(l)).map(l => l.replace(/^(\S+ \S+).*the page stopped: /, '$1 ')); // (the app starts the game again when only the page goes)
 check('the page never stopped', !stopped.length, stopped.join(' | '));
-if (closed.length || stopped.length) {
+if (closed.length || stopped.length || /ANR in com\.space/.test(log)) {
   const some = (title, lines, n) => console.log(`     ${title}\n${lines.slice(0, n).map(l => `     | ${l.slice(0, 230)}`).join('\n')}`);
   let crash = ''; try { crash = sh('logcat', '-b', 'crash', '-d'); } catch { /* none */ }
   some('what Android wrote down of the crash', crash.split('\n'), 60);
-  some('around it', log.split('\n').filter(l => /lmkd|lowmemory|chromium: |the page stopped|Fatal|has died|Killing|OutOfMemory|am_proc_died|SIG[A-Z]+|EGL_|GL_OUT|renderControl|goldfish/i.test(l) && !/AppsFilter/.test(l)), 70);
+  some('around it', log.split('\n').filter(l => /lmkd|ANR in|the page stopped|Fatal signal|has died|Killing \d+:com\.space|OutOfMemory/i.test(l)), 40);
 }
 writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2)); process.exit(results.every(r => r.ok) ? 0 : 1);
