@@ -36,7 +36,23 @@ jobs:
         run: npm run build
       - name: Build the app
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug lintDebug
+        run: ./gradlew --no-daemon assembleDebug lintDebug assembleRelease bundleRelease
+      # the version for the store, not signed: only to see that it builds, that it has Google's shop and nothing of the
+      # pretend one, and (signed with the public test key) that it runs
+      - name: Look into the store version
+        working-directory: android/app/build/outputs
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ls -l apk/release bundle/release; "$TOOLS/aapt2" dump badging apk/release/app-release-unsigned.apk | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission)"
+          unzip -p apk/release/app-release-unsigned.apk 'classes*.dex' > store.dex
+          grep -q 'wreckracing/PlayShop' store.dex && ! grep -q Pretend store.dex && echo "Google's shop, and no pretend one"
+          "$TOOLS/apksigner" sign --ks "$GITHUB_WORKSPACE/android/test.keystore" --ks-pass pass:android --ks-key-alias test --out "$GITHUB_WORKSPACE/store-check.apk" apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-store-check
+          path: store-check.apk
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -55,7 +71,7 @@ jobs:
     # the app on Android 16, the version it is built for, and on Android 15 and 14
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 36
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +92,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SpaceWasters-android-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-store-check
       - name: Get the emulator
         timeout-minutes: 6
         run: |
@@ -99,7 +118,7 @@ jobs:
           done
           echo "the emulator did not get ready"; tail -60 emulator.log; exit 1
       - name: Fly the app
-        timeout-minutes: 16
+        timeout-minutes: 22
         run: |
           # the emulator draws without a graphics card: the same phone with a smaller, coarser screen
           adb shell wm size 576x1280; adb shell wm density 224
@@ -107,7 +126,7 @@ jobs:
           adb shell settings put global hide_error_dialogs 1 # or "... isn't responding" sits on top of the game and takes the taps
           for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
           export GAME_VERSION=$(node -p "require('./package.json').version")
-          node tools/android/try.mjs SpaceWasters-test.apk try || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
+          node tools/android/try.mjs SpaceWasters-test.apk try store-check.apk || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

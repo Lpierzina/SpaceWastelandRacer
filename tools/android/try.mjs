@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Flies the Android test app on an emulator (or a phone plugged in with USB debugging on) the way a player would, by
-// real taps and keys, and says what works: node tools/android/try.mjs <app.apk> <folder for screenshots>
+// real taps and keys, and says what works: node tools/android/try.mjs <app.apk> <folder for screenshots> [<store.apk>]
+// The third is the store's version (package without .test), signed with any key: it has Google's shop instead of the pretend one.
 // Needs adb. It reads the page through the web view's debugging socket, which only test builds open.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fps, tap, tapOver, text, toRace, until, wait } from './flow.mjs';
 
-const [apk, out = 'android-try'] = process.argv.slice(2), PKG = 'com.spacewasters.wreckracing.test', PORT = 9333;
+const [apk, out = 'android-try', store] = process.argv.slice(2), APP = 'com.spacewasters.wreckracing', PORT = 9333; let PKG = `${APP}.test`;
 mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 28 });
 const sh = (...a) => adb('shell', ...a).toString().trim();
@@ -52,7 +53,7 @@ const send = (method, params = {}) => new Promise((ok, no) => {
 });
 const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
 const title = () => page(`!!document.querySelector('.screen.title .btn')`);
-const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start', '-W', '-n', `${PKG}/com.spacewasters.wreckracing.MainActivity`);
+const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start', '-W', '-n', `${PKG}/${APP}.MainActivity`);
 // The activity Android runs in front. Not the window that gets the keys: on an Android 14 emulator that one stayed the game
 // while the phone's own "save as" screen was in the picture. If the two differ, where() says so.
 const dump = (re, ...of) => { try { return re.exec(sh('dumpsys', ...of))?.[1] ?? ''; } catch { return 'the phone does not answer'; } };
@@ -82,8 +83,9 @@ try {
   console.log(JSON.stringify(at));
   const [w, h] = (/Override size: (\d+x\d+)/.exec(sh('wm', 'size')) ?? /(\d+x\d+)/.exec(sh('wm', 'size')))[1].split('x').map(Number).sort((a, b) => b - a);
   check('sideways, over the whole screen with the bars hidden', Math.abs(at.size[0] * scale - w) < 4 && Math.abs(at.size[1] * scale - h) < 4, `${at.size.map(v => Math.round(v * scale)).join('x')} of ${w}x${h}`);
-  check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the version', at.version === `v${process.env.GAME_VERSION ?? at.version.slice(1)}`, at.version);
+  check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the version', at.version.split(' ')[0] === `v${process.env.GAME_VERSION ?? at.version.split(' ')[0].slice(1)}`, at.version);
 
+  let seen = ''; // what the phone itself has on screen (its own buttons are not on the page)
   await part('race', async () => {
   await toRace(d); await wait(1500); const colours = shot('6-race');
   check('the race is drawn', colours > 60, `${colours} colours`); check('flying', await page(`!!document.querySelector('.hud .spd')`), `${await fps(d)} frames a second (an emulator without a graphics card)`);
@@ -104,13 +106,32 @@ try {
 
   await part('save file', async () => {
   await tap(d, 'Settings'); await tap(d, 'Save data'); const picker = async () => /documentsui/.test(inFront()); await tapOver(d, 'Export', picker); await wait(4000); shot('10-export');
-  let seen = ''; const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
+  const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
   const file = await until('', async () => sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0], 20_000, 1000).catch(() => ''); await wait(1000); let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
   await tapOver(d, 'Import', picker); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await until('', async () => /LOAD THIS SAVE/.test(await text(d)), 20_000).catch(() => {});
   check('and brought back in', /LOAD THIS SAVE/.test(await text(d)), (await text(d)).slice(0, 80)); shot('12-imported'); await tap(d, 'Load it'); await wait(600);
   if (!(await title())) back(); await wait(500); if (!(await title())) back(); await until('the title screen', title); await wait(500);
+  });
+
+  // the test app's shop is a pretend one: every step but the money
+  await part('unlock', async () => {
+  const bar = () => page(`document.querySelector('.screen.title .topbar .tag')?.textContent ?? ''`), free = async () => /FREE VERSION/.test(await bar());
+  const says = (re, ms = 30_000) => until(`the page to say ${re}`, async () => re.test(await text(d)), ms).then(() => true, () => false);
+  const locked = async () => { await tap(d, 'Quick Race'); await tap(d, 'Race'); const n = await page(`document.querySelectorAll('.tcard.full').length`); back(); await says(/TIME TRIAL/i); back(); await until('the title screen', title); await wait(500); return n; };
+  check('starts as the free version', await free(), await bar()); const n = await locked(); check('with eight tracks to unlock', n === 8, n);
+  await tap(d, 'Unlock the full game'); check('the price is there', await says(/UNLOCK FOR \$4\.99/i)); shot('14-unlock');
+  await tap(d, 'Restore purchase'); check('restoring finds no purchase yet', await says(/There is no purchase/));
+  await tapOver(d, 'Unlock for', async () => !(await page('document.hasFocus()'))); await wait(1500); shot('15-pretend-shop');
+  const buy = await until('the pretend shop asking how it should go', async () => spot('Buy it[^"]*'), 40_000, 3000); sh('input', 'tap', ...buy);
+  check('bought: unlocked at once', await says(/UNLOCKED/)); shot('16-unlocked'); await tap(d, 'Fly on'); await until('the title screen', title);
+  check('nothing left to unlock', !(await free()) && !/UNLOCK THE FULL GAME/i.test(await text(d)) && (await locked()) === 0, await bar());
+  await restart(); check('still unlocked when the app is opened again', !(await free()), await bar());
+  sh('am', 'start', '-n', `${PKG}/${APP}.PretendRefund`); await wait(1500); launch(); check('a refund locks it again', await until('', free, 20_000).then(() => true, () => false), await bar());
+  await tap(d, 'Unlock the full game'); await says(/UNLOCK FOR/i); await tapOver(d, 'Unlock for', async () => !(await page('document.hasFocus()'))); await wait(1000);
+  sh('input', 'tap', ...(await until('the pretend shop', async () => spot('Pay later[^"]*'), 40_000, 3000))); check('a payment that takes a while is waited for', await says(/PAYMENT UNDER WAY/i)); check('and unlocks by itself', await says(/UNLOCKED/, 60_000));
+  await tap(d, 'Fly on'); await until('the title screen', title); await wait(500);
   });
 
   await part('closing', async () => {
@@ -122,6 +143,17 @@ try {
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
 check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
+// the store's version, with Google's own shop: this emulator has no Play Store, so it should say so and go on as the free game
+if (store) try {
+  sh('am', 'force-stop', PKG); PKG = APP; adb('install', '-r', '-g', store); sh('logcat', '-c'); launch(); await wait(4000); await connect();
+  const d = { page, back, shot, touch: null }; await until('the title screen', title, 120_000); const scale = await page('devicePixelRatio'); d.touch = (x, y) => sh('input', 'tap', String(Math.round(x * scale)), String(Math.round(y * scale)));
+  adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); await wait(3000);
+  await tap(d, 'Unlock the full game'); await wait(1500); await tap(d, 'Unlock the full game'); // (no price to show without Google)
+  const said = await until('the shop to answer', async () => /Google Play can't be reached/.exec(await text(d))?.[0], 40_000).catch(e => e.message); shot('17-store-no-google');
+  check('the store version says when Google Play is not there', /can't be reached/.test(said), said);
+  const l = sh('logcat', '-d'); writeFileSync(`${out}/logcat-store.txt`, l); console.log(l.split('\n').filter(x => /SpaceWasters|BillingClient/.test(x)).slice(0, 12).map(x => `     | ${x.slice(0, 200)}`).join('\n')); check('and does not crash', !/FATAL EXCEPTION|Fatal signal/.test(l));
+} catch (e) { check('the store version runs', false, `${e.message} · in front: ${where()}`); try { shot('x-store'); writeFileSync(`${out}/logcat-store.txt`, sh('logcat', '-d')); } catch { /* no screen */ } }
+PKG = `${APP}.test`;
 // Android's own record of why the app closed (this script closes it by "force stop", which Android writes down as the user's wish)
 let exits = ''; try { exits = sh('dumpsys', 'activity', 'exit-info', PKG); } catch { /* before Android 11 there is none */ }
 const closed = exits.split('ApplicationExitInfo #').slice(1).map(x => x.replace(/\s+/g, ' ')).filter(x => x.includes(`process=${PKG} `) && !/USER REQUESTED/.test(x)); // (not the page's own process, tidied up when the app closes)

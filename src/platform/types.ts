@@ -37,7 +37,28 @@ export interface SteamHooks {
    *  and Big Picture) */
   showKeyboard(r: { x: number; y: number; w: number; h: number }): boolean;
 }
-export interface Platform { save: SaveStore; ghosts: GhostStore; achievements: Achievements; info: PlatformInfo; steam: SteamHooks | null }
+/** what the phone app's shop knows about the full game */
+export interface ShopState {
+  owned: boolean;
+  /** paid for in a way that takes a while (cash over a counter, a parent's approval): the shop unlocks it once that is done */
+  pending: boolean;
+  /** as the shop words it, in the player's own money ('': not known yet) */
+  price: string;
+  /** how the last thing asked of the shop went: '' (fine, or the player changed their mind), still at it, out of reach,
+   *  refused, or a restore that found no purchase */
+  note: '' | 'busy' | 'offline' | 'failed' | 'nothing';
+}
+/** The full game for sale inside a free app: the Android app from Google Play. */
+export interface Shop {
+  state(): ShopState;
+  buy(): void;
+  /** look again for a purchase made on this account (the app also does so each time it is opened) */
+  restore(): void;
+  /** cb() when state() has changed */
+  onChange(cb: () => void): void;
+}
+/** `shop`: null where there is nothing to buy (the browser, Steam, the phone's full test app) */
+export interface Platform { shop: Shop | null; save: SaveStore; ghosts: GhostStore; achievements: Achievements; info: PlatformInfo; steam: SteamHooks | null }
 
 export const ACHIEVEMENTS: Record<string, { name: string; text: string }> = {
   FIRST_FINISH: { name: 'Wreck Racer', text: 'Finish your first race.' },

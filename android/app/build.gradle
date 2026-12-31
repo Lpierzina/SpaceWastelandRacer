@@ -43,6 +43,11 @@ android {
     }
 }
 
+dependencies {
+    // selling the full game inside the app: PlayShop.java. Google takes new versions of an app only with a recent one
+    implementation 'com.android.billingclient:billing:9.2.1'
+}
+
 tasks.named('preBuild') {
     doFirst {
         if (!new File(web, 'index.html').exists()) throw new GradleException('No game in dist/: run `npm run build` first')

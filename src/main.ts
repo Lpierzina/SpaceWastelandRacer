@@ -12,7 +12,7 @@ import { shipStats, type ShipStats } from './game/stats';
 import { fitsTo, fitted, forgePrize, installParts, partStock, prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
 import { racerById } from './data/racers';
-import { DEMO, DEMO_TRACKS, quickRaceOpen } from './edition';
+import { DEMO_TRACKS, isFree, quickRaceOpen, setFree } from './edition';
 import { SoloGp } from './game/grandPrix';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
 import { PART_MARKS, marksFitted, type Marks, type PartCategory } from './data/parts';
@@ -114,7 +114,7 @@ class App implements AppApi {
   readonly mp = new MpSession(() => this.save);
   private mpRace: MpRace | null = null;
   /** Quick Race's Grand Prix, and whether the race on the track is one of its five */
-  readonly solo = new SoloGp(DEMO ? DEMO_TRACKS : undefined);
+  readonly solo = new SoloGp();
   private gpRace = false;
   get inGp() { return this.gpRace; }
   /** the online race's menu is open (the race goes on, your ship coasts) */
@@ -167,6 +167,7 @@ class App implements AppApi {
 
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
+    this.takeEdition(); this.platform.shop?.onChange(() => this.shopChanged());
     this.menu = new MenuHost(this.ui, this.audio);
     this.solo.onSave = () => { this.save.grandPrix.run = this.solo.run; this.persist(); };
     this.solo.onRoom = () => this.screens.redrawGp();
@@ -366,7 +367,7 @@ class App implements AppApi {
     }
     this.mission = (missionId && missionById(missionId)) || null; this.gpRace = gp;
     if (!this.mission) this.save.lastRacer = racerId;
-    // the demo's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
+    // the free part's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
     if (!this.mission && !gp && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
     this.persist();
     clearTimeout(this.previewTimer); this.previewId = '';
@@ -821,9 +822,21 @@ class App implements AppApi {
   /** a back that did something: the pause the same key sends straight after it is let go (see backActed) */
   private acted(a: NavAction) { if (a !== 'back' || this.backActed) return; this.backActed = true; queueMicrotask(() => { this.backActed = false; }); }
 
-  private announceAchievement(id: string) {
-    const a = ACHIEVEMENTS[id]; if (!a) return;
-    const el = h('div', 'ach', `<b>🏆 ${a.name}</b>${a.text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200);
+  private announceAchievement(id: string) { const a = ACHIEVEMENTS[id]; if (a) this.announce(`🏆 ${a.name}`, a.text); }
+  private announce(title: string, text: string) { const el = h('div', 'ach', `<b>${title}</b>${text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200); }
+
+  /** what there is to play: everything, or in the phone app until the full game is bought (and in the demo) the free part */
+  private takeEdition() {
+    const { shop } = this.platform; setFree(!!shop && !shop.state().owned);
+    this.solo.setTracks(isFree() ? DEMO_TRACKS : undefined);
+  }
+  /** The phone app's shop has news: a price, a purchase, a refund. Bought: everything opens at once, wherever the player is. */
+  private shopChanged() {
+    const was = isFree(); this.takeEdition();
+    const bought = was && !isFree(); if (bought) this.cue('champion');
+    if (this.screens.extra.redrawShop()) return;
+    if (this.menu.onTitle && was !== isFree()) this.screens.title();
+    if (bought) this.announce('FULL GAME UNLOCKED', 'Every circuit, track and ship is open.');
   }
 
   /** A lighter preset to suggest: the game has run slow on this one and AUTO resolution can't make up the difference

@@ -9,7 +9,19 @@
  */
 export const DEMO: boolean = import.meta.env.VITE_DEMO === '1';
 
-/** campaign circuits playable in the demo: 1 and 2 */
+/**
+ * The phone app from Google Play is the same game held to the same part, until the full game is bought inside it: there
+ * the limits lift while the game runs (main.ts asks the app's shop, platform/types.ts). Every other build is one or the
+ * other for good.
+ */
+let free = DEMO;
+/** held to the free part, now */
+export const isFree = () => free;
+export function setFree(on: boolean) { free = DEMO || on; }
+/** what to call the free part: it is only a demo where the full game is another download */
+export const freeName = () => (DEMO ? 'demo' : 'free version');
+
+/** campaign circuits playable in the demo (and the free version on phones): 1 and 2 */
 export const DEMO_CIRCUITS = 2;
 
 /** Quick Race tracks in the demo: those of circuits 1 and 2 (test/edition.test.ts keeps the two in step) */
@@ -25,7 +37,7 @@ const url = String(import.meta.env.VITE_STEAM_URL || STORE_PAGE);
 export const STEAM_URL: string = /^https:\/\/[^\s"'<>]+$/.test(url) ? url : '';
 
 /** a circuit the player may race in this edition (1-based number) */
-export const circuitInEdition = (n: number, demo = DEMO) => !demo || n <= DEMO_CIRCUITS;
+export const circuitInEdition = (n: number, demo = isFree()) => !demo || n <= DEMO_CIRCUITS;
 
 /** a track open in Quick Race in this edition (online races use every track) */
-export const quickRaceOpen = (trackId: string, demo = DEMO) => !demo || DEMO_TRACKS.includes(trackId);
+export const quickRaceOpen = (trackId: string, demo = isFree()) => !demo || DEMO_TRACKS.includes(trackId);

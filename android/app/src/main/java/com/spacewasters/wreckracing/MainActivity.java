@@ -42,7 +42,7 @@ import java.util.Map;
 /**
  * The game in a full-screen web view. The game's files are inside the app and are served to the view from an https
  * address that never leaves the phone, because motion sensors (tilt steering) only work on secure pages.
- * src/platform/android.ts is the game's side of the bridge.
+ * src/platform/android.ts is the game's side of the bridge. The app is free, with the full game for sale inside: Shop.
  */
 public final class MainActivity extends Activity {
     /** set aside by Google for apps' own files. The save belongs to this address: changing it would lose every save */
@@ -53,6 +53,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_FILE = 1, SAVE_FILE = 2;
 
     private WebView web;
+    private Shop shop;
     private boolean racing;
     private ValueCallback<Uri[]> picking;
     private String saving;
@@ -71,6 +72,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
+        shop = Shops.open(this, () -> tell("shop"));
         start();
     }
 
@@ -98,6 +100,7 @@ public final class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setTextZoom(100); // the game has its own text size setting; the phone's would break the layouts
         web.addJavascriptInterface(new Bridge(), "spacewastersAndroid");
+        web.addJavascriptInterface(shop.new Bridge(), "spacewastersShop");
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Files());
         web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> edges());
@@ -155,7 +158,12 @@ public final class MainActivity extends Activity {
     /** the game decides what back does: pause, the screen before, or leaving the app from the title screen */
     private void back() {
         if (web == null) finish();
-        else web.evaluateJavascript("dispatchEvent(new Event('spacewasters:back'))", null);
+        else tell("back");
+    }
+
+    /** something for the game to hear, as an event on its page */
+    private void tell(String what) {
+        if (web != null) web.evaluateJavascript("dispatchEvent(new Event('spacewasters:" + what + "'))", null);
     }
 
     @Override
@@ -182,11 +190,14 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        shop.look(false);
     }
 
     @Override
     protected void onDestroy() {
+        shop.close();
         if (web != null) web.destroy();
+        web = null; // the shop may still hear from Google
         super.onDestroy();
     }
 

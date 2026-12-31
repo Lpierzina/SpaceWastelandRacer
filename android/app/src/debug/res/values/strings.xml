@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SpaceWasters Test</string>
+    <string name="refund">Refund</string>
+    <string name="refund_long">Take the pretend purchase back</string>
+    <string name="refunded">Pretend refund done: the full game is locked again</string>
 </resources>

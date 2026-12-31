@@ -2,7 +2,7 @@
 
 **SpaceWasters goes on sale on Steam at $9.99 first. On or after that day it comes to Google Play as a free download, with the whole game behind one $4.99 purchase ($3.99 for the first two weeks).** The free part is the same as the browser demo: campaign circuits 1 and 2, Quick Race on their two tracks, and online races on every track.
 
-> **Decided (December 2026).** The developer took this plan. The Android test app is built (1.45.0). The developer account, the store page, the purchase itself and testing on real phones are still to do.
+> **Decided (December 2026).** The developer took this plan. The Android test app is built (1.45.0) and the unlock is in it (1.48.0), with a pretend shop until the developer account exists. The account, the store page, a real test purchase and testing on more phones are still to do.
 
 *How to read the figures.* The rules and prices below were looked up on 31 December 2026 through web searches. The pages could not be opened from the research machine, so **every figure marked † comes from a search result and should be checked on the live page before acting on it**.
 
@@ -32,6 +32,28 @@ The developer does this part. It needs their own identity documents and card, so
 4. **Set up a payments profile**, so Google can pay out sales. The public address comes from here†.
 5. **Personal accounts only: run a closed test with at least 12 people for 14 days in a row**† before asking for the public release ([Google](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)). Start listing them early: each needs an Android phone and a Google account, and should really play. Asking 15 to 20 people leaves room for dropouts.
 
+## The unlock
+
+The app from Google Play starts as the free version, and *Unlock the full game* (on the title screen, on every locked track and circuit, and after claiming circuit 2) sells the rest once. It opens at once and the save stays as it is.
+
+**In the Play Console**, once a build with the shop in it is uploaded to any track, even the internal one ([Google](https://developer.android.com/google/play/billing/getting-ready) wants the build first):
+
+1. Create a **one-time product** with the ID **`full_game`**. The app asks for exactly that name.
+2. Price it at $4.99 and let Google fill in the other countries. For the first two weeks, either set $3.99 or add a discount offer: the app shows and uses the lowest price on offer, in the player's own money.
+3. Add your own Google account as a **license tester**. License testers buy without being charged ([Google](https://developer.android.com/google/play/billing/test)).
+4. Try it on a phone with the version from the store: buy, close the app and open it again, turn on flight mode and open it again, install it on a second phone, refund it in the console.
+
+**How it behaves**
+
+- **Offline.** The phone remembers the purchase, so the full game works without a connection.
+- **A new phone.** The app asks Google each time it comes to the front, so the purchase turns up by itself; *Restore purchase* asks again and says what it found.
+- **Slow payments** (cash at a counter, a parent's approval) show as *Payment under way* and unlock when Google says the money is there.
+- **Refunds** lock the full game again the next time Google answers. No answer changes nothing.
+- **Google's three-day rule.** Google refunds a purchase that the app doesn't confirm within three days ([Google](https://developer.android.com/google/play/billing/lifecycle/one-time)). The app confirms it as soon as it sees it, and tries again whenever it opens.
+- **Not checked on a server.** Someone who changes the app or breaks into their phone's system could unlock it without paying. For a $4.99 game a server of its own to stop that isn't worth it.
+
+**The test app has a pretend shop.** *SpaceWasters Test* never talks to Google and never takes money: it asks how the purchase should go (buy, pay later, refused, no connection). To lock it again, hold a finger on its icon and pick **Refund**. The pretend shop is only in the test app; every build checks that the store version doesn't contain it.
+
 ## The steps, in order
 
 | Step | Who | State |
@@ -39,7 +61,9 @@ The developer does this part. It needs their own identity documents and card, so
 | Android test app, built and flown on an emulator by GitHub | Claude | Done (1.45.0), see [the README](../README.md#android-app). The emulator has no graphics card, so it says nothing about speed on a real phone |
 | Try it on real phones: speed, heat, battery, tilt steering | Developer and testers | To do; it decides whether the rest is worth doing |
 | Developer account (above) | Developer | To do; $25 |
-| The $4.99 unlock through Google's billing, with the free part limited to the demo's | Claude | To do, once the account exists |
+| The $4.99 unlock through Google's billing, with the free part limited to the demo's | Claude | Built (1.48.0), see [The unlock](#the-unlock). Google's own shop is untested until the account exists |
+| The product `full_game` in the Play Console, and a test purchase | Both | After the first signed build is uploaded |
+| Online races working again: the free part includes them | Both | To do before the release |
 | A signed release build. Its key stays out of the repository | Both | To do |
 | Store page: text, phone screenshots, a wide banner, age rating, privacy policy, data safety form | Both | To do; much of it comes from [STORE_PAGE.md](STORE_PAGE.md) |
 | Closed test: 12 people for 14 days | Developer | After the account and the signed build |

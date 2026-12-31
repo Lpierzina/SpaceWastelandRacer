@@ -1,4 +1,4 @@
-import { DEMO_CIRCUITS, STEAM_URL, circuitInEdition, quickRaceOpen } from '../edition';
+import { DEMO, DEMO_CIRCUITS, STEAM_URL, circuitInEdition, quickRaceOpen } from '../edition';
 import { CIRCUITS, missionById, circuitById } from '../data/campaign';
 import { TRACKS } from '../data/tracks';
 import { SHIPS, shipOwner } from '../data/ships';
@@ -11,8 +11,17 @@ import { CREDITS } from '../data/credits';
 import { GAME_VERSION } from '../version';
 import { RACE_SPEEDS, TEXT_SCALES, defaultSave, parseSave, serialize } from '../core/save';
 import { resetParts } from '../game/economy';
+import type { ShopState } from '../platform/types';
 
-/** Controls, How to play, Save data and Credits. */
+/** what the unlock screen says of how the last thing asked of the phone's shop went */
+const SHOP_NOTES: Record<ShopState['note'], string> = {
+  '': '', busy: '',
+  offline: 'Google Play can\'t be reached. Check your connection, and that you are signed in to the Play Store, then try again.',
+  failed: 'The purchase did not go through. Try again, or look at your payment methods in Google Play.',
+  nothing: 'There is no purchase of the full game on this Google account.',
+};
+
+/** Controls, How to play, Save data, the full game and Credits. */
 export class ExtraScreens {
   constructor(private app: AppApi) {}
 
@@ -254,37 +263,73 @@ export class ExtraScreens {
   }
 
   /**
-   * The demo's "full game" screen: what the demo holds, what the full game adds (no story beyond circuit 2), how a save
-   * carries over, and the store page once there is one.
+   * What the free part holds and what the full game adds (no story beyond circuit 2). In the demo: how a save carries
+   * over, and the store page once there is one. In the phone app: the one payment that unlocks it.
    */
-  fullGame(onBack: () => void) {
-    const el = h('div', 'screen solid fullgame');
-    const demoTracks = TRACKS.filter(t => quickRaceOpen(t.id, true)), more = TRACKS.length - demoTracks.length;
-    const ships = SHIPS.filter(d => { const c = d.sellsAt ? circuitById(d.sellsAt) : circuitById(missionById(d.trial)?.circuit ?? ''); return !!c && !circuitInEdition(c.n, true); });
+  fullGame(onBack: () => void, focus = 0) {
+    const el = h('div', 'screen solid fullgame'), { shop } = this.app.platform;
+    const { tracks, ships, more } = this.adds();
     const list = (xs: string[]) => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join('');
     const two = (n: number) => String(n).padStart(2, '0');
-    const box = h('div', 'panel fg-box');
-    box.innerHTML = `<div class="credits-logo">SPACE<span>WASTERS</span></div><div class="credits-sub">WRECK RACING · FREE DEMO · v${GAME_VERSION}</div>
+    const box = h('div', 'panel fg-box'), state = shop?.state();
+    box.innerHTML = `<div class="credits-logo">SPACE<span>WASTERS</span></div><div class="credits-sub">WRECK RACING · FREE ${DEMO ? 'DEMO' : 'VERSION'} · v${GAME_VERSION}</div>
       <div class="fg-cols">
-        <div><div class="ct">IN THIS DEMO</div>
+        <div><div class="ct">${DEMO ? 'IN THIS DEMO' : 'FREE'}</div>
           <div class="cl">Campaign circuits ${two(1)} and ${two(DEMO_CIRCUITS)}, about an hour</div>
-          <div class="cl">Quick Race on ${list(demoTracks.map(t => t.name))}</div>
+          <div class="cl">Quick Race on ${list(tracks.map(t => t.name))}</div>
           <div class="cl">Online races on all ${TRACKS.length} tracks, in stock ships</div></div>
         <div><div class="ct">THE FULL GAME ADDS</div>
           <div class="cl">Circuits ${two(DEMO_CIRCUITS + 1)} to ${two(CIRCUITS.length)} of the championship, and the rest of the story, told your people's way</div>
           <div class="cl">${more} more tracks in Quick Race</div>
           ${ships.length ? `<div class="cl">${ships.length} more ships to earn: ${list(ships.map(d => `the ${shipOwner(d.kind).shipName}`))}</div>` : ''}
-          <div class="cl">Steam achievements and leaderboards, on Windows, Linux and Steam Deck</div></div>
+          ${shop ? '' : '<div class="cl">Steam achievements and leaderboards, on Windows, Linux and Steam Deck</div>'}</div>
       </div>
-      <p class="confirm-text">Your progress carries over: Settings › Save data › Export save here, then Import save in the full game.</p>`;
-    const store = STEAM_URL
-      ? button('Wishlist on Steam', 'Opens the store page', () => { window.open(STEAM_URL, '_blank', 'noopener'); })
-      : button('Coming soon to Steam', 'The store page opens here once it is live', () => this.app.cue('locked'));
-    if (!STEAM_URL) store.el.classList.add('disabled');
-    const back = button('Back', '', onBack);
-    const menu = h('div', 'menu'); menu.append(store.el, back.el);
+      <p class="confirm-text">${shop ? 'One payment, no subscription and no ads. It opens at once, and your progress stays.' : 'Your progress carries over: Settings › Save data › Export save here, then Import save in the full game.'}</p>`;
+    const items: Item[] = [], menu = h('div', 'menu');
+    if (shop && state) {
+      this.shopping = { el, onBack };
+      if (state.owned) {
+        box.innerHTML = `<div class="credits-logo">SPACE<span>WASTERS</span></div><div class="credits-sub">WRECK RACING · FULL GAME</div>
+          <div class="fg-thanks">UNLOCKED</div><p class="confirm-text">Every circuit, track and ship is open. Thank you for flying with us.</p>`;
+        items.push(button('Fly on', '', onBack));
+      } else {
+        const waiting = state.note === 'busy' || state.pending;
+        const buy = button(state.pending ? 'Payment under way' : state.price ? `Unlock for ${state.price}` : 'Unlock the full game',
+          state.pending ? 'It opens by itself once the payment is through' : state.note === 'busy' ? 'Asking Google Play…' : 'One payment through Google Play', () => shop.buy(), waiting);
+        if (!waiting) buy.el.classList.add('buy');
+        items.push(buy, button('Restore purchase', 'Bought it before? It comes back with your Google account', () => shop.restore(), state.note === 'busy'));
+        const note = SHOP_NOTES[state.note]; if (note) menu.append(h('p', 'fg-note', note));
+      }
+    } else {
+      const store = STEAM_URL
+        ? button('Wishlist on Steam', 'Opens the store page', () => { window.open(STEAM_URL, '_blank', 'noopener'); })
+        : button('Coming soon to Steam', 'The store page opens here once it is live', () => this.app.cue('locked'));
+      if (!STEAM_URL) { store.el.classList.add('disabled'); focus = 1; }
+      items.push(store);
+    }
+    if (!state?.owned) items.push(button('Back', '', onBack));
+    items.forEach(i => menu.append(i.el));
     el.append(box, menu);
-    this.app.menu.show({ el, items: [store, back], focus: STEAM_URL ? 0 : 1, onBack, prompts: ['confirm', 'back'] });
+    this.app.menu.show({ el, items, focus, onBack, prompts: ['confirm', 'back'] });
+  }
+  /** the phone app's shop has news: draw its screen again, if that is what the player is looking at */
+  redrawShop() {
+    if (!this.shopping?.el.isConnected) return false;
+    this.fullGame(this.shopping.onBack, this.app.menu.focused); return true;
+  }
+  private shopping: { el: HTMLElement; onBack: () => void } | null = null;
+
+  /** the free tracks, and what the full game has on top */
+  private adds() {
+    const tracks = TRACKS.filter(t => quickRaceOpen(t.id, true));
+    const ships = SHIPS.filter(d => { const c = d.sellsAt ? circuitById(d.sellsAt) : circuitById(missionById(d.trial)?.circuit ?? ''); return !!c && !circuitInEdition(c.n, true); });
+    return { tracks, ships, more: TRACKS.length - tracks.length };
+  }
+  /** the same in a line, for the title screen */
+  unlockLine() {
+    const { ships, more } = this.adds(), s = this.app.platform.shop?.state();
+    return s?.pending ? 'Payment under way · it opens by itself once it is through'
+      : `${s?.price ? `${s.price}, once` : 'One payment'} · ${CIRCUITS.length - DEMO_CIRCUITS} more circuits, ${more} more tracks, ${ships.length} more ships`;
   }
 
   /** the credits; `roll`: scroll them by on their own (after the championship ending), any button skips */
