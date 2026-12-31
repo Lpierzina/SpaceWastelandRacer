@@ -4,7 +4,7 @@
 // Needs adb. It reads the page through the web view's debugging socket, which only test builds open.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { fps, tap, tapOnce, text, toRace, until, wait } from './flow.mjs';
+import { fps, tap, tapOver, text, toRace, until, wait } from './flow.mjs';
 
 const [apk, out = 'android-try'] = process.argv.slice(2), PKG = 'com.spacewasters.wreckracing.test', PORT = 9333;
 mkdirSync(out, { recursive: true });
@@ -92,12 +92,12 @@ try {
   });
 
   await part('save file', async () => {
-  await tap(d, 'Settings'); await tap(d, 'Save data'); await tapOnce(d, 'Export'); await wait(4000); shot('10-export');
+  await tap(d, 'Settings'); await tap(d, 'Save data'); const picker = async () => /documentsui/.test(inFront()); await tapOver(d, 'Export', picker); await wait(4000); shot('10-export');
   let seen = ''; const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${inFront()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
   const file = sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0]; let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
-  await tapOnce(d, 'Import'); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await wait(2500);
+  await tapOver(d, 'Import', picker); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await wait(2500);
   check('and brought back in', /LOAD THIS SAVE/.test(await text(d)), (await text(d)).slice(0, 80)); shot('12-imported'); await tap(d, 'Load it'); await wait(600);
   if (!(await title())) back(); await wait(500); if (!(await title())) back(); await until('the title screen', title); await wait(500);
   });

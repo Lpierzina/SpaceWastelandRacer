@@ -17,15 +17,15 @@ async function touch(d, label, where) {
 /** taps until `done`, as a player would when a slow phone (an emulator most of all) misses one */
 async function tapUntil(d, label, where, done, tries) {
   for (let n = 0; n < tries; n++) {
-    await touch(d, label, where);
-    if (await until('', done, 5000).catch(() => false)) { if (n) console.log(`     tapped "${label || where}" ${n + 1} times`); return; }
+    try { await touch(d, label, where); } catch (e) { if (n && await done().catch(() => false)) return; throw e; } // gone since the last tap: that one was slow, not missed
+    if (await until('', done, 8000).catch(() => false)) { if (n) console.log(`     tapped "${label || where}" ${n + 1} times`); return; }
   }
   throw new Error(`tapped "${label || where}" ${tries} times and nothing happened`);
 }
 /** a button that leads to another screen */
 export async function tap(d, label, where = '.btn') { const was = await text(d); await tapUntil(d, label, where, async () => (await text(d)) !== was, 3); }
-/** a button that opens something of the phone's, over the game */
-export const tapOnce = (d, label) => touch(d, label, '.btn');
+/** a button that opens something of the phone's, over the game: `opened` says when it is there */
+export const tapOver = (d, label, opened) => tapUntil(d, label, '.btn', opened, 3);
 /** a card, chosen by a tap to select it and another to take it: until the cards are gone */
 export const pick = (d, cards) => touch(d, '', `${cards} .card.focus`).then(() => tapUntil(d, '', `${cards} .card.focus`, async () => !(await d.page(`!!document.querySelector('${cards}')`)), 5));
 /** frames a second the page draws, over `ms` */
