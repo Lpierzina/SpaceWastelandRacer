@@ -4,7 +4,9 @@
 // The third is the store's version (package without .test), signed with any key: it has Google's shop instead of the pretend one.
 // Needs adb. It reads the page through the web view's debugging socket, which only test builds open.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import { fps, tap, tapOver, text, toRace, until, wait } from './flow.mjs';
 
 const [apk, out = 'android-try', store] = process.argv.slice(2), APP = 'com.spacewasters.wreckracing', PORT = 9333; let PKG = `${APP}.test`;
@@ -18,6 +20,14 @@ const part = async (name, fn) => {
 };
 /** the game hangs on an emulator: is it the game, or the phone? What the emulator is doing, what Android wrote about graphics, and whether the phone's own Settings app, which has nothing to do with the game, still draws */
 const jammed = async () => { if (!emulator) return; const say = (t, x) => console.log(`     ${t}\n${x.map(l => `     | ${l.trim().slice(0, 210)}`).join('\n')}`), run = (...a) => { try { return execFileSync(a[0], a.slice(1), { timeout: 20_000, maxBuffer: 1 << 28 }).toString().split('\n'); } catch (e) { return [`(${e.message.split('\n')[0]})`]; } };
+  // what each part of the app that draws or runs the page is waiting for (only where the emulator lets us look: not on Google's shop phones)
+  const all = run('adb', 'shell', 'ps', '-A', '-o', 'PID,NAME').map(l => l.trim().split(/\s+/)), its = all.filter(([, n]) => n === PKG || /webview.*sandboxed|webview_service/.test(n ?? '')); say('the app, and the page it shows', its.map(x => x.join(' ')));
+  if (/as root/.test(run('adb', 'root').join(' '))) { run('adb', 'wait-for-device'); await wait(2000);
+    for (const [pid, name] of its) { const threads = run('adb', 'shell', 'debuggerd', '-b', pid).join('\n').split(/\n\n+/).filter(t => /^"(CrGpuMain|Chrome_InProcGp|CrRendererMain|RenderThread|VizCompositor|Compositor|hwuiTask|Chrome_ProcessL|JavaBridge|main|\S*wreckracing\S*)/m.test(t) || t.includes(` sysTid=${pid}\n`));
+      for (const t of threads) say(`${name} ${/^"[^"]+"/m.exec(t)?.[0] ?? ''} waits in`, t.split('\n').filter(l => /#\d\d pc/.test(l)).slice(0, 14).map(l => l.replace(/pc [0-9a-f]+ +/, '').replace(/\(BuildId.*/, ''))); }
+    run('adb', 'unroot'); run('adb', 'wait-for-device'); await wait(2000); }
+  say('the page, over its debugging socket', [await fetch(`http://localhost:${PORT}/json`, { signal: AbortSignal.timeout(8000) }).then(async r => (await r.text()).replace(/\s+/g, ' ').slice(0, 200), e => `no answer: ${e.message}`), `the line to it is ${['connecting', 'open', 'closing', 'closed'][ws?.readyState] ?? 'not there'}`]);
+  const still = () => createHash('md5').update(adb('exec-out', 'screencap')).digest('hex'), was = still(); await wait(3000); say('the picture', [still() === was ? 'stands still' : 'moves']);
   say('the emulator at work', run('bash', '-c', 'top -H -b -n 2 -d 2 -p "$(pgrep -d, qemu)" | tac | sed "/^ *PID/q" | tac | head -9'));
   say('Android about its graphics', run('adb', 'logcat', '-d').filter(l => /fence|GPU|ANR in|BLASTBuffer|not responding|Davey|HWUI|EGL_|GLES|chromium.*(ERROR|WARNING:gl|gpu)|dequeueBuffer|hwcomposer/i.test(l)).slice(-25));
   const from = sh('date', '+%s'); try { execFileSync('adb', ['shell', 'am', 'start', '-W', '-S', '-a', 'android.settings.SETTINGS'], { timeout: 60_000 }); } catch { /* the picture tells */ } await wait(12_000);
@@ -29,7 +39,16 @@ const shot = name => {
   writeFileSync(`${out}/${name}.png`, adb('exec-out', 'screencap', '-p'));
   const raw = adb('exec-out', 'screencap'), head = raw.length - raw.readUInt32LE(0) * raw.readUInt32LE(4) * 4, seen = new Set(); let light = 0, n = 0;
   for (let i = head; i + 3 < raw.length; i += 4 * 97) { const [r, g, b] = [raw[i], raw[i + 1], raw[i + 2]]; light += (r + g + b) / 3; n++; seen.add((r >> 4 << 8) | (g >> 4 << 4) | b >> 4); }
-  console.log(`     picture ${name}: ${raw.readUInt32LE(0)}x${raw.readUInt32LE(4)}, brightness ${Math.round(light / n)} of 255, ${seen.size} colours`); return seen.size;
+  console.log(`     picture ${name}: ${raw.readUInt32LE(0)}x${raw.readUInt32LE(4)}, brightness ${Math.round(light / n)} of 255, ${seen.size} colours`); if (/^x-/.test(name)) small(name, raw, head); return seen.size;
+};
+/** the same picture, small and coarse, in the log itself: what a failure looked like, for whoever has only the log */
+const small = (name, raw, head) => {
+  const W = raw.readUInt32LE(0), H = raw.readUInt32LE(4), w = Math.floor(W / 4), h = Math.floor(H / 4), rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) rows[y * (w * 3 + 1) + 1 + x * 3 + c] = raw[head + (y * 4 * W + x * 4) * 4 + c] & 0xf0;
+  const part = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([n, b, c]); };
+  const size = Buffer.alloc(13); size.writeUInt32BE(w, 0); size.writeUInt32BE(h, 4); size[8] = 8; size[9] = 2;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', size), part('IDAT', deflateSync(rows, { level: 9 })), part('IEND', Buffer.alloc(0))]).toString('base64');
+  for (let i = 0; i < png.length; i += 4000) console.log(`PNG ${name} ${png.slice(i, i + 4000)}`);
 };
 
 // ---------------------------------------------------------------- the page, over the debugging socket
@@ -67,15 +86,21 @@ const keys = () => dump(/mCurrentFocus=Window\{\S+ \S+ ([^}]+)\}/, 'window');
 const inFront = () => dump(/topResumedActivity=ActivityRecord\{\S+ \S+ ([^\s}]+)/, 'activity', 'activities') || keys();
 const where = () => { const a = inFront(), k = keys(); return k && k.split('/')[0] !== a.split('/')[0] ? `${a} (but the keys go to ${k})` : a; };
 
+// where the phone itself has something on screen (its own buttons are not on the page): the middle of it
+let seen = '';
+const spot = re => { sh('rm', '-f', '/sdcard/ui.xml'); console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml', '2>/dev/null', '||', 'true'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
+// After five seconds without a new picture Android asks whether to wait for an app or close it. That happens on a machine this
+// slow, to the phone's own home screen too. A player would wait, so does this. (Never switch these questions off: then Android
+// closes the app without asking.)
+const asked = []; if (emulator) setInterval(() => {
+  try { const who = dump(/Window\{\S+ \S+ Application Not Responding: ([^\s}]+)\}/, 'window', 'windows'); if (!who || who.includes(' ')) return;
+    const at = spot('Wait'); if (at) { sh('input', 'tap', ...at); asked.push(who); console.log(`     Android asked about ${who}, which had not drawn for a while: told it to wait`); } } catch { /* the phone is busy: next time */ }
+}, 4000);
 try {
   console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
   // Android's own "Viewing full screen" note, shown once on a new phone, would take the first tap
   sh('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
-  if (emulator) sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); // "System UI isn't responding", on a machine this slow
-  // one that was up before that takes every tap. It goes with its app (never the game: that one is for the checks to find)
-  const frozen = /^Application Not Responding: (\S+)/.exec(keys())?.[1];
-  if (emulator && frozen && !frozen.startsWith(PKG)) { console.log(`     the phone's own ${frozen} had stopped responding: closed it`); sh('am', 'force-stop', frozen); await wait(3000); }
-  adb('install', '-r', '-g', apk); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch());
+  adb('install', '-r', '-g', apk); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch()); console.log(`     the game is process ${sh('pidof', PKG)}, the phone's web view ${/versionName=(\S+)/.exec(sh('dumpsys', 'package', 'com.google.android.webview'))?.[1]}`);
   await connect();
   let scale = 1;
   const d = { page, back, shot, touch: (x, y) => sh('input', 'tap', String(Math.round(x * scale)), String(Math.round(y * scale))) };
@@ -91,9 +116,6 @@ try {
   check('sideways, over the whole screen with the bars hidden', Math.abs(at.size[0] * scale - w) < 4 && Math.abs(at.size[1] * scale - h) < 4, `${at.size.map(v => Math.round(v * scale)).join('x')} of ${w}x${h}`);
   check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the version', at.version.split(' ')[0] === `v${process.env.GAME_VERSION ?? at.version.split(' ')[0].slice(1)}`, at.version);
 
-  // where the phone itself has something on screen (its own buttons are not on the page): the middle of it
-  let seen = '';
-  const spot = re => { sh('rm', '-f', '/sdcard/ui.xml'); console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml', '2>/dev/null', '||', 'true'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   await part('race', async () => {
   await toRace(d); await wait(1500); const colours = shot('6-race');
   check('the race is drawn', colours > 60, `${colours} colours`); check('flying', await page(`!!document.querySelector('.hud .spd')`), `${await fps(d)} frames a second (an emulator without a graphics card)`);

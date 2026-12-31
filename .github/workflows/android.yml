@@ -85,10 +85,10 @@ jobs:
           # which the store version's page can't be looked into, so they fly the test app alone
           - { api: 34, gpu: lavapipe, copy: 2 }
           - { api: 34, gpu: lavapipe, copy: 3 }
+          - { api: 34, gpu: lavapipe, copy: 4 }
           - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore }
           - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 2 }
           - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 3 }
-          - { api: 34, gpu: lavapipe, kind: google_apis_playstore }
     env:
       IMAGE: system-images;android-${{ matrix.api }};${{ matrix.kind || 'google_apis' }};x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd
@@ -116,6 +116,8 @@ jobs:
       - name: Start the emulator
         timeout-minutes: 7
         run: |
+          # this machine's key has to be there before the phone starts: Google's shop phones obey no one else
+          mkdir -p ~/.android; [ -f ~/.android/adbkey ] || adb keygen ~/.android/adbkey; adb start-server
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 -cores 3 > emulator.log 2>&1 &
           PID=$!
           for i in $(seq 1 120); do
@@ -131,7 +133,6 @@ jobs:
           # the emulator draws without a graphics card: the same phone with a smaller, coarser screen
           adb shell wm size 576x1280; adb shell wm density 224
           # a phone that has just started is busy with itself for a while
-          adb shell settings put global hide_error_dialogs 1 # or "... isn't responding" sits on top of the game and takes the taps
           for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
           export GAME_VERSION=$(node -p "require('./package.json').version")
           node tools/android/try.mjs SpaceWasters-test.apk try ${{ matrix.kind && ' ' || 'store-check.apk' }} || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
