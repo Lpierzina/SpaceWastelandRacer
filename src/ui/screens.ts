@@ -68,6 +68,8 @@ export interface AppApi {
   cue(sound: 'buy' | 'locked' | 'champion'): void;
   persist(): void;
   applySettings(): void;
+  /** the frame rate and the graphics chip's numbers, over the game (F3; on a touch screen, a row in Settings) */
+  readonly debugShown: boolean; toggleDebug(): void;
   onBought(cat: PartCategory, tier: number): void;
   resume(): void;
   restart(): void;
@@ -414,6 +416,8 @@ export class Screens {
       items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
         () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(17); },
         () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(17); }));
+      const show = () => { this.app.toggleDebug(); redraw(18); }; // (F3 on a keyboard, View on a pad)
+      items.push(row('Show frame rate', this.app.debugShown ? 'ON' : 'OFF', show, show));
     }
     const here = items.length;
     items.push(button('Controls', 'Change the keys and buttons; every touch control', () => this.extra.controls(() => this.settings(onBack, here))));

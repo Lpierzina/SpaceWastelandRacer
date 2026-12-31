@@ -852,7 +852,8 @@ class App implements AppApi {
     return this.intro || race.phase === 'countdown' ? 'start' : 'race';
   }
 
-  private toggleDebug() {
+  get debugShown() { return !!this.debug; }
+  toggleDebug() {
     if (this.debug) { this.debug.remove(); this.debug = null; return; }
     this.debug = h('div', 'debug'); this.ui.append(this.debug);
   }
