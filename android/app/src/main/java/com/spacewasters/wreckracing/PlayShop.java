@@ -30,9 +30,13 @@ final class PlayShop extends Shop {
 
     private final BillingClient google;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable late = () -> say(OFFLINE);
+    private final Runnable late = this::giveUp;
     /** what to do once connected */
     private final List<IntConsumer> queue = new ArrayList<>();
+    /** counts what the player asks for: an answer to anything but the latest comes too late to act on */
+    private int turn;
+    /** Google's payment sheet is up */
+    private boolean sheet;
 
     PlayShop(Activity activity, Runnable news) {
         super(activity, news);
@@ -44,21 +48,21 @@ final class PlayShop extends Shop {
 
     @Override
     void look(boolean asked) {
-        if (asked) ask();
+        int mine = asked ? ask() : 0;
         connected(code -> {
             if (code != BillingResponseCode.OK) {
-                if (asked) answer(OFFLINE);
+                if (asked) answer(mine, OFFLINE);
                 return;
             }
             google.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(ProductType.INAPP).build(), (result, purchases) -> main.post(() -> {
                 // no answer is not "no purchase": the phone's own memory stands
                 if (result.getResponseCode() != BillingResponseCode.OK) {
-                    if (asked) answer(OFFLINE);
+                    if (asked) answer(mine, OFFLINE);
                     return;
                 }
                 take(purchases, true);
-                if (asked) answer(owned() || paying(purchases) ? QUIET : NOTHING);
-                else rest(); // back from Google's payment sheet, whatever became of it
+                if (asked) answer(mine, owned() || paying(purchases) ? QUIET : NOTHING);
+                else if (sheet) sheetGone(); // the player is back from it, whatever became of it
             }));
             if (!owned()) details((status, product) -> { if (product != null) costs(offer(product).getFormattedPrice()); });
         });
@@ -66,16 +70,17 @@ final class PlayShop extends Shop {
 
     @Override
     void buy() {
-        ask();
+        int mine = ask();
         // Google wants the product asked for afresh before each sale: an old answer can be refused
         connected(code -> {
             if (code != BillingResponseCode.OK) {
-                answer(OFFLINE);
+                answer(mine, OFFLINE);
                 return;
             }
             details((status, product) -> {
+                if (mine != turn) return; // the player has been told it can't be reached
                 if (product == null) {
-                    answer(status == BillingResponseCode.OK ? FAILED : trouble(status));
+                    answer(mine, status == BillingResponseCode.OK ? FAILED : trouble(status));
                     return;
                 }
                 ProductDetails.OneTimePurchaseOfferDetails offer = offer(product);
@@ -84,7 +89,8 @@ final class PlayShop extends Shop {
                 if (offer.getOfferToken() != null && !offer.getOfferToken().isEmpty()) item.setOfferToken(offer.getOfferToken());
                 main.removeCallbacks(late); // from here the player takes as long as they like
                 int opened = google.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(List.of(item.build())).build()).getResponseCode();
-                if (opened != BillingResponseCode.OK) sheetClosed(opened, null);
+                if (opened == BillingResponseCode.OK) sheet = true;
+                else sheetClosed(opened, null);
             });
         });
     }
@@ -99,12 +105,18 @@ final class PlayShop extends Shop {
     private void sheetClosed(int code, List<Purchase> purchases) {
         if (code == BillingResponseCode.OK && purchases != null) {
             take(purchases, false);
-            rest();
+            sheetGone();
         } else if (code == BillingResponseCode.ITEM_ALREADY_OWNED) {
+            sheet = false;
             look(true);
         } else {
-            answer(trouble(code));
+            sheet = false;
+            answer(turn, trouble(code));
         }
+    }
+    private void sheetGone() {
+        sheet = false;
+        rest();
     }
 
     /** `all`: these are the account's every purchase, so if the full game isn't among them it isn't owned (any more) */
@@ -175,14 +187,21 @@ final class PlayShop extends Shop {
         });
     }
 
-    private void ask() {
+    private int ask() {
         say(BUSY);
         main.removeCallbacks(late);
         main.postDelayed(late, PATIENCE);
+        return ++turn;
     }
-    private void answer(String note) {
+    private void answer(int to, String note) {
+        if (to != turn) return;
         main.removeCallbacks(late);
         say(note);
+    }
+    private void giveUp() {
+        turn++;
+        queue.clear(); // the next try connects anew instead of waiting behind this one
+        say(OFFLINE);
     }
     private static String trouble(int code) {
         switch (code) {
