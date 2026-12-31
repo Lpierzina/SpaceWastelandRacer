@@ -85,7 +85,9 @@ try {
   check('sideways, over the whole screen with the bars hidden', Math.abs(at.size[0] * scale - w) < 4 && Math.abs(at.size[1] * scale - h) < 4, `${at.size.map(v => Math.round(v * scale)).join('x')} of ${w}x${h}`);
   check('the page is secure, so motion sensors may work', at.secure); check('touch controls', at.touch); check('the version', at.version.split(' ')[0] === `v${process.env.GAME_VERSION ?? at.version.split(' ')[0].slice(1)}`, at.version);
 
-  let seen = ''; // what the phone itself has on screen (its own buttons are not on the page)
+  // where the phone itself has something on screen (its own buttons are not on the page): the middle of it
+  let seen = '';
+  const spot = re => { sh('rm', '-f', '/sdcard/ui.xml'); console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml', '2>/dev/null', '||', 'true'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   await part('race', async () => {
   await toRace(d); await wait(1500); const colours = shot('6-race');
   check('the race is drawn', colours > 60, `${colours} colours`); check('flying', await page(`!!document.querySelector('.hud .spd')`), `${await fps(d)} frames a second (an emulator without a graphics card)`);
@@ -106,7 +108,6 @@ try {
 
   await part('save file', async () => {
   await tap(d, 'Settings'); await tap(d, 'Save data'); const picker = async () => /documentsui/.test(inFront()); await tapOver(d, 'Export', picker); await wait(4000); shot('10-export');
-  const spot = re => { console.log(`     ${sh('uiautomator', 'dump', '/sdcard/ui.xml')} · ${where()}`); seen = sh('cat', '/sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="${re}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(seen); return m && [(+m[1] + +m[3]) / 2, (+m[2] + +m[4]) / 2].map(Math.round).map(String); };
   const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
   const file = await until('', async () => sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0], 20_000, 1000).catch(() => ''); await wait(1000); let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
@@ -123,14 +124,14 @@ try {
   check('starts as the free version', await free(), await bar()); const n = await locked(); check('with eight tracks to unlock', n === 8, n);
   await tap(d, 'Unlock the full game'); check('the price is there', await says(/UNLOCK FOR \$4\.99/i)); shot('14-unlock');
   await tap(d, 'Restore purchase'); check('restoring finds no purchase yet', await says(/There is no purchase/));
-  await tapOver(d, 'Unlock for', async () => !(await page('document.hasFocus()'))); await wait(1500); shot('15-pretend-shop');
-  const buy = await until('the pretend shop asking how it should go', async () => spot('Buy it[^"]*'), 40_000, 3000); sh('input', 'tap', ...buy);
+  // the pretend shop asks how the purchase should go: a tap on one of its answers
+  let at; const answer = async re => { at = null; await tapOver(d, 'Unlock for', async () => !!(at = spot(re))); await wait(500); if (/Buy/.test(re)) shot('15-pretend-shop'); sh('input', 'tap', ...at); };
+  await answer('Buy it[^"]*');
   check('bought: unlocked at once', await says(/UNLOCKED/)); shot('16-unlocked'); await tap(d, 'Fly on'); await until('the title screen', title);
   check('nothing left to unlock', !(await free()) && !/UNLOCK THE FULL GAME/i.test(await text(d)) && (await locked()) === 0, await bar());
   await restart(); check('still unlocked when the app is opened again', !(await free()), await bar());
   sh('am', 'start', '-n', `${PKG}/${APP}.PretendRefund`); await wait(1500); launch(); check('a refund locks it again', await until('', free, 20_000).then(() => true, () => false), await bar());
-  await tap(d, 'Unlock the full game'); await says(/UNLOCK FOR/i); await tapOver(d, 'Unlock for', async () => !(await page('document.hasFocus()'))); await wait(1000);
-  sh('input', 'tap', ...(await until('the pretend shop', async () => spot('Pay later[^"]*'), 40_000, 3000))); check('a payment that takes a while is waited for', await says(/PAYMENT UNDER WAY/i)); check('and unlocks by itself', await says(/UNLOCKED/, 60_000));
+  await tap(d, 'Unlock the full game'); await says(/UNLOCK FOR/i); await answer('Pay later[^"]*'); check('a payment that takes a while is waited for', await says(/PAYMENT UNDER WAY/i)); check('and unlocks by itself', await says(/UNLOCKED/, 60_000));
   await tap(d, 'Fly on'); await until('the title screen', title); await wait(500);
   });
 
