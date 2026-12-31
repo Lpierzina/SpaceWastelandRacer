@@ -36,7 +36,7 @@ The developer does this part. It needs their own identity documents and card, so
 
 | Step | Who | State |
 | --- | --- | --- |
-| Android test app, built and flown on an emulator by GitHub | Claude | See [the README](../README.md#android-app) |
+| Android test app, built and flown on an emulator by GitHub | Claude | Done (1.45.0), see [the README](../README.md#android-app). The emulator has no graphics card, so it says nothing about speed on a real phone |
 | Try it on real phones: speed, heat, battery, tilt steering | Developer and testers | To do; it decides whether the rest is worth doing |
 | Developer account (above) | Developer | To do; $25 |
 | The $4.99 unlock through Google's billing, with the free part limited to the demo's | Claude | To do, once the account exists |
