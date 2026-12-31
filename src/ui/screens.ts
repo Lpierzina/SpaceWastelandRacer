@@ -511,7 +511,7 @@ export class Screens {
     // the free part ends with this circuit: the way on, where there is one to buy
     const next = camp?.claimed && camp.next;
     if (next && this.app.platform.shop && !circuitInEdition(next.n)) {
-      const more = button('Unlock the full game', '', () => { this.app.quitToMenu(); this.extra.fullGame(() => this.campaign.map(CIRCUITS.indexOf(next))); });
+      const more = button('Unlock the full game', '', () => { this.app.quitToMenu(); this.extra.fullGame(() => this.campaign.map(next.n - 1)); });
       more.el.classList.add('buy'); items.unshift(more);
     }
     items.forEach(i => menu.append(i.el));

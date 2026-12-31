@@ -46,6 +46,8 @@ android {
 dependencies {
     // selling the full game inside the app: PlayShop.java. Google takes new versions of an app only with a recent one
     implementation 'com.android.billingclient:billing:9.2.1'
+    // its own libraries ask for two generations of Kotlin's, which hold the same classes twice: take one
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
 }
 
 tasks.named('preBuild') {
