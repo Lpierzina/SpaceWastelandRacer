@@ -12,6 +12,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Surface;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -299,6 +300,7 @@ public final class MainActivity extends Activity {
         /** the phone ran out of memory (or the view crashed): start the game again instead of closing the app */
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            Log.w("SpaceWasters", "the page stopped: " + (detail.didCrash() ? "it crashed" : "the phone took its memory back"));
             view.destroy();
             web = null;
             racing = false;

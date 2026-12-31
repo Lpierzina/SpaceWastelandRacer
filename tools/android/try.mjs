@@ -39,12 +39,14 @@ async function connect() {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
+    else if (m.method === 'Inspector.targetCrashed') { for (const w of waiting.values()) w({ error: { message: 'the page stopped' } }); waiting.clear(); ws.close(); }
     else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
   };
-  await send('Runtime.enable');
+  await send('Runtime.enable'); await send('Inspector.enable');
 }
 const send = (method, params = {}) => new Promise((ok, no) => {
+  if (ws.readyState !== WebSocket.OPEN) return no(new Error('the page is gone'));
   const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error(`${method} timed out`)); }, 60_000);
   waiting.set(n, m => { clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); }); ws.send(JSON.stringify({ id: n, method, params }));
 });
@@ -110,5 +112,9 @@ try {
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
-check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
+check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log));
+const stopped = log.split('\n').filter(l => /the page stopped: /.test(l)).map(l => l.replace(/^(\S+ \S+).*the page stopped: /, '$1 ')); // (the app starts the game again by itself when that happens)
+check('the page never stopped', !stopped.length, stopped.join(' | '));
+if (stopped.length || results.some(r => !r.ok)) console.log(log.split('\n').filter(l => /lmkd|lowmemory|chromium|cr_|crash|SpaceWasters|DEBUG|libc |Killing|died|OutOfMemory/i.test(l)).slice(-60).map(l => `     | ${l.slice(0, 260)}`).join('\n'));
+ check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
 writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2)); process.exit(results.every(r => r.ok) ? 0 : 1);
