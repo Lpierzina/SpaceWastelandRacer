@@ -60,7 +60,7 @@ try {
   // Android's own "Viewing full screen" note, shown once on a new phone, would take the first tap
   sh('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
   if (emulator) sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); // "System UI isn't responding", on a machine this slow
-  adb('install', '-r', '-g', apk); sh('logcat', '-c'); console.log(launch());
+  adb('install', '-r', '-g', apk); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch());
   await connect();
   let scale = 1;
   const d = { page, back, shot, touch: (x, y) => sh('input', 'tap', String(Math.round(x * scale)), String(Math.round(y * scale))) };
@@ -112,9 +112,17 @@ try {
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
-check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log));
-const stopped = log.split('\n').filter(l => /the page stopped: /.test(l)).map(l => l.replace(/^(\S+ \S+).*the page stopped: /, '$1 ')); // (the app starts the game again by itself when that happens)
+check('no crash', !/FATAL EXCEPTION|Fatal signal/.test(log)); check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
+// Android's own record of why the app closed (this script closes it by "force stop", which Android writes down as the user's wish)
+let exits = ''; try { exits = sh('dumpsys', 'activity', 'exit-info', PKG); } catch { /* before Android 11 there is none */ }
+const closed = exits.split('ApplicationExitInfo #').slice(1).map(x => x.replace(/\s+/g, ' ')).filter(x => !/USER REQUESTED/.test(x));
+check('the app never closed by itself', !closed.length, closed.map(x => /timestamp=.*?(?= traceFile| state=|$)/.exec(x)?.[0] ?? x).join(' | ').slice(0, 1500));
+const stopped = log.split('\n').filter(l => /the page stopped: /.test(l)).map(l => l.replace(/^(\S+ \S+).*the page stopped: /, '$1 ')); // (the app starts the game again when only the page goes)
 check('the page never stopped', !stopped.length, stopped.join(' | '));
-if (stopped.length || results.some(r => !r.ok)) console.log(log.split('\n').filter(l => /lmkd|lowmemory|chromium|cr_|crash|SpaceWasters|DEBUG|libc |Killing|died|OutOfMemory/i.test(l)).slice(-60).map(l => `     | ${l.slice(0, 260)}`).join('\n'));
- check('no errors on the page', !errors.length, errors.join(' | ').slice(0, 600));
+if (closed.length || stopped.length) {
+  const some = (title, lines, n) => console.log(`     ${title}\n${lines.slice(0, n).map(l => `     | ${l.slice(0, 230)}`).join('\n')}`);
+  let crash = ''; try { crash = sh('logcat', '-b', 'crash', '-d'); } catch { /* none */ }
+  some('what Android wrote down of the crash', crash.split('\n'), 60);
+  some('around it', log.split('\n').filter(l => /lmkd|lowmemory|chromium: |the page stopped|Fatal|has died|Killing|OutOfMemory|am_proc_died|SIG[A-Z]+|EGL_|GL_OUT|renderControl|goldfish/i.test(l) && !/AppsFilter/.test(l)), 70);
+}
 writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2)); process.exit(results.every(r => r.ok) ? 0 : 1);

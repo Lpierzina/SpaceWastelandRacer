@@ -63,6 +63,8 @@ jobs:
           # swangle: the emulator's own software drawing. Its usual one (swiftshader) crashes when a race loads
           - { api: 36, gpu: swangle }
           - { api: 34, gpu: swangle }
+          - { api: 34, gpu: lavapipe }
+          - { api: 35, gpu: swangle }
     env:
       IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd
