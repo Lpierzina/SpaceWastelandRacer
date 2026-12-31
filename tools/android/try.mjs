@@ -100,7 +100,7 @@ const asked = []; if (emulator) setInterval(() => {
     const at = spot('Wait'); if (at) { sh('input', 'tap', ...at); asked.push(who); console.log(`     Android asked about ${who}, which had not drawn for a while: told it to wait`); } } catch { /* the phone is busy: next time */ }
 }, 4000);
 /** what the app is getting from Google's services: Android closes an app together with a service it is holding on to */
-const held = (PKG = `${APP}.test`) => { try { return sh('dumpsys', 'activity', 'providers').split('ContentProviderRecord{').slice(1).filter(x => x.split('\n')[0].includes('com.google.android.gms')).flatMap(x => x.split('\n').filter(l => /->/.test(l) && l.includes(PKG)).map(l => `${/\/(\S+?)\}/.exec(x)?.[1]} ${l.trim()}`)); } catch { return ['the phone does not say']; } };
+const held = () => { try { return sh('dumpsys', 'activity', 'providers').split('ContentProviderRecord{').slice(1).filter(x => x.split('\n')[0].includes('com.google.android.gms')).flatMap(x => x.split('\n').filter(l => /->/.test(l) && l.includes(PKG)).map(l => `${/\/(\S+?)\}/.exec(x)?.[1]} ${l.trim()}`)); } catch { return ['the phone does not say']; } };
 // The web view of 2023 (113, on Android 14's first image) keeps a line to Google's font service for as long as an app runs, so
 // Android closes the app whenever Google's services restart. 124 and newer do not. This is Android's own record of that very thing
 const NO_LINE = 124; let view = 0, known = 0;
@@ -192,10 +192,9 @@ try {
     const answer = async () => { const t = Date.now(); await page('1 + 1'); return Date.now() - t; };
     await restart(); let pid = running(); await watch('on the title screen', 4);
     if (view < NO_LINE && held().length) {
-      // is it the game, or the web view? The same with an empty page in Android's own little test app for web views
-      const SHELL = 'org.chromium.webview_shell', has = /webview_shell/.test(sh('pm', 'list', 'packages', SHELL)); console.log(`     the game started at ${sh('logcat', '-d').split('\n').filter(l => l.includes(`Start proc ${pid}:`)).map(l => l.slice(0, 18))[0]}, and it is ${sh('date', '+%T')} on the phone with ${held()[0] ?? 'no line to Google'}`);
-      if (has) { console.log(`     ${sh('am', 'start', '-W', '-n', `${SHELL}/.WebViewBrowserActivity`, '-a', 'android.intent.action.VIEW', '-d', 'data:text/html,empty').replace(/\s+/g, ' ').slice(0, 200)}`); await wait(8000); shot('18-empty-page'); }
-      const theirs = has ? held(SHELL) : []; check('the old web view keeps a line to Google with an empty page too, so it is not the game', theirs.length > 0, has ? theirs[0] ?? 'no line' : 'no test app for web views here');
+      // is it the game, or the web view? The same with nothing in it: the test app's empty page, in a process that never saw the game
+      sh('am', 'force-stop', PKG); await wait(1500); console.log(`     ${sh('am', 'start', '-W', '-n', `${PKG}/${APP}.EmptyPage`).replace(/\s+/g, ' ').slice(0, 200)}`); await wait(8000); shot('18-empty-page');
+      check('the old web view keeps a line to Google with an empty page too, so it is not the game', held().length > 0, `${where()}: ${held()[0] ?? 'no line'}`); sh('am', 'force-stop', PKG);
       const save = () => page(`localStorage.getItem('spacewaste-racer/save')`); await restart(); const before = await save(); google(); await wait(4000);
       const shut = !running(); check(shut ? "Android closed the game with Google's services, says its own record" : "the game goes on when Google's services stop", !shut || exits().some(withGoogle)); await restart(); known = exits().filter(withGoogle).length;
       check('and the save is still there', before && (await save()) === before, `${before?.length} characters`); return;

@@ -81,12 +81,6 @@ jobs:
           - { api: 36, gpu: lavapipe }
           - { api: 35, gpu: lavapipe }
           - { api: 34, gpu: lavapipe }
-          # for one run: is it Android 14's image from 2023, or Android 14? The newer images are Google's shop phones, on
-          # which the store version's page can't be looked into, so they fly the test app alone
-          - { api: 34, gpu: lavapipe, copy: 2 }
-          - { api: 34, gpu: lavapipe, copy: 3 }
-          - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore }
-          - { api: 34-ext12, gpu: lavapipe, kind: google_apis_playstore, copy: 2 }
     env:
       IMAGE: system-images;android-${{ matrix.api }};${{ matrix.kind || 'google_apis' }};x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd
