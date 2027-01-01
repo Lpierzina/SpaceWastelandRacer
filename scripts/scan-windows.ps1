@@ -9,9 +9,13 @@ $summary = $env:GITHUB_STEP_SUMMARY ? $env:GITHUB_STEP_SUMMARY : [IO.Path]::GetT
 function Say($text) { Write-Host $text; Add-Content $summary $text }
 function Stop-Build($why) { Say "**Stopped, nothing to download:** $why"; Write-Host "::error::$why"; exit 1 }
 
-# Defender updates itself into a folder per version: take the newest
-$tool = @(Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object { [version](($_.Directory.Name -split '-')[0]) } | Select-Object -Last 1 -ExpandProperty FullName) + "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+# Defender updates itself into a folder per version: take the newest (next to them can be one named CurrentVersion)
+$tools = @(Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue |
+  Sort-Object { if ($_.Directory.Name -match '^\d+(\.\d+){1,3}') { [version]$Matches[0] } else { [version]'0.0' } } -Descending | ForEach-Object FullName)
+$tool = @($tools + "$env:ProgramFiles\Windows Defender\MpCmdRun.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $tool) { Stop-Build 'Microsoft Defender is not on this machine, so nothing was scanned.' }
+
+Write-Host "Scanning with $tool"
 
 # today's list of known threats
 foreach ($try in 1..3) { & $tool -SignatureUpdate | Out-Host; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 10 }
