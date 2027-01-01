@@ -47,6 +47,15 @@ node tools/media/icon.mjs --out ../store-art/community_icon.png
   makes the next race a Time Trial, so a shot can show the ghost (`trial: true` on a trailer race).
 - `icon.mjs`: the 184×184 community icon from `public/icon.svg`.
 
+## The pictures on the track cards
+
+Choose Your Track shows each track's 3D model (`src/render/trackModel.ts`): live on the card with focus, and as a picture on the others. The pictures come with the game, in `src/assets/maps`. After a change to a track or to the models, `test/trackMaps.test.ts` says they are out of date. Make them again with a dev server running:
+
+```sh
+node tools/media/maps.mjs --port 5199                            # all ten (about half a minute)
+node tools/media/maps.mjs --port 5199 --only 3,7 --out /tmp/look # a few, elsewhere, to look at
+```
+
 ## The trailer
 
 ```bash

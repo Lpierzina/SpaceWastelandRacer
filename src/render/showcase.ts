@@ -9,6 +9,8 @@ import { glowTexture } from './textures';
 import type { ShipKind } from '../data/racers';
 import { marksFitted, type Marks } from '../data/parts';
 import type { Fresh } from './shipUpgrades';
+import type { Track } from '../game/track';
+import { MapStage, type MapBuilt, type MapSpec } from './mapStage';
 
 export type PilotId = 'vex' | 'nyla' | 'grokk' | 'k7' | 'bomber' | 'junky';
 /** what to put on the stage: a pilot with their ship behind them, or (no pilot) a ship alone, to turn and look over */
@@ -17,11 +19,15 @@ export interface StageSpec { pilot?: PilotId; ship: ShipKind; color: string; liv
   marks?: Marks; fresh?: Fresh;
   /** a ship on its own seen closer, to look its parts over (the Garage) */
   close?: boolean }
+export type { MapSpec } from './mapStage';
+/** anything a card can show: a pilot and their ship, a ship, or a track's model */
+export type ShowSpec = StageSpec | MapSpec;
+const isMap = (s: ShowSpec): s is MapSpec => 'track' in s;
 const lookKey = (s: StageSpec) => (s.look ? `${s.look.faction ?? '-'}#${s.look.seed ?? 0}` : '');
 /** a stage but for the parts on its ship: only the last one of these is kept */
 const baseKey = (s: StageSpec) => `${s.pilot ?? '-'}|${s.ship}|${s.livery ?? ''}|${s.finale ? `${s.finale.color}#${s.finale.number}` : ''}|${lookKey(s)}`;
-const stageKey = (s: StageSpec) => `${baseKey(s)}|${s.marks && marksFitted(s.marks) ? Object.values(s.marks).join('-') : ''}`;
-const stillKey = (s: StageSpec, w: number, h: number) => `${stageKey(s)}|${s.color}|${w}x${h}${s.close ? 'c' : ''}`;
+const stageKey = (s: ShowSpec) => isMap(s) ? `map|${s.track}` : `${baseKey(s)}|${s.marks && marksFitted(s.marks) ? Object.values(s.marks).join('-') : ''}`;
+const stillKey = (s: ShowSpec, w: number, h: number) => `${stageKey(s)}|${isMap(s) ? '' : s.color}|${w}x${h}${!isMap(s) && s.close ? 'c' : ''}`;
 const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
 
 const LOOKS: Record<PilotId, Look> = { vex: VEX, nyla: NYLA, grokk: GROKK, k7: K7, bomber: OGGO, junky: FIZZ };
@@ -34,6 +40,8 @@ export const pilotOf = (id: string): PilotId | undefined => (isPilot(id) ? id : 
 interface Built { base: string; holder: THREE.Group; pilot?: THREE.Group; ship: ShipModel; spin: THREE.Group; tilt: THREE.Group; floor: number;
   /** the part just fitted: a glow in its shape, which fades as it settles; and whether it's seen best from ahead */
   flash?: THREE.MeshBasicMaterial; ahead?: boolean }
+/** what's on the stage, with how it was asked for */
+type Shown = { spec: StageSpec; b: Built; map?: undefined } | { spec: MapSpec; b: MapBuilt; map: true };
 
 /** a part just fitted: how long it takes to come down onto the hull, then to stop glowing (seconds); from how high */
 const FIT = { drop: 0.65, glow: 1.1, from: 1.5 };
@@ -43,7 +51,8 @@ const PITCH: [number, number] = [-0.4, 0.55], ZOOM: [number, number] = [0.72, 1.
 
 /**
  * The menus' 3D stage: a pilot standing on a lit pad with their ship turning behind them (Choose Your People, Choose
- * Your Racer), or a ship alone, turning, that you can drag round (the Garage, the Hangar). One small WebGL canvas of
+ * Your Racer), a ship alone, turning, that you can drag round (the Garage, the Hangar), or a model of a track, swaying
+ * (Choose Your Track: render/mapStage.ts). One small WebGL canvas of
  * its own, moved into whichever card has focus; the other cards get stills rendered from the same stage, so a card
  * looks the same focused or not.
  */
@@ -62,7 +71,10 @@ export class Showcase {
   private built = new Map<string, Built>();
   private stills = new Map<string, string>();
   private host: HTMLElement | null = null;
-  private cur: { spec: StageSpec; b: Built } | null = null;
+  private cur: Shown | null = null;
+  private maps: MapStage;
+  /** on a track's card: the name of the section the first light is flying through */
+  private cap = document.createElement('b'); private capOf = '';
   /** seconds since the part just fitted began to go on; Infinity: nothing is going on */
   private fitT = Infinity; private turnTo = 0;
   private t = 0; private yaw = 0; private idle = 0; private pitch = 0; private zoom = 1;
@@ -74,15 +86,15 @@ export class Showcase {
    * Choose Your People built and drew every card's stage at once, which stopped the menus for a second or more.
    */
   private queue: { k: string; spec: StageSpec; w: number; h: number }[] = [];
-  private waiting: { host: HTMLElement; spec: StageSpec; prev: Built | undefined } | null = null;
-  private compiled = new WeakSet<Built>();
+  private waiting: { host: HTMLElement; spec: ShowSpec; prev: Shown['b'] | undefined } | null = null;
+  private compiled = new WeakSet<Shown['b']>();
   private working = false;
 
   /** null where WebGL is not available: the menus then show the flat ship art */
-  static create(live: boolean): Showcase | null { try { return new Showcase(live); } catch { return null; } }
+  static create(live: boolean, trackOf: (id: string) => Track): Showcase | null { try { return new Showcase(live, trackOf); } catch { return null; } }
 
   /** `live`: animate the focused card (off on the Low quality setting: stills only) */
-  private constructor(private live: boolean) {
+  private constructor(private live: boolean, trackOf: (id: string) => Track) {
     this.canvas = document.createElement('canvas'); this.canvas.className = 'stagegl';
     this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -90,6 +102,7 @@ export class Showcase {
     this.r.setClearColor(0x000000, 0);
     const pm = new THREE.PMREMGenerator(this.r);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.45; pm.dispose();
+    this.maps = new MapStage(this.scene.environment, trackOf); this.cap.className = 'mapcap'; this.cap.ariaHidden = 'true';
     this.scene.add(new THREE.HemisphereLight(0xd8d0ff, 0x2a1a3a, 0.9));
     const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-3, 6, -7); this.scene.add(key);
     this.rim = new THREE.DirectionalLight(0xffffff, 3); this.rim.position.set(5, 3.5, 6); this.scene.add(this.rim);
@@ -121,7 +134,7 @@ export class Showcase {
     this.scene.add(this.table);
     // a ship on its own can be looked over: drag across to turn it, up and down to tip it, wheel or pinch to zoom,
     // double-click to put it back (a pilot's card is only to pick)
-    const inspect = () => !!this.cur && !this.cur.spec.pilot;
+    const inspect = () => !!this.cur && !this.cur.map && !this.cur.spec.pilot;
     this.canvas.addEventListener('pointerdown', e => {
       if (!inspect()) return;
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.canvas.setPointerCapture(e.pointerId);
@@ -148,9 +161,18 @@ export class Showcase {
   private setZoom(z: number) { this.zoom = THREE.MathUtils.clamp(z, ZOOM[0], ZOOM[1]); }
   private resetView() { this.yaw = 0; this.pitch = 0; this.zoom = 1; this.idle = 0; }
 
-  private stage(spec: StageSpec): Built {
-    const steps = this.stageSteps(spec);
+  private stage(spec: ShowSpec): Shown {
+    const steps = this.makeSteps(spec);
     for (;;) { const r = steps.next(); if (r.done) return r.value; }
+  }
+  /** what's made of it already, if it is */
+  private ready(spec: ShowSpec): Shown | undefined {
+    if (isMap(spec)) { const b = this.maps.get(spec.track); return b && { spec, b, map: true }; }
+    const b = this.built.get(stageKey(spec)); return b && { spec, b };
+  }
+  private *makeSteps(spec: ShowSpec): Generator<void, Shown> {
+    if (isMap(spec)) return { spec, b: yield* this.maps.steps(spec.track, () => this.cur?.b), map: true };
+    return { spec, b: yield* this.stageSteps(spec) };
   }
   /** build a stage: the ship, then (next step) the pilot */
   private *stageSteps(spec: StageSpec): Generator<void, Built> {
@@ -192,6 +214,16 @@ export class Showcase {
     for (const [k, u] of this.stills) if (k.startsWith(`${b.base}|`) && !k.startsWith(`${key}|`)) { this.stills.delete(k); if (u.startsWith('blob:')) URL.revokeObjectURL(u); }
   }
 
+  /** pose what's shown at time t and draw it (`compile`: only its shaders) */
+  private draw(s: Shown, aspect: number, t: number, yaw: number, pitch = 0, zoom = 1, o: { fresh?: number; compile?: boolean } = {}): Promise<unknown> | void {
+    const scene = s.map ? this.maps.scene : this.scene;
+    if (s.map) this.maps.compose(s.b, this.cam, aspect, t); else { this.compose(s.spec, s.b, aspect, t, yaw, pitch, zoom); if (o.fresh !== undefined) this.poseFresh(s.b, o.fresh); }
+    if (o.compile) return this.r.compileAsync(scene, this.cam).catch(() => undefined);
+    this.r.render(scene, this.cam);
+  }
+  /** the time a still is taken at */
+  private stillAt = (s: Shown) => (s.map ? 0 : 0.6);
+
   /** frame the stage for its spec at this aspect, and pose it at time t */
   private compose(spec: StageSpec, b: Built, aspect: number, t: number, yaw: number, pitch = 0, zoom = 1) {
     for (const o of this.built.values()) o.holder.visible = false;
@@ -225,13 +257,12 @@ export class Showcase {
   }
 
   /** a still of a stage, as an image URL, made now (rendered once, then cached): the race intro's card */
-  still(spec: StageSpec, w = 360, h = 270): string {
+  still(spec: ShowSpec, w = 360, h = 270): string {
     const k = stillKey(spec, w, h);
     const hit = this.stills.get(k); if (hit) return hit;
-    const b = this.stage(spec);
+    const s = this.stage(spec);
     this.r.setSize(w, h, false);
-    this.compose(spec, b, w / h, 0.6, 0);
-    this.r.render(this.scene, this.cam);
+    this.draw(s, w / h, this.stillAt(s), 0);
     const url = this.canvas.toDataURL('image/webp', 0.9);
     this.stills.set(k, url);
     if (this.cur) this.size(); // back to the live card's size
@@ -254,26 +285,29 @@ export class Showcase {
    * Move the live view into `host` (a .stage element), showing `spec`; null takes it away. A stage not made yet is
    * made in the background first (the card shows its still meanwhile).
    */
-  attach(host: HTMLElement | null, spec?: StageSpec) {
+  attach(host: HTMLElement | null, spec?: ShowSpec) {
     const prev = this.waiting ? this.waiting.prev : this.cur?.b, was = this.cur;
     this.host?.classList.remove('live');
-    this.host = host; this.cur = null; this.waiting = null;
+    this.host = host; this.cur = null; this.waiting = null; this.cap.remove();
+    if (spec && !isMap(spec)) this.maps.clear(); // (past the track cards)
     if (!host || !spec || !this.live) { this.canvas.remove(); return; } // (Low quality: stills only)
-    const b = this.built.get(stageKey(spec));
-    if (!b || !this.compiled.has(b)) {
+    const s = this.ready(spec);
+    if (!s || !this.compiled.has(s.b)) {
       // the same ship with another part on: the one there stays in view until the new one is made
-      if (was && was.b.base === baseKey(spec)) this.goLive(host, was.spec, was.b, was.b, false); else this.canvas.remove();
+      if (was && !isMap(spec) && was.b.base === baseKey(spec)) this.goLive(host, was, was.b, false); else this.canvas.remove();
       this.waiting = { host, spec, prev }; void this.work(); return;
     }
-    this.goLive(host, spec, b, prev);
+    this.goLive(host, s, prev);
   }
-  private goLive(host: HTMLElement, spec: StageSpec, b: Built, prev: Built | undefined, settled = true) {
+  private goLive(host: HTMLElement, s: Shown, prev: Shown['b'] | undefined, settled = true) {
     this.host = host;
     if (this.canvas.parentElement !== host) host.append(this.canvas);
     host.classList.add('live');
-    if (prev?.base !== b.base) this.resetView();
-    this.cur = { spec, b }; this.fitT = Infinity;
-    if (settled) {
+    if (prev?.base !== s.b.base) this.resetView();
+    this.cur = s; this.fitT = Infinity;
+    if (s.map) { this.t = 0; this.capOf = ''; this.cap.textContent = ''; host.append(this.cap); }
+    else if (settled) {
+      const { spec, b } = s;
       this.dropOld(b, stageKey(spec));
       if (spec.fresh && b.ship.fresh) {
         // watch it go on: turned to the end of the ship it is on, the short way round
@@ -296,25 +330,31 @@ export class Showcase {
         const job = w ? undefined : this.queue.shift();
         const spec = w?.spec ?? job?.spec; if (!spec) break;
         if (job && this.stills.has(job.k)) continue;
-        let b = this.built.get(stageKey(spec));
-        if (!b) { const steps = this.stageSteps(spec); for (let r = steps.next(); ; r = steps.next()) { if (r.done) { b = r.value; break; } await frame(); } }
-        if (!this.compiled.has(b)) {
+        let s = this.ready(spec);
+        if (!s) {
+          const steps = this.makeSteps(spec); let due = performance.now(), room = 4;
+          // (a track's model is made of many small steps: as many a frame as fit in a few milliseconds, more where frames are long anyway)
+          for (let r = steps.next(); ; r = steps.next()) {
+            if (r.done) { s = r.value; break; }
+            if (performance.now() - due > room) { const t = performance.now(); await frame(); if (w && isMap(w.spec) && this.waiting !== w) break; due = performance.now(); room = Math.min(40, Math.max(4, (due - t) * 0.3)); } // (another card has focus by now: leave it)
+          }
+          if (!s) continue;
+        }
+        if (!this.compiled.has(s.b)) {
           // its shaders, off the main thread where the browser can (KHR_parallel_shader_compile)
-          this.compose(spec, b, 4 / 3, 0.6, 0);
-          await this.r.compileAsync(this.scene, this.cam).catch(() => undefined);
-          this.compiled.add(b);
+          await this.draw(s, 4 / 3, this.stillAt(s), 0, 0, 1, { compile: true });
+          this.compiled.add(s.b);
           await frame();
         }
-        if (w) { if (this.waiting === w) { this.waiting = null; this.goLive(w.host, w.spec, b, w.prev); } continue; }
-        if (job && !this.stills.has(job.k)) await this.paint(job, b);
+        if (w) { if (this.waiting === w) { this.waiting = null; this.goLive(w.host, s, w.prev); } continue; }
+        if (job && !this.stills.has(job.k)) await this.paint(job, s);
       }
     } finally { this.working = false; }
   }
   /** draw a still and hand it to the cards waiting for it (encoded off the main thread) */
-  private async paint(job: { k: string; spec: StageSpec; w: number; h: number }, b: Built) {
+  private async paint(job: { k: string; w: number; h: number }, s: Shown) {
     this.r.setSize(job.w, job.h, false);
-    this.compose(job.spec, b, job.w / job.h, 0.6, 0);
-    this.r.render(this.scene, this.cam);
+    this.draw(s, job.w / job.h, this.stillAt(s), 0);
     const blob = new Promise<Blob | null>(res => this.canvas.toBlob(res, 'image/webp', 0.9)); // (takes the picture now)
     this.redrawLive(); // the canvas is the live card's: put its view back this same frame
     const got = await blob;
@@ -331,8 +371,7 @@ export class Showcase {
     const host = this.host, cur = this.cur;
     if (!cur || !host || !host.isConnected || host.clientWidth < 8 || host.clientHeight < 8) return;
     this.size();
-    this.compose(cur.spec, cur.b, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom);
-    this.r.render(this.scene, this.cam);
+    this.draw(cur, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom);
   }
 
   private size() {
@@ -351,8 +390,10 @@ export class Showcase {
     if (this.idle > 0) this.idle -= dt;
     else if (!this.drag) { if (this.fitT < FIT.drop + 0.35) this.yaw += (this.turnTo - this.yaw) * (1 - Math.exp(-dt * 7)); else this.yaw += dt * 0.35; }
     this.size();
-    this.compose(cur.spec, cur.b, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom);
-    this.poseFresh(cur.b, this.fitT);
-    this.r.render(this.scene, this.cam);
+    this.draw(cur, host.clientWidth / host.clientHeight, this.t, this.yaw, this.pitch, this.zoom, { fresh: this.fitT });
+    if (cur.map) {
+      const at = cur.b.model.where(this.t + 3), name = at?.name ?? '';
+      if (name !== this.capOf) { this.capOf = name; this.cap.classList.toggle('on', !!at); if (at) { this.cap.textContent = name; this.cap.style.setProperty('--sec', at.color); } }
+    }
   }
 }

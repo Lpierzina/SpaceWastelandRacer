@@ -122,7 +122,7 @@ class App implements AppApi {
   private screens = new Screens(this);
   private stage?: Showcase | null;
   /** the menus' 3D stage (pilots and ships), made the first time a menu asks for it */
-  get showcase() { if (this.stage === undefined) this.stage = Showcase.create(this.save.settings.quality !== 'low'); return this.stage; }
+  get showcase() { if (this.stage === undefined) this.stage = Showcase.create(this.save.settings.quality !== 'low', id => this.getTrack(id)); return this.stage; }
   private mode: Mode = 'menu';
   private race: Race | null = null;
   /** the campaign mission being flown (null for a quick race) */
