@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { Track } from '../game/track';
+import { FlightMap } from './flightMap';
 import { softGlowTexture } from './textures';
 import { modelShared, SWAY, trackModelSteps, type ModelShared, type TrackModel } from './trackModel';
 
-/** a track on its card */
-export interface MapSpec { track: string }
-export interface MapBuilt { base: string; model: TrackModel }
+/** a track on its card, or (`flight`) as the in-race map's picture, which only tools/media/maps.mjs asks for */
+export interface MapSpec { track: string; flight?: boolean }
+export interface MapBuilt { base: string; model: TrackModel; flight?: FlightMap }
+const key = (s: MapSpec) => (s.flight ? `${s.track}|flight` : s.track);
 
 /** how many models are kept to go straight back to; the rest are made again when their card has focus */
 const KEEP = 3;
@@ -25,17 +27,17 @@ export class MapStage {
   }
 
   /** the model, if it's made */
-  get(id: string): MapBuilt | undefined {
-    const b = this.made.get(id); if (b) { this.made.delete(id); this.made.set(id, b); } return b;
+  get(spec: MapSpec): MapBuilt | undefined {
+    const k = key(spec), b = this.made.get(k); if (b) { this.made.delete(k); this.made.set(k, b); } return b;
   }
   /** make it, a little at a time; `using` is on screen and stays */
-  *steps(id: string, using?: () => unknown): Generator<void, MapBuilt> {
-    let b = this.get(id); if (b) return b;
-    const track = this.trackOf(id); yield;
+  *steps(spec: MapSpec, using?: () => unknown): Generator<void, MapBuilt> {
+    let b = this.get(spec); if (b) return b;
+    const track = this.trackOf(spec.track); yield;
     this.shared ??= modelShared(softGlowTexture());
-    const model = yield* trackModelSteps(track, this.shared);
-    b = this.get(id); if (b) { model.dispose(); return b; } // made meanwhile
-    b = { base: `map|${id}`, model }; this.made.set(id, b);
+    const model = yield* trackModelSteps(track, this.shared, spec.flight);
+    b = this.get(spec); if (b) { model.dispose(); return b; } // made meanwhile
+    b = { base: `map|${key(spec)}`, model, flight: spec.flight ? new FlightMap(track) : undefined }; this.made.set(key(spec), b);
     for (const [k, o] of this.made) { if (this.made.size <= KEEP) break; if (o !== b && o !== using?.()) { this.made.delete(k); o.model.dispose(); } }
     return b;
   }
@@ -47,6 +49,9 @@ export class MapStage {
     const m = b.model; for (const o of this.made.values()) o.model.group.visible = o === b;
     if (m.group.parent !== this.scene) this.scene.add(m.group);
     this.hemi.color.set(m.lights.hemi[0]); this.hemi.groundColor.set(m.lights.hemi[1]); this.key.color.set(m.lights.key); this.rim.color.set(m.lights.rim);
+    if (b.flight) { // the in-race map: see-through round the lap, through the camera the HUD places the racers with
+      this.scene.background = null; m.group.rotation.y = 0; m.update(3); cam.copy(b.flight.cam); return;
+    }
     this.scene.background = m.sky;
     m.group.rotation.y = Math.sin(t * 0.24) * SWAY; m.update(t + 3);
     cam.aspect = aspect; cam.fov = 30; m.aim(cam, aspect); cam.updateProjectionMatrix();

@@ -26,7 +26,7 @@ const isMap = (s: ShowSpec): s is MapSpec => 'track' in s;
 const lookKey = (s: StageSpec) => (s.look ? `${s.look.faction ?? '-'}#${s.look.seed ?? 0}` : '');
 /** a stage but for the parts on its ship: only the last one of these is kept */
 const baseKey = (s: StageSpec) => `${s.pilot ?? '-'}|${s.ship}|${s.livery ?? ''}|${s.finale ? `${s.finale.color}#${s.finale.number}` : ''}|${lookKey(s)}`;
-const stageKey = (s: ShowSpec) => isMap(s) ? `map|${s.track}` : `${baseKey(s)}|${s.marks && marksFitted(s.marks) ? Object.values(s.marks).join('-') : ''}`;
+const stageKey = (s: ShowSpec) => isMap(s) ? `map|${s.track}${s.flight ? '|flight' : ''}` : `${baseKey(s)}|${s.marks && marksFitted(s.marks) ? Object.values(s.marks).join('-') : ''}`;
 const stillKey = (s: ShowSpec, w: number, h: number) => `${stageKey(s)}|${isMap(s) ? '' : s.color}|${w}x${h}${!isMap(s) && s.close ? 'c' : ''}`;
 const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
 
@@ -167,11 +167,11 @@ export class Showcase {
   }
   /** what's made of it already, if it is */
   private ready(spec: ShowSpec): Shown | undefined {
-    if (isMap(spec)) { const b = this.maps.get(spec.track); return b && { spec, b, map: true }; }
+    if (isMap(spec)) { const b = this.maps.get(spec); return b && { spec, b, map: true }; }
     const b = this.built.get(stageKey(spec)); return b && { spec, b };
   }
   private *makeSteps(spec: ShowSpec): Generator<void, Shown> {
-    if (isMap(spec)) return { spec, b: yield* this.maps.steps(spec.track, () => this.cur?.b), map: true };
+    if (isMap(spec)) return { spec, b: yield* this.maps.steps(spec, () => this.cur?.b), map: true };
     return { spec, b: yield* this.stageSteps(spec) };
   }
   /** build a stage: the ship, then (next step) the pilot */
