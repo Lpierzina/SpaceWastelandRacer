@@ -1,5 +1,9 @@
 import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, circuitInEdition, freeName, isFree, quickRaceOpen } from '../edition';
-import { QUICK_RACERS, type ShipKind } from '../data/racers';
+import { QUICK_RACERS, racerById, type ShipKind } from '../data/racers';
+import { coachPlan } from '../data/coachPlans';
+import { COACH_LINES, flightPlan, targets, type Debrief } from '../data/coachTips';
+import type { Track } from '../game/track';
+import { speakerCard } from './portraits';
 import { SHIPS, shipOwner } from '../data/ships';
 import { shows, type Fresh } from '../render/shipUpgrades';
 import { PART_LINES, SPECIAL_PARTS, markLabel, type PartCategory } from '../data/parts';
@@ -25,8 +29,8 @@ import { fmtTime } from './hud';
 import type { Stats } from '../data/racers';
 import { factionById } from '../data/factions';
 import { trackById } from '../data/tracks';
-import { CAMPAIGN_NAME, CIRCUITS } from '../data/campaign';
-import { campaignReach } from '../game/campaign';
+import { CAMPAIGN_NAME, CIRCUITS, type Speaker } from '../data/campaign';
+import { campaignReach, inHull } from '../game/campaign';
 import { CampaignScreens, campaignResultHtml, type CampaignResult } from './campaignScreens';
 import { MpScreens } from './mpScreens';
 import { GpScreens, standingsHtml } from './gpScreens';
@@ -47,6 +51,10 @@ export interface AppApi {
   solo: SoloGp;
   /** the race on the track is one of its five */
   readonly inGp: boolean;
+  /** the race on the track is a Time Trial; turn its training on or off, in the middle of one too */
+  readonly inTrial: boolean; setTraining(on: boolean): void;
+  /** a track, built if it has to be */
+  getTrack(id: string): Track;
   /** a new Grand Prix on the tracks picked: its first race */
   startGrandPrix(racerId: string): void;
   /** the next race of the one under way */
@@ -113,6 +121,8 @@ export interface TrialResultData {
   /** the race speed (each speed has its own ghost and leaderboards) */
   speed: string; hits: number;
   steam?: Promise<string>;
+  /** who flew; and with training on, what the coach makes of it */
+  racer: string; coach?: Debrief;
 }
 
 export interface ResultRow { name: string; color: string; time: number; isPlayer: boolean }
@@ -204,18 +214,19 @@ export class Screens {
   /** Quick Race: against the grid, a Grand Prix, or a Time Trial (you and the ghost of your best lap) */
   quickRace() {
     const el = h('div', 'screen solid'); el.append(h('h2', '', 'QUICK RACE'));
-    const pick = (m: QuickMode) => { this.save.quickMode = m; this.app.persist(); if (m === 'gp') this.grandPrix(); else this.trackSelect(); };
+    const pick = (m: QuickMode, training = false) => { this.save.quickMode = m; if (m === 'trial') this.save.settings.training = training; this.app.persist(); if (m === 'gp') this.grandPrix(); else this.trackSelect(); };
     const g = this.save.settings.ghost, gp = this.save.grandPrix, run = this.savedGp();
     const items: Item[] = [
       button('Race', `Rivals on the grid · prize money, salvage and accomplishments${g === 'all' ? ' · your ghost flies too' : ''}`, () => pick('race')),
       button('Grand Prix', run ? `Under way: race ${run.race + 1} of ${run.tracks.length} is next` : `Five races, the same rivals · points for places, credits for flashy flying, upgrades in between${gp.flown ? ` · won ${gp.won} of ${gp.flown}` : ''}`, () => pick('gp')),
       button('Time Trial', `Just you on the track${g === 'off' ? ' (the ghost is off in Settings)' : ', against the see-through ghost of your best lap'} · no prize money`, () => pick('trial')),
+      button('Time Trial training', 'The same, with a coach: a flight plan for the track and ship you pick, the best line drawn ahead of you, and what to fix after', () => pick('trial', true)),
       button('Back', '', () => this.title(isFree() ? 2 : 1)),
     ];
     const menu = h('div', 'menu'); items.forEach(i => menu.append(i.el));
     const speed = RACE_SPEEDS.find(r => Math.abs(r.value - this.save.settings.raceSpeed) < 0.01)?.label ?? 'STANDARD';
     el.append(menu, h('div', 'tag', `One ghost per track and race speed (now ${speed}, in Settings) · every Quick Race and Time Trial lap can set it`));
-    this.app.menu.show({ el, items, focus: ['race', 'gp', 'trial'].indexOf(this.save.quickMode), onBack: () => this.title(isFree() ? 2 : 1), prompts: ['confirm', 'back'] });
+    this.app.menu.show({ el, items, focus: this.save.quickMode === 'trial' ? (this.save.settings.training ? 3 : 2) : this.save.quickMode === 'gp' ? 1 : 0, onBack: () => this.title(isFree() ? 2 : 1), prompts: ['confirm', 'back'] });
   }
 
   /** the Grand Prix in the save, if this edition can fly the rest of it (one from the full game stays in a demo's save, or after a refund, unoffered) */
@@ -242,7 +253,7 @@ export class Screens {
 
   trackSelect(at?: number) {
     const trial = this.save.quickMode === 'trial';
-    const el = h('div', 'screen'); el.append(h('h2', '', trial ? 'TIME TRIAL · CHOOSE YOUR TRACK' : 'CHOOSE YOUR TRACK'));
+    const el = h('div', 'screen'); el.append(h('h2', '', trial ? `${this.save.settings.training ? 'TRAINING' : 'TIME TRIAL'} · CHOOSE YOUR TRACK` : 'CHOOSE YOUR TRACK'));
     const wrap = h('div', 'cards tracks');
     // a card that has had focus for a moment comes alive, so opening the screen or flicking along the cards makes
     // nothing (Low quality: every card keeps its picture)
@@ -274,9 +285,9 @@ export class Screens {
 
   /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets a shorter cooldown. */
   racerSelect() {
-    const el = h('div', 'screen'); el.append(h('h2', '', 'CHOOSE YOUR RACER'));
+    const el = h('div', 'screen'); const mode = this.save.quickMode, training = mode === 'trial' && this.save.settings.training; el.append(h('h2', '', training ? 'TRAINING · CHOOSE YOUR RACER' : 'CHOOSE YOUR RACER'));
     const wrap = h('div', 'cards six');
-    const mode = this.save.quickMode, track = mode === 'gp' ? null : trackById(this.save.lastTrack), sc = this.app.showcase;
+    const track = mode === 'gp' ? null : trackById(this.save.lastTrack), sc = this.app.showcase;
     const specs: StageSpec[] = QUICK_RACERS.map(r => ({ pilot: pilotOf(r.id), ship: r.ship, color: r.color }));
     const items: Item[] = QUICK_RACERS.map((r, i) => {
       const c = h('div', 'card'); c.style.setProperty('--c', r.color);
@@ -286,12 +297,28 @@ export class Screens {
         <div class="perk ab"><b>⚡ ${r.abilityName}</b> · ${r.abilityText} <em>${chargesText(r.ability, suits, mode === 'trial')}${suits ? ` (${SHORTER.replace(' cooldown', '')} on this track)` : ''}.</em></div>
         <div class="perk"><b>${r.perkName}</b> · ${r.perkText}</div>`;
       wrap.append(c);
-      return { el: c, twoTap: true, onConfirm: () => { if (mode === 'gp') this.app.startGrandPrix(r.id); else this.app.startRace(r.id); } };
+      return { el: c, twoTap: true, onConfirm: () => { if (mode === 'gp') this.app.startGrandPrix(r.id); else if (training) this.flightPlan(r.id); else this.app.startRace(r.id); } };
     });
     el.append(wrap, h('div', 'tag', mode === 'gp' ? 'Grand Prix · the same racer for all five races · every ship starts stock' : `${mode === 'trial' ? 'Time Trial' : 'Quick Race'} · every ship flies stock: Garage upgrades are for the campaign`));
     const focus = Math.max(0, QUICK_RACERS.findIndex(r => r.id === this.save.lastRacer));
     this.app.menu.show({ el, items, focus, horizontal: true, onBack: () => { if (mode === 'gp') this.gp.circuit(); else this.trackSelect(); }, prompts: ['select', 'back'],
       onFocus: i => sc?.attach(items[i]?.el.querySelector('.stage') ?? null, specs[i]) });
+  }
+
+  /** Time Trial training: what the coach would do on this track in this ship, before the start */
+  flightPlan(racerId: string) {
+    const track = trackById(this.save.lastTrack), r0 = racerById(racerId), r = track.hull ? inHull(r0, track.hull) : r0, plan = coachPlan(track.id, racerId);
+    if (!plan) { this.app.startRace(racerId); return; }
+    this.save.lastRacer = racerId; this.app.persist();
+    const pace = this.save.settings.raceSpeed || 1, speed = RACE_SPEEDS.find(x => x.value === pace)?.label ?? 'FULL', aim = targets(plan, pace), best = this.save.bestLaps[track.id];
+    const el = h('div', 'screen solid fplan'); el.append(h('h2', '', 'FLIGHT PLAN'), h('div', 'tag', `${track.name} · ${r.name} in the ${r.shipName}`));
+    const top = h('div', 'fp-top'); top.innerHTML = `${speakerCard(r.id as Speaker, r.ship === r0.ship ? COACH_LINES[r.id].plan : `Everybody flies the ${r.shipName} here, me included. Heavy to turn and hard to stop, so let it plow.`, 'small')}
+      <div class="fp-aim"><div><span>COACH'S TIME</span><b>${fmtTime(aim.time)}</b></div><div><span>COACH'S BEST LAP</span><b>${fmtTime(aim.lap)}</b></div><div><span>YOUR BEST LAP HERE</span><b>${best ? fmtTime(best) : '--:--.--'}</b></div></div>`;
+    const tips = h('div', 'fp-tips'); tips.innerHTML = flightPlan(this.app.getTrack(track.id) /* (the menus load the one picked only a moment later) */, r, plan).map(t => `<div class="fp-tip${t.saves ? '' : ' note'}"><div><b>${t.title}</b><p>${t.text}</p></div><i>${t.saves >= 0.5 ? `−${t.saves.toFixed(1)} s` : t.id === 'trouble' ? '⚠' : ''}</i></div>`).join('');
+    const items = [button('Start', '', () => this.app.startRace(racerId)), button('Back', '', () => this.racerSelect())];
+    const menu = h('div', 'menu menu-row'); items.forEach(i => menu.append(i.el));
+    el.append(top, tips, h('div', 'tag', `Times saved are over the whole race, from hundreds of test flights with a pilot who is only human (${speed} race speed) · In flight: the gold arrows are the line, the box under your ship says what to press, and COACH is the gap to the coach's time`), menu);
+    this.app.menu.show({ el, items, horizontal: true, onBack: () => this.racerSelect(), prompts: ['confirm', 'back'] });
   }
 
   /**
@@ -440,7 +467,7 @@ export class Screens {
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
-  pause() {
+  pause(focus = 0) {
     const el = h('div', 'screen'); el.append(h('h2', '', 'PAUSED'));
     const menu = h('div', 'menu');
     const items = [button('Resume', '', () => this.app.resume())];
@@ -451,19 +478,23 @@ export class Screens {
       items.push(button(`Switch to ${name(adv.to)}`, 'Graphics quality, also in Settings', () => { this.app.answerPreset(true); this.pause(); }),
         button(`Keep ${name(adv.from)}`, 'This won\'t come up again', () => { this.app.answerPreset(false); this.pause(); }));
     }
+    if (this.app.inTrial) {
+      const on = this.save.settings.training;
+      items.push(button(`Training: ${on ? 'on' : 'off'}`, on ? 'Hide the coach\'s line and cues' : 'Show the coach\'s line, and say what to do when', () => { this.app.setTraining(!on); this.pause(1); }));
+    }
     items.push(
       button('Restart race', '', () => this.app.restart()),
       button('Settings', '', () => this.settings(() => this.pause())),
       button('Quit to menu', this.app.inGp ? 'The Grand Prix is kept: carry on with this race from Quick Race' : 'Race progress is lost', () => this.app.quitToMenu()),
     );
     items.forEach(i => menu.append(i.el)); el.append(menu);
-    this.app.menu.show({ el, items, onBack: () => this.app.resume() });
+    this.app.menu.show({ el, items, focus, onBack: () => this.app.resume() });
   }
 
   /** a Time Trial's end: every lap, the best one, and the ghost */
   trialResults(r: TrialResultData) {
     const best = Math.min(...r.laps);
-    const el = h('div', 'screen'); el.append(h('h2', '', r.beaten ? 'NEW GHOST' : 'TIME TRIAL'));
+    const el = h('div', 'screen'); el.append(h('h2', '', r.beaten ? 'NEW GHOST' : r.coach ? 'TRAINING' : 'TIME TRIAL'));
     const t = h('table', 'res trial');
     t.innerHTML = r.laps.map((lt, i) => `<tr class="${lt === best ? 'me' : ''}"><td>LAP ${i + 1}</td><td></td><td>${lt === best ? 'BEST LAP' : ''}</td><td class="n">${fmtTime(lt)}</td></tr>`).join('')
       + `<tr class="tot"><td>TOTAL</td><td></td><td>${r.track} · ${r.speed}</td><td class="n">${fmtTime(r.total)}</td></tr>`;
@@ -475,9 +506,19 @@ export class Screens {
     panel.innerHTML = `${ghostLine}<br>Best lap: ${fmtTime(best)}${r.newBestLap ? ' <b>NEW RECORD</b>' : ''} · Debris hits: ${r.hits}<br>
       <span class="dim">Time Trials pay no prize money and count for no accomplishments. Your ghost is kept for this track at ${r.speed} race speed.</span>`;
     const menu = h('div', 'menu menu-row');
-    const items = [button('Go again', '', () => this.app.restart()), button('Change track', '', () => { this.app.quitToMenu(); this.trackSelect(); }), button('Main menu', '', () => this.app.quitToMenu())];
+    const items = [button('Go again', '', () => this.app.restart()),
+      ...(r.coach ? [button('Flight plan', '', () => { this.app.quitToMenu(); this.flightPlan(r.racer); })] : [button('Train here', '', () => { this.app.setTraining(true); this.app.quitToMenu(); this.flightPlan(r.racer); })]),
+      button('Change track', '', () => { this.app.quitToMenu(); this.trackSelect(); }), button('Main menu', '', () => this.app.quitToMenu())];
     items.forEach(i => menu.append(i.el));
-    el.append(t, panel, menu);
+    if (r.coach) {
+      const c = r.coach, d = h('div', 'panel fdebrief'); el.classList.add('trained');
+      d.innerHTML = `${speakerCard(r.racer as Speaker, c.line, 'small')}
+        <div class="fd-gap ${c.gap <= 0 ? 'ahead' : ''}">${c.gap <= 0 ? `<b>${Math.abs(c.gap).toFixed(1)} s</b> quicker than the coach (${fmtTime(c.target)})` : `<b>${c.gap.toFixed(1)} s</b> behind the coach (${fmtTime(c.target)})`}</div>
+        ${c.lost.length ? `<div class="fd-h">WHERE THE TIME IS</div>${c.lost.map(x => `<div class="fp-tip"><div><b>${x.title}</b><p>${x.text}</p></div><i>${x.cost.toFixed(1)} s</i></div>`).join('')}` : ''}
+        ${c.good.length ? `<div class="fd-good">✓ ${c.good.join(' · ')}</div>` : ''}
+        <table class="fd-t"><tr><th></th><th>YOU</th><th>COACH</th></tr>${c.rows.map(([a, b, x]) => `<tr><td>${a}</td><td>${b}</td><td>${x}</td></tr>`).join('')}</table>`;
+      const cols = h('div', 'fd-cols'), left = h('div', 'fd-left'); left.append(t, panel); cols.append(left, d); el.append(cols, menu);
+    } else el.append(t, panel, menu);
     if (r.steam) {
       const lb = h('div', 'steamlb', 'Posting your times to the Steam leaderboards…'); panel.append(lb);
       void r.steam.then(text => { if (text) lb.innerHTML = text; else lb.remove(); });

@@ -31,6 +31,9 @@ import { RaceIntro } from './ui/raceIntro';
 import { Showcase } from './render/showcase';
 import { Hud, fmtTime } from './ui/hud';
 import { GhostBook, GhostSession, ghostGap, ghostKey, ghostPose, type GhostPose } from './game/ghost';
+import { Trainer } from './game/trainer';
+import { coachPlan } from './data/coachPlans';
+import { debrief } from './data/coachTips';
 import { TouchControls } from './ui/touch';
 import { MenuHost, h } from './ui/menu';
 import { PadKeyboard, type KeyboardOpts } from './ui/padKeyboard';
@@ -117,6 +120,11 @@ class App implements AppApi {
   readonly solo = new SoloGp();
   private gpRace = false;
   get inGp() { return this.gpRace; }
+  /** the race on the track is a Time Trial */
+  get inTrial() { return !!this.race && !!this.trainer; }
+  /** a Time Trial's coach: it takes notes in every one, and shows itself only in training */
+  private trainer: Trainer | null = null;
+  setTraining(on: boolean) { this.save.settings.training = on; this.persist(); }
   /** the online race's menu is open (the race goes on, your ship coasts) */
   private mpMenu = false;
   private screens = new Screens(this);
@@ -254,7 +262,7 @@ class App implements AppApi {
   }
 
   // ---------------------------------------------------------------- tracks
-  private getTrack(id: string) {
+  getTrack(id: string) {
     let t = this.trackCache.get(id);
     if (!t) { t = new Track(trackById(id)); this.trackCache.set(t.def.id, t); }
     return t;
@@ -414,6 +422,8 @@ class App implements AppApi {
     if (this.trial) mine.x = 0;
     race.countPasses = gp;
     this.beginRace(race);
+    const plan = this.trial ? coachPlan(this.track.def.id, me.id) : null;
+    this.trainer = plan && new Trainer(mine, plan, pace);
     // the ghost: every Quick Race and Time Trial lap is recorded (one ghost per track and race speed); it flies with you
     // in Time Trials, or in every Quick Race too (Settings › Ghost); never in the campaign, nor in a Grand Prix's upgraded ships
     this.saveGhosts();
@@ -447,7 +457,7 @@ class App implements AppApi {
 
   /** put a race on screen: the HUD, the ships, controls, race mode */
   private beginRace(race: Race) {
-    this.endIntro();
+    this.endIntro(); this.trainer = null; this.view.coachLine = null;
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
     this.copilot = new CoPilot(race.ships.find(s => s.isPlayer)!);
@@ -924,8 +934,10 @@ class App implements AppApi {
         this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.withHelp(race, help.pull) : idleControls();
         race.step(SIM_DT, this.controls);
         if (this.ghostRun && !mr) this.stepGhost(race, player);
-        this.handleEvents(race.drainEvents(), race);
+        const events = race.drainEvents(); this.trainer?.note(events, race);
+        this.handleEvents(events, race);
       }
+      this.coach(race, dt, !!intro);
       if (mr && race.phase !== 'done') this.mpSend(player);
       if (race.phase === 'countdown') {
         const n = Math.ceil(race.countdown);
@@ -1036,6 +1048,15 @@ class App implements AppApi {
   /** a toast's credits, '' where they pay nothing: a Time Trial, online, a Grand Prix (its credits are `flash`'s) */
   private pay(n: number) { return this.trial || this.mpRace || this.gpRace ? '' : `  +${n}₡`; }
 
+  /** Time Trial training: the coach's line, its cue and the gap to its time */
+  private coach(race: Race, dt: number, intro: boolean) {
+    const t = this.trainer, on = !!t && this.save.settings.training && this.mode === 'race';
+    this.hud.training = on; this.view.coachLine = on && !intro ? t.spots : null;
+    if (!t) { this.hud.cue = null; return; }
+    if (!intro) t.frame(race, dt, on);
+    this.hud.cue = on ? t.cue : null; this.hud.coachGap = on ? t.gap(race) : null;
+  }
+
   /** where the ghost is this frame (between the last two sim steps, as the ships are drawn), and its gap for the HUD */
   private placeGhost(race: Race, player: Ship, alpha: number) {
     const best = this.ghostShown ? this.ghostRun?.best ?? null : null;
@@ -1059,7 +1080,8 @@ class App implements AppApi {
       track: race.track.def.name, laps, total: player.finished ? player.totalTime : race.time, bestLap, newBestLap,
       before: this.ghostAtStart, ghost: run?.best?.time ?? null, beaten: run?.beaten ?? 0, shown: this.ghostShown,
       speed: RACE_SPEEDS.find(x => x.value === speed)?.label ?? 'FULL', hits: player.hits,
-      steam: this.postTimes(race, player),
+      steam: this.postTimes(race, player), racer: player.racer.id,
+      coach: this.trainer && this.save.settings.training && player.finished ? debrief(this.trainer, race.track, player.totalTime) : undefined,
     };
     setTimeout(() => {
       if (this.race !== race) return;

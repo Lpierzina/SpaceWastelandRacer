@@ -23,6 +23,7 @@ import { Director } from './director';
 import { barFor } from './letterbox';
 import { buildShip, disposeShip, setShipDetail, lookOf, pieces, type ShipModel } from './shipMesh';
 import type { GhostPose } from '../game/ghost';
+import type { Spot } from '../game/trainer';
 import { World } from './world';
 import { Sparks, SpeedLines } from './effects';
 import { Comets, GoldDust } from './comets';
@@ -32,6 +33,7 @@ import { AbilityFx } from './abilityFx';
 import { ShipFx, STYLE } from './exhaust';
 import { rigShip } from './shipRig';
 import { CrashCam } from './crashCam';
+import { CoachLine } from './coachLine';
 
 /** worlds kept built (the one on screen and the last two shown): see GameView.worlds */
 const KEEP_WORLDS = 3;
@@ -599,6 +601,8 @@ export class GameView {
   }
   /** where the ghost is this frame (null: not on the track) */
   setGhostPose(pose: GhostPose | null, base = 0) { this.ghostAt = pose; this.ghostBase = base; }
+  /** Time Trial training: the coach's line ahead (game/trainer.ts), or null */
+  coachLine: readonly Spot[] | null = null; private line: CoachLine | null = null;
 
   private placeGhost(dt: number, player: Ship) {
     const g = this.ghost; if (!g) return;
@@ -747,6 +751,8 @@ export class GameView {
     this.fx.update(dt, time, this.posOf);
     this.fx.drawBombs(race.bombs, dt, (b, at) => tr.toWorld(b.progress, b.x, b.y, at));
     this.world?.update(time, race, player, []);
+    if (this.coachLine && !this.line) { this.line = new CoachLine(); this.scene.add(this.line.mesh); }
+    this.line?.update(tr, intro === undefined ? this.coachLine : null, time, player.st.perk === 'ghostLine');
     // chase camera: behind the ship along where it is flying (heading smoothed, so turns swing the view),
     // lagging a touch sideways, banking slightly into turns
     const boostK = player.boosting || player.abilityT > 0 ? 1 : 0;
