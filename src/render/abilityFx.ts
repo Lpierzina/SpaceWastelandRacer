@@ -137,7 +137,7 @@ export class AbilityFx {
         p.aura.position.copy(pos);
         const m = p.aura.material;
         if (phasing) { m.color.copy(p.color); m.opacity = 0.55 + Math.sin(time * 30) * 0.25; p.aura.scale.setScalar(20 + Math.sin(time * 12) * 3); }
-        else if (!jammed) { const u = 1 - p.juice / JUICE, up = Math.min(1, u * 6); m.color.setHex(0xb4ff3c); m.opacity = Math.max((comfort.calm ? 0.35 : 0.8) * up * (1 - u), 0.1 * left); p.aura.scale.setScalar(12 + 22 * up - 19 * u); }
+        else if (!jammed) { const u = 1 - p.juice / JUICE, up = Math.min(1, u * 6); m.color.setHex(0xb4ff3c); m.opacity = Math.max((comfort.calm ? 0.35 : 0.8) * up * (1 - u), 0.35 * left); p.aura.scale.setScalar(12 + 22 * up - 19 * u); }
         else { m.color.setHex(0x6ad8ff); m.opacity = comfort.calm ? 0.4 : Math.random() < 0.45 ? 0.8 : 0.1; p.aura.scale.setScalar(12 + Math.random() * 8); }
       }
       // ram charge: a spinning shield bubble, bright as it goes up, then see-through enough to fly behind for 10 s; in its last
