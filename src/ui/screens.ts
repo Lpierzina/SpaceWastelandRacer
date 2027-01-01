@@ -10,7 +10,6 @@ import { ACCOMPLISHMENTS, CAREER, accomplishmentsFor, type AccomplishmentDef } f
 import { PRIZES } from '../data/prizes';
 import { TRACKS } from '../data/tracks';
 import { suitedTo, suitsAbility, type TrackDef } from '../data/trackTypes';
-import { sectionColor } from './hud';
 import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type QuickMode, type SaveData } from '../core/save';
 import { FLIGHT_HELP, FLIGHT_HELPS } from '../core/flightHelp';
 import type { Platform } from '../platform/types';
@@ -18,6 +17,7 @@ import { effectiveStats } from '../game/stats';
 import { chargesText, SHORTER } from '../game/race';
 import { WINS_PER_MARK, buyNext, nextTier, partStock } from '../game/economy';
 import { fittedLine, partRow, stageHtml, statBars } from './shipBits';
+import { TRACK_PICS } from './trackPics';
 import { pilotOf, type Showcase, type StageSpec } from '../render/showcase';
 import { MenuHost, button, h, type Item } from './menu';
 import type { KeyboardOpts } from './padKeyboard';
@@ -141,18 +141,6 @@ export interface ResultData {
 }
 
 /** Top-down outline of a track with its sections coloured, as an SVG string. */
-function trackMap(def: TrackDef) {
-  const pts = def.points.map(p => [p[0], p[2]]);
-  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
-  const minX = Math.min(...xs), minZ = Math.min(...zs), w = Math.max(...xs) - minX, d = Math.max(...zs) - minZ;
-  const k = Math.min(200 / w, 120 / d), ox = (220 - w * k) / 2, oy = (140 - d * k) / 2;
-  const xy = (i: number) => { const p = pts[((i % pts.length) + pts.length) % pts.length]; return `${(ox + (p[0] - minX) * k).toFixed(1)},${(oy + (p[1] - minZ) * k).toFixed(1)}`; };
-  // control points are spaced evenly enough that section "from/to" (in control-point units) map onto them
-  const seg = (a: number, b: number) => { const out: string[] = []; for (let i = Math.floor(a); i <= Math.ceil(b); i++) out.push(xy(i)); return out.join(' '); };
-  return `<svg class="tmap" viewBox="0 0 220 140"><polygon points="${pts.map((_, i) => xy(i)).join(' ')}" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linejoin="round"/>
-    ${def.sections.map(sc => `<polyline points="${seg(sc.from, sc.to)}" fill="none" stroke="${sectionColor(sc)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
-}
-
 const THEME_COLORS: Record<TrackDef['theme'], string> = { nebula: '#ff6fd0', goldDust: '#ffc860', gasGiant: '#6dff9a', ashfall: '#ff9a40', corvane: '#ff7fb8', thrask: '#b5d45a', cinder: '#ff6a3a', choir: '#7cc4ff', halcyon: '#c0a8ff', veilHeart: '#b46cff' };
 
 const credits = (n: number) => `₡ ${n.toLocaleString()}`;
@@ -254,12 +242,19 @@ export class Screens {
     const trial = this.save.quickMode === 'trial';
     const el = h('div', 'screen'); el.append(h('h2', '', trial ? 'TIME TRIAL · CHOOSE YOUR TRACK' : 'CHOOSE YOUR TRACK'));
     const wrap = h('div', 'cards tracks');
+    // a card that has had focus for a moment comes alive, so opening the screen or flicking along the cards makes
+    // nothing (Low quality: every card keeps its picture)
+    let rest = 0;
+    const wake = (i: number) => {
+      clearTimeout(rest); if (this.save.settings.quality === 'low') return;
+      rest = window.setTimeout(() => { const at = items[i].el.querySelector<HTMLElement>('.stage'); if (at?.isConnected) this.app.showcase?.attach(quickRaceOpen(TRACKS[i].id) ? at : null, { track: TRACKS[i].id }); }, 200);
+    };
     const items: Item[] = TRACKS.map((t, ti) => {
       const open = quickRaceOpen(t.id);
       const c = h('div', `card tcard${open ? '' : ' full'}`); c.style.setProperty('--c', THEME_COLORS[t.theme]);
       const best = this.save.bestLaps[t.id], ghost = trial ? this.app.ghostTime(t.id) : Infinity;
       const ms = accomplishmentsFor(t.id), done = ms.filter(m => this.save.accomplishments[m.id].done).length;
-      c.innerHTML = `${trackMap(t)}<div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
+      c.innerHTML = `<div class="stage map"><img src="${TRACK_PICS[t.id]}" alt=""></div><div class="nk">${t.label.toUpperCase()}</div><div class="nm">${t.name}</div><div class="cl">${t.subtitle}</div>
         <div class="perk">${t.blurb}</div>${t.everyAbility ? `<div class="perk ab">⚡ <b>Every ability</b>: ${SHORTER} here</div>` : `<div class="perk ab">⚡ <b>${suitedTo(t).map(s => QUICK_RACERS.find(r => r.ability === s.ability)?.abilityName).join('</b> and <b>')}</b>: ${SHORTER} here</div>`}
         ${t.hull ? `<div class="perk ab">⛭ <b>${t.hull === 'hauler' ? 'Iron Haulers' : t.hull}</b> only: everyone flies one${t.purse ? ` · purse <b>×${t.purse}</b>` : ''}</div>` : ''}
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
@@ -272,7 +267,7 @@ export class Screens {
     });
     el.append(wrap);
     const focus = at ?? Math.max(0, TRACKS.findIndex(t => t.id === this.save.lastTrack));
-    this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (TRACKS[i]) this.app.previewTrack(TRACKS[i].id); }, onBack: () => this.quickRace(), prompts: ['select', 'back'] });
+    this.app.menu.show({ el, items, focus, horizontal: true, onFocus: i => { if (!TRACKS[i]) return; this.app.previewTrack(TRACKS[i].id); wake(i); }, onBack: () => this.quickRace(), prompts: ['select', 'back'] });
   }
 
   /** Pick a racer for a quick race on the chosen track. The racer whose ability suits the track gets a shorter cooldown. */

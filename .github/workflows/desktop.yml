@@ -48,6 +48,11 @@ jobs:
       - run: npm ci
       - name: Build the game and package it
         run: npm run ${{ matrix.script }}
+      # a build Defender objects to is never uploaded
+      - name: Scan it with Microsoft Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/scan-windows.ps1 release/${{ matrix.folder }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -82,6 +87,11 @@ jobs:
       - run: npm ci
       - name: Build the demo and package it
         run: npm run ${{ matrix.script }}
+      # a build Defender objects to is never uploaded
+      - name: Scan it with Microsoft Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/scan-windows.ps1 release/demo-desktop/${{ matrix.folder }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}

@@ -124,3 +124,59 @@ export const suitedTo = (t: TrackDef): { ability: AbilityId; why: string }[] =>
   [...(t.affinity ? [{ ability: t.affinity, why: t.affinityWhy ?? '' }] : []), ...(t.alsoSuits ? [t.alsoSuits] : [])];
 /** true where this ability has a shorter cooldown on this track */
 export const suitsAbility = (t: TrackDef, a: AbilityId | undefined): boolean => !!t.everyAbility || suitedTo(t).some(s => s.ability === a);
+
+/** A section's colour on the maps: the minimap and the track cards. */
+export function sectionColor(sec: { kind: string; theme?: string }): string {
+  if (sec.theme === 'driveCore') return '#7cc4ff';
+  if (sec.theme === 'hangar') return '#ffd27a';
+  if (sec.theme === 'comet') return '#cfeaff';
+  if (sec.theme === 'cloud') return '#5dffa0';
+  if (sec.theme === 'frigate') return '#ffb070';
+  if (sec.theme === 'ring') return '#e4f2ff';
+  if (sec.theme === 'flak') return '#ffa050';
+  if (sec.theme === 'tailings') return '#c8a070';
+  if (sec.theme === 'conveyor') return '#ffd040';
+  if (sec.theme === 'massDriver') return '#7ad8ff';
+  if (sec.theme === 'smelter') return '#ff5a20';
+  if (sec.theme === 'spines') return '#c8d8f0';
+  if (sec.theme === 'archive') return '#9fd8ff';
+  if (sec.theme === 'picket') return '#ffc0e0';
+  if (sec.theme === 'catapult') return '#ff6fb8';
+  if (sec.theme === 'boneyard') return '#c89a70';
+  if (sec.theme === 'towRail') return '#b5d45a';
+  if (sec.theme === 'corona') return '#ffd080';
+  if (sec.theme === 'yardTunnel') return '#ffd890';
+  if (sec.theme === 'coalitionLine') return '#9ad8ff';
+  if (sec.theme === 'thraskLine') return '#ff7a50';
+  if (sec.theme === 'bridge') return '#c890ff';
+  switch (sec.kind) {
+    case 'reactor': return '#ff7040';
+    case 'veil': return '#ff6fc4';
+    case 'tunnel': return '#ff9ad6';
+    case 'ionRail': return '#9ffcff';
+    case 'gunDeck': return '#ffc040';
+    case 'crossfire': return '#ff4860';
+    case 'crusher': return '#ffb020';
+    case 'storm': return '#b8a08a';
+    case 'doors': return '#ff9a5a';
+    case 'tractor': return '#7affd8';
+    case 'fork': return '#ff8a3a';
+    case 'rings': return '#ffc040';
+    case 'flare': return '#fff0b0';
+    case 'heart': return '#ff4a1a';
+    case 'formation': return '#ff6070';
+    case 'gallery': return '#ff2a3a';
+    case 'cathedral': return '#9ac8ff';
+    case 'choir': return '#7cc4ff';
+    case 'volley': return '#ff4050';
+    case 'gantry': return '#ffb040';
+    case 'weld': return '#bfe8ff';
+    case 'engines': return '#5ad8ff';
+    case 'launch': return '#ff5a3a';
+    case 'wreckfield': return '#a8a0b8';
+    case 'defense': return '#ff4050';
+    case 'well': return '#b46cff';
+    case 'firstShot': return '#ff5040';
+    default: return '#ffb05a';
+  }
+}
