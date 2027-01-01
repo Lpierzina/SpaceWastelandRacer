@@ -8,6 +8,8 @@ import { FlightMap, MAP_H, MAP_W } from '../render/flightMap';
 import { FLIGHT_PICS } from './trackPics';
 import { signal } from '../render/comfort';
 import { FLASH_CHAIN } from '../net/protocol';
+import type { Cue } from '../game/trainer';
+import type { AbilityId } from '../data/racers';
 
 /** HUD distances: world units to metres (matches the speed readout) */
 const M = 4;
@@ -34,6 +36,8 @@ export function paceNote(b: Bend): { dir: 'r' | 'l' | 'up' | 'dn'; label: string
   const label = b.level === 3 && b.turn > 1.6 && b.peak > 0.008 ? `HAIRPIN ${way}` : b.level === 3 ? `HARD ${way}` : b.level === 1 ? `EASY ${way}` : way;
   return { dir, label };
 }
+/** training: why to use the ability now */
+const CUES: Record<AbilityId, string> = { phaseDash: 'straight ahead: go', ramCharge: 'straight through', bombDrop: '10% speed for 3 s', juiceUp: 'the bar is low', towHook: 'anchor ahead', empPulse: 'a gun has you' };
 const ord = (n: number) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
 /** In-race heads-up display (DOM overlay). Updated at a reduced rate to keep layout work cheap. */
@@ -78,6 +82,9 @@ export class Hud {
    *  with no ghost yet, 'off' otherwise; the gap to it in seconds (+ behind); where it is along the track */
   ghostState: 'on' | 'none' | 'off' = 'off'; ghostGap: number | null = null; ghostProg: number | null = null;
   private ghostLine = h('div', 'line ghostgap');
+  /** Time Trial training (main.ts sets these every frame): the cue to show, and the seconds behind the coach's time (null: not training, or nothing to compare yet) */
+  training = false; cue: Cue | null = null; coachGap: number | null = null;
+  private coachLine = h('div', 'line ghostgap coachgap'); private cueEl = h('div', 'cue'); private cueKey = ''; private cueKeys: Record<'boost' | 'reserve' | 'ability', string> = { boost: '', reserve: '', ability: '' };
   private boostMeter!: HTMLElement; private emptyTimer = 0;
   /** the hull meter, and whether the hull was critical at the last update (a notice when it first goes) */
   private hullMeter!: HTMLElement; private wasCritical = false;
@@ -113,7 +120,7 @@ export class Hud {
   private corners: HTMLElement[] = [];
 
   constructor() {
-    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.ghostLine, this.stand);
+    const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.ghostLine, this.coachLine, this.stand);
     this.left = tl;
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
@@ -132,7 +139,7 @@ export class Hud {
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
     this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
-    this.el.append(this.bars, this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare, this.tx);
+    this.el.append(this.bars, this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare, this.cueEl, this.tx);
   }
 
   private left!: HTMLElement;
@@ -289,6 +296,7 @@ export class Hud {
     // in a fork, the banner names the route you took
     const name = sec ? (player.route ? `${sec.name} · ${player.route.name}${player.route.mult > 1 ? ' · SHORT' : ''}` : sec.name) : '';
     if (name !== this.lastSection) { this.lastSection = name; if (name) { this.section.textContent = name.toUpperCase(); this.section.classList.remove('ahead'); this.section.classList.add('show'); this.sectionTimer = 2.5; this.aheadKey = ''; } }
+    this.updateCue(player);
     if (this.sectionTimer > 0) { this.sectionTimer -= dt; if (this.sectionTimer <= 0) this.section.classList.remove('show'); }
     else this.hazardAhead(race, player);
     const storm = sec?.kind === 'storm';
@@ -371,7 +379,7 @@ export class Hud {
     if (showCombo) { this.comboText.textContent = `COMBO ×${player.combo}${this.flash ? `  +${player.combo + 1 >= FLASH_CHAIN ? this.flash.chain : this.flash.near}₡ next` : this.online ? '' : `  +${FLIGHT.nearMissCredits * Math.min(FLIGHT.maxCombo, player.combo + 1)}₡ next`}`; this.comboBar.style.width = `${left * 100}%`; }
     this.acc += dt; if (this.acc < 0.05) return; this.acc = 0;
     const place = race.placeOf(player);
-    this.pos.innerHTML = this.trial ? 'TIME<small> TRIAL</small>' : `${ord(place)}<small> / ${race.ships.length}</small>`;
+    this.pos.innerHTML = this.trial ? 'TIME<small class="tt"> TRIAL</small>' : `${ord(place)}<small> / ${race.ships.length}</small>`;
     const final = player.lap === race.laps - 1 && !player.finished && race.phase !== 'countdown';
     this.lap.textContent = final ? `FINAL LAP  ${race.laps} / ${race.laps}` : `LAP  ${Math.min(player.lap + 1, race.laps)} / ${race.laps}`;
     this.lap.classList.toggle('gold', final);
@@ -381,7 +389,7 @@ export class Hud {
     this.best.textContent = `LAP  ${fmtTime(lapT)}${player.lapTimes.length ? `  BEST ${fmtTime(Math.min(...player.lapTimes))}` : ''}`;
     this.spd.innerHTML = `${Math.round(player.v * 4).toLocaleString()}<small> m/s</small>`;
     this.cr.textContent = this.flash ? `₡ ${(this.baseCredits + this.flash.n).toLocaleString()}  (+${this.flash.n.toLocaleString()} FLASH)` : this.online ? 'ONLINE RACE' : this.trial ? 'TIME TRIAL · NO PRIZE' : `₡ ${(this.baseCredits + player.credits).toLocaleString()}  (+${player.credits})`;
-    this.updateGhost(race, player);
+    this.updateGhost(race, player); this.updateCoach(player);
     this.boost.style.width = `${player.boost * 100}%`;
     this.boostMeter.classList.toggle('low', player.boost < FLIGHT.boostMinStart && !player.boosting);
     this.boostMeter.classList.toggle('on', player.boosting && !player.onReserves);
@@ -524,7 +532,9 @@ export class Hud {
     this.boostPad.textContent = (pb.length > 2 ? [pb[0], pb[pb.length - 1]] : pb).join(' · ');
     this.reserveKeys.textContent = b.kbd.reserve.map(keyName).join(' · ').toUpperCase(); this.reservePad.textContent = b.pad.reserve.map(buttonName).join(' · ');
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    this.abilityKeys = `<span class="k-key">${esc(keyName(b.kbd.ability[0]))}</span><span class="k-pad">${esc(buttonName(b.pad.ability[0]))}</span>`;
+    const both = (k: string, p: string) => `<span class="k-key">${esc(k)}</span><span class="k-pad">${esc(p)}</span>`;
+    this.abilityKeys = both(keyName(b.kbd.ability[0]), buttonName(b.pad.ability[0]));
+    this.cueKeys = { boost: both(shift, pb[0]), reserve: both(keyName(b.kbd.reserve[0]), buttonName(b.pad.reserve[0])), ability: this.abilityKeys }; this.cueKey = '';
   }
 
   /** a crash spilled the salvage: the meter flashes red once */
@@ -546,6 +556,29 @@ export class Hud {
     this.ability.className = `ability ${cls}${performance.now() < this.gainUntil ? ' gain' : ''}`;
     if (cls.endsWith('fill')) this.ability.style.setProperty('--cd', (1 - p.cooldown / p.cooldownFull).toFixed(3));
     this.ability.style.setProperty('--c', r.color);
+  }
+
+  /** training: the one thing to do now, over the meters' heads (the trainer says what: game/trainer.ts) */
+  private updateCue(p: Ship) {
+    const c = this.training && !p.finished && p.respawn <= 0 ? this.cue : null, r = c?.route, key = c ? `${c.kind}|${r ? `${r.name}${r.there}` : ''}` : '';
+    if (key === this.cueKey) return;
+    this.cueKey = key; this.cueEl.className = `cue${c ? ` show c-${c.kind}${r?.there ? ' there' : ''}` : ''}`;
+    document.body.dataset.cue = c?.key ?? ''; // on a touch screen, the button to press lights up
+    if (!c) return; // (it fades out with its words)
+    const keys = c.key ? `<span class="ck">${this.cueKeys[c.key]}</span>` : '';
+    if (r) this.cueEl.innerHTML = `<b><i>${routeArrow(r.angle)}</i>${r.there ? 'GOOD · ' : 'TAKE '}${r.name.toUpperCase()}</b>${r.saves >= 0.2 ? `<span>saves ${r.saves.toFixed(1)} s a lap</span>` : ''}`;
+    else {
+      const [what, why] = c.kind === 'spin' ? ['SPIN', 'near miss: more speed'] : c.kind === 'boost' ? ['BOOST', 'hold it until the bar is empty'] : c.kind === 'home' ? ['BURN YOUR RESERVES', 'last stretch: hold it'] : [p.racer.abilityName.toUpperCase(), CUES[p.ability]];
+      this.cueEl.innerHTML = `<b>${keys}${what}</b><span>${why}</span>`;
+    }
+  }
+  /** training: the gap to the coach's time */
+  private updateCoach(p: Ship) {
+    const el = this.coachLine, g = this.coachGap; el.style.display = this.training && !p.finished ? '' : 'none';
+    if (!this.training || p.finished) return;
+    if (g === null) { el.textContent = 'COACH'; el.style.color = ''; return; }
+    el.textContent = `COACH  ${g < 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}`;
+    el.style.color = `#${(g < 0 ? signal('go', 0x5dff9a) : signal('warn', 0xffc83a)).toString(16).padStart(6, '0')}`;
   }
 
   /** the gap to your ghost at this point of the lap: −0.42 ahead of it, +0.42 behind (the sign says it, not only the colour) */

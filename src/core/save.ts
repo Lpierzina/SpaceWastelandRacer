@@ -68,6 +68,8 @@ export interface Settings {
   /** the see-through ghost of your best lap: in Time Trials ('trial'), in every Quick Race too ('all'), or never.
    *  Never in the campaign or online. Laps are recorded either way */
   ghost: GhostSetting;
+  /** Time Trial training: the coach's line, cues and debrief (game/trainer.ts) */
+  training: boolean;
   /** voice chat in a private room: an open microphone, or one that is on while the talk key is held; which microphone
    *  ('' = the system's own choice); and whether the game turns itself down while a friend talks */
   voiceMode: VoiceMode; voiceMic: string; voiceDuck: boolean;
@@ -151,7 +153,7 @@ export const defaultSettings = (): Settings => ({
   touchSteer: 'tilt', tiltSensitivity: 1, flightHelp: 'full',
   steeringAssist: true,
   raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true, crashCam: true,
-  bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial',
+  bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial', training: false,
   voiceMode: 'open', voiceMic: '', voiceDuck: true,
 });
 
@@ -293,6 +295,7 @@ export function migrate(raw: unknown): SaveData {
   if (!TEXT_SCALES.some(x => x.value === out.settings.textScale)) out.settings.textScale = 1;
   // saves from before ghosts show them in Time Trials
   if (!GHOST_SETTINGS.some(x => x.value === out.settings.ghost)) out.settings.ghost = 'trial';
+  out.settings.training = out.settings.training === true; // (new in 1.52.0: off)
   // (new in 1.51.0)
   if (out.settings.voiceMode !== 'hold') out.settings.voiceMode = 'open';
   if (typeof out.settings.voiceMic !== 'string' || out.settings.voiceMic.length > 200) out.settings.voiceMic = '';
