@@ -81,11 +81,14 @@ const send = (method, params = {}) => new Promise((ok, no) => {
 });
 const page = async js => { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
 const title = () => page(`!!document.querySelector('.screen.title .btn')`);
-const back = () => sh('input', 'keyevent', '4'), launch = () => sh('am', 'start', '-W', '-n', `${PKG}/${APP}.MainActivity`);
+const launch = () => sh('am', 'start', '-W', '-n', `${PKG}/${APP}.MainActivity`);
 // The activity Android runs in front. Not the window that gets the keys: on an Android 14 emulator that one stayed the game
 // while the phone's own "save as" screen was in the picture. If the two differ, where() says so.
 const dump = (re, ...of) => { try { return re.exec(sh('dumpsys', ...of))?.[1] ?? ''; } catch { return 'the phone does not answer'; } };
 const keys = () => dump(/mCurrentFocus=Window\{\S+ \S+ ([^}]+)\}/, 'window');
+/** a finger or the back key, once Android's own "wait or close?" is off the screen (see `asked`): it sits on top and takes them */
+const press = async (...what) => { await until("Android's question to be answered", async () => !/Not Responding/.test(keys())); sh('input', ...what); };
+const back = () => press('keyevent', '4'), touchAt = scale => (x, y) => press('tap', String(Math.round(x * scale)), String(Math.round(y * scale)));
 const inFront = () => dump(/topResumedActivity=ActivityRecord\{\S+ \S+ ([^\s}]+)/, 'activity', 'activities') || keys();
 const where = () => { const a = inFront(), k = keys(); return k && k.split('/')[0] !== a.split('/')[0] ? `${a} (but the keys go to ${k})` : a; };
 
@@ -125,7 +128,7 @@ try {
   adb('install', '-r', '-g', apk); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch()); console.log(`     the game is process ${sh('pidof', PKG)}, the phone's web view ${/versionName=(\S+)/.exec(sh('dumpsys', 'package', 'com.google.android.webview'))?.[1]}`);
   await connect();
   let scale = 1;
-  const d = { page, back, shot, touch: (x, y) => sh('input', 'tap', String(Math.round(x * scale)), String(Math.round(y * scale))) };
+  const d = { page, back, shot, touch: (x, y) => touchAt(scale)(x, y) };
   const paused = () => page(`document.querySelector('.screen h2')?.innerText === 'PAUSED'`);
   await until('the title screen', title, 120_000); scale = await page('devicePixelRatio');
   // sideways, as the phone is held to play
@@ -149,33 +152,33 @@ try {
   await part('pause', async () => {
   if (await title()) await toRace(d);
   const soon = fn => until('', fn, 20_000).then(() => true, () => false);
-  back(); check('back pauses the race', await soon(paused)); shot('8-paused');
-  back(); check('back again flies on', await soon(async () => (await paused()) === false));
-  sh('input', 'keyevent', 'KEYCODE_HOME'); check('home leaves the app', await soon(async () => !inFront().startsWith(PKG)), where()); await wait(1500);
+  await back(); check('back pauses the race', await soon(paused)); shot('8-paused');
+  await back(); check('back again flies on', await soon(async () => (await paused()) === false));
+  await press('keyevent', 'KEYCODE_HOME'); check('home leaves the app', await soon(async () => !inFront().startsWith(PKG)), where()); await wait(1500);
   launch(); check('coming back finds the race paused', await soon(paused)); await wait(1500); const back2 = await page('[innerWidth, innerHeight]'); check('and still sideways', back2[0] > back2[1], back2.join('x')); shot('9-back-from-home');
   await tap(d, 'Quit'); await until('the title screen', title); await wait(500);
   });
 
   await part('save file', async () => {
   await tap(d, 'Settings'); await tap(d, 'Save data'); const picker = async () => /documentsui/.test(inFront()); await tapOver(d, 'Export', picker); await wait(4000); shot('10-export');
-  const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); sh('input', 'tap', ...save); await wait(2500);
+  const save = await until('the phone asking where to save', async () => spot('save'), 30_000, 3000).catch(e => { throw new Error(`${e.message}; on screen: ${[...seen.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]).join(' | ').slice(0, 300)}`); }); await press('tap', ...save); await wait(2500);
   const file = await until('', async () => sh('find', '/sdcard/', '-name', "'spacewasters-save-*.json'").split('\n')[0], 20_000, 1000).catch(() => ''); await wait(1000); let ok = false; try { ok = JSON.parse(sh('cat', file)).version > 0; } catch { /* no file, or not a save */ }
   check('the save can be exported as a file', ok, file);
-  await tapOver(d, 'Import', picker); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); sh('input', 'tap', ...pick); await until('', async () => /LOAD THIS SAVE/.test(await text(d)), 20_000).catch(() => {});
+  await tapOver(d, 'Import', picker); await wait(3500); shot('11-import'); const pick = await until('the file in the list', async () => spot('spacewasters-save-[^"]*'), 30_000, 3000); await press('tap', ...pick); await until('', async () => /LOAD THIS SAVE/.test(await text(d)), 20_000).catch(() => {});
   check('and brought back in', /LOAD THIS SAVE/.test(await text(d)), (await text(d)).slice(0, 80)); shot('12-imported'); await tap(d, 'Load it'); await wait(600);
-  if (!(await title())) back(); await wait(500); if (!(await title())) back(); await until('the title screen', title); await wait(500);
+  if (!(await title())) await back(); await wait(500); if (!(await title())) await back(); await until('the title screen', title); await wait(500);
   });
 
   // the test app's shop is a pretend one: every step but the money
   await part('unlock', async () => {
   const bar = () => page(`document.querySelector('.screen.title .topbar .tag')?.textContent ?? ''`), free = async () => /FREE VERSION/.test(await bar());
   const says = (re, ms = 30_000) => until(`the page to say ${re}`, async () => re.test(await text(d)), ms).then(() => true, () => false);
-  const locked = async () => { await tap(d, 'Quick Race'); await tap(d, 'Race'); const n = await page(`document.querySelectorAll('.tcard.full').length`); back(); await says(/TIME TRIAL/i); back(); await until('the title screen', title); await wait(500); return n; };
+  const locked = async () => { await tap(d, 'Quick Race'); await tap(d, 'Race'); const n = await page(`document.querySelectorAll('.tcard.full').length`); await back(); await says(/TIME TRIAL/i); await back(); await until('the title screen', title); await wait(500); return n; };
   check('starts as the free version', await free(), await bar()); const n = await locked(); check('with eight tracks to unlock', n === 8, n);
   await tap(d, 'Unlock the full game'); check('the price is there', await says(/UNLOCK FOR \$4\.99/i)); shot('14-unlock');
   await tap(d, 'Restore purchase'); check('restoring finds no purchase yet', await says(/There is no purchase/));
   // the pretend shop asks how the purchase should go: a tap on one of its answers
-  let at; const answer = async re => { at = null; await tapOver(d, 'Unlock for', async () => !!(at = spot(re))); await wait(500); if (/Buy/.test(re)) shot('15-pretend-shop'); sh('input', 'tap', ...at); };
+  let at; const answer = async re => { at = null; await tapOver(d, 'Unlock for', async () => !!(at = spot(re))); await wait(500); if (/Buy/.test(re)) shot('15-pretend-shop'); await press('tap', ...at); };
   await answer('Buy it[^"]*');
   check('bought: unlocked at once', await says(/UNLOCKED/)); shot('16-unlocked'); await tap(d, 'Fly on'); await until('the title screen', title);
   check('nothing left to unlock', !(await free()) && !/UNLOCK THE FULL GAME/i.test(await text(d)) && (await locked()) === 0, await bar());
@@ -209,7 +212,7 @@ try {
   const kept = () => page(`localStorage.getItem('spacewaste-racer/save')`), before = await kept();
   await restart();
   check('the save is kept when the app is closed', before && (await kept()) === before, `${before?.length} characters`);
-  back(); check('back on the title screen leaves the app', await until('', async () => !inFront().startsWith(PKG), 20_000).catch(() => false), where()); await wait(1500); shot('13-left');
+  await back(); check('back on the title screen leaves the app', await until('', async () => !inFront().startsWith(PKG), 20_000).catch(() => false), where()); await wait(1500); shot('13-left');
   });
 } catch (e) { check('the run got to the end', false, e.stack); try { shot('x-failed'); await jammed(); } catch { /* no screen */ } }
 let log = ''; try { log = sh('logcat', '-d'); } catch { check('the phone still answers', false); } writeFileSync(`${out}/logcat.txt`, log);
@@ -217,7 +220,7 @@ crashed(log, 'no crash'); check('no errors on the page', !errors.length, errors.
 // the store's version, with Google's own shop: this emulator has no Play Store, so it should say so and go on as the free game
 if (store) try {
   sh('am', 'force-stop', PKG); PKG = APP; adb('install', '-r', '-g', store); sh('logcat', '-c'); launch(); await wait(4000); await connect();
-  const d = { page, back, shot, touch: null }; await until('the title screen', title, 120_000); const scale = await page('devicePixelRatio'); d.touch = (x, y) => sh('input', 'tap', String(Math.round(x * scale)), String(Math.round(y * scale)));
+  const d = { page, back, shot, touch: null }; await until('the title screen', title, 120_000); const scale = await page('devicePixelRatio'); d.touch = touchAt(scale);
   adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); await wait(3000);
   await tap(d, 'Unlock the full game'); await wait(1500); await tap(d, 'Unlock the full game'); // (no price to show without Google)
   const said = await until('the shop to answer', async () => /Google Play can't be reached/.exec(await text(d))?.[0], 40_000).catch(e => e.message); shot('17-store-no-google');
