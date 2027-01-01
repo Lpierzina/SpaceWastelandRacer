@@ -122,8 +122,9 @@ jobs:
         run: |
           # the emulator draws without a graphics card: the same phone with a smaller, coarser screen
           adb shell wm size 576x1280; adb shell wm density 224
-          # a phone that has just started is busy with itself for a while
-          for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
+          # a phone that has just started is busy with itself for a while. The load is an average over the last minute, so
+          # in the first minute it says "quiet" when it is not (Android 14 then stopped answering as the game opened)
+          for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ $i -gt 12 ] && [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
           export GAME_VERSION=$(node -p "require('./package.json').version")
           node tools/android/try.mjs SpaceWasters-test.apk try store-check.apk || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
       - uses: actions/upload-artifact@v4

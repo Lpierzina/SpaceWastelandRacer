@@ -162,14 +162,14 @@ try {
   // voice chat's microphone, without a server to have a chat on: the phone asks the player once, and the game never gets the camera
   await part('microphone', async () => {
   const ask = what => page(`navigator.mediaDevices.getUserMedia(${what}).then(s => { const r = s.getTracks().map(t => t.kind + ' ' + t.readyState).join(); s.getTracks().forEach(t => t.stop()); return r; }, e => e.name)`);
-  const asking = () => /permissioncontroller/.test(inFront());
+  const asking = async () => /permissioncontroller/.test(inFront());
   const answer = ask('{ audio: true }'); answer.catch(() => {});
   await until("the phone's question about the microphone", asking, 30_000); await wait(1500); shot('10-microphone');
   const yes = spot('While using the app'); check('the phone asks the player about the microphone', yes, where()); if (yes) await press('tap', ...yes);
   // (an emulator started without sound has a microphone that may not open: allowed, and then NotReadableError)
   const got = await answer; check('allowed, the game gets the microphone', /^audio live$|^NotReadableError$/.test(got), got);
-  await until('the game to be in front again', () => inFront().startsWith(PKG), 20_000);
-  const again = await ask('{ audio: true }'); check('the second time without a question', again === got && !asking(), again);
+  await until('the game to be in front again', async () => inFront().startsWith(PKG), 20_000);
+  const again = await ask('{ audio: true }'); check('the second time without a question', again === got && !(await asking()), again);
   const camera = await ask('{ video: true }'); check('never the camera', !/live/.test(camera), camera);
   });
 
