@@ -9,6 +9,7 @@ import type { MpSession } from '../net/session';
 import { BOT_MAX, DEFAULT_SERVER, SLOT_COLORS, cleanName, type BotLevel, type ServerMsg } from '../net/protocol';
 import { GpScreens, scoringText } from './gpScreens';
 import { DIFFICULTIES } from '../game/difficulty';
+import { VoiceUi } from './voiceUi';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -39,9 +40,12 @@ export class MpScreens {
   private note = '';
 
   private gp: GpScreens;
+  /** talking to each other in a private room */
+  readonly voice: VoiceUi;
 
   constructor(private app: AppApi, private mp: MpSession, private nav: { title: () => void }) {
-    this.gp = new GpScreens(app, mp, { lobby: () => this.lobby(), leave: () => this.leave() });
+    this.voice = new VoiceUi(app, mp);
+    this.gp = new GpScreens(app, mp, { lobby: () => this.lobby(), leave: () => this.leave(), voice: back => this.voice.entry(back) });
   }
 
   private get save() { return this.app.save; }
@@ -57,7 +61,9 @@ export class MpScreens {
   /** the server says the room has changed: redraw what shows it */
   refresh() {
     const room = this.mp.room, at = this.showing;
-    if (at === 'shop' && room?.phase === 'shop') this.gp.redrawShop();
+    // the voice chat's screen is over the lobby or the shop: it stays, and Back goes to what there is by then
+    if (this.voice.open && room) this.voice.render();
+    else if (at === 'shop' && room?.phase === 'shop') this.gp.redrawShop();
     else if (at === 'circuit' && room?.gp && this.mp.isHost) this.gp.redrawCircuit();
     else if (at === 'lobby' || at === 'circuit' || at === 'shop' || (room && (at === 'connecting' || at === 'menu'))) this.lobby();
   }
@@ -82,7 +88,7 @@ export class MpScreens {
     const items: Item[] = [
       name,
       button('Quick match', 'Race whoever is waiting. Starts when everyone is ready', () => go('quick')),
-      button('Create a room', 'Get a code to share with friends. One race or a five-race Grand Prix, and bots for empty seats', () => go('create')),
+      button('Create a room', 'Get a code to share with friends. One race or a five-race Grand Prix, bots for empty seats, and voice chat if you like', () => go('create')),
       join,
       button('Join room', 'Enter the code a friend gave you, above', () => go('join')),
       server,
@@ -109,7 +115,8 @@ export class MpScreens {
 
   /** a message from the server for whoever is looking (shown on the lobby or the menu) */
   error(msg: string) {
-    if (this.showing === 'lobby' || this.showing === 'circuit') { this.note = msg; this.lobby(); }
+    if (this.voice.open) this.voice.say(msg);
+    else if (this.showing === 'lobby' || this.showing === 'circuit') { this.note = msg; this.lobby(); }
     else if (this.showing === 'menu' || this.showing === 'connecting') this.menu(msg);
   }
 
@@ -132,8 +139,8 @@ export class MpScreens {
     list.innerHTML = room.players.map(p => {
       const r = racerById(p.racer);
       const status = p.bot ? 'BOT' : p.id === room.host && !room.public ? 'HOST' : p.ready ? 'READY' : 'NOT READY';
-      return `<div class="mp-p${p.id === this.mp.me ? ' me' : ''}${p.bot ? ' bot' : ''}" style="--c:${SLOT_COLORS[p.slot % SLOT_COLORS.length]}">
-        <img src="${shipImg(r.ship)}" alt=""><b>${esc(p.name)}${p.id === room.host ? ' <i title="host">★</i>' : ''}</b>
+      return `<div data-pid="${esc(p.id)}" class="mp-p${p.id === this.mp.me ? ' me' : ''}${p.bot ? ' bot' : ''}" style="--c:${SLOT_COLORS[p.slot % SLOT_COLORS.length]}">
+        <img src="${shipImg(r.ship)}" alt=""><b>${esc(p.name)}${p.id === room.host ? ' <i title="host">★</i>' : ''}${this.voice.badge(p)}</b>
         <span>${r.name} · ${r.abilityName}</span><em class="${p.bot || p.ready || p.id === room.host && !room.public ? 'ok' : ''}">${status}</em></div>`;
     }).join('') + Array.from({ length: Math.max(0, 8 - room.players.length) }, () => '<div class="mp-p empty">open slot</div>').join('');
     const items: Item[] = [];
@@ -170,6 +177,7 @@ export class MpScreens {
         items.push({ el: levelRow, onLeft: () => setLevel(-1), onRight: () => setLevel(1), onConfirm: () => setLevel(1) });
       }
     } else items.push({ el: setRow('Bots', inRoom ? `${inRoom} · ${levelName(level)}` : 'None', false) });
+    const voice = this.voice.entry(() => this.room()); if (voice) items.push(voice);
     const others = room.players.filter(p => p.id !== room.host && !p.bot);
     if (!host || room.public) items.push(button(me?.ready ? 'Ready ✓' : 'Ready?', me?.ready ? 'Waiting for the others' : 'Say you\'re set to race', () => this.mp.setReady(!me?.ready)));
     if (host) {
@@ -210,7 +218,8 @@ export class MpScreens {
   /** Esc during an online race: the race goes on (your ship coasts) */
   raceMenu(onResume: () => void, onLeave: () => void) {
     const el = h('div', 'screen pause'); el.append(h('h2', '', 'ONLINE RACE'), h('div', 'tag', 'The race goes on without you while this is open'));
-    const items = [button('Keep racing', '', onResume), button('Leave race', this.mp.room?.gp?.race ? 'You drop out of the Grand Prix and leave the room' : 'You drop out and leave the room', onLeave)];
+    const voice = this.voice.entry(() => this.raceMenu(onResume, onLeave));
+    const items = [button('Keep racing', '', onResume), ...(voice ? [voice] : []), button('Leave race', this.mp.room?.gp?.race ? 'You drop out of the Grand Prix and leave the room' : 'You drop out and leave the room', onLeave)];
     const menu = h('div', 'menu'); items.forEach(i => menu.append(i.el)); el.append(menu);
     this.app.menu.show({ el, items, onBack: onResume, prompts: ['confirm', 'back'] });
   }

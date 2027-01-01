@@ -50,7 +50,7 @@ The app from Google Play starts as the free version, and *Unlock the full game* 
 - **Slow payments** (cash at a counter, a parent's approval) show as *Payment under way* and unlock when Google says the money is there.
 - **Refunds** lock the full game again the next time Google answers. No answer changes nothing.
 - **Google's three-day rule.** Google refunds a purchase that the app doesn't confirm within three days ([Google](https://developer.android.com/google/play/billing/lifecycle/one-time)). The app confirms it as soon as it sees it, and tries again whenever it opens.
-- **What it asks of the phone.** Google's billing library adds two permissions, both granted without asking the player: buying inside the app, and seeing whether there is a connection. The game sends Google nothing about the player; the data safety form still has to say that purchases go through Google Play.
+- **What it asks of the phone.** Google's billing library adds two permissions, both granted without asking the player: buying inside the app, and seeing whether there is a connection. Voice chat (1.51.0) needs the **microphone**: the phone asks the player the first time they join a voice chat, never before, and the game works without it. The game sends Google nothing about the player; the data safety form still has to say that purchases go through Google Play.
 - **Not checked on a server.** Someone who changes the app or breaks into their phone's system could unlock it without paying. For a $4.99 game a server of its own to stop that isn't worth it.
 
 **The test app has a pretend shop.** *SpaceWasters Test* never talks to Google and never takes money: it asks how the purchase should go (buy, pay later, refused, no connection). To lock it again, hold a finger on its icon and pick **Refund**. The pretend shop is only in the test app; every build checks that the store version doesn't contain it.
@@ -66,9 +66,17 @@ The app from Google Play starts as the free version, and *Unlock the full game* 
 | The product `full_game` in the Play Console, and a test purchase | Both | After the first signed build is uploaded |
 | Online races working again: the free part includes them | Both | To do before the release |
 | A signed release build. Its key stays out of the repository | Both | To do |
+| What voice chat adds to the forms (below) | Both | To do with the store page |
 | Store page: text, phone screenshots, a wide banner, age rating, privacy policy, data safety form | Both | To do; much of it comes from [STORE_PAGE.md](STORE_PAGE.md) |
 | Closed test: 12 people for 14 days | Developer | After the account and the signed build |
 | Public release | Developer | On or after Steam launch day, when the browser version becomes the demo |
+
+**What voice chat (1.51.0) adds to the forms.** It is only in private rooms, between people who were given a code, and the sound goes straight from phone to phone: no server of ours hears or keeps it.
+
+- **Privacy policy**: say that the game uses the microphone for voice chat only, when the player joins one, that nothing is recorded, and that the players in a chat can see each other's internet address.
+- **Data safety form**: it lists *voice or sound recordings* as a kind of data. Google lets data that is only handled in passing, and not kept, count as not collected ([Google](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)); check how the form words it on the day.
+- **Age rating**: answer yes when the questionnaire asks whether players can talk to each other. That can add a note to the rating.
+- **User-generated content**: Google asks apps where people can reach each other one to one to let a player block someone ([Google](https://support.google.com/googleplay/android-developer/answer/9876937?hl=en)). The page doesn't name voice chat. Here a player can silence anyone in the room, and nobody gets in without the code. If Google asks for more, it would be a *report* button.
 
 The app's permanent name on Google Play is `com.spacewasters.wreckracing`. It can't be changed after the first upload. New apps must be built for Android 16 (API 36)†, and this one is ([Google](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)).
 

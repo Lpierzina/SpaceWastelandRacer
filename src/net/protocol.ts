@@ -3,6 +3,7 @@
 import type { Ship } from '../game/race';
 import type { Difficulty } from '../game/difficulty';
 import type { Marks, PartCategory } from '../data/parts';
+import type { VoiceSignal } from './voice';
 
 /** must be one the server accepts (it takes 1 and 2); otherwise it refuses with error "version". 2: bots */
 export const PROTOCOL_VERSION = 2;
@@ -28,7 +29,9 @@ export const FLAG = { boost: 1, wrecked: 2, phasing: 4, ramming: 8, jammed: 16, 
   reserves: 256, trick: 512 } as const;
 
 /** a racer in a room: a player, or a bot (`bot`) the host's game flies */
-export interface NetPlayer { id: string; name: string; racer: string; slot: number; ready: boolean; bot?: boolean }
+export interface NetPlayer { id: string; name: string; racer: string; slot: number; ready: boolean; bot?: boolean;
+  /** in the room's voice chat (1.51.0): a number that is new each time they join it, and whether their microphone is on */
+  voice?: number; mic?: boolean }
 /** `shop`: between two races of a Grand Prix */
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'shop';
 /** one race, or a Grand Prix: five with the same racers, points as in Formula 1, and parts bought with the money won */
@@ -73,7 +76,9 @@ export interface ResultEntry { id: string; name: string; racer: string; place: n
   underdog?: number }
 
 export type ServerMsg =
-  | { t: 'welcome'; id: string; name: string; v: number; s: number; tracks: string[]; racers: string[]; roomSize: number; gp?: SentGpRules }
+  | { t: 'welcome'; id: string; name: string; v: number; s: number; tracks: string[]; racers: string[]; roomSize: number; gp?: SentGpRules; voice?: { ice: RTCIceServer[] } }
+  /** voice chat: from another player's game, to connect to it (net/voice.ts) */
+  | { t: 'voice'; from: string; n: number; d: VoiceSignal }
   | { t: 'pong'; c: number; s: number }
   | { t: 'room'; room: NetRoom | null }
   | { t: 'left'; id: string }

@@ -75,6 +75,10 @@ function run() {
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false },
     });
     win.once('ready-to-show', () => win.show());
+    // the page may ask for the microphone (voice chat asks when the player joins one), and never gets the camera
+    const allowed = (what, d) => what !== 'media' || !(d?.mediaTypes ?? [d?.mediaType]).includes('video');
+    win.webContents.session.setPermissionRequestHandler((_wc, what, done, d) => done(allowed(what, d)));
+    win.webContents.session.setPermissionCheckHandler((_wc, what, _origin, d) => allowed(what, d));
     win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
     // never navigate away or open other windows from inside the game: links open in the browser
     win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });

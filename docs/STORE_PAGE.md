@@ -128,7 +128,7 @@ Five races against the same rivals. Points go to every place, but the money goes
 Time Trial puts you on the track alone against a see-through ghost of your best lap, with the gap to it live on screen. One ghost per track and race speed, and your best laps post to the leaderboards.
 
 [h2]Race online[/h2]
-Quick match, or a private room with a four-character code, for up to 8 players on any track. The host can fill empty seats with bots. Every ship flies stock online, so the race is decided by flying. Or make it a Grand Prix: five races with the same racers, points for every place, credits for near misses, overtakes and spectacular wrecks, and upgrades to buy between races. After the podium, everyone starts again from nothing.
+Quick match, or a private room with a four-character code, for up to 8 players on any track. The host can fill empty seats with bots, and friends in a private room can talk over their headsets with the built-in voice chat. Every ship flies stock online, so the race is decided by flying. Or make it a Grand Prix: five races with the same racers, points for every place, credits for near misses, overtakes and spectacular wrecks, and upgrades to buy between races. After the podium, everyone starts again from nothing.
 
 [h2]Made for controllers and Steam Deck[/h2]
 [list]

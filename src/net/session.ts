@@ -3,6 +3,7 @@ import { cleanName, fullRules, serverUrl, type BotLevel, type GpRules, type NetR
 import type { PartCategory } from '../data/parts';
 import { QUICK_RACERS, RACERS, type RacerDef } from '../data/racers';
 import type { SaveData } from '../core/save';
+import { Voice, type VoiceHost } from './voice';
 
 type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 
@@ -15,6 +16,10 @@ export class MpSession {
   room: NetRoom | null = null;
   /** the server's Grand Prix rules (null: an older server, which can't run one) */
   rules: GpRules | null = null;
+  /** talking to the others in a private room, if you join in (1.51.0) */
+  readonly voice: Voice;
+  /** what the server gives games to find each other with for it (null: an older server, which has no voice chat) */
+  ice: RTCIceServer[] | null = null;
   /** who you can fly online: everyone the server knows (one from before 1.39.0: the four legends) */
   racers: RacerDef[] = RACERS;
   /** the last race's results, until the next race starts */
@@ -28,10 +33,14 @@ export class MpSession {
   onClosed: (reason: string) => void = () => {};
   private connecting: Promise<void> | null = null;
 
-  constructor(private save: () => SaveData, net = new NetClient()) {
+  constructor(private save: () => SaveData, net = new NetClient(), host?: VoiceHost) {
     this.net = net;
+    const me = this;
+    this.voice = new Voice({ get me() { return me.net.id; }, get ice() { return me.ice; }, send: m => this.net.send(m) }, () => {
+      const s = this.save().settings; return { mode: s.voiceMode, mic: s.voiceMic, duck: s.voiceDuck };
+    }, host);
     net.onMessage = m => this.handle(m);
-    net.onClosed = reason => { this.room = null; this.onClosed(reason); };
+    net.onClosed = reason => { this.room = null; this.voice.onRoom(null); this.onClosed(reason); };
   }
 
   get connected() { return this.net.status === 'open'; }
@@ -48,17 +57,18 @@ export class MpSession {
     if (this.connecting) return this.connecting;
     const n = this.save().net;
     this.connecting = this.net.connect(this.url(), cleanName(n.name) || 'Waster', n.racer)
-      .then(w => { this.rules = w.gp ? fullRules(w.gp) : null; this.racers = QUICK_RACERS.filter(r => w.racers.includes(r.id)); })
+      .then(w => { this.rules = w.gp ? fullRules(w.gp) : null; this.racers = QUICK_RACERS.filter(r => w.racers.includes(r.id)); this.ice = w.voice ? w.voice.ice : null; })
       .finally(() => { this.connecting = null; });
     return this.connecting;
   }
 
-  disconnect() { this.net.close(); this.room = null; this.results = null; }
+  disconnect() { this.voice.onRoom(null); this.net.close(); this.room = null; this.results = null; }
 
   handle(m: ServerMsg) {
     switch (m.t) {
-      case 'room': this.room = m.room; this.onRoom(); break;
-      case 'start': this.room = m.room; this.results = null; this.onStart(m); break;
+      case 'room': this.room = m.room; this.voice.onRoom(m.room); this.onRoom(); break;
+      case 'voice': this.voice.onSignal(m.from, m.n, m.d); break;
+      case 'start': this.room = m.room; this.voice.onRoom(m.room); this.results = null; this.onStart(m); break;
       case 'results': this.results = m; this.onResults(m); break;
       case 'states': case 'fx': case 'flash': case 'finished': this.onRaceMsg(m); break;
       case 'left': this.onRaceMsg(m); break;
@@ -69,7 +79,7 @@ export class MpSession {
   quick() { this.net.send({ t: 'quick' }); }
   create() { this.net.send({ t: 'create' }); }
   join(code: string) { this.net.send({ t: 'join', code }); }
-  leave() { this.net.send({ t: 'leave' }); this.room = null; this.results = null; }
+  leave() { this.voice.onRoom(null); this.net.send({ t: 'leave' }); this.room = null; this.results = null; }
   setRacer(racer: string) { this.net.send({ t: 'set', racer }); }
   setName(name: string) { this.net.send({ t: 'set', name }); }
   setReady(ready: boolean) { this.net.send({ t: 'set', ready }); }

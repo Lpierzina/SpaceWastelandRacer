@@ -5,7 +5,7 @@ import { SHIPS, shipOwner } from '../data/ships';
 import { button, h, type Item } from './menu';
 import type { AppApi } from './screens';
 import { controlRows, controlsFor } from '../data/controls';
-import { BIND_ACTIONS, BIND_LABEL, MAX_BINDS, assign, bindName, defaultBindings, sameBindings, unassign, type BindAction, type BindDevice } from '../core/bindings';
+import { BIND_ACTIONS, BIND_LABEL, MAX_BINDS, assign, bindName, defaultBindings, optional, sameBindings, unassign, type BindAction, type BindDevice } from '../core/bindings';
 import type { CaptureResult } from '../core/input';
 import { CREDITS } from '../data/credits';
 import { GAME_VERSION } from '../version';
@@ -61,7 +61,7 @@ export class ExtraScreens {
     let focused = focus;
     const cur = () => (focused < BIND_ACTIONS.length ? focused : -1);
     const touchText: Record<BindAction, string> = {
-      left: rows[0].touch, right: '', up: '', down: '', brake: rows[3].touch, boost: rows[1].touch, reserve: rows[2].touch, ability: rows[4].touch,
+      left: rows[0].touch, right: '', up: '', down: '', brake: rows[3].touch, boost: rows[1].touch, reserve: rows[2].touch, ability: rows[4].touch, voice: 'The microphone at the top, once you\'re in a voice chat',
     };
     BIND_ACTIONS.forEach((a, i) => {
       const tr = h('tr', 'bind');
@@ -114,11 +114,11 @@ export class ExtraScreens {
       const box = h('div', 'bind-wait');
       box.innerHTML = `<div class="explain"><div class="step">${kbd ? 'KEYBOARD' : 'CONTROLLER'}</div><h3>${name.toUpperCase()}</h3>
         <p>Press the ${kbd ? 'key' : 'button'} for ${name.toLowerCase()}${now !== undefined ? ` (now <b>${esc(bindName(p.dev, now))}</b>)` : ''}.</p>
-        <p class="small">${kbd ? 'Esc' : 'Start'} cancels${now !== undefined && xs.length > 1 ? ` · ${kbd ? 'Backspace' : 'View'} takes it off` : ''}</p></div>`;
+        <p class="small">${kbd ? 'Esc' : 'Start'} cancels${now !== undefined && (xs.length > 1 || optional(a)) ? ` · ${kbd ? 'Backspace' : 'View'} takes it off` : ''}</p></div>`;
       const row = h('div', 'menu menu-row');
       const cancel = h('button', 'btn', 'Cancel'); cancel.addEventListener('click', () => this.app.cancelCapture());
       row.append(cancel);
-      if (now !== undefined && xs.length > 1) {
+      if (now !== undefined && (xs.length > 1 || optional(a))) {
         const off = h('button', 'btn', 'Take it off');
         off.addEventListener('click', () => { takeOff = true; this.app.cancelCapture(); });
         row.append(off);
@@ -132,7 +132,7 @@ export class ExtraScreens {
         const res = 'set' in r ? assign(s.bindings, p.dev, a, p.slot, r.set) : unassign(s.bindings, p.dev, a, p.slot);
         if (res.ok && res.bindings !== s.bindings) { s.bindings = res.bindings; this.app.applySettings(); this.app.persist(); }
         else if (!res.ok && res.note) this.app.cue('locked');
-        this.controls(onBack, i, res.note || (res.ok ? `${name}: ${(s.bindings[p.dev][a] as (string | number)[]).map(x => bindName(p.dev, x)).join(', ')}` : ''), !res.ok);
+        this.controls(onBack, i, res.note || (res.ok ? `${name}: ${(s.bindings[p.dev][a] as (string | number)[]).map(x => bindName(p.dev, x)).join(', ') || 'none'}` : ''), !res.ok);
       };
       this.app.captureBinding(p.dev, done);
     };

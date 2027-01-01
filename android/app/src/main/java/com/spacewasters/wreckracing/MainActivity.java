@@ -1,11 +1,13 @@
 package com.spacewasters.wreckracing;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.media.AudioManager;
@@ -21,6 +23,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -35,6 +38,7 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -50,13 +54,15 @@ public final class MainActivity extends Activity {
     private static final String HOME = "https://" + HOST + "/index.html";
     /** the oldest web view that runs the game's code (ES2022) */
     private static final int OLDEST_WEBVIEW = 94;
-    private static final int PICK_FILE = 1, SAVE_FILE = 2;
+    private static final int PICK_FILE = 1, SAVE_FILE = 2, ASK_MIC = 3;
 
     private WebView web;
     private Shop shop;
     private boolean racing;
     private ValueCallback<Uri[]> picking;
     private String saving;
+    /** the game waiting to hear whether it may use the microphone */
+    private PermissionRequest asking;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -265,7 +271,38 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, said, Toast.LENGTH_LONG).show();
     }
 
+    /** the player's answer about the microphone */
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != ASK_MIC || asking == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) asking.grant(MIC);
+        else asking.deny();
+        asking = null;
+    }
+
+    private static final String[] MIC = {PermissionRequest.RESOURCE_AUDIO_CAPTURE};
+
     private final class Files extends WebChromeClient {
+        /** the microphone, for the voice chat of a private room: the game asks when the player joins one. Nothing else is given */
+        @Override
+        public void onPermissionRequest(PermissionRequest r) {
+            if (!HOST.equals(r.getOrigin().getHost()) || !Arrays.equals(r.getResources(), MIC)) {
+                r.deny();
+            } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                r.grant(MIC);
+            } else {
+                if (asking != null) asking.deny();
+                asking = r;
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_MIC);
+            }
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest r) {
+            if (r == asking) asking = null;
+        }
+
         /** Settings › Save data › Import */
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> chosen, FileChooserParams params) {

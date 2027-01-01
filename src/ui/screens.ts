@@ -97,6 +97,8 @@ export interface AppApi {
   resolutionMax(): number;
   /** take the suggested preset, or keep this one (never suggested again for it) */
   answerPreset(take: boolean): void;
+  /** the talk button on a touch screen went down or up (the key and the controller's button: core/input.ts) */
+  talk(down: boolean): void;
   /** the lap time of your ghost on a track at the race speed in Settings (Infinity: none yet) */
   ghostTime(trackId: string): number;
   /** Reset progress: every ghost goes too */

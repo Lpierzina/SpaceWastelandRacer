@@ -201,6 +201,7 @@ class App implements AppApi {
     // first launch on a Steam Deck: full screen, and the light preset for a steady frame rate on battery
     if (raw === null && this.platform.info.deck) { this.save.settings.quality = 'low'; this.save.settings.fullscreen = true; }
     this.hud.el.append(this.touch.el);
+    this.hud.addVoice(this.screens.mp.voice.strip); this.ui.append(this.screens.mp.voice.key);
     await new Promise(r => setTimeout(r, 30));
     const s = this.save.settings;
     const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -227,7 +228,9 @@ class App implements AppApi {
     addEventListener('resize', () => this.view.resize());
     // pause when the window loses focus (also covers the Steam overlay)
     addEventListener('blur', () => { if (this.mode === 'race') this.pause(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.mode === 'race') this.pause(); this.saveGhosts(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.mode === 'race') this.pause(); this.saveGhosts(); }
+      if (touchFirst()) this.mp.voice.hide(document.hidden); }); // (a phone put away: nobody should be heard without knowing it)
+    addEventListener('blur', () => { this.input.touch.voice = false; this.mp.voice.talkKey(false); }); // (the key's release goes to another window)
     this.platform.steam?.onOverlay(open => { if (open && this.mode === 'race') this.pause(); });
     // the machine going to sleep (a Steam Deck's power button) or locking: the desktop build says so
     this.platform.info.onSuspend?.(() => { if (this.mode === 'race') this.pause(); });
@@ -893,6 +896,7 @@ class App implements AppApi {
     this.fps += (1 / Math.max(dt, 1e-3) - this.fps) * 0.05;
     this.input.poll(dt);
     this.input.inRace = this.mode === 'race';
+    this.talking();
     this.audio.updateMusic();
     const race = this.race;
     this.view.frameStart(now, this.autoPhase());
@@ -972,6 +976,16 @@ class App implements AppApi {
         + `\nGPU ${this.view.gpu()}${this.view.gpuResets.n ? `  · graphics reset ×${this.view.gpuResets.n}, last ${Math.round((performance.now() - this.view.gpuResets.at) / 1000)} s ago` : ''}`;
     }
   }
+
+  /** voice chat, every frame: the talk key, who is talking, and the game's sound making room for them */
+  private talking() {
+    const v = this.mp.voice, ui = this.screens.mp.voice;
+    v.talkKey(v.active && this.input.voiceDown);
+    if (v.active) { v.update(); ui.tick(); }
+    this.audio.talkOver(this.save.settings.voiceDuck && v.heard);
+    ui.key.classList.toggle('race', this.mode === 'race' && !this.mpMenu);
+  }
+  talk(down: boolean) { this.input.touch.voice = down; }
 
   private project = (s: Ship, out: ScreenPos) => this.view.screenPos(s, out);
 

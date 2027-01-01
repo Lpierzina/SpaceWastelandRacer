@@ -83,7 +83,7 @@ describe('bindings', () => {
   });
 
   it('a save from before the Reserves gives them the A button, and keeps every other choice', () => {
-    const was = () => { const b = JSON.parse(JSON.stringify(defaultBindings())); for (const d of ['kbd', 'pad']) delete b[d].reserve; b.pad.boost = [PAD.A, PAD.RB, PAD.RT]; return b; };
+    const was = () => { const b = JSON.parse(JSON.stringify(defaultBindings())); for (const d of ['kbd', 'pad']) { delete b[d].reserve; delete b[d].voice; } b.pad.boost = [PAD.A, PAD.RB, PAD.RT]; return b; };
     expect(sanitizeBindings(was())).toEqual(defaultBindings());
     // Q on something else, along with another key: Q goes to the Reserves only if that something keeps one
     let b = was(); b.kbd.brake = ['Space', 'KeyQ']; b = sanitizeBindings(b);
@@ -97,6 +97,21 @@ describe('bindings', () => {
     expect(b.kbd).toMatchObject({ ability: ['KeyQ'], brake: ['KeyF'], reserve: ['KeyR'] });
     // once they have a button of their own, nothing moves
     const mine = assign(defaultBindings(), 'pad', 'boost', 0, PAD.X).bindings; expect(sanitizeBindings(mine)).toEqual(mine);
+  });
+
+  it('voice chat (1.51.0): an older save gives it V and X, or what is free, and keeps every other choice; it can be left with none', () => {
+    const was = () => { const b = JSON.parse(JSON.stringify(defaultBindings())); for (const d of ['kbd', 'pad']) delete b[d].voice; return b; };
+    expect(sanitizeBindings(was())).toEqual(defaultBindings());
+    let b = was(); b.kbd.ability = ['KeyV']; b.pad.brake = [PAD.X]; b.pad.boost = [PAD.R3, PAD.RT]; b = sanitizeBindings(b);
+    expect(b.kbd).toMatchObject({ ability: ['KeyV'], voice: ['KeyT'] });
+    expect(b.pad).toMatchObject({ brake: [PAD.X], boost: [PAD.R3, PAD.RT], voice: [PAD.L3] });
+    // it gives up its only key to another action, and can be taken off altogether: then it stays that way
+    const d = defaultBindings(), given = assign(d, 'kbd', 'boost', 2, 'KeyV');
+    expect(given.ok).toBe(true); expect(given.bindings.kbd).toMatchObject({ boost: ['ShiftLeft', 'ShiftRight', 'KeyV'], voice: [] });
+    expect(sanitizeBindings(given.bindings)).toEqual(given.bindings);
+    const off = unassign(d, 'pad', 'voice', 0);
+    expect(off.ok).toBe(true); expect(sanitizeBindings(JSON.parse(JSON.stringify(off.bindings)))).toEqual(off.bindings);
+    expect(actionText(off.bindings, 'pad', 'voice')).toBe('');
   });
 });
 

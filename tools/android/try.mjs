@@ -125,7 +125,7 @@ try {
   console.log(`Android ${sh('getprop', 'ro.build.version.release')} (API ${sh('getprop', 'ro.build.version.sdk')})`);
   // Android's own "Viewing full screen" note, shown once on a new phone, would take the first tap
   sh('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed');
-  adb('install', '-r', '-g', apk); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch()); console.log(`     the game is process ${sh('pidof', PKG)}, the phone's web view ${/versionName=(\S+)/.exec(sh('dumpsys', 'package', 'com.google.android.webview'))?.[1]}`);
+  adb('install', '-r', '-g', apk); sh('pm', 'revoke', PKG, 'android.permission.RECORD_AUDIO'); sh('logcat', '-G', '16M'); sh('logcat', '-c'); console.log(launch()); console.log(`     the game is process ${sh('pidof', PKG)}, the phone's web view ${/versionName=(\S+)/.exec(sh('dumpsys', 'package', 'com.google.android.webview'))?.[1]}`);
   await connect();
   let scale = 1;
   const d = { page, back, shot, touch: (x, y) => touchAt(scale)(x, y) };
@@ -157,6 +157,20 @@ try {
   await press('keyevent', 'KEYCODE_HOME'); check('home leaves the app', await soon(async () => !inFront().startsWith(PKG)), where()); await wait(1500);
   launch(); check('coming back finds the race paused', await soon(paused)); await wait(1500); const back2 = await page('[innerWidth, innerHeight]'); check('and still sideways', back2[0] > back2[1], back2.join('x')); shot('9-back-from-home');
   await tap(d, 'Quit'); await until('the title screen', title); await wait(500);
+  });
+
+  // voice chat's microphone, without a server to have a chat on: the phone asks the player once, and the game never gets the camera
+  await part('microphone', async () => {
+  const ask = what => page(`navigator.mediaDevices.getUserMedia(${what}).then(s => { const r = s.getTracks().map(t => t.kind + ' ' + t.readyState).join(); s.getTracks().forEach(t => t.stop()); return r; }, e => e.name)`);
+  const asking = async () => /permissioncontroller/.test(inFront());
+  const answer = ask('{ audio: true }'); answer.catch(() => {});
+  await until("the phone's question about the microphone", asking, 30_000); await wait(1500); shot('10-microphone');
+  const yes = spot('While using the app'); check('the phone asks the player about the microphone', yes, where()); if (yes) await press('tap', ...yes);
+  // (an emulator started without sound has a microphone that may not open: allowed, and then NotReadableError)
+  const got = await answer; check('allowed, the game gets the microphone', /^audio live$|^NotReadableError$/.test(got), got);
+  await until('the game to be in front again', async () => inFront().startsWith(PKG), 20_000);
+  const again = await ask('{ audio: true }'); check('the second time without a question', again === got && !(await asking()), again);
+  const camera = await ask('{ video: true }'); check('never the camera', !/live/.test(camera), camera);
   });
 
   await part('save file', async () => {
