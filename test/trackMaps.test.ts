@@ -5,6 +5,7 @@ import { Track } from '../src/game/track';
 import { comfort } from '../src/render/comfort';
 import { MiniPath, W } from '../src/render/miniKit';
 import { hasMini } from '../src/render/trackMinis';
+import { FlightMap, MAP_H, MAP_W } from '../src/render/flightMap';
 import { forkShift, modelShared, SWAY, trackModelSteps, type ModelShared, type TrackModel } from '../src/render/trackModel';
 // (a plain script, shared with the tool that makes the pictures)
 import { mapPics, mapStamp } from '../tools/media/mapStamp.mjs';
@@ -72,11 +73,46 @@ describe('the forks on the models', () => {
   });
 });
 
-describe('the pictures on the cards', () => {
-  const root = decodeURIComponent(new URL('..', import.meta.url).pathname), made = mapPics(root) as { stamp: string; pics: Record<string, number> };
+describe('the map in a race', () => {
+  const maps = TRACKS.map(def => new FlightMap(new Track(def)));
+  it('has the whole lap on it, with room for a racer, and no smaller than it has to be', () => {
+    for (const m of maps) {
+      const L = m.track.length, R = m.track.def.radius, all: [number, number][] = [];
+      for (let s = 0; s < L; s += L / 400) for (const [x, y] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) all.push(m.at(s, x, y));
+      const xs = all.map(p => p[0]), ys = all.map(p => p[1]), id = m.track.def.id;
+      expect(Math.min(...xs), id).toBeGreaterThan(8); expect(Math.max(...xs), id).toBeLessThan(MAP_W - 14);
+      expect(Math.min(...ys), id).toBeGreaterThan(14); expect(Math.max(...ys), id).toBeLessThan(MAP_H - 6);
+      expect(Math.max((Math.max(...xs) - Math.min(...xs)) / MAP_W, (Math.max(...ys) - Math.min(...ys)) / MAP_H), id).toBeGreaterThan(0.78);
+    }
+  });
+  it('a racer moves along the lap without jumps, and back to where it began', () => {
+    for (const m of maps) {
+      const L = m.track.length, step = L / 1200; let [a, b] = m.at(0);
+      for (let s = step; s <= L + 1; s += step) { const [c, d] = m.at(s, 20, 5); if (s > step) expect(Math.hypot(c - a, d - b), `${m.track.def.id} at ${s.toFixed(0)}`).toBeLessThan(3.2); [a, b] = [c, d]; }
+      const [c, d] = m.at(L + 300), [e, f] = m.at(300); expect(Math.hypot(c - e, d - f)).toBeLessThan(0.01);
+    }
+  });
+  it('a racer in a fork is on the way it took', () => {
+    let forks = 0;
+    for (const m of maps) for (const f of m.track.forks) {
+      forks++; const s = (f.s0 + f.s1) / 2, R = m.track.def.radius, spots = f.routes.map(r => m.at(s, Math.cos(r.mid) * R * 0.5, Math.sin(r.mid) * R * 0.5));
+      for (let i = 0; i < spots.length; i++) {
+        for (let j = 0; j < i; j++) expect(Math.hypot(spots[i][0] - spots[j][0], spots[i][1] - spots[j][1]), f.name).toBeGreaterThan(5);
+        // wherever in its way it flies, it is shown in the middle of it
+        const r = f.routes[i], a = r.mid + (r.a1 - r.a0) * 0.3, [x, y] = m.at(s, Math.cos(a) * R * 0.8, Math.sin(a) * R * 0.8); expect(Math.hypot(x - spots[i][0], y - spots[i][1]), f.name).toBeLessThan(0.01);
+      }
+    }
+    expect(forks).toBeGreaterThan(5);
+  });
+});
+
+describe('the pictures of the models', () => {
+  const root = decodeURIComponent(new URL('..', import.meta.url).pathname), made = mapPics(root) as { stamp: string; pics: Record<string, number>; flight: Record<string, number> };
   it('there is one for every track, small enough to come with the game', () => {
     expect(Object.keys(made.pics).sort()).toEqual(TRACKS.map(t => t.id).sort());
     for (const [id, bytes] of Object.entries(made.pics)) { expect(bytes, id).toBeGreaterThan(20_000); expect(bytes, id).toBeLessThan(120_000); }
+    expect(Object.keys(made.flight).sort()).toEqual(TRACKS.map(t => t.id).sort()); // (and one for the map in a race)
+    for (const [id, bytes] of Object.entries(made.flight)) { expect(bytes, id).toBeGreaterThan(40_000); expect(bytes, id).toBeLessThan(200_000); }
   });
   it('they show the tracks and models as they are now (else: node tools/media/maps.mjs, see tools/media/README.md)', () => {
     expect(made.stamp).toBe(mapStamp(root));

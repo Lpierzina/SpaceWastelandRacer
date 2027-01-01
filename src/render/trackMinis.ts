@@ -17,6 +17,8 @@ export interface Mini {
   own: { dispose(): void }[]; floor: number; aside: (f: Fork, mid: number, u: number) => [number, number]; color: THREE.Color;
   /** far-out things the picture must not cut off */
   reach: THREE.Vector3[];
+  /** for the in-race map: nothing so bright or so round that it hides a racer's dot, or looks like one */
+  bare: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -366,7 +368,8 @@ export const hasMini = (sec: { kind: string; theme?: string }) => !!(LOOKS[sec.t
 
 /** a glowing core in a cage, `r` across, at (s, x, y) */
 function ball(m: Mini, s: number, x: number, y: number, r: number, hot: string, white: string, frame: number) {
-  m.kit.add('lit', 'ball', m.path.pose(s, x, y, r * 0.62), hot, 1); m.kit.glow(s, x, y, r * 1.5, white, 0.9); m.kit.glow(s, x, y, r * 3.6, hot, 0.55);
+  if (m.bare) { m.kit.add('lit', 'box', m.path.pose(s, x, y, r * 0.26, r * 0.26, r * 0.26, 0.6, 0.6), hot, 0.9); m.kit.glow(s, x, y, r * 2.6, hot, 0.3); } // (a spark in its cage: a ball would pass for a racer)
+  else { m.kit.add('lit', 'ball', m.path.pose(s, x, y, r * 0.62), hot, 1); m.kit.glow(s, x, y, r * 1.5, white, 0.9); m.kit.glow(s, x, y, r * 3.6, hot, 0.55); }
   const o = moving(m, s, x, y, k => { for (const [rx, ry] of [[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]]) for (let i = 0; i < 14; i++) { if ((i + rx) % 5 === 3) continue; const a = (i / 14) * TAU, q = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0)); k.add('solid', 'box', q.multiply(at(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, 0, 0.16, r * 0.235, 0.2, 0, 0, a)), frame, 1.3); } });
   m.movers.push(t => { o.rotation.set(0.35, t * 0.25, 0.2); });
 }
@@ -455,7 +458,7 @@ export function* addLandmarks(m: Mini): Generator<void> {
 function world(m: Mini) {
   const { track, floor, path } = m, t = track.def.theme;
   const globe = (r: number, top: number, map: THREE.Texture, o: { glow: THREE.ColorRepresentation; shade?: number; spin?: number; lit?: boolean; x?: number; z?: number }) => {
-    const g = new THREE.SphereGeometry(r, 64, 40), mat = o.lit ? new THREE.MeshBasicMaterial({ map, color: 0xd0a890, toneMapped: false }) : new THREE.MeshStandardMaterial({ map, color: o.shade ?? 0x8c8c8c, roughness: 1, metalness: 0, envMapIntensity: 0.15 });
+    const g = new THREE.SphereGeometry(r, 64, 40), mat = o.lit ? new THREE.MeshBasicMaterial({ map, color: m.bare ? 0x5c4038 : 0xd0a890, toneMapped: false }) : new THREE.MeshStandardMaterial({ map, color: new THREE.Color(o.shade ?? 0x8c8c8c).multiplyScalar(m.bare ? 0.42 : 1), roughness: 1, metalness: 0, envMapIntensity: 0.15 });
     const ball = new THREE.Mesh(g, mat); const axis = new THREE.Group(); axis.add(ball); axis.position.set(o.x ?? 0, top - r, o.z ?? 0); axis.rotation.set(-1.05, 0, 0.22); m.group.add(axis); m.own.push(g, mat, map); m.movers.push(s => { ball.rotation.y = s * (o.spin ?? 0.012); });
     // its air, seen at the rim
     const hazeMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide, toneMapped: false, uniforms: { tint: { value: new THREE.Color(o.glow) } },

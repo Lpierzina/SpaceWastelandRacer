@@ -43,7 +43,7 @@ interface Lane { P: THREE.Vector3[]; R: THREE.Vector3[]; U: THREE.Vector3[]; hal
 const APART = 1.55, NARROW = 0.56;
 /** 0 where a fork begins and ends, 1 for most of it */
 const spread = (u: number) => THREE.MathUtils.smoothstep(Math.min(u, 1 - u), 0, 0.33);
-const forkPart = (track: Track, f: Fork, s: number) => { const d = track.delta(f.s0, s), L = track.delta(f.s0, f.s1); return (d < 0 ? d + track.length : d) / (L <= 0 ? L + track.length : L); };
+export const forkPart = (track: Track, f: Fork, s: number) => { const d = track.delta(f.s0, s), L = track.delta(f.s0, f.s1); return (d < 0 ? d + track.length : d) / (L <= 0 ? L + track.length : L); };
 
 /** how far a fork's ways move to the right (or, below 0, the left) to clear the inside of its tightest bend, in half-widths */
 export function forkShift(path: MiniPath, f: Fork): number {
@@ -56,6 +56,16 @@ export function forkShift(path: MiniPath, f: Fork): number {
     if (need > Math.abs(out)) out = -side * need;
   }
   return out;
+}
+
+/**
+ * A route's place beside the road's middle, in half-widths, `u` of the way through its fork. `flat`: for the in-race map,
+ * three ways lie side by side, or seen from above one would cover another (two lie as they do in the race).
+ */
+export function forkWays(path: MiniPath, flat = false): (f: Fork, mid: number, u: number) => [number, number] {
+  // in a tight bend a fork's ways are moved outward, so the inner one doesn't fold over itself
+  const shift = new Map(path.track.forks.map(f => [f, forkShift(path, f)]));
+  return (f, mid, u) => { const k = spread(u); return [(Math.cos(mid) * APART + shift.get(f)!) * k, Math.sin(mid) * APART * k * (flat && f.routes.length > 2 ? 0.12 : 0.85)]; };
 }
 
 /** a route's colour: by how it flies */
@@ -107,7 +117,7 @@ function marksTexture(): THREE.Texture {
 /** light spilling from the road's edges: bright at the rails, gone a little way out */
 function spillTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 128; c.height = 2; const x = c.getContext('2d')!, d = x.createImageData(128, 2);
-  for (let i = 0; i < 128; i++) { const u = Math.abs(i - 63.5) / 63.5, a = u < 0.42 ? 0.35 + 0.65 * (u / 0.42) ** 3 : ((1 - u) / 0.58) ** 2.4; for (const r of [0, 1]) d.data.set([a * 255, a * 255, a * 255, 255], (r * 128 + i) * 4); }
+  for (let i = 0; i < 128; i++) { const u = Math.abs(i - 63.5) / 63.5, a = u < 0.42 ? 0.35 + 0.65 * (u / 0.42) ** 3 : ((1 - u) / 0.58) ** 2.4; for (const r of [0, 1]) d.data.set([255, 255, 255, a * 255], (r * 128 + i) * 4); } // (as alpha: a see-through picture's edge fades with it)
   x.putImageData(d, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -144,8 +154,11 @@ export function modelShared(glow: THREE.Texture): ModelShared {
 
 const clear = (s: THREE.Material | THREE.Material[]) => { for (const m of Array.isArray(s) ? s : [s]) m.dispose(); };
 
-/** build a track's model, a step at a time (a menu goes on between the steps) */
-export function* trackModelSteps(track: Track, shared: ModelShared): Generator<void, TrackModel> {
+/**
+ * Build a track's model, a step at a time (a menu goes on between the steps). `bare`: for the in-race map's picture, with
+ * nothing round the lap but what stands beside it: no table, stars, clouds or lights flying laps.
+ */
+export function* trackModelSteps(track: Track, shared: ModelShared, bare = false): Generator<void, TrackModel> {
   const path = new MiniPath(track), theme = THEMES[track.def.theme], rand = rng(track.def.seed + 77), n = path.n, L = track.length;
   const group = new THREE.Group(), own: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [], movers: Mover[] = [];
   const plain = new THREE.Color(theme.railB).lerp(new THREE.Color(theme.railA), 0.35);
@@ -168,10 +181,7 @@ export function* trackModelSteps(track: Track, shared: ModelShared): Generator<v
     const first = cut.findIndex((c, i) => !c && cut[(i - 1 + n) % n]);
     for (let j = 0; j < n;) { if (cut[(first + j) % n]) { j++; continue; } let c = 0; while (j + c < n && !cut[(first + j + c) % n]) c++; lanes.push(lane((first + j - 1 + n) % n, c + 2, false)); j += c; }
   }
-  /** in a tight bend a fork's ways are moved outward, so the inner one doesn't fold over itself (half-widths to the right) */
-  const shift = new Map(track.forks.map(f => [f, forkShift(path, f)]));
-  /** a route's place beside the road's middle, in half-widths, `u` of the way through its fork */
-  const aside = (f: Fork, mid: number, u: number): [number, number] => { const k = spread(u); return [(Math.cos(mid) * APART + shift.get(f)!) * k, Math.sin(mid) * APART * k * 0.85]; };
+  const aside = forkWays(path, bare);
   for (const f of track.forks) for (const r of f.routes) {
     const l: Lane = { P: [], R: [], U: [], half: [], C: [], k: [], closed: false }, c = new THREE.Color(ROUTE[r.style]);
     const i0 = Math.floor((f.s0 / L) * n), i1 = Math.ceil((f.s1 / L) * n), m = ((i1 - i0) % n + n) % n;
@@ -204,7 +214,7 @@ export function* trackModelSteps(track: Track, shared: ModelShared): Generator<v
   // ---- the table under it: a grid, the lap's light on it, and a line down from the road every so often
   const floor = path.low - 0.95;
   const grid = shared.grid.clone(); grid.uniforms.tint.value = new THREE.Color(theme.ring).lerp(new THREE.Color(0xffffff), 0.15); own.push(grid);
-  mesh(new THREE.PlaneGeometry(15, 12).rotateX(-Math.PI / 2), grid).position.y = floor;
+  if (!bare) mesh(new THREE.PlaneGeometry(15, 12).rotateX(-Math.PI / 2), grid).position.y = floor;
   const flat: Lane = { ...lane(0, n, true), k: bright.map(b => b * 0.3) }; flat.P = flat.P.map(p => new THREE.Vector3(p.x, floor + 0.01, p.z)); flat.U = flat.U.map(() => new THREE.Vector3(0, 1, 0));
   mesh(sweep([flat], [[-2, 0], [2, 0]], { uv: 1 }), shared.spill, 1);
   const kit = new MiniKit(path, shared.mats, new Glints());
@@ -225,12 +235,12 @@ export function* trackModelSteps(track: Track, shared: ModelShared): Generator<v
 
   // ---- what waits in each section, and what stands beside the track
   const reach: THREE.Vector3[] = [];
-  const mini = { track, path, kit, theme, rand, movers, group, shared, own, floor, aside, color: plain, reach };
+  const mini = { track, path, kit, theme, rand, movers, group, shared, own, floor, aside, color: plain, reach, bare };
   for (const sec of track.sections) { yield* addSection(mini, sec); yield; }
   yield* addLandmarks(mini);
 
   // ---- six lights flying laps
-  const fleet = ['#ff6fd0', '#5ff4ff', '#ffc040', '#9fffb0', '#ff8a4a', '#c8a0ff'].map((c, i) => ({ c, s0: -i * 0.018 - 0.01, lane: ((i * 2) % 3 - 1) * 0.42, pace: 1 - i * 0.006, tail: [] as number[] }));
+  const fleet = (bare ? [] : ['#ff6fd0', '#5ff4ff', '#ffc040', '#9fffb0', '#ff8a4a', '#c8a0ff']).map((c, i) => ({ c, s0: -i * 0.018 - 0.01, lane: ((i * 2) % 3 - 1) * 0.42, pace: 1 - i * 0.006, tail: [] as number[] }));
   const TAIL = 9, v = new THREE.Vector3(), zero = new THREE.Vector3();
   for (const f of fleet) for (let k = 0; k < TAIL; k++) f.tail.push(kit.glints.add(zero, 0, k ? f.c : 0xffffff, k ? 1.1 * (1 - k / TAIL) : 1.6));
   const place = (s: number, x: number, i: number) => {
@@ -241,9 +251,9 @@ export function* trackModelSteps(track: Track, shared: ModelShared): Generator<v
     for (const [i, f] of fleet.entries()) for (let k = 0; k < TAIL; k++) kit.glints.set(f.tail[k], place(((t / LAP) * f.pace + f.s0 - k * 0.0028) * L, f.lane, i), (k ? 0.24 * (1 - k / TAIL) + 0.05 : 0.3));
   });
   // stars, far behind and below
-  for (let i = 0; i < 90; i++) { const a = rand() * Math.PI * 2, r = 7.5 + rand() * 7; kit.glints.add(v.set(Math.cos(a) * r, floor - 1 - rand() * 7, Math.sin(a) * r - 3), 0.06 + rand() * rand() * 0.22, rand() < 0.3 ? theme.railA : 0xffffff, 0.4 + rand() * 0.6); }
+  if (!bare) for (let i = 0; i < 90; i++) { const a = rand() * Math.PI * 2, r = 7.5 + rand() * 7; kit.glints.add(v.set(Math.cos(a) * r, floor - 1 - rand() * 7, Math.sin(a) * r - 3), 0.06 + rand() * rand() * 0.22, rand() < 0.3 ? theme.railA : 0xffffff, 0.4 + rand() * 0.6); }
   // and the cloud the track lies in, its colours the sky's over the race
-  for (let i = 0; i < 16; i++) { const a = rand() * Math.PI * 2, r = 1.5 + rand() * 6; kit.glints.add(v.set(Math.cos(a) * r, floor - 3 - rand() * 3, Math.sin(a) * r * 0.8 - 2), 7 + rand() * 8, [theme.ring, theme.railA, theme.veil, theme.beacon][i % 4], 0.035 + rand() * 0.045); }
+  if (!bare) for (let i = 0; i < 16; i++) { const a = rand() * Math.PI * 2, r = 1.5 + rand() * 6; kit.glints.add(v.set(Math.cos(a) * r, floor - 3 - rand() * 3, Math.sin(a) * r * 0.8 - 2), 7 + rand() * 8, [theme.ring, theme.railA, theme.veil, theme.beacon][i % 4], 0.035 + rand() * 0.045); }
 
   const baked = kit.build(); group.add(baked); baked.children.forEach(c => own.push((c as THREE.Mesh).geometry));
   const gl = kit.glints.build(shared.mats.glint); group.add(gl); own.push(gl.geometry);
@@ -269,7 +279,7 @@ export function* trackModelSteps(track: Track, shared: ModelShared): Generator<v
   };
   const sky = deep(theme); own.push(sky);
   return {
-    sky, where: t => { const sec = track.sectionAt(track.wrap((t / LAP + fleet[0].s0) * L)); return sec && { name: sec.name, color: sectionColor(sec) }; },
+    sky, where: t => { const sec = track.sectionAt(track.wrap((t / LAP - 0.01) * L)); return sec && { name: sec.name, color: sectionColor(sec) }; },
     group, lights: { hemi: [theme.hemiSky, theme.hemiGround], key: theme.key, rim: theme.rim },
     update: t => { for (const m of movers) m(t); },
     aim(cam, aspect) { const [d, y] = fit(aspect, cam.fov); cam.position.set(0, y + Math.sin(TILT) * d, Math.cos(TILT) * d); cam.lookAt(0, y, 0); },

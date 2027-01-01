@@ -1,10 +1,11 @@
 import { ABILITY, CHARGES, FLIGHT, GHOST_LINE, LAST_PLACE, RING_RUSH, Race, SALVAGE_SPEED, type Ship } from '../game/race';
 import { DIVE, PLASMA, Track, WELL, type Bend } from '../game/track';
-import { sectionColor, type SectionKind } from '../data/trackTypes';
+import type { SectionKind } from '../data/trackTypes';
 import type { ScreenPos } from '../render/view';
 import { h } from './menu';
 import { buttonName, keyName, type Bindings } from '../core/bindings';
-import { Vector3 } from 'three';
+import { FlightMap, MAP_H, MAP_W } from '../render/flightMap';
+import { FLIGHT_PICS } from './trackPics';
 import { signal } from '../render/comfort';
 import { FLASH_CHAIN } from '../net/protocol';
 
@@ -41,11 +42,13 @@ export class Hud {
   private pos = h('div', 'pos'); private lap = h('div', 'line'); private time = h('div', 'line'); private best = h('div', 'line');
   private spd = h('div', 'spd'); private cr = h('div', 'cr');
   private boost = h('i'); private hull = h('i'); private shield = h('div', 'perkline'); private perk = h('div', 'perkline');
-  private map = h('canvas', 'map'); private mapCtx = this.map.getContext('2d')!;
+  /** the in-race map: a picture of the track's 3D model, and a canvas over it for the racers, the ghost and the flag */
+  private map = h('div', 'map'); private mapPic = h('img'); private mapTop = h('canvas'); private mapCtx = this.mapTop.getContext('2d')!;
+  private flight: FlightMap | null = null; private mapBlind = false;
   private mapFontW = -1; private mapMinText = 0;
   /** Settings › Accessibility › Text size (the CSS gets it as --ts) */
   textScale = 1;
-  /** a font size for the minimap's 260-wide canvas that shows at least the screen's smallest text size (--min-text in
+  /** a font size for the minimap, laid out 260 wide, that shows at least the screen's smallest text size (--min-text in
    *  styles.css: 12 px from a Steam Deck's screen up, times the text size), however small the map is drawn */
   private mapFont(base: number) {
     const w = this.map.clientWidth;
@@ -61,7 +64,6 @@ export class Hud {
   /** unscaled height of a rival tag, measured once per viewport size */
   private tagH = 0; private tagFor = '';
   private paceV = 250;
-  private mapPts: [number, number][] = []; private mapBox = { minX: 0, minZ: 0, scale: 1, ox: 0, oy: 0 };
   private acc = 0;
   private lastSection = '';
   private sectionTimer = 0;
@@ -125,7 +127,7 @@ export class Hud {
     this.wind.append(this.windArr, this.windLabel);
     const bl = h('div', 'bl'); bl.append(this.wind, this.map);
     this.corners = [bl, br];
-    this.map.width = 260; this.map.height = 200;
+    this.mapPic.alt = ''; this.mapPic.draggable = false; this.map.append(this.mapPic, this.mapTop);
     const track = h('div', 'ftrack'); track.append(this.finishFill, h('span', 'flag'));
     this.finishBar.append(h('span', 'lbl', 'FINISH'), this.finishDist, this.finishEta, track);
     this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
@@ -262,15 +264,9 @@ export class Hud {
 
   setTrack(track: Track) {
     this.lastSection = '';
-    const p = new Vector3(); const pts: [number, number][] = [];
-    for (let s = 0; s < track.length; s += 40) { track.pointAt(s, p); pts.push([p.x, p.z]); }
-    const xs = pts.map(q => q[0]), zs = pts.map(q => q[1]);
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-    const scale = Math.min(230 / (maxX - minX), 170 / (maxZ - minZ));
-    this.mapBox = { minX, minZ, scale, ox: (260 - (maxX - minX) * scale) / 2, oy: (200 - (maxZ - minZ) * scale) / 2 };
-    this.mapPts = pts;
+    this.flight = new FlightMap(track);
+    const pic = FLIGHT_PICS[track.def.id]; if (this.mapPic.getAttribute('src') !== pic) this.mapPic.src = pic;
   }
-  private mp(x: number, z: number): [number, number] { const b = this.mapBox; return [b.ox + (x - b.minX) * b.scale, b.oy + (z - b.minZ) * b.scale]; }
 
   toast(text: string, color = '#ffffff') {
     const t = h('div', 'toast', text); t.style.color = color; this.toasts.append(t);
@@ -583,42 +579,40 @@ export class Hud {
   }
 
   private drawMap(race: Race, player: Ship) {
-    const c = this.mapCtx, tr = race.track; c.clearRect(0, 0, 260, 200);
-    if (tr.sectionAt(player.progress)?.kind === 'storm' && !player.finished) { // the ash blinds the sensors
+    const c = this.mapCtx, tr = race.track, fm = this.flight, wide = this.map.clientWidth; if (!fm || !wide) return;
+    // as many pixels as the screen shows it with, and everything laid out on 260 x 200
+    const W = Math.round(wide * Math.min(3, devicePixelRatio || 1)), H = Math.round(W * MAP_H / MAP_W);
+    if (this.mapTop.width !== W) { this.mapTop.width = W; this.mapTop.height = H; }
+    c.setTransform(W / MAP_W, 0, 0, W / MAP_W, 0, 0); c.clearRect(0, 0, MAP_W, MAP_H);
+    const blind = tr.sectionAt(player.progress)?.kind === 'storm' && !player.finished;
+    if (blind !== this.mapBlind) { this.mapBlind = blind; this.map.classList.toggle('blind', blind); }
+    if (blind) { // the ash blinds the sensors
       for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(200,180,160,${Math.random() * 0.25})`; c.fillRect(Math.random() * 260, Math.random() * 200, 2 + Math.random() * 30, 1.5); }
       c.font = `bold ${this.mapFont(18)}px monospace`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = Math.random() < 0.85 ? '#ffb070' : '#fff';
       c.fillText('SENSORS DOWN', 130, 92); c.font = `${this.mapFont(12)}px monospace`; c.fillStyle = 'rgba(255,200,160,.7)'; c.fillText('ASH STORM', 130, 116);
       c.textAlign = 'start'; c.textBaseline = 'alphabetic';
       return;
     }
-    c.lineWidth = 6; c.strokeStyle = 'rgba(63,240,255,0.25)'; c.beginPath();
-    this.mapPts.forEach(([x, z], i) => { const [a, b] = this.mp(x, z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); c.stroke();
-    c.lineWidth = 2; c.strokeStyle = 'rgba(160,250,255,0.8)'; c.stroke();
-    const p = new Vector3();
-    for (const sec of tr.sections) {
-      c.strokeStyle = sectionColor(sec);
-      c.lineWidth = 4; c.beginPath();
-      for (let s = sec.s0; s <= sec.s1; s += 40) { tr.pointAt(s, p); const [a, b] = this.mp(p.x, p.z); s === sec.s0 ? c.moveTo(a, b) : c.lineTo(a, b); }
-      c.stroke();
-    }
-    // start / finish: a small checkered flag on a pole
-    tr.pointAt(0, p); const [fx, fy] = this.mp(p.x, p.z);
-    c.fillStyle = '#fff'; c.fillRect(fx - 1, fy - 16, 2, 16);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(fx + 1 + i * 3, fy - 16 + j * 3, 3, 3); }
-    c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1; c.strokeRect(fx + 1, fy - 16, 12, 9);
-    c.font = `bold ${this.mapFont(13)}px monospace`; c.textBaseline = 'middle';
+    const big = Math.min(1.5, Math.max(1, 190 / wide)); // dots and places a little larger on a phone's small map
+    // start / finish: a small checkered flag on a pole, standing beside the line
+    const [fx, fy] = fm.spot(0, -1, 0.1);
+    c.fillStyle = '#fff'; c.fillRect(fx - 1, fy - 18, 2, 18);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(fx + 1 + i * 3, fy - 18 + j * 3, 3, 3); }
+    c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1; c.strokeRect(fx + 1, fy - 18, 12, 9);
+    c.font = `bold ${this.mapFont(13 * big)}px monospace`; c.textBaseline = 'middle';
     // your ghost: a hollow ring (drawn under the ships)
     if (this.ghostState === 'on' && this.ghostProg !== null) {
-      tr.pointAt(this.ghostProg, p); const [a, b] = this.mp(p.x, p.z);
-      c.strokeStyle = 'rgba(190,245,255,.95)'; c.lineWidth = 2.5; c.setLineDash([3, 2]); c.beginPath(); c.arc(a, b, 6, 0, 7); c.stroke(); c.setLineDash([]);
+      const [a, b] = fm.at(this.ghostProg);
+      c.strokeStyle = 'rgba(190,245,255,.95)'; c.lineWidth = 2.5; c.setLineDash([3, 2]); c.beginPath(); c.arc(a, b, 6 * big, 0, 7); c.stroke(); c.setLineDash([]);
     }
     for (const sh of [...race.ships].sort((a, b) => (a === player ? 1 : 0) - (b === player ? 1 : 0))) { // player drawn on top
-      tr.pointAt(sh.progress, p); const [a, b] = this.mp(p.x, p.z);
-      c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, sh === player ? 7 : 5, 0, 7); c.fill();
-      c.strokeStyle = sh === player ? '#fff' : 'rgba(0,0,0,.7)'; c.lineWidth = 2; c.stroke();
+      const [a, b] = fm.at(sh.progress, sh.x, sh.y), me = sh === player;
+      // a dark edge first, so a light dot stands out from a light part of the model
+      c.beginPath(); c.arc(a, b, (me ? 9.5 : 7) * big, 0, 7); c.fillStyle = 'rgba(6,2,14,.75)'; c.fill();
+      c.fillStyle = sh.racer.color; c.beginPath(); c.arc(a, b, (me ? 7 : 5) * big, 0, 7); c.fill();
+      if (me) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
       // each rival's place, as on its tag and in the standings: a racer's colour is never the only way to tell them apart
-      if (sh !== player) { const n = String(race.placeOf(sh)); c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(n, a + 8, b); c.fillText(n, a + 8, b); }
+      else { const n = String(race.placeOf(sh)); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(6,2,14,.9)'; c.strokeText(n, a + 9 * big, b); c.fillText(n, a + 9 * big, b); }
     }
   }
 }
-
