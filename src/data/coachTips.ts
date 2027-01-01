@@ -1,4 +1,4 @@
-import { DAREDEVIL, FLIGHT, GHOST_LINE, RING_RUSH, SALVAGE_SPEED, TRICK } from '../game/race';
+import { ABILITY, DAREDEVIL, FLIGHT, GHOST_LINE, RING_RUSH, SALVAGE_SPEED, TRICK } from '../game/race';
 import type { Track } from '../game/track';
 import type { Trainer } from '../game/trainer';
 import { shipStats } from '../game/stats';
@@ -72,7 +72,7 @@ function abilityTip(r: RacerDef, p: CoachPlan, tr: Track, laps: number): { title
     case 'phaseDash': return { title: 'DASH ON THE STRAIGHTS', text: `The ship hardly steers in a Phase Dash, so wait until the next ring is dead ahead, then go. ${n}${at}` };
     case 'ramCharge': return { title: 'KEEP THE RAM UP', text: `Fire Ram Charge again as soon as you have one. It takes you straight through debris, so you can hold your line. ${n}` };
     case 'bombDrop': return { title: 'BOMBS ARE FOR SPEED', text: `Nobody is behind you, but every bomb you drop still gives you 10% speed for 3 s. Never sit on one. ${n}` };
-    case 'juiceUp': return { title: 'DRINK WHEN IT\'S DRY', text: `A bottle gives back 75% of the bar and 5% speed. Open one whenever the bar is under half, about ${per(p.uses, laps)} a lap.` };
+    case 'juiceUp': return { title: 'DRINK AT HALF A BAR', text: `A bottle fills half the bar and gives ${pct(ABILITY.juiceUp.topMul - 1)} more speed, wearing off over ${ABILITY.juiceUp.time} s. Open one as soon as the bar is under half, about ${per(p.uses, laps)} a lap, and do your spins while it lasts.` };
     case 'towHook': return { title: 'SWING ON THE ANCHORS', text: `There is nobody to hook in a Time Trial, but this track has anchors. Fire as soon as one is in range and it slings you past.${at}` };
     case 'empPulse': return { title: 'JAM THE GUNS', text: `There is nobody to jam in a Time Trial, but the guns here count. Fire it when one locks on to you.${at}` };
   }
@@ -93,7 +93,8 @@ export function flightPlan(tr: Track, r: RacerDef, p: CoachPlan): Tip[] {
   const near = p.nearAt >= 0 ? ` Best place: ${tr.sections[p.nearAt].name}.` : '';
   add('near', daring ? 'SHAVE THE ROCKS' : 'SKIM THE DEBRIS', `Pass close without touching for ${pct(rush)} more speed, for a second. ${daring ? 'In this ship it counts from further out. ' : ''}About ${per(p.near, laps)} a lap.${near}`, w.near ?? 0);
   if (wide(p)) add('near', 'GIVE THE ROCKS ROOM', `This hull is too thin to skim debris: the crashes cost more than the near misses give. Go wide, and take the ones that come by themselves.`, -w.near!);
-  add('spins', 'SPIN ON A NEAR MISS', `Right after a near miss, tap your Reserves: a spin, ${pct(TRICK.speed)} more speed and some boost back. About ${p.spins} in the race.`, w.spins ?? 0);
+  if (r.ability === 'juiceUp') add('spins', 'SPIN ON A FRESH BOTTLE', `Right after a near miss, tap your Reserves for a spin: ${pct(TRICK.speed)} more speed, and as much again as the bottle gives at that moment. About ${p.spins} in the race.`, w.spins ?? 0);
+  else add('spins', 'SPIN ON A NEAR MISS', `Right after a near miss, tap your Reserves: a spin, ${pct(TRICK.speed)} more speed and some boost back. About ${p.spins} in the race.`, w.spins ?? 0);
   add('reserves', 'LEAVE NOTHING IN RESERVE', 'The Reserves never refill, so use them all. Whatever is left on the last straight, burn it there.', (w.reserves ?? 0) - Math.max(0, w.spins ?? 0) * 0.5);
   if ((w.ability ?? 0) >= 0.5) { const a = abilityTip(r, p, tr, laps); add('ability', a.title, a.text, w.ability!); }
   if (w.line !== undefined) add('line', 'RIDE THE GHOST LINE', `You are ${pct(GHOST_LINE.speed - 1)} faster while you are on the blue line. Leave it for debris and pods, and come straight back.`, w.line);
@@ -126,7 +127,7 @@ export function debrief(t: Trainer, tr: Track, total: number): Debrief {
   const idle = Math.max(0, p.uses * k - uses); if (worth('ability') >= 0.5) put(`${r.abilityName.toUpperCase()} LEFT UNUSED`, `You ${uses ? `used it ${n(uses, 'time')}` : 'never used it'}. There is room for about ${Math.round(p.uses * k)}.`, worth('ability') * k * short(uses, p.uses * k) * (idle >= 1 ? 1 : 0));
   put('MORE NEAR MISSES', `You had ${near}. The coach gets about ${Math.round(p.near * k)}, by passing debris a little closer.`, worth('near') * k * short(near, p.near * k));
   put('RESERVES LEFT OVER', `${t.ship.reserve > 0.99 ? 'You never touched them' : `${pct(t.ship.reserve)} of them never got used`}. They are worth nothing after the line.`, worth('reserves') * k * t.ship.reserve);
-  if (worth('spins') > 0) put('FEW SPINS', `You ${spins ? `spun ${n(spins, 'time')}` : 'never did one'}. Tap your Reserves right after a near miss.`, worth('spins') * k * short(spins, p.spins * k) * (1 - t.ship.reserve * 0.5));
+  if (worth('spins') > 0) put('FEW SPINS', `You ${spins ? `spun ${n(spins, 'time')}` : 'never did one'}. Tap your Reserves right after a near miss${r.ability === 'juiceUp' ? ', best on a fresh bottle' : ''}.`, worth('spins') * k * short(spins, p.spins * k) * (1 - t.ship.reserve * 0.5));
   if (w.line !== undefined && t.flown > 0) { const held = t.online / t.flown; put('OFF THE GHOST LINE', `You were on it ${pct(held)} of the time. Half is a good run.`, worth('line') * k * short(held, 0.5)); }
   for (const f of tr.forks) { const cost = p.forks[f.id] ?? [], best = f.routes[cost.indexOf(0)], other = L.filter(l => l.routes[f.id] !== undefined && cost[l.routes[f.id]] > 0); if (best && other.length) put(`${f.name.toUpperCase()}: WRONG WAY`, `Take ${best.name}. You went another way ${n(other.length, 'time')}.`, other.reduce((a, l) => a + cost[l.routes[f.id]] / 3, 0)); }
   // where on the lap it went

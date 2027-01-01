@@ -103,7 +103,7 @@ export class Trainer extends Coach {
   /** the cue on show still holds */
   private still(race: Race) {
     const sh = this.ship;
-    switch (this.cue?.kind) { case 'spin': return sh.trickOpen(race.time); case 'ability': return sh.abilityReady; case 'boost': return !sh.boosting; case 'home': return !sh.onReserves; default: return false; }
+    switch (this.cue?.kind) { case 'spin': return this.spinNow(race); case 'ability': return sh.abilityReady; case 'boost': return !sh.boosting; case 'home': return !sh.onReserves; default: return false; }
   }
 
   /** the one thing worth saying now */
@@ -114,7 +114,7 @@ export class Trainer extends Coach {
       const rt = this.route(fk.fork), cost = this.plan.forks[fk.fork.id] ?? [], next = Math.min(...cost.filter((_, i) => i !== rt.index));
       return { kind: 'route', route: { name: rt.name, angle: rt.mid, saves: Number.isFinite(next) ? next / race.laps : 0, there: Track.routeAt(fk.fork, sh.x, sh.y) === rt } };
     }
-    if (sh.trickOpen(race.time) && !sh.onReserves) return { kind: 'spin', key: 'reserve' };
+    if (this.spinNow(race) && !sh.onReserves) return { kind: 'spin', key: 'reserve' };
     const left = race.laps * tr.length - sh.progress;
     if (sh.reserve > 0.03 && left / Math.max(sh.v, 150) < sh.reserve * sh.st.boostSeconds / FLIGHT.boostBurn + 0.8) return sh.onReserves ? null : { kind: 'home', key: 'reserve' };
     if (this.fire(race)) return { kind: 'ability', key: 'ability' };

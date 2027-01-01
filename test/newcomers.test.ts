@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Track } from '../src/game/track';
 import { TRACKS } from '../src/data/tracks';
-import { ABILITY, DAREDEVIL, FLIGHT, RING_BOOST, RING_RUSH, Race, idleControls, type Bomb, type Ship } from '../src/game/race';
+import { ABILITY, DAREDEVIL, FLIGHT, RING_BOOST, RING_RUSH, Race, TRICK, idleControls, type Bomb, type Ship } from '../src/game/race';
 import { AiPilot } from '../src/game/ai';
 import { NEWCOMERS, QUICK_RACERS, RACERS, racerById, type RacerDef } from '../src/data/racers';
 import { SHIPS, shipDef, shipOwner } from '../src/data/ships';
@@ -152,20 +152,41 @@ describe('Boost Junky', () => {
     expect(refill('vex', 9)).toBeCloseTo(FLIGHT.boostRecharge / 60, 6); expect(refill('junky', 9)).toBeCloseTo(1.75 * FLIGHT.boostRecharge / 60, 6);
     expect(refill('junky', 1.9)).toBe(0); expect(refill('junky', 2.1)).toBeGreaterThan(0); expect(refill('vex', 2.9)).toBe(0); expect(refill('vex', 3.1)).toBeGreaterThan(0);
   });
-  it('Juice Up: 75% of a full bar back at once, no more than full; with a full bar it stays ready', () => {
+  it('Juice Up: half a full bar back at once, no more than full; with a full bar it stays ready', () => {
     const { race, ships: [j] } = start('junky');
-    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.75); expect(j.cooldown).toBe(7);
+    j.boost = 0; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBeCloseTo(0.5); expect(j.cooldown).toBe(7);
     j.boost = 1; race.drainEvents(); j.abilityT = j.cooldown = 0; expect(race.useAbility(j)).toBe(false); expect(j.abilityReady).toBe(true);
     expect(race.drainEvents().map(e => e.type)).toEqual(['abilityFail']);
     j.boost = 0.6; expect(race.useAbility(j)).toBe(true); expect(j.boost).toBe(1); expect(j.abilityReady).toBe(false);
   });
-  it('Juice Up: 5% faster for 4 seconds, boosting or not, and only then does its cooldown start', () => {
+  const sip = () => {
     const { race, ships: [j] } = start('junky'), top = () => (race as unknown as { topSpeed(s: Ship): number }).topSpeed(j);
-    const fly = (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) { put(j, quiet); j.grace = 1; race.step(1 / 60, [idleControls()]); } };
+    const fly = (s: number, c = idleControls()) => { for (let i = 0; i < Math.round(s * 60); i++) { const v = j.v; put(j, quiet); j.v = v; j.grace = 1; race.step(1 / 60, [c]); } };
+    return { race, j, top, fly };
+  };
+  it('Juice Up: 20% faster, wearing off evenly to 5% over 5 seconds, boosting or not, and only then does its cooldown start', () => {
+    const { race, j, top, fly } = sip();
     const was = top(); j.boosting = true; const boosted = top(); j.boosting = false; j.boost = 0;
-    expect(race.useAbility(j)).toBe(true); expect(j.abilityT).toBe(4); expect(top() / was).toBeCloseTo(1.05); j.boosting = true; expect(top() / boosted).toBeCloseTo(1.05);
-    fly(3.9); expect(top() / was).toBeCloseTo(1.05); fly(0.2); expect(j.abilityT).toBe(0); expect(top()).toBeCloseTo(was);
+    expect(race.useAbility(j)).toBe(true); expect(j.abilityT).toBe(5); expect(top() / was).toBeCloseTo(1.2); j.boosting = true; expect(top() / boosted).toBeCloseTo(1.2);
+    fly(2.5); expect(top() / was).toBeCloseTo(1.125); fly(2.45); expect(top() / was).toBeCloseTo(1.0515, 3); fly(0.1); expect(j.abilityT).toBe(0); expect(j.juice).toBe(0); expect(top()).toBeCloseTo(was);
     expect(j.cooldown).toBeGreaterThan(6.8); fly(7); expect(j.abilityReady).toBe(true);
+  });
+  it('Juice Up: the speed is there within half a second', () => {
+    const { race, j, fly } = sip(), go = { ...idleControls(), throttle: 1 };
+    fly(12, go); j.boost = 0; const was = j.v; expect(race.useAbility(j)).toBe(true); fly(0.5, go); expect(j.v / was).toBeGreaterThan(1.17); expect(j.v / was).toBeLessThan(1.2);
+  });
+  it('a trick on a Juice Up is faster by as much again as the bottle gives when the spin starts: at +13%, 13% more', () => {
+    const speed = (wait: number | null, id = 'junky') => { // what the trick is worth, a share of the stock top speed
+      const { race, ships: [sh] } = start(id); if (wait !== null) { sh.boost = 0; race.useAbility(sh); sh.abilityT = wait; }
+      put(sh, quiet); sh.combo = 1; sh.comboTime = race.time; sh.v = 300; race.drainEvents();
+      race.step(1 / 600, [{ ...idleControls(), throttle: 1, reserve: true }]);
+      const e = race.drainEvents().find(x => x.type === 'trick') as { speed: number }; expect(sh.trickT).toBeCloseTo(TRICK.time); return { e: e.speed, sh, race };
+    };
+    expect(speed(null).e).toBeCloseTo(0.07); expect(speed(null, 'bomber').e).toBeCloseTo(0.07); expect(speed(3, 'bomber').e).toBeCloseTo(0.07);
+    expect(speed(5).e).toBeCloseTo(0.07 + 0.2, 2); const t13 = (0.13 - 0.05) / 0.15 * 5; expect(speed(t13).e).toBeCloseTo(0.07 + 0.13, 2); expect(speed(0.01).e).toBeCloseTo(0.07 + 0.05, 2);
+    // it stays what it was for all of the spin, though the bottle runs out; the next one without a bottle is a plain one
+    const { sh, race } = speed(0.1); const first = sh.trickSpeed; for (let i = 0; i < 12; i++) { put(sh, quiet); race.step(1 / 60, [idleControls()]); } expect(sh.abilityT).toBe(0); expect(sh.trickT).toBeGreaterThan(0); expect(sh.trickSpeed).toBe(first);
+    sh.startTrick(1); expect(sh.trickSpeed).toBeCloseTo(0.07);
   });
 });
 
