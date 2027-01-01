@@ -48,6 +48,8 @@ export class AudioSys {
   private amb!: Record<'space' | 'interior' | 'cockpit', GainNode>;
   private fly!: FlyNodes;
   private seqTime = 0; private step = 0; private musicOn = false;
+  /** everything the game plays, last of all: turned down while a friend talks (voice chat is played outside all this) */
+  private last!: GainNode; private talked = false;
   private vol = { master: 0.8, music: 0.6, sfx: 0.8 };
 
   /** Must be called from a user gesture (browser autoplay rules). */
@@ -62,7 +64,7 @@ export class AudioSys {
     // master: a glue compressor, then a fast limiter so stacked explosions never clip
     const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -18; glue.knee.value = 12; glue.ratio.value = 3; glue.attack.value = 0.01; glue.release.value = 0.25;
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
-    this.master = ctx.createGain(); this.master.connect(glue); glue.connect(lim); lim.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.connect(glue); glue.connect(lim); this.last = ctx.createGain(); lim.connect(this.last); this.last.connect(ctx.destination);
     this.under = ctx.createBiquadFilter(); this.under.type = 'lowpass'; this.under.frequency.value = OPEN; this.under.Q.value = 0.5; this.under.connect(this.master);
     this.music = ctx.createGain(); this.music.connect(this.under);
     this.loop = ctx.createGain(); this.loop.connect(this.music);
@@ -106,6 +108,11 @@ export class AudioSys {
     else { ctx.resume(); g.setTargetAtTime(this.vol.master, t, 0.05); }
   }
 
+  /** a friend started or stopped talking: make room for them, quickly, and come back gently */
+  talkOver(on: boolean) {
+    if (!this.ctx || on === this.talked) return;
+    this.talked = on; this.last.gain.setTargetAtTime(on ? 0.45 : 1, this.ctx.currentTime, on ? 0.06 : 0.35);
+  }
   setVolumes(master: number, music: number, sfx: number) {
     this.vol = { master, music, sfx };
     if (!this.ctx) return;

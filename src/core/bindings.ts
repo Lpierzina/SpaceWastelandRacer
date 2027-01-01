@@ -3,15 +3,17 @@
  * Esc; the D-pad or stick, A, B), and the mouse keeps left = boost, right = ability, so a player can always find
  * their way back to this screen however the race controls are set.
  */
-export type BindAction = 'left' | 'right' | 'up' | 'down' | 'brake' | 'boost' | 'reserve' | 'ability';
+export type BindAction = 'left' | 'right' | 'up' | 'down' | 'brake' | 'boost' | 'reserve' | 'ability' | 'voice';
 export type BindDevice = 'kbd' | 'pad';
 /** keyboard: KeyboardEvent.code values (where the key is, not what it prints); gamepad: standard-mapping button indices */
 export interface Bindings { kbd: Record<BindAction, string[]>; pad: Record<BindAction, number[]> }
 
-export const BIND_ACTIONS: BindAction[] = ['left', 'right', 'up', 'down', 'brake', 'boost', 'reserve', 'ability'];
+export const BIND_ACTIONS: BindAction[] = ['left', 'right', 'up', 'down', 'brake', 'boost', 'reserve', 'ability', 'voice'];
 export const BIND_LABEL: Record<BindAction, string> = {
-  left: 'Turn left', right: 'Turn right', up: 'Climb', down: 'Dive', brake: 'Brake', boost: 'Boost', reserve: 'Reserves', ability: 'Ability',
+  left: 'Turn left', right: 'Turn right', up: 'Climb', down: 'Dive', brake: 'Brake', boost: 'Boost', reserve: 'Reserves', ability: 'Ability', voice: 'Voice chat',
 };
+/** nobody needs it to race: it can be left with no key or button, and gives up its only one to another action */
+export const optional = (a: BindAction) => a === 'voice';
 /** at most this many keys or buttons on one action, per device */
 export const MAX_BINDS = 3;
 
@@ -21,11 +23,11 @@ export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8
 export const defaultBindings = (): Bindings => ({
   kbd: {
     left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
-    brake: ['Space'], boost: ['ShiftLeft', 'ShiftRight'], reserve: ['KeyQ', 'KeyF'], ability: ['KeyE'],
+    brake: ['Space'], boost: ['ShiftLeft', 'ShiftRight'], reserve: ['KeyQ', 'KeyF'], ability: ['KeyE'], voice: ['KeyV'],
   },
   pad: {
     left: [PAD.LEFT], right: [PAD.RIGHT], up: [PAD.UP], down: [PAD.DOWN],
-    brake: [PAD.LT, PAD.B], boost: [PAD.RB, PAD.RT], reserve: [PAD.A], ability: [PAD.Y, PAD.LB],
+    brake: [PAD.LT, PAD.B], boost: [PAD.RB, PAD.RT], reserve: [PAD.A], ability: [PAD.Y, PAD.LB], voice: [PAD.X],
   },
 });
 
@@ -81,7 +83,7 @@ export interface BindResult { bindings: Bindings; ok: boolean; note: string }
 
 /**
  * Put a key or button in one of an action's slots (slot = its current count adds one). One taken from another action
- * leaves it; if that was the other action's only one, the two swap, so no action is ever left without any.
+ * leaves it; if that was the other action's only one, the two swap, so no action is ever left without any (but for voice chat, which can be).
  */
 export function assign(b: Bindings, dev: BindDevice, action: BindAction, slot: number, v: string | number): BindResult {
   const name = bindName(dev, v);
@@ -101,7 +103,7 @@ export function assign(b: Bindings, dev: BindDevice, action: BindAction, slot: n
   if (other) {
     const theirs = list(out, dev, other);
     const k = theirs.indexOf(v);
-    if (theirs.length > 1) { theirs.splice(k, 1); note = `${name} moved from ${BIND_LABEL[other]}`; }
+    if (theirs.length > 1 || optional(other)) { theirs.splice(k, 1); note = `${name} moved from ${BIND_LABEL[other]}`; }
     else if (old !== undefined) { theirs[k] = old; note = `${name} swapped with ${BIND_LABEL[other]}, which is on ${bindName(dev, old)} now`; }
     else return { bindings: b, ok: false, note: `${name} is the only one on ${BIND_LABEL[other]}: change that first` };
   }
@@ -109,11 +111,11 @@ export function assign(b: Bindings, dev: BindDevice, action: BindAction, slot: n
   return { bindings: out, ok: true, note };
 }
 
-/** take a key or button off an action (never its last one) */
+/** take a key or button off an action (never its last one, but for voice chat's) */
 export function unassign(b: Bindings, dev: BindDevice, action: BindAction, slot: number): BindResult {
   const mine = list(b, dev, action);
   if (slot >= mine.length) return { bindings: b, ok: false, note: '' };
-  if (mine.length <= 1) return { bindings: b, ok: false, note: `${BIND_LABEL[action]} needs at least one` };
+  if (mine.length <= 1 && !optional(action)) return { bindings: b, ok: false, note: `${BIND_LABEL[action]} needs at least one` };
   const out = copy(b); list(out, dev, action).splice(slot, 1);
   return { bindings: out, ok: true, note: `${bindName(dev, mine[slot])} taken off ${BIND_LABEL[action]}` };
 }
@@ -134,6 +136,12 @@ export function sanitizeBindings(v: unknown): Bindings {
       for (const a of BIND_ACTIONS) if (Array.isArray(src[a])) src[a] = (src[a] as unknown[]).filter(x => !take.includes(x as T));
       src.reserve = take;
     }
+    // ... and from before voice chat (1.51.0): V and X, or whatever is free
+    if (Object.keys(src).length && !Array.isArray(src.voice)) {
+      const taken = (x: T) => BIND_ACTIONS.some(a => Array.isArray(src[a]) && (src[a] as unknown[]).includes(x));
+      const spare = (dev === 'pad' ? [PAD.X, PAD.L3, PAD.R3, PAD.LB, PAD.Y] : ['KeyV', 'KeyT', 'KeyB', 'KeyG', 'KeyN', 'KeyC', 'KeyX', 'KeyZ', 'KeyR']) as T[];
+      src.voice = spare.filter(x => !taken(x)).slice(0, 1);
+    }
     const used = new Set<T>();
     const res = {} as Record<BindAction, T[]>;
     for (const a of BIND_ACTIONS) {
@@ -142,7 +150,7 @@ export function sanitizeBindings(v: unknown): Bindings {
       res[a].forEach(x => used.add(x));
     }
     // an empty action gets its defaults back (those still free); if it can't, the whole device goes back to the defaults
-    for (const a of BIND_ACTIONS) if (!res[a].length) {
+    for (const a of BIND_ACTIONS) if (!res[a].length && !(optional(a) && Array.isArray(src[a]))) {
       res[a] = (def[dev][a] as T[]).filter(x => !used.has(x));
       res[a].forEach(x => used.add(x));
       if (!res[a].length) return def[dev] as Record<BindAction, T[]>;

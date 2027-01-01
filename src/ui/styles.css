@@ -851,6 +851,27 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .mp-p.bot { border-style: dashed; border-left-style: solid; }
 .mp-p.bot em { color: #9ffcff; }
 .mp-results b small { font-family: var(--mono); font-size: max(var(--min-text), .55em); letter-spacing: .14em; color: #9ffcff; vertical-align: middle; }
+/* voice chat: a microphone by whoever is in it, lit while they talk; its own screen; the strip in a race; the touch button */
+svg.mic { width: 1em; height: 1em; fill: currentColor; vertical-align: -.12em; } svg.mic .ln, svg.mic .off { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; } svg.mic .off { display: none; }
+.vbadge { font-size: .8em; margin-left: .45em; color: #9ffcff; } .mp-p .vbadge { font-size: .8em; color: #9ffcff; } .mp-p .vbadge.off { color: #8a7a9e; } .vbadge.off svg .off { display: inline; }
+.mp-p.talk { border-color: #7dffb0; border-left-color: var(--c); box-shadow: 0 0 calc(var(--u) * 1.8) rgba(125, 255, 176, .45); } .mp-p.talk .vbadge { color: #7dffb0; }
+.mp-p.vp > svg.mic { grid-row: 1 / 3; justify-self: center; font-size: calc(var(--t) * 3); color: #9ffcff; } .mp-p.vp.talk > svg.mic { color: #7dffb0; } .mp-p.vp { min-height: calc(var(--u) * 6); } .mp-p.vp span { grid-column: 2 / 4; }
+.vlevel { grid-column: 3; grid-row: 1; width: calc(var(--u) * 14); height: max(5px, calc(var(--u) * .8)); border-radius: 9px; background: rgba(255, 255, 255, .1); overflow: hidden; } .vlevel i { display: block; height: 100%; background: linear-gradient(90deg, #3ff0ff, #7dffb0); transform: scaleX(0); transform-origin: 0 50%; }
+.screen.voice .set { min-width: min(calc(var(--u) * 62), 92vw); }
+.vstrip, .vkey { display: none; }
+body.in-voice .vstrip { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * .7); margin-top: calc(var(--u) * 1); font-size: max(calc(10px * var(--ts)), calc(var(--t) * 1.55)); max-width: calc(var(--u) * 34); }
+.vstrip .me { font-size: 1.35em; line-height: 1; padding: .22em .3em; border-radius: 6px; background: rgba(10, 4, 20, .5); color: #cfe9f2; } .vstrip .who { display: contents; }
+.vstrip.talk .me { color: #06140c; background: #7dffb0; } .vstrip.off .me, .vstrip.none .me { color: #a897bd; } .vstrip.off .me .off, .vstrip.none .me .off, .vkey.off .off, .vkey.none .off { display: inline; }
+.vstrip b { font-weight: 800; color: #fff; padding: .12em .55em; border-radius: 6px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 42%, rgba(10, 4, 20, .7)); text-shadow: 0 1px 2px #000; }
+.vstrip b::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .45em; border-radius: 50%; background: #7dffb0; vertical-align: .08em; }
+body.touch.in-voice .vstrip .me { display: none; }
+body.touch.in-voice .vkey { display: grid; place-items: center; position: fixed; z-index: 30; left: calc(var(--sal) + var(--u) * 2.5); bottom: calc(var(--sab) + var(--u) * 2.5); width: clamp(44px, calc(var(--u) * 8), 64px); aspect-ratio: 1; border-radius: 50%; font-size: clamp(20px, calc(var(--u) * 3.6), 30px);
+  color: #fff; border: 2px solid #9ffcff; background: rgba(20, 8, 34, .8); touch-action: none; }
+body.touch.in-voice .vkey.race { left: calc(50% + clamp(28px, var(--u) * 5, 42px)); top: calc(var(--u) * 1.5); bottom: auto; width: clamp(40px, calc(var(--u) * 7), 56px); background: rgba(20, 8, 34, .6); }
+/* (a screen that scrolls ends above it) */
+body.touch.in-voice .screen { padding-bottom: calc(var(--sab) + var(--u) * 5 + clamp(44px, var(--u) * 8, 64px)); }
+@media (orientation: portrait) { body.touch.in-voice .vstrip { position: fixed; left: calc(var(--u) * 3.5); top: calc(var(--u) * 56); max-width: 60vw; } }
+.vkey.off, .vkey.none { color: #a897bd; border-color: rgba(168, 151, 189, .6); } .vkey.talk { background: #1f8f57; border-color: #7dffb0; } .vkey.down { transform: scale(.92); }
 .mp-p.empty { display: block; text-align: center; font-family: var(--mono); font-size: max(var(--min-text), calc(var(--t) * 1.5)); color: rgba(185, 163, 214, .4); border-style: dashed; border-left-width: 2px; padding: calc(var(--u) * 1.1); }
 .mp-results { display: flex; flex-direction: column; gap: calc(var(--u) * .6); width: min(calc(var(--u) * 70), 94vw); }
 .mp-results > div { display: grid; grid-template-columns: calc(var(--u) * 5) 1fr auto auto; gap: calc(var(--u) * 2); align-items: baseline;

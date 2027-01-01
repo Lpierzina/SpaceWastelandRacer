@@ -114,6 +114,7 @@ export class Hud {
 
   constructor() {
     const tl = h('div', 'tl'); tl.append(this.pos, this.lap, this.beat, this.time, this.best, this.ghostLine, this.stand);
+    this.left = tl;
     const tr = h('div', 'tr'); tr.append(this.spd, this.cr);
     const br = h('div', 'br');
     const meter = (label: string, bar: HTMLElement, color: string) => { const m = h('div', 'meter', `<span>${label}</span>`); const b = h('div', 'bar'); b.style.setProperty('--c', color); b.append(bar); m.append(b); return m; };
@@ -133,6 +134,10 @@ export class Hud {
     this.callout.append(this.calloutChev, this.calloutLbl, this.calloutDist, this.calloutThen);
     this.el.append(this.bars, this.flagFlash, this.vig, this.markersEl, tl, tr, br, bl, this.finishBar, this.callout, this.section, this.center, this.warn, this.toasts, this.combo, this.banner, this.flare, this.tx);
   }
+
+  private left!: HTMLElement;
+  /** the voice chat's strip (ui/voiceUi.ts), under the standings */
+  addVoice(strip: HTMLElement) { this.left.append(strip); }
 
   /** Crossed the line into lap `lap` (1-based). The last one gets a gold FINAL LAP banner. */
   lapBanner(lap: number, laps: number, name?: [string, string]) {

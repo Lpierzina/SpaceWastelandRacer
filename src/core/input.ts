@@ -7,7 +7,7 @@ export type Device = 'kbd' | 'pad' | 'touch';
 export const touchFirst = () => (typeof window !== 'undefined' && !!window.spacewastersAndroid) || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 
 /** Written by the on-screen touch controls (src/ui/touch.ts). */
-export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean; reserve: boolean }
+export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean; reserve: boolean; voice: boolean }
 export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'debug';
 
 const KEY_NAV: Record<string, NavAction> = {
@@ -27,7 +27,7 @@ export class Input {
   private stickHeld: NavAction | null = null;
   private stickTimer = 0;
   private pad: Gamepad | null = null;
-  readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false, reserve: false };
+  readonly touch: TouchState = { sx: 0, sy: 0, brake: 0, boost: false, perk: false, reserve: false, voice: false };
   /** an ability press since the last sim step: a tap shorter than a frame still counts (cleared by the game loop) */
   perkTap = false;
   /** the same for the Reserves: a tap in a near miss is a trick, however quick */
@@ -144,6 +144,12 @@ export class Input {
     if (dir !== this.stickHeld) { this.stickHeld = dir; this.stickTimer = 0.38; if (dir) this.emit(dir); }
     else if (dir) { this.stickTimer -= dt; if (this.stickTimer <= 0) { this.stickTimer = 0.13; this.emit(dir); } }
     this.prevButtons = b;
+  }
+
+  /** the voice chat's key or button is down, in a race or a menu (not while typing, or choosing a key) */
+  get voiceDown(): boolean {
+    if (this.waiting) return false;
+    return this.touch.voice || this.bindings.kbd.voice.some(c => this.keys.has(c)) || !!this.pad && this.bindings.pad.voice.some(i => (this.pad!.buttons[i]?.value ?? 0) > 0.5);
   }
 
   raceControls(invertY: boolean, out: Controls): Controls {

@@ -1,3 +1,4 @@
+import type { VoiceMode } from '../net/voice';
 import { PART_MARKS, marksPrice, noMarks, type Marks, type PartCategory } from '../data/parts';
 import type { Difficulty } from '../game/difficulty';
 import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishments';
@@ -67,6 +68,9 @@ export interface Settings {
   /** the see-through ghost of your best lap: in Time Trials ('trial'), in every Quick Race too ('all'), or never.
    *  Never in the campaign or online. Laps are recorded either way */
   ghost: GhostSetting;
+  /** voice chat in a private room: an open microphone, or one that is on while the talk key is held; which microphone
+   *  ('' = the system's own choice); and whether the game turns itself down while a friend talks */
+  voiceMode: VoiceMode; voiceMic: string; voiceDuck: boolean;
 }
 
 export type GhostSetting = 'off' | 'trial' | 'all';
@@ -148,6 +152,7 @@ export const defaultSettings = (): Settings => ({
   steeringAssist: true,
   raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true, crashCam: true,
   bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial',
+  voiceMode: 'open', voiceMic: '', voiceDuck: true,
 });
 
 /** every ship as it comes, no parts fitted */
@@ -288,6 +293,10 @@ export function migrate(raw: unknown): SaveData {
   if (!TEXT_SCALES.some(x => x.value === out.settings.textScale)) out.settings.textScale = 1;
   // saves from before ghosts show them in Time Trials
   if (!GHOST_SETTINGS.some(x => x.value === out.settings.ghost)) out.settings.ghost = 'trial';
+  // (new in 1.51.0)
+  if (out.settings.voiceMode !== 'hold') out.settings.voiceMode = 'open';
+  if (typeof out.settings.voiceMic !== 'string' || out.settings.voiceMic.length > 200) out.settings.voiceMic = '';
+  out.settings.voiceDuck = out.settings.voiceDuck !== false;
   // (new in 1.47.0: saves from before it get the default)
   if (!Object.hasOwn(FLIGHT_HELP, out.settings.flightHelp)) out.settings.flightHelp = 'full';
   if (out.quickMode !== 'trial' && out.quickMode !== 'gp') out.quickMode = 'race';

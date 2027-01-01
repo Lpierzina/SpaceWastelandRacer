@@ -59,7 +59,7 @@ export class GpScreens {
   private at = 0;
 
   /** `lobby`: back to where it is set up; `next`: the tracks are picked (missing: `lobby`); `leave`: out of it */
-  constructor(private app: AppApi, private mp: GpSession, private nav: { lobby: () => void; next?: () => void; leave: () => void }) {}
+  constructor(private app: AppApi, private mp: GpSession, private nav: { lobby: () => void; next?: () => void; leave: () => void; voice?: (back: () => void) => Item | null }) {}
 
   /** the host (or you, against the AI) picks the tracks, race by race */
   circuit(focus = 0, first = true) {
@@ -149,8 +149,9 @@ export class GpScreens {
     const ready = button(me.ready ? 'Ready ✓' : 'Ready to race', me.ready ? 'Waiting for the others. Select to go back to shopping' : 'What you don\'t spend is kept for the next shop', () => this.mp.setReady(!me.ready));
     const quit = () => (this.mp.solo ? this.nav.leave() : this.leaveAsk());
     const leave = this.mp.solo ? button('Save and quit', 'Carry on later from Quick Race', quit) : button('Leave the Grand Prix', '', quit);
-    items.push(ready, leave);
-    const foot = h('div', 'menu menu-row'); foot.append(ready.el, leave.el); rows.append(clock, foot);
+    const voice = this.nav.voice?.(() => this.shop(this.at));
+    items.push(ready, ...(voice ? [voice] : []), leave);
+    const foot = h('div', 'menu menu-row'); foot.append(...items.slice(PART_LINES.length).map(i => i.el)); rows.append(clock, foot);
     split.append(rows, side); el.append(split);
     const news = h('div', 'gp-strip'); el.append(news);
     this.open = { mine: this.mineKey(), news }; this.drawNews();
