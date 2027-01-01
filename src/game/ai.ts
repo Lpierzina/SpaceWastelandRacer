@@ -10,6 +10,11 @@ const DASH_BEND = 0.0015;
  * (or before long), and rubber-bands lightly. Flies the same free-flight model as the player.
  */
 export class AiPilot {
+  /** how sharp and how pushy it flies, 0..1 */
+  protected get skill() { return this.ship.racer.aiSkill; }
+  protected get aggro() { return this.ship.racer.aiAggro; }
+  /** how far it already leans to the gate after the next one as it reaches the next: 0.5 is halfway */
+  protected lean = 0.5;
   private near: Obstacle[] = [];
   private rand: () => number;
   private wobble = 0;
@@ -20,7 +25,7 @@ export class AiPilot {
   private trickFor = -10; private trickIn = Infinity; private burning = false;
   private c: Controls = { steerX: 0, steerY: 0, throttle: 1, brake: 0, boost: false, perk: false, reserve: false };
   /** fork route picked for the coming fork (key: fork and lap) */
-  private pick: { key: number; route: Route } | null = null;
+  protected pick: { key: number; route: Route } | null = null;
   /** leaning on a rival: seconds left of the shove, and of the pause before the next one */
   private nudgeT = 0; private nudgeCool = 0; private mark: Ship | null = null;
   /** a Crown Ring's iris: the ring (by lap) the pilot committed to threading, or passing by the opening */
@@ -34,13 +39,14 @@ export class AiPilot {
   band = true;
   constructor(readonly ship: Ship, seed: number) { this.rand = rng(seed); }
 
-  update(race: Race, dt: number): Controls {
-    const sh = this.ship, tr = race.track, skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro, R = tr.def.radius;
+  /** the stick that flies its line: the next gates and openings, round whatever is in the way */
+  protected aim(race: Race, dt: number): [number, number] {
+    const sh = this.ship, tr = race.track, skill = this.skill, aggro = this.aggro, R = tr.def.radius;
     const look = 40 + sh.v * 0.6;
     // aim between the next gate center and the one after, based on distance
     const g = tr.gates[sh.nextGate], g2 = tr.gates[(sh.nextGate + 1) % tr.gates.length];
     const dg = tr.delta(sh.progress, g.s);
-    const blend = clamp(1 - dg / 400, 0, 1) * 0.5;
+    const blend = clamp(1 - dg / 400, 0, 1) * this.lean;
     let tx = g.cx + (g2.cx - g.cx) * blend, ty = g.cy + (g2.cy - g.cy) * blend;
     // reactor shortcut: aggressive pilots cut the corner when healthy
     const sec = tr.sectionAt(sh.progress + 120);
@@ -130,11 +136,16 @@ export class AiPilot {
     const precise = route?.style === 'ribs' || (door?.door.iris && tx === 0 && ty === 0);
     tx += this.wobble * (precise ? 0.05 : route ? 0.3 : 1);
     if (route && route.style !== 'ribs') [tx, ty] = Track.intoRoute(route, tx, ty, R); // stay in the route, clear of its walls
-    [this.c.steerX, this.c.steerY] = steerToward(tr, sh, tx, ty, 0.36 + (1 - skill) * 0.4);
+    return steerToward(tr, sh, tx, ty, 0.36 + (1 - skill) * 0.4);
+  }
+
+  update(race: Race, dt: number): Controls {
+    const sh = this.ship, tr = race.track, skill = this.skill, aggro = this.aggro;
+    [this.c.steerX, this.c.steerY] = this.aim(race, dt);
     this.c.throttle = 1; this.c.brake = 0;
     const straight = tr.curvature(sh.progress, 220) < 0.08;
     // save up, then spend it in one go: a bar that isn't being used refills only after a pause (FLIGHT.boostWait)
-    this.c.boost = (sh.boosting && !sh.onReserves ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && sh.hullFrac > 0.25;
+    this.c.boost = (sh.boosting && !sh.onReserves ? sh.boost > 0.03 : sh.boost > 0.55 - aggro * 0.25 && straight) && !this.nursing(race);
     this.c.reserve = this.wantReserves(race, straight);
     // ability: a press is one step of the button going down
     const want = this.wantAbility(race);
@@ -157,7 +168,7 @@ export class AiPilot {
     const g = ng.gun, L = race.gunLocks[g.id], st = Track.pulseState(g.pulse, race.time);
     if (L.target !== sh || L.jammedUntil > race.time || !(L.locked || st.charge > LOCK.freeze - 0.15)) return [tx, ty];
     const key = g.id * 100000 + L.cycle;
-    if (this.dodge?.key !== key) this.dodge = { key, go: this.rand() < sh.racer.aiSkill * sh.racer.aiSkill * 0.9 };
+    if (this.dodge?.key !== key) this.dodge = { key, go: this.rand() < this.skill * this.skill * 0.9 };
     if (!this.dodge.go) return [tx, ty];
     const [ox, oy] = tr.gunMount(g), nx = -Math.sin(L.aim), ny = Math.cos(L.aim);
     const side = nx * (sh.x - ox) + ny * (sh.y - oy) >= 0 ? 1 : -1, off = nx * (tx - ox) + ny * (ty - oy), want = side * 20;
@@ -176,7 +187,7 @@ export class AiPilot {
     const key = Math.floor((sh.progress + Math.max(0, d)) / tr.length);
     const len = ch.s1 - ch.s0, rate = Math.max(120, sh.v) * CHOIR.mult;
     if (this.ride?.key !== key) {
-      const skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro;
+      const skill = this.skill, aggro = this.aggro;
       let clear = true;
       const t0 = race.time + Math.max(0, d) / Math.max(120, sh.v);
       for (let t = t0; t < t0 + len / rate && clear; t += 0.05) {
@@ -189,7 +200,7 @@ export class AiPilot {
     }
     if (!this.ride.go) return [tx, ty];
     const cz = tr.choirAt(sh.progress, race.time);
-    const duck = inSec && !!cz?.on && cz.front > w - 30 && cz.front - w < (rate + CHOIR.sweep) * (0.3 + (1 - sh.racer.aiSkill) * 0.2);
+    const duck = inSec && !!cz?.on && cz.front > w - 30 && cz.front - w < (rate + CHOIR.sweep) * (0.3 + (1 - this.skill) * 0.2);
     if (duck) { const r = Math.hypot(sh.x, sh.y) || 1, rr = CHOIR.r + 16; return [sh.x / r * rr, sh.y / r * rr]; }
     return [0, 0];
   }
@@ -200,7 +211,7 @@ export class AiPilot {
    * lit or about to light, get out of the core; the bold ride the edge. The launch corridor: under the belly, inside the clamps.
    */
   private yards(race: Race, tx: number, ty: number): [number, number] {
-    const sh = this.ship, tr = race.track, R = tr.def.radius, skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro, v = Math.max(80, sh.v);
+    const sh = this.ship, tr = race.track, R = tr.def.radius, skill = this.skill, aggro = this.aggro, v = Math.max(80, sh.v);
     if (sh.phasing) return [tx, ty];
     const ng = tr.nextGantry(sh.progress, 70 + v * 1.1);
     if (ng) {
@@ -236,7 +247,7 @@ export class AiPilot {
    * slams it. Ride it while the Heart is quiet; with a pulse due, get out to the outer side (or stay, out of phase).
    */
   private heart(race: Race, tx: number, ty: number): [number, number] {
-    const sh = this.ship, tr = race.track, R = tr.def.radius, skill = sh.racer.aiSkill, aggro = sh.racer.aiAggro;
+    const sh = this.ship, tr = race.track, R = tr.def.radius, skill = this.skill, aggro = this.aggro;
     const w = tr.sections.find(x => x.kind === 'well'); if (!w) return [tx, ty];
     const p = tr.wrap(sh.progress), d = tr.delta(p, w.s0), inSec = p >= w.s0 && p <= w.s1;
     if (!inSec && (d < 0 || d > 200)) return [tx, ty];
@@ -249,8 +260,8 @@ export class AiPilot {
   }
 
   /** Score each route: how short it is against how risky, by temperament and hull; a little noise so the field splits. */
-  private chooseRoute(routes: Route[]): Route {
-    const sh = this.ship, aggro = sh.racer.aiAggro;
+  protected chooseRoute(routes: Route[]): Route {
+    const sh = this.ship, aggro = this.aggro;
     let best = routes[0], bestScore = -Infinity;
     for (const rt of routes) {
       const risk = rt.risk * (sh.racer.perk === 'ramPlow' && rt.style === 'scrap' ? 0.5 : 1) * (rt.style === 'pulse' && sh.ability === 'phaseDash' ? 0.25 : 1);
@@ -264,8 +275,8 @@ export class AiPilot {
    * Shoving: with a rival right alongside (and no wall between you), an aggressive pilot steers into them for a moment,
    * then backs off before trying again. Every pilot does it on a brawl track (TrackDef.brawl), the hotheads anywhere.
    */
-  private nudge(race: Race, dt: number, route: Route | null) {
-    const sh = this.ship, tr = race.track, aggro = sh.racer.aiAggro;
+  protected nudge(race: Race, dt: number, route: Route | null) {
+    const sh = this.ship, tr = race.track, aggro = this.aggro;
     this.nudgeT -= dt; this.nudgeCool -= dt;
     if (this.mark && (this.nudgeT <= 0 || this.mark.respawn > 0 || Math.abs(this.mark.progress - sh.progress) > 30)) { this.mark = null; this.nudgeCool = (tr.def.brawl ? 1.2 : 2.5) + this.rand() * 2; }
     if (this.mark || this.nudgeCool > 0 || sh.phasing || race.time < 4) return;
@@ -301,14 +312,17 @@ export class AiPilot {
     return sh.x * hx + sh.y * hy > tr.def.radius * WELL.lane;
   }
 
+  /** a broken hull: no boosting, bring it home... unless there is no place left to lose */
+  private nursing(race: Race) { return this.ship.hullFrac <= 0.25 && !race.isLast(this.ship); }
+
   /**
    * The Reserves: some of them go on spins in the rush of a near miss (the better and bolder the pilot, the oftener), the
    * rest on the straights, spread over the race so that there's some left for the last lap: best once the boost is low.
    */
   private wantReserves(race: Race, straight: boolean): boolean {
-    const sh = this.ship, { aiSkill: skill, aiAggro: aggro } = sh.racer;
+    const sh = this.ship, { skill, aggro } = this;
     const left = clamp(1 - sh.progress / (race.laps * race.track.length), 0, 1);
-    if (race.phase !== 'racing' || sh.finished || (sh.hullFrac <= 0.25 && left > 0.25)) return this.burning = false; // (nursing a wreck home, until the end is in sight)
+    if (race.phase !== 'racing' || sh.finished || (this.nursing(race) && left > 0.25)) return this.burning = false; // (nursing a wreck home, until the end is in sight)
     if (sh.trickOpen(race.time) && sh.reserve > left * 0.6) {
       if (this.trickFor !== sh.comboTime) { this.trickFor = sh.comboTime; this.trickIn = this.rand() < skill * 0.5 + aggro * 0.2 ? 0.15 + this.rand() * 0.4 : Infinity; }
       if (this.trickIn < Infinity) { this.burning = false; return race.time - sh.comboTime > this.trickIn; } // (off until then: it takes a fresh press)
@@ -327,7 +341,7 @@ export class AiPilot {
     // nobody fires in the opening seconds (the grid is bunched up; it would just be chaos)
     if (race.phase !== 'racing' || race.time < 8 || !sh.abilityReady) { this.readyAt = -1; return false; }
     // the better the pilot, the less time it gives away (up to 2 s at a skill of 0.9, 3.5 s at 0.6)
-    if (this.readyAt < 0) { this.readyAt = race.time; this.useBy = 0.5 + this.rand() * (1 + (1 - sh.racer.aiSkill) * 5); this.rest = 1.5 + this.rand() * 4; }
+    if (this.readyAt < 0) { this.readyAt = race.time; this.useBy = 0.5 + this.rand() * (1 + (1 - this.skill) * 5); this.rest = 1.5 + this.rand() * 4; }
     const full = sh.charges >= CHARGES.most, A = ABILITY[sh.ability], waited = race.time - this.readyAt;
     const ending = race.laps * tr.length - sh.progress < sh.charges * ((('time' in A) ? A.time : 0) + 5) * Math.max(sh.v, 100);
     if (waited < this.rest && !full && !ending) return false;

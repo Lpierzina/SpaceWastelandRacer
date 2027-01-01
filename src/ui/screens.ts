@@ -1,4 +1,4 @@
-import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, quickRaceOpen } from '../edition';
+import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, circuitInEdition, freeName, isFree, quickRaceOpen } from '../edition';
 import { QUICK_RACERS, type ShipKind } from '../data/racers';
 import { SHIPS, shipOwner } from '../data/ships';
 import { shows, type Fresh } from '../render/shipUpgrades';
@@ -12,6 +12,7 @@ import { TRACKS } from '../data/tracks';
 import { suitedTo, suitsAbility, type TrackDef } from '../data/trackTypes';
 import { sectionColor } from './hud';
 import { GHOST_SETTINGS, RACE_SPEEDS, QUALITIES, resolutionTop, stepResolution, type Quality, type QuickMode, type SaveData } from '../core/save';
+import { FLIGHT_HELP, FLIGHT_HELPS } from '../core/flightHelp';
 import type { Platform } from '../platform/types';
 import { effectiveStats } from '../game/stats';
 import { chargesText, SHORTER } from '../game/race';
@@ -68,6 +69,8 @@ export interface AppApi {
   cue(sound: 'buy' | 'locked' | 'champion'): void;
   persist(): void;
   applySettings(): void;
+  /** the frame rate and the graphics chip's numbers, over the game (F3; on a touch screen, a row in Settings) */
+  readonly debugShown: boolean; toggleDebug(): void;
   onBought(cat: PartCategory, tier: number): void;
   resume(): void;
   restart(): void;
@@ -176,15 +179,19 @@ export class Screens {
     el.append(brand);
     const menu = h('div', 'menu');
     const items: Item[] = [
-      button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${DEMO ? ` · the demo runs to ${DEMO_CIRCUITS}` : ''}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
-      button('Quick Race', `${DEMO ? `${DEMO_TRACKS.length} of ${TRACKS.length} tracks in the demo` : `${TRACKS.length} tracks`} · any racer · a race, a Grand Prix or a Time Trial`, () => this.quickRace()),
-      button('Multiplayer', `Race other pilots online · up to 8 a room · single races or a Grand Prix${DEMO ? ` · all ${TRACKS.length} tracks` : ''}`, () => this.mp.open()),
+      button('Campaign', `${CAMPAIGN_NAME} · ${factionById(this.save.campaign.faction)?.name ?? 'choose your people'} · circuit ${campaignReach(this.save)} / ${CIRCUITS.length}${isFree() ? ` · the ${freeName()} runs to ${DEMO_CIRCUITS}` : ''}${this.save.campaign.unread.length ? ` · ${this.save.campaign.unread.length} new wreck logs` : ''}`, () => this.campaign.open()),
+      button('Quick Race', `${isFree() ? `${DEMO_TRACKS.length} of ${TRACKS.length} tracks in the ${freeName()}` : `${TRACKS.length} tracks`} · any racer · a race, a Grand Prix or a Time Trial`, () => this.quickRace()),
+      button('Multiplayer', `Race other pilots online · up to 8 a room · single races or a Grand Prix${isFree() ? ` · all ${TRACKS.length} tracks` : ''}`, () => this.mp.open()),
       button('Garage', `Upgrade your campaign ships · ${credits(this.save.credits)} available`, () => this.garage()),
       button('Accomplishments', `${ACCOMPLISHMENTS.filter(m => this.save.accomplishments[m.id].done).length} / ${ACCOMPLISHMENTS.length} unlocked`, () => this.accomplishments()),
       button('Settings', 'Audio, graphics, controls, difficulty, save data', () => this.settings(() => this.title())),
       button('Credits', '', () => this.extra.credits(() => this.title())),
     ];
     if (DEMO) items.splice(1, 0, button('Full game', `What the full game adds${STEAM_URL ? ' · wishlist it on Steam' : ' · coming to Steam'}`, () => this.extra.fullGame(() => this.title(1))));
+    else if (isFree()) {
+      const unlock = button('Unlock the full game', this.extra.unlockLine(), () => this.extra.fullGame(() => this.title(1)));
+      unlock.el.classList.add('buy'); items.splice(1, 0, unlock);
+    }
     // the full browser version, once the store page is up: wishlists, and fair warning that this site becomes the demo
     else if (STEAM_URL && this.app.platform.info.kind === 'web') items.splice(3, 0, button('Wishlist on Steam',
       'Coming to Steam. At launch this browser version becomes a free demo: Settings › Save data exports your progress', () => { window.open(STEAM_URL, '_blank', 'noopener'); }));
@@ -199,7 +206,7 @@ export class Screens {
       });
       note.el.classList.add('flash-note'); items.push(note); el.append(note.el);
     }
-    const top = h('div', 'topbar'); top.append(h('div', 'tag', `v${GAME_VERSION}${DEMO ? ' · FREE DEMO' : ''}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
+    const top = h('div', 'topbar'); top.append(h('div', 'tag', `v${GAME_VERSION}${isFree() ? ` · FREE ${DEMO ? 'DEMO' : 'VERSION'}` : ''}`), h('div', 'credits', credits(this.save.credits))); el.append(top);
     if (DEMO) brand.append(h('div', 'demo-badge', 'FREE DEMO'));
     this.app.menu.show({ el, items, focus, prompts: ['confirm'] });
   }
@@ -213,15 +220,15 @@ export class Screens {
       button('Race', `Rivals on the grid · prize money, salvage and accomplishments${g === 'all' ? ' · your ghost flies too' : ''}`, () => pick('race')),
       button('Grand Prix', run ? `Under way: race ${run.race + 1} of ${run.tracks.length} is next` : `Five races, the same rivals · points for places, credits for flashy flying, upgrades in between${gp.flown ? ` · won ${gp.won} of ${gp.flown}` : ''}`, () => pick('gp')),
       button('Time Trial', `Just you on the track${g === 'off' ? ' (the ghost is off in Settings)' : ', against the see-through ghost of your best lap'} · no prize money`, () => pick('trial')),
-      button('Back', '', () => this.title(DEMO ? 2 : 1)),
+      button('Back', '', () => this.title(isFree() ? 2 : 1)),
     ];
     const menu = h('div', 'menu'); items.forEach(i => menu.append(i.el));
     const speed = RACE_SPEEDS.find(r => Math.abs(r.value - this.save.settings.raceSpeed) < 0.01)?.label ?? 'STANDARD';
     el.append(menu, h('div', 'tag', `One ghost per track and race speed (now ${speed}, in Settings) · every Quick Race and Time Trial lap can set it`));
-    this.app.menu.show({ el, items, focus: ['race', 'gp', 'trial'].indexOf(this.save.quickMode), onBack: () => this.title(DEMO ? 2 : 1), prompts: ['confirm', 'back'] });
+    this.app.menu.show({ el, items, focus: ['race', 'gp', 'trial'].indexOf(this.save.quickMode), onBack: () => this.title(isFree() ? 2 : 1), prompts: ['confirm', 'back'] });
   }
 
-  /** the Grand Prix in the save, if this edition can fly the rest of it (one from the full game stays in a demo's save, unoffered) */
+  /** the Grand Prix in the save, if this edition can fly the rest of it (one from the full game stays in a demo's save, or after a refund, unoffered) */
   private savedGp() { const run = this.save.grandPrix.run; return run?.tracks.every(id => quickRaceOpen(id)) ? run : null; }
 
   /** Quick Race › Grand Prix: carry on with the one under way, or set up a new one */
@@ -258,7 +265,7 @@ export class Screens {
         ${t.partsPurse ? `<div class="perk ab">⚙ <b>Paid in parts</b>: a podium installs parts cut from the titan</div>` : ''}
         ${t.finishBonus ? `<div class="perk ab">₡ <b>War-contract pay</b>: purse ×${t.purse}, ${credits(t.finishBonus)} to every finisher, works bonus for dives, exhaust rides and beating the launch</div>` : ''}
         <div class="tinfo"><span>${t.laps} LAPS</span><span>BEST ${best ? fmtTime(best) : '--:--.--'}</span>${trial ? `<span>GHOST ${Number.isFinite(ghost) ? fmtTime(ghost) : '--:--.--'}</span>` : `<span>★ ${done}/${ms.length}</span>`}</div>
-        ${open ? '' : '<div class="fullflag">FULL GAME<span>Race it online in the demo</span></div>'}`;
+        ${open ? '' : `<div class="fullflag">FULL GAME<span>Race it online ${DEMO ? 'in the demo' : 'for free'}</span></div>`}`;
       wrap.append(c);
       if (!open) return { el: c, twoTap: true, onConfirm: () => this.extra.fullGame(() => this.trackSelect(ti)) };
       return { el: c, twoTap: true, onConfirm: () => { this.save.lastTrack = t.id; this.app.persist(); this.racerSelect(); } };
@@ -393,7 +400,8 @@ export class Screens {
       vol('master', 0), vol('music', 1), vol('sfx', 2),
       row('Graphics quality', s.quality.toUpperCase(), () => { s.quality = qs[Math.max(0, qs.indexOf(s.quality) - 1)]; apply(3); }, () => { s.quality = qs[Math.min(qs.length - 1, qs.indexOf(s.quality) + 1)]; apply(3); }),
       row('Resolution', resLabel(), () => stepRes(-1), () => stepRes(1)),
-      tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
+      // (the Android app is never anything else)
+      this.app.platform.info.kind === 'android' ? row('Fullscreen', 'ALWAYS', () => {}, () => {}) : tog('Fullscreen', 'fullscreen', 5), tog('Camera shake', 'cameraShake', 6), tog('Invert Y', 'invertY', 7),
       tog('Steering assist', 'steeringAssist', 8),
       row('Race speed', speedLabel(), () => stepSpeed(-1), () => stepSpeed(1)),
       tog('Corner calls', 'cornerCalls', 10),
@@ -408,11 +416,17 @@ export class Screens {
     const stepDiff = (d: number) => { s.difficulty = DIFFICULTIES[Math.min(DIFFICULTIES.length - 1, Math.max(0, di() + d))].id; apply(15); };
     items.push(row('AI difficulty', DIFFICULTIES[di()].label, () => stepDiff(-1), () => stepDiff(1)));
     if (this.app.showTouchOptions()) {
-      const flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(16));
+      // (the desktop game never helps, so a Deck or a laptop with a touch screen isn't offered it)
+      if (this.app.platform.info.kind !== 'desktop') {
+        const at = items.length, step = (d: number) => { s.flightHelp = FLIGHT_HELPS[Math.min(FLIGHT_HELPS.length - 1, Math.max(0, FLIGHT_HELPS.indexOf(s.flightHelp) + d))]; apply(at); };
+        items.push(row('Flight help', FLIGHT_HELP[s.flightHelp].label, () => step(-1), () => step(1)));
+      }
+      const at = items.length, flip = () => this.app.setTouchSteer(s.touchSteer === 'tilt' ? 'stick' : 'tilt', () => redraw(at));
       items.push(row('Touch steering', s.touchSteer === 'tilt' ? 'TILT' : 'STICK', flip, flip));
-      items.push(row('Tilt sensitivity', pct(s.tiltSensitivity),
-        () => { s.tiltSensitivity = Math.max(0.5, Math.round((s.tiltSensitivity - 0.1) * 10) / 10); apply(17); },
-        () => { s.tiltSensitivity = Math.min(2, Math.round((s.tiltSensitivity + 0.1) * 10) / 10); apply(17); }));
+      const turn = (d: number) => { s.tiltSensitivity = Math.min(2, Math.max(0.5, Math.round((s.tiltSensitivity + d) * 10) / 10)); apply(at + 1); };
+      items.push(row('Tilt sensitivity', pct(s.tiltSensitivity), () => turn(-0.1), () => turn(0.1)));
+      const show = () => { this.app.toggleDebug(); redraw(at + 2); }; // (F3 on a keyboard, View on a pad)
+      items.push(row('Show frame rate', this.app.debugShown ? 'ON' : 'OFF', show, show));
     }
     const here = items.length;
     items.push(button('Controls', 'Change the keys and buttons; every touch control', () => this.extra.controls(() => this.settings(onBack, here))));
@@ -424,7 +438,8 @@ export class Screens {
     if (adv) el.append(box, h('div', 'tag gfxhint', `This race ran at about ${adv.fps} fps on ${adv.from.toUpperCase()}, more than AUTO resolution can make up: ${adv.to.toUpperCase()} or lighter will run smoother`));
     else el.append(box);
     const sharper = !s.autoResolution && resShown > 1 ? `Resolution ${pct(resShown)}: smoother edges, more work for the graphics card, and it stays there in heavy moments (AUTO would lower it) · ` : '';
-    el.append(h('div', 'tag controls-help', `${sharper}AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
+    const helps = this.app.showTouchOptions() && this.app.platform.info.kind !== 'desktop' ? 'Flight help: a co-pilot draws your touch steering toward the rings · ' : '';
+    el.append(h('div', 'tag controls-help', `${sharper}${helps}AI difficulty: ${DIFFICULTIES[di()].text.toLowerCase()} · Race speed changes every ship alike · Ghost: your best lap, see-through, in Quick Race (never in the campaign or online)`));
     this.app.menu.show({ el, items, focus, onBack, prompts: ['adjust', 'back'] });
   }
 
@@ -493,6 +508,12 @@ export class Screens {
         button('Campaign', '', () => { this.app.quitToMenu(); this.campaign.circuit(camp.mission.circuit); }),
         button('Garage', '', () => { this.app.quitToMenu(); this.garage(0, r.fitTo); })]
       : [button('Race again', '', () => this.app.restart()), button('Garage', '', () => { this.app.quitToMenu(); this.garage(0, r.fitTo); }), button('Main menu', '', () => this.app.quitToMenu())];
+    // the free part ends with this circuit: the way on, where there is one to buy
+    const next = camp?.claimed && camp.next;
+    if (next && this.app.platform.shop && !circuitInEdition(next.n)) {
+      const more = button('Unlock the full game', '', () => { this.app.quitToMenu(); this.extra.fullGame(() => this.campaign.map(next.n - 1)); });
+      more.el.classList.add('buy'); items.unshift(more);
+    }
     items.forEach(i => menu.append(i.el));
     if (camp) { const cr = h('div', '', campaignResultHtml(camp)).firstElementChild as HTMLElement; el.append(t, cr, earn, menu); }
     else el.append(t, earn, menu);

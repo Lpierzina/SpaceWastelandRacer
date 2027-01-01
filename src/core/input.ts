@@ -3,6 +3,8 @@ import { TiltSteer } from './tilt';
 import { PAD, defaultBindings, reservedButton, setKeyLayout, type BindDevice, type Bindings } from './bindings';
 
 export type Device = 'kbd' | 'pad' | 'touch';
+/** A phone or a tablet, before anything is pressed: the Android app always (even with a mouse or a keyboard case attached), a browser if its main pointer is a finger. */
+export const touchFirst = () => (typeof window !== 'undefined' && !!window.spacewastersAndroid) || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 
 /** Written by the on-screen touch controls (src/ui/touch.ts). */
 export interface TouchState { sx: number; sy: number; brake: number; boost: boolean; perk: boolean; reserve: boolean }
@@ -42,7 +44,7 @@ export class Input {
   bindings: Bindings = defaultBindings();
   /** waiting for the next key or button to put on an action: nothing else reacts until it comes */
   private waiting: { dev: BindDevice; done: (r: CaptureResult) => void } | null = null;
-  lastDevice: Device = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbd';
+  lastDevice: Device = touchFirst() ? 'touch' : 'kbd';
   onDeviceChange: ((d: Device) => void) | null = null;
 
   constructor() {

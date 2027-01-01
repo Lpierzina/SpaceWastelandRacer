@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the test app only: the pretend shop's refund, behind a long press on the icon, and an empty page for the try-out -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".MainActivity">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+        <activity
+            android:name=".PretendRefund"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity
+            android:name=".EmptyPage"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="" />
+    </application>
+</manifest>

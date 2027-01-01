@@ -241,9 +241,9 @@ describe('the Ghost Line (1.30.0)', () => {
     for (let i = 0; i < secs * 60; i++) { put(tr, sh, at, x + off, y); sh.podStack = 0; race.step(1 / 60, [{ ...idleControls(), throttle: 1 }]); race.drainEvents(); }
     return sh;
   };
-  it('on the line, K-7 is 5% faster; off it, or without the perk, no faster', () => {
+  it('on the line, K-7 is 7% faster; off it, or without the perk, no faster', () => {
     const on = hold('k7', 0), off = hold('k7', 20), vex = hold('vex', 0);
-    expect(on.onLine).toBe(true); expect(on.v / on.st.maxSpeed).toBeCloseTo(1.05, 2);
+    expect(on.onLine).toBe(true); expect(on.v / on.st.maxSpeed).toBeCloseTo(1.07, 2);
     expect(off.onLine).toBe(false); expect(off.v / off.st.maxSpeed).toBeCloseTo(1, 2);
     expect(vex.onLine).toBe(false); expect(vex.v / vex.st.maxSpeed).toBeCloseTo(1, 2);
   });

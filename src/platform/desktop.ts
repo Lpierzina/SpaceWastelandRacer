@@ -56,6 +56,6 @@ export function desktopPlatform(b: DesktopBridge, onUnlock: (id: string) => void
     achievements: new DesktopAchievements(b, onUnlock, s.steam),
     info: { kind: 'desktop', canQuit: true, steam: s.steam, deck: s.deck, playerName: s.name, quit: () => b.quit(), setFullscreen: on => b.setFullscreen(on),
       onSuspend: cb => b.onSuspend?.(cb) },
-    steam,
+    steam, shop: null,
   };
 }

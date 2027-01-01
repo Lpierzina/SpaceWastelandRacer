@@ -5,18 +5,20 @@ import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
 import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, TRICK, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
+import { CoPilot } from './game/copilot';
+import { flightHelp } from './core/flightHelp';
 import { rivalAt, rivalStatsAt } from './game/difficulty';
 import { shipStats, type ShipStats } from './game/stats';
 import { fitsTo, fitted, forgePrize, installParts, partStock, prizeFor } from './game/economy';
 import { applyAccomplishments } from './game/accomplishments';
 import { racerById } from './data/racers';
-import { DEMO, DEMO_TRACKS, quickRaceOpen } from './edition';
+import { DEMO_TRACKS, isFree, quickRaceOpen, setFree } from './edition';
 import { SoloGp } from './game/grandPrix';
 import { accomplishmentsFor, RECORDER_ACCOMPLISHMENTS } from './data/accomplishments';
 import { PART_MARKS, marksFitted, type Marks, type PartCategory } from './data/parts';
 import { deserialize, serialize, QUALITIES, type Quality, type SaveData } from './core/save';
 import { PresetAdvice } from './render/autoRes';
-import { Input, type CaptureResult, type NavAction } from './core/input';
+import { touchFirst, Input, type CaptureResult, type NavAction } from './core/input';
 import type { BindDevice } from './core/bindings';
 import { setComfort } from './render/comfort';
 import { AudioSys } from './core/audio';
@@ -112,7 +114,7 @@ class App implements AppApi {
   readonly mp = new MpSession(() => this.save);
   private mpRace: MpRace | null = null;
   /** Quick Race's Grand Prix, and whether the race on the track is one of its five */
-  readonly solo = new SoloGp(DEMO ? DEMO_TRACKS : undefined);
+  readonly solo = new SoloGp();
   private gpRace = false;
   get inGp() { return this.gpRace; }
   /** the online race's menu is open (the race goes on, your ship coasts) */
@@ -139,6 +141,8 @@ class App implements AppApi {
   private pilots: AiPilot[] = [];
   private controls: Controls[] = [];
   private playerControls = idleControls();
+  /** the player's controls for one step, with a touch player's flight help worked in (game/copilot.ts) */
+  private flown = idleControls(); private copilot: CoPilot | null = null;
   private acc = 0;
   private last = performance.now();
   private time = 0;
@@ -163,6 +167,7 @@ class App implements AppApi {
 
   constructor() {
     this.platform = createPlatform(id => this.announceAchievement(id));
+    this.takeEdition(); this.platform.shop?.onChange(() => this.shopChanged());
     this.menu = new MenuHost(this.ui, this.audio);
     this.solo.onSave = () => { this.save.grandPrix.run = this.solo.run; this.persist(); };
     this.solo.onRoom = () => this.screens.redrawGp();
@@ -227,6 +232,7 @@ class App implements AppApi {
     // the machine going to sleep (a Steam Deck's power button) or locking: the desktop build says so
     this.platform.info.onSuspend?.(() => { if (this.mode === 'race') this.pause(); });
     this.input.onNav(a => this.onNav(a));
+    this.platform.info.onBack?.(() => this.phoneBack());
     const onDevice = (d: typeof this.input.lastDevice) => {
       this.menu.setDevice(d);
       document.body.classList.toggle('kbd-hidden', d === 'pad');
@@ -278,7 +284,7 @@ class App implements AppApi {
   currentTrackId() { return this.track.def.id; }
 
   /** a phone, a tablet or a Steam Deck: on battery, so automatic resolution stops at the screen's own */
-  private handheld() { return !!this.platform.info.deck || !!window.matchMedia?.('(pointer: coarse)').matches; }
+  private handheld() { return !!this.platform.info.deck || touchFirst(); }
 
   // ---------------------------------------------------------------- AppApi
   persist() { void this.platform.save.save(serialize(this.save)); }
@@ -361,7 +367,7 @@ class App implements AppApi {
     }
     this.mission = (missionId && missionById(missionId)) || null; this.gpRace = gp;
     if (!this.mission) this.save.lastRacer = racerId;
-    // the demo's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
+    // the free part's Quick Race runs on its two tracks (a save from the full game may have left another one picked)
     if (!this.mission && !gp && !quickRaceOpen(this.save.lastTrack)) this.save.lastTrack = DEMO_TRACKS[0];
     this.persist();
     clearTimeout(this.previewTimer); this.previewId = '';
@@ -441,6 +447,7 @@ class App implements AppApi {
     this.endIntro();
     this.race = race;
     this.controls = race.ships.map(() => idleControls());
+    this.copilot = new CoPilot(race.ships.find(s => s.isPlayer)!);
     this.view.setShips(race.ships);
     this.hud.setShips(race.ships);
     this.hud.baseCredits = this.save.credits; this.hud.online = race.net;
@@ -455,6 +462,7 @@ class App implements AppApi {
     this.menu.close();
     this.mode = 'race'; this.acc = 0; this.lastCount = 4;
     if (this.wantsTilt()) this.hud.toast('HOLD STEADY · CENTRING TILT', '#ffd04a');
+    this.platform.info.racing?.(true);
     // keep the OS from flipping landscape/portrait while the player turns the device (works where supported, e.g. Android fullscreen)
     if (this.wantsTilt()) {
       const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
@@ -634,7 +642,7 @@ class App implements AppApi {
   /** off the track, to a menu of whoever asks */
   private clearRace() {
     this.gpRace = false;
-    screen.orientation?.unlock?.(); this.resetRaceAudio();
+    screen.orientation?.unlock?.(); this.platform.info.racing?.(false); this.resetRaceAudio();
     this.race = null; this.hud.el.remove(); this.mode = 'menu'; this.audio.engine(0, false, false);
   }
 
@@ -790,6 +798,13 @@ class App implements AppApi {
     if (this.mode === 'race' && (a === 'confirm' || a === 'back') && this.race?.ships.find(s => s.isPlayer)?.finished) { this.acted(a); this.view.skipFinishCam(); return; }
     if (this.mode === 'race' && (a === 'pause')) this.pause();
   }
+  /** the phone's back button: the pause button in a race, out of the app on the title screen, a screen back elsewhere */
+  private phoneBack() {
+    const flying = this.mode === 'race' && !this.intro && !this.mpMenu && !this.race?.ships.find(s => s.isPlayer)?.finished;
+    if (flying) this.pause();
+    else if (this.mode === 'menu' && this.menu.onTitle) this.platform.info.leave?.();
+    else this.onNav('back');
+  }
   /**
    * A text box was selected (the multiplayer name or room code). With a keyboard the cursor goes in it; on a touch screen
    * the system keyboard comes up. With a controller, Steam's floating keyboard where it can come up (a Steam Deck, Big
@@ -807,9 +822,21 @@ class App implements AppApi {
   /** a back that did something: the pause the same key sends straight after it is let go (see backActed) */
   private acted(a: NavAction) { if (a !== 'back' || this.backActed) return; this.backActed = true; queueMicrotask(() => { this.backActed = false; }); }
 
-  private announceAchievement(id: string) {
-    const a = ACHIEVEMENTS[id]; if (!a) return;
-    const el = h('div', 'ach', `<b>🏆 ${a.name}</b>${a.text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200);
+  private announceAchievement(id: string) { const a = ACHIEVEMENTS[id]; if (a) this.announce(`🏆 ${a.name}`, a.text); }
+  private announce(title: string, text: string) { const el = h('div', 'ach', `<b>${title}</b>${text}`); this.ui.append(el); setTimeout(() => el.remove(), 4200); }
+
+  /** what there is to play: everything, or in the phone app until the full game is bought (and in the demo) the free part */
+  private takeEdition() {
+    const { shop } = this.platform; setFree(!!shop && !shop.state().owned);
+    this.solo.setTracks(isFree() ? DEMO_TRACKS : undefined);
+  }
+  /** The phone app's shop has news: a price, a purchase, a refund. Bought: everything opens at once, wherever the player is. */
+  private shopChanged() {
+    const was = isFree(); this.takeEdition();
+    const bought = was && !isFree(); if (bought) this.cue('champion');
+    if (this.screens.extra.redrawShop()) return;
+    if (this.menu.onTitle && was !== isFree()) this.screens.title();
+    if (bought) this.announce('FULL GAME UNLOCKED', 'Every circuit, track and ship is open.');
   }
 
   /** A lighter preset to suggest: the game has run slow on this one and AUTO resolution can't make up the difference
@@ -843,9 +870,20 @@ class App implements AppApi {
     return this.intro || race.phase === 'countdown' ? 'start' : 'race';
   }
 
-  private toggleDebug() {
+  get debugShown() { return !!this.debug; }
+  toggleDebug() {
     if (this.debug) { this.debug.remove(); this.debug = null; return; }
     this.debug = h('div', 'debug'); this.ui.append(this.debug);
+  }
+
+  /** a touch player's flight help right now (Settings › Flight help); nothing for anyone else */
+  private flightHelp() { return flightHelp(this.save.settings.flightHelp, this.input.lastDevice, this.platform.info.kind); }
+  /** the player's controls for this step: theirs, untouched, unless they fly by touch with flight help on */
+  private withHelp(race: Race, pull: number): Controls {
+    if (!pull || !this.copilot) return this.playerControls;
+    const c = Object.assign(this.flown, this.playerControls);
+    [c.steerX, c.steerY] = this.copilot.steer(race, SIM_DT, c.steerX, c.steerY, pull);
+    return c;
   }
 
   // ---------------------------------------------------------------- loop
@@ -873,12 +911,13 @@ class App implements AppApi {
       if (mr && race.phase === 'countdown') race.countdown = Math.max(0, (mr.startAt - this.mp.net.serverNow()) / 1000);
       const netT = mr ? this.mp.net.serverNow() - this.mp.net.interpDelay : 0;
       if (this.acc >= SIM_DT) this.input.perkTap = this.input.reserveTap = false; // this frame's steps see the press
+      const help = this.flightHelp(); player.gateSlack = help.slack;
       while (this.acc >= SIM_DT) {
         this.acc -= SIM_DT;
         this.view.snapshot();
         if (mr) for (const [sh, id] of mr.ids) if (sh.remote && !sh.gone) mr.remote.apply(sh, id, netT - this.acc * 1000);
         for (const p of this.pilots) this.controls[p.ship.id] = p.update(race, SIM_DT);
-        this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.playerControls : idleControls();
+        this.controls[player.id] = this.mode === 'race' && !this.mpMenu ? this.withHelp(race, help.pull) : idleControls();
         race.step(SIM_DT, this.controls);
         if (this.ghostRun && !mr) this.stepGhost(race, player);
         this.handleEvents(race.drainEvents(), race);

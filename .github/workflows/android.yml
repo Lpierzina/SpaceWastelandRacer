@@ -1,0 +1,136 @@
+name: Android test app
+
+# Builds the Android app (android/) and flies it on an emulator. Download it from the run's Artifacts: a test build,
+# signed with the public key in android/test.keystore, for installing by hand. Google Play gets its own signed build.
+# Runs when the app or the game's version changes, on any branch, or by hand (Actions › Android test app).
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', 'src/platform/android.ts', 'tools/android/**', 'package.json', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - name: Build the game
+        run: npm run build
+      - name: Build the app
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug lintDebug assembleRelease bundleRelease
+      # the version for the store, not signed: only to see that it builds, that it has Google's shop and nothing of the
+      # pretend one, and (signed with the public test key) that it runs
+      - name: Look into the store version
+        working-directory: android/app/build/outputs
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ls -l apk/release bundle/release; "$TOOLS/aapt2" dump badging apk/release/app-release-unsigned.apk | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission)"
+          unzip -p apk/release/app-release-unsigned.apk 'classes*.dex' > store.dex
+          grep -q 'wreckracing/PlayShop' store.dex && ! grep -q Pretend store.dex && echo "Google's shop, and no pretend one"
+          "$TOOLS/apksigner" sign --ks "$GITHUB_WORKSPACE/android/test.keystore" --ks-pass pass:android --ks-key-alias test --out "$GITHUB_WORKSPACE/store-check.apk" apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-store-check
+          path: store-check.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lint
+          path: android/app/build/reports/lint-results-debug.html
+          retention-days: 7
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk SpaceWasters-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpaceWasters-android-test
+          path: SpaceWasters-test.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  try:
+    # the app on Android 16, the version it is built for, and on Android 15 and 14
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 36
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # lavapipe: software drawing. The emulator's usual one (swiftshader) crashes when a race loads, and swangle
+          # sometimes locks up, the phone's own screens included ("stuck fence. Indicates GPU hang", Android 14)
+          - { api: 36, gpu: lavapipe }
+          - { api: 35, gpu: lavapipe }
+          - { api: 34, gpu: lavapipe }
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: SpaceWasters-android-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-store-check
+      - name: Get the emulator
+        timeout-minutes: 6
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes 2>/dev/null | "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -c 2000 sdk.log; "$SDK/sdkmanager" --list | grep "android-34.*x86_64"; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"; echo no | "$SDK/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 --force
+          df -h / | tail -1; ls -l /dev/kvm; "$ANDROID_HOME/emulator/emulator" -accel-check || true
+      - name: Start the emulator
+        timeout-minutes: 7
+        run: |
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 -cores 3 > emulator.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 120); do
+            if [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then echo "ready after $((i * 3)) seconds"; exit 0; fi
+            kill -0 $PID 2>/dev/null || { echo "the emulator stopped"; cat emulator.log; exit 1; }
+            if [ $((i % 10)) = 0 ]; then adb devices | tail -n +2; tail -2 emulator.log; fi
+            sleep 3
+          done
+          echo "the emulator did not get ready"; tail -60 emulator.log; exit 1
+      - name: Fly the app
+        timeout-minutes: 22
+        run: |
+          # the emulator draws without a graphics card: the same phone with a smaller, coarser screen
+          adb shell wm size 576x1280; adb shell wm density 224
+          # a phone that has just started is busy with itself for a while
+          for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
+          export GAME_VERSION=$(node -p "require('./package.json').version")
+          node tools/android/try.mjs SpaceWasters-test.apk try store-check.apk || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-try-${{ matrix.api }}
+          path: |
+            try
+            emulator.log
+          retention-days: 7

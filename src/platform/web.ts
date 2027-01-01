@@ -36,5 +36,5 @@ export function webPlatform(onUnlock: (id: string) => void): Platform {
     kind: 'web', canQuit: false, steam: false, deck: false, playerName: '', quit() { /* browsers cannot quit */ },
     setFullscreen(on) { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.(); },
   };
-  return { save: new LocalSaveStore(), ghosts: new LocalGhostStore(), achievements: new LocalAchievements(onUnlock), info, steam: null };
+  return { save: new LocalSaveStore(), ghosts: new LocalGhostStore(), achievements: new LocalAchievements(onUnlock), info, steam: null, shop: null };
 }

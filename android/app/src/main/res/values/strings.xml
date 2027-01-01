@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SpaceWasters</string>
+    <string name="old_webview">SpaceWasters needs a newer Android System WebView. Update it (and Chrome) in the Google Play Store, then open the game again.</string>
+    <string name="exported">Save exported</string>
+    <string name="not_exported">The save could not be exported</string>
+</resources>

@@ -690,11 +690,21 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   h1.logo { font-size: min(calc(var(--t) * 7), 4.4vw); }
   .btn { padding: calc(var(--u) * .9) calc(var(--u) * 2); }
   .menu { gap: calc(var(--u) * .8); }
-  /* title: logo beside the menu so everything fits on a phone held sideways */
-  .screen.title { flex-direction: row; justify-content: center; gap: calc(var(--u) * 6); }
-  .screen.title .topbar { position: absolute; top: calc(var(--sat) + var(--u) * 2); left: calc(var(--sal) + var(--u) * 3); right: calc(var(--sar) + var(--u) * 3); width: auto; }
-  .screen.title .brand { align-self: center; }
-  .screen.title .menu { align-self: center; }
+  /* title: the logo, over the flashing lights warning, beside the menu, so everything fits on a phone held sideways */
+  .screen.title { display: grid; grid-template-columns: minmax(0, 40fr) minmax(0, 52fr); align-content: center; align-items: center; gap: calc(var(--u) * 2.5) calc(var(--u) * 4); }
+  .screen.title .topbar { position: absolute; top: calc(var(--sat) + var(--u) * 2); left: calc(var(--sal) + var(--u) * 3); width: 40%; }
+  .screen.title::before, .screen.title::after { content: none; }
+  body.touch .screen.title .prompts { display: none; }
+  body.touch .screen.title { padding-bottom: calc(var(--sab) + var(--u) * 2); }
+  .screen.title .brand { grid-column: 1; grid-row: 1; min-width: 0; align-self: center; }
+  .screen.title .brand .tag { text-align: center; }
+  .screen.title .menu { grid-column: 2; grid-row: 1 / span 2; width: 100%; min-width: 0; gap: calc(var(--u) * .6); }
+  .screen.title .menu .btn { padding: calc(var(--u) * .65) calc(var(--u) * 1.8); }
+  .screen.title .menu .btn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen.title .sub { letter-spacing: .3em; gap: calc(var(--u) * 1.2); white-space: nowrap; }
+  .screen.title .sub i { width: calc(var(--u) * 5); }
+  .screen.title:not(:has(.flash-note)) .brand { grid-row: 1 / span 2; }
+  .screen.title .flash-note { grid-column: 1; grid-row: 2; align-self: end; max-width: 100%; padding: calc(var(--u) * .65) calc(var(--u) * 1.4); }
   .card img { width: 62%; margin: 0 auto; }
   .card .stage { width: 62%; margin: 0 auto; }
   .fcard .stage { display: none; }
@@ -801,7 +811,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .credit .cl { color: #fff; font-size: calc(var(--t) * 2.4); font-weight: 700; line-height: 1.35; }
 .credits-end { font-family: var(--mono); letter-spacing: .3em; color: var(--gold); margin-top: calc(var(--u) * 6); font-size: max(var(--min-text), calc(var(--t) * 1.5)); }
 .credits-screen.roll .credits-scroll { overflow: hidden; }
-.credits-screen.roll .credits-body { padding-top: 64vh; animation: credits-roll 34s linear forwards; }
+.credits-screen.roll .credits-body { padding-top: 64vh; animation: credits-roll 41s linear forwards; }
 @keyframes credits-roll { to { transform: translateY(calc(-100% + 64vh)); } }
 .btn.pulse { animation: btn-pulse 1.4s ease-in-out infinite; }
 @keyframes btn-pulse { 50% { box-shadow: 0 0 calc(var(--u) * 2) #3ff0ff; } }
@@ -930,7 +940,7 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
   .ri-strap .n { font-size: calc(var(--t) * 6.5); }
 }
 
-/* the free demo (src/edition.ts): its badge, the tracks and circuits kept for the full game, and the full-game screen */
+/* the free demo and the phone's free version (src/edition.ts): the demo's badge, the tracks and circuits kept for the full game, and the screen that sells it */
 /* a sticker beside the tagline, out of the layout, so the title menu keeps its room (all of it fits on a Steam Deck) */
 .screen.title .brand { position: relative; }
 .demo-badge { position: absolute; right: 0; bottom: 0; transform: rotate(-5deg); font-family: var(--mono); font-weight: 700; letter-spacing: .3em; padding: calc(var(--u) * .4) calc(var(--u) * 1.4); border: 2px solid var(--gold); border-radius: 999px; background: rgba(10, 4, 20, .7); color: var(--gold); white-space: nowrap; font-size: max(var(--min-text), calc(var(--t) * 1.4)); }
@@ -944,4 +954,21 @@ body.touch .hud .section { top: calc(var(--u) * 11); }
 .fg-cols .ct { font-family: var(--mono); letter-spacing: .24em; color: var(--pink2); font-size: max(var(--min-text), calc(var(--t) * 1.5)); margin-bottom: calc(var(--u) * 1); }
 .fg-cols .cl { color: #fff; font-size: max(calc(13px * var(--ts)), calc(var(--t) * 1.9)); font-weight: 700; line-height: 1.35; margin-bottom: calc(var(--u) * 1); padding-left: calc(var(--u) * 1.4); border-left: 3px solid var(--c, #3ff0ff); }
 .fg-cols > div:last-child .cl { --c: var(--gold); }
+/* the way to the full game, in the phone app */
+.btn.buy { border-color: rgba(255, 208, 74, .7); color: var(--gold); }
+.fg-note { color: var(--gold); margin: 0 0 calc(var(--u) * .6); max-width: min(calc(var(--t) * 60), 94vw); line-height: 1.4; font-size: max(calc(13px * var(--ts)), calc(var(--t) * 1.9)); }
+.fg-thanks { font-weight: 900; letter-spacing: .2em; color: var(--gold); font-size: calc(var(--t) * 5); margin: calc(var(--u) * 1) 0 calc(var(--u) * 2); }
 @media (max-width: 700px) { .fg-cols { grid-template-columns: 1fr; } }
+/* a phone held sideways: the buttons beside the panel, so nothing needs a scroll to be seen */
+@media (max-height: 520px) and (orientation: landscape) {
+  .screen.fullgame { display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 38fr); align-content: center; align-items: center; gap: calc(var(--u) * 2) calc(var(--u) * 4); }
+  .screen.fullgame::before, .screen.fullgame::after { content: none; }
+  .fullgame .fg-box { width: 100%; margin: 0; padding: calc(var(--u) * 2.4); }
+  .fullgame .fg-box:has(.fg-cols) .credits-logo { display: none; }
+  .fullgame .fg-box .credits-sub, .fullgame .fg-cols { margin-bottom: calc(var(--u) * 1.8); }
+  .fullgame .fg-box .confirm-text { margin: 0; font-size: max(calc(12px * var(--ts)), calc(var(--t) * 1.8)); }
+  .fullgame .menu { min-width: 0; width: 100%; }
+  .fullgame .prompts { grid-column: 1 / -1; }
+  body.touch .fullgame .prompts { display: none; }
+  .fg-thanks { font-size: calc(var(--t) * 7); }
+}

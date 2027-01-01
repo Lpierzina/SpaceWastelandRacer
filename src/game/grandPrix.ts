@@ -80,7 +80,10 @@ export class SoloGp implements GpSession {
   /** on to the next race */
   onStart: () => void = () => {};
 
-  constructor(readonly trackIds: readonly string[] = ALL_TRACKS, private random = Math.random) { this.tracks = shuffled(GP_RULES.races, random, trackIds); }
+  constructor(public trackIds: readonly string[] = ALL_TRACKS, private random = Math.random) { this.tracks = shuffled(GP_RULES.races, random, trackIds); }
+
+  /** the tracks to pick from have changed (the full game was unlocked): fresh picks for the next one. One under way stays as it is */
+  setTracks(ids: readonly string[] = ALL_TRACKS) { if (ids === this.trackIds) return; this.trackIds = ids; this.tracks = shuffled(GP_RULES.races, this.random, ids); }
 
   /** carry on with one from the save (null: none to carry on with) */
   load(run: GpRun | null) { this.run = run; if (run) this.me = run.me; }

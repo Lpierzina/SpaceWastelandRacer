@@ -4,6 +4,7 @@ import { WIN_ACCOMPLISHMENTS, type AccomplishmentId } from '../data/accomplishme
 import { HULLS, type ShipKind } from '../data/racers';
 import { cleanGpRun, type GpRun } from '../data/grandPrix';
 import type { FactionId } from '../data/factions';
+import { FLIGHT_HELP, type FlightHelp } from './flightHelp';
 import { defaultBindings, sanitizeBindings, type Bindings } from './bindings';
 
 export const SAVE_VERSION = 10;
@@ -39,6 +40,8 @@ export interface Settings {
   fullscreen: boolean; cameraShake: boolean; invertY: boolean;
   /** phones/tablets: steer by tilting the device, or with the on-screen thumb stick */
   touchSteer: 'tilt' | 'stick'; tiltSensitivity: number;
+  /** phones/tablets only: how much a co-pilot helps your steering toward the rings (game/copilot.ts) */
+  flightHelp: FlightHelp;
   /** gentle nudge away from debris you are about to clip */
   steeringAssist: boolean;
   /** every racer's top speed and acceleration are scaled by this: 0.8 relaxed, 0.9 standard, 1 full */
@@ -141,7 +144,7 @@ export interface SaveData {
 export const defaultSettings = (): Settings => ({
   master: 0.8, music: 0.6, sfx: 0.8, quality: 'medium', resolutionScale: 1, autoResolution: true,
   fullscreen: false, cameraShake: true, invertY: false,
-  touchSteer: 'tilt', tiltSensitivity: 1,
+  touchSteer: 'tilt', tiltSensitivity: 1, flightHelp: 'full',
   steeringAssist: true,
   raceSpeed: 0.9, cornerCalls: true, vibration: true, difficulty: 'normal', raceIntro: true, crashCam: true,
   bindings: defaultBindings(), reduceFlashing: false, colourSignals: false, textScale: 1, ghost: 'trial',
@@ -285,6 +288,8 @@ export function migrate(raw: unknown): SaveData {
   if (!TEXT_SCALES.some(x => x.value === out.settings.textScale)) out.settings.textScale = 1;
   // saves from before ghosts show them in Time Trials
   if (!GHOST_SETTINGS.some(x => x.value === out.settings.ghost)) out.settings.ghost = 'trial';
+  // (new in 1.47.0: saves from before it get the default)
+  if (!Object.hasOwn(FLIGHT_HELP, out.settings.flightHelp)) out.settings.flightHelp = 'full';
   if (out.quickMode !== 'trial' && out.quickMode !== 'gp') out.quickMode = 'race';
   // (new in 1.40.0; one that doesn't add up is dropped)
   out.grandPrix = { run: cleanGpRun(r.grandPrix?.run), flown: count(r.grandPrix?.flown), won: count(r.grandPrix?.won) };

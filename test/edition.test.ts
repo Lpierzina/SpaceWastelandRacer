@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CIRCUITS, MISSIONS, missionsIn } from '../src/data/campaign';
 import { TRACKS } from '../src/data/tracks';
 import { defaultSave, type SaveData } from '../src/core/save';
-import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, circuitInEdition, quickRaceOpen } from '../src/edition';
+import { DEMO, DEMO_CIRCUITS, DEMO_TRACKS, STEAM_URL, circuitInEdition, freeName, isFree, quickRaceOpen, setFree } from '../src/edition';
 import { campaignReach, circuitState, enterCircuit, missionOpen } from '../src/game/campaign';
+import { SoloGp } from '../src/game/grandPrix';
 
 /** a save that has played the whole campaign through, as the full game (or the free web version before the demo) leaves it */
 const finished = (): SaveData => {
@@ -58,5 +59,30 @@ describe('demo edition', () => {
     expect(JSON.stringify(s)).toBe(before);
     expect(CIRCUITS.every(c => circuitState(s, c, false) === 'claimed')).toBe(true);
     expect(campaignReach(s)).toBe(CIRCUITS.length);
+  });
+});
+
+describe('the free version on phones', () => {
+  afterEach(() => setFree(false));
+
+  it('is off until the app says so, and is no "demo"', () => {
+    expect(isFree()).toBe(false); expect(freeName()).toBe('free version');
+  });
+
+  it('holds the game to the demo\'s part, and unlocking opens the rest of the same save at once', () => {
+    const s = defaultSave(); s.credits = 50_000; s.campaign.done = ['c1-claim', 'c2-claim']; s.campaign.entered = ['c2'];
+    setFree(true);
+    expect(CIRCUITS.map(c => circuitState(s, c))).toEqual(CIRCUITS.map(c => circuitState(s, c, true)));
+    expect(TRACKS.filter(t => quickRaceOpen(t.id)).map(t => t.id)).toEqual([...DEMO_TRACKS]); expect(circuitInEdition(3)).toBe(false);
+    expect(enterCircuit(s, 'c3').ok).toBe(false);
+    setFree(false);
+    expect(circuitState(s, CIRCUITS[2])).toBe('forSale'); expect(TRACKS.every(t => quickRaceOpen(t.id))).toBe(true); expect(enterCircuit(s, 'c3').ok).toBe(true);
+  });
+
+  it('the Grand Prix picks from the tracks there are, and one under way flies on when they change', () => {
+    const gp = new SoloGp(); gp.setTracks(DEMO_TRACKS); expect(gp.tracks.every(t => DEMO_TRACKS.includes(t))).toBe(true); expect(gp.trackIds).toEqual(DEMO_TRACKS);
+    gp.setGpTracks(['track02', 'track01', 'track02', 'track01', 'track02']); gp.setTracks(DEMO_TRACKS); expect(gp.tracks[0]).toBe('track02'); // no news, nothing shuffled
+    gp.begin('junky'); const run = gp.run!; gp.setTracks();
+    expect(gp.run).toBe(run); expect(gp.room.gp.tracks).toEqual(['track02', 'track01', 'track02', 'track01', 'track02']); expect(gp.trackIds).toHaveLength(TRACKS.length); expect(new Set(gp.tracks).size).toBe(5);
   });
 });
