@@ -82,7 +82,7 @@ jobs:
           - { api: 35, gpu: lavapipe }
           - { api: 34, gpu: lavapipe }
     env:
-      IMAGE: system-images;android-${{ matrix.api }};${{ matrix.kind || 'google_apis' }};x86_64
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v4
@@ -108,8 +108,6 @@ jobs:
       - name: Start the emulator
         timeout-minutes: 7
         run: |
-          # this machine's key has to be there before the phone starts: Google's shop phones obey no one else
-          mkdir -p ~/.android; [ -f ~/.android/adbkey ] || adb keygen ~/.android/adbkey; adb start-server
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 -cores 3 > emulator.log 2>&1 &
           PID=$!
           for i in $(seq 1 120); do
@@ -127,11 +125,11 @@ jobs:
           # a phone that has just started is busy with itself for a while
           for i in $(seq 1 48); do L=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); [ "$L" -lt 4 ] && break; sleep 5; done; echo "settled after $((i * 5)) seconds, load $L"
           export GAME_VERSION=$(node -p "require('./package.json').version")
-          node tools/android/try.mjs SpaceWasters-test.apk try ${{ matrix.kind && ' ' || 'store-check.apk' }} || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
+          node tools/android/try.mjs SpaceWasters-test.apk try store-check.apk || { echo "emulator: $(pgrep -c qemu) running"; sudo dmesg | grep -i 'segfault\|general protection\|out of memory' | tail -4; grep -v androidboot emulator.log | tail -25; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-try-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.kind || 'plain' }}-${{ matrix.copy || 1 }}
+          name: android-try-${{ matrix.api }}
           path: |
             try
             emulator.log
