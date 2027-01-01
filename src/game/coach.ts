@@ -103,9 +103,12 @@ export class Coach {
   protected spare(race: Race): boolean {
     const sh = this.ship, left = race.laps * race.track.length - sh.progress, home = left / Math.max(sh.v, 150) < sh.reserve * sh.st.boostSeconds / FLIGHT.boostBurn + 0.5;
     if (home) return this.held = sh.reserve > 0.005;
-    if (sh.trickOpen(race.time) && this.spin !== sh.comboTime && race.time - sh.comboTime > 0.1) { this.spin = sh.comboTime; return !this.held && (this.held = true); }
+    if (this.spinNow(race) && this.spin !== sh.comboTime && race.time - sh.comboTime > 0.1) { this.spin = sh.comboTime; return !this.held && (this.held = true); }
     return this.held = false;
   }
+
+  /** a spin to be had, and worth it: a Boost Junky keeps its spins for an open bottle, which makes them up to nearly four times as strong (1.53.0) */
+  protected spinNow(race: Race): boolean { const sh = this.ship; return sh.trickOpen(race.time) && (sh.ability !== 'juiceUp' || sh.juice > 0); }
 
   /** the ability, alone on the track: as often as there is a charge, at its moment */
   protected fire(race: Race): boolean {
@@ -116,7 +119,7 @@ export class Coach {
       case 'empPulse': return tr.guns.length > 0 && !sh.racer.kin && tr.guns.some(g => { const d = tr.delta(sh.progress, g.s), L = race.gunLocks[g.id]; return d > 0 && d < LOCK.jamRange * 0.8 && L.target === sh && L.jammedUntil <= race.time; });
       case 'phaseDash': return this.clearRun(race);
       case 'bombDrop': case 'ramCharge': return true;
-      case 'juiceUp': return sh.boost < 0.4;
+      case 'juiceUp': return sh.boost < 1 - ABILITY.juiceUp.boost;
     }
   }
   /** a Phase Dash from here (the ship barely steers while it runs) would take it through the rings it passes, and round no bend */

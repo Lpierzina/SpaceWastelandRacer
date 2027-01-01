@@ -662,6 +662,7 @@ export class GameView {
         const col = e.pickup.kind === 'salvage' ? 0xffd040 : e.pickup.kind === 'boostPad' ? 0x80ffff : 0xff3030;
         if (e.ship.isPlayer) this.sparks.burst(p, 18, new THREE.Color(col), 20);
       } else if ((e.type === 'gate' || e.type === 'missGate') && e.ship.isPlayer) this.world?.flashGate(e.index, e.type === 'missGate', performance.now() / 1000);
+      else if (e.type === 'trick') { if (e.speed > TRICK.speed + 0.01) this.sparks.burst(tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), Math.round(8 + e.speed * 80), new THREE.Color(0xb4ff3c), 34); } // (a spin on a Juice Up)
       else if (e.type === 'ability') {
         const p = tr.toWorld(e.ship.progress, e.ship.x, e.ship.y, _a), col = new THREE.Color(e.ship.racer.color);
         this.sparks.burst(p, 30, col, 40);

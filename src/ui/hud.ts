@@ -37,7 +37,7 @@ export function paceNote(b: Bend): { dir: 'r' | 'l' | 'up' | 'dn'; label: string
   return { dir, label };
 }
 /** training: why to use the ability now */
-const CUES: Record<AbilityId, string> = { phaseDash: 'straight ahead: go', ramCharge: 'straight through', bombDrop: '10% speed for 3 s', juiceUp: 'the bar is low', towHook: 'anchor ahead', empPulse: 'a gun has you' };
+const CUES: Record<AbilityId, string> = { phaseDash: 'straight ahead: go', ramCharge: 'straight through', bombDrop: '10% speed for 3 s', juiceUp: '20% speed, then spin', towHook: 'anchor ahead', empPulse: 'a gun has you' };
 const ord = (n: number) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
 /** In-race heads-up display (DOM overlay). Updated at a reduced rate to keep layout work cheap. */
@@ -544,7 +544,7 @@ export class Hud {
     const r = p.racer, keys = this.abilityKeys;
     let state: string, cls: string;
     if (p.finished) { state = ''; cls = ''; }
-    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'bombDrop' || p.ability === 'juiceUp' ? `+${Math.round((ABILITY[p.ability].topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
+    else if (p.abilityT > 0) { state = p.hookTarget ? `REELING IN ${p.hookTarget.racer.nick}` : p.ramming ? `SHIELD ${Math.ceil(p.abilityT)}s` : p.phasing ? 'HOLD YOUR LINE' : p.ability === 'juiceUp' ? `+${Math.round(p.juice * 100)}% SPEED` : p.ability === 'bombDrop' ? `+${Math.round((ABILITY.bombDrop.topMul - 1) * 100)}% SPEED` : 'ACTIVE'; cls = 'active'; }
     // the next charge counts down at the pace of the place you hold now, with a bar filling under it (the seconds jump when your place changes)
     else if (p.charges <= 0) { state = `READY IN ${Math.ceil(p.cooldownLeft)}s`; cls = 'wait fill'; }
     else { state = p.cooldown > 0 ? `READY · ${Math.ceil(p.cooldownLeft)}s` : 'READY'; cls = `${p.abilityReady ? 'ready' : ''}${p.cooldown > 0 ? ' fill' : ''}`; }

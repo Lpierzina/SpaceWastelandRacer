@@ -3,7 +3,7 @@ import { Track } from './game/track';
 import { moodAt } from './data/scoreCues';
 import { trackById } from './data/tracks';
 import { VEIL_TRANSMISSION } from './data/track10';
-import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, TRICK, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
+import { ABILITY, RESPAWN_TIME, RING_BOOST, Race, SALVAGE_SPEED, idleControls, type Bomb, type Controls, type RaceEvent, type Ship } from './game/race';
 import { AiPilot } from './game/ai';
 import { CoPilot } from './game/copilot';
 import { flightHelp } from './core/flightHelp';
@@ -1190,7 +1190,7 @@ class App implements AppApi {
         case 'reserveEmpty': if (e.ship.isPlayer) { this.audio.empty(); this.hud.reserveEmpty(); } break;
         case 'trick': { const pts = this.flash(e.ship, 'trick'); if (!e.ship.isPlayer) break;
           this.audio.trick(e.ship.trickDir); this.buzz(0.45, 0.6, 130); window.setTimeout(() => this.buzz(0.1, 0.5, 260), 140);
-          this.hud.toast(`TRICK!  ▲ +${Math.round(TRICK.speed * 100)}% SPEED${e.boost > 0.004 ? ` · +${Math.round(e.boost * 100)}% BOOST` : ''}${pts}`, '#3dff7a');
+          this.hud.toast(`TRICK!  ▲ +${Math.round(e.speed * 100)}% SPEED${e.boost > 0.004 ? ` · +${Math.round(e.boost * 100)}% BOOST` : ''}${pts}`, '#3dff7a');
         } break;
         case 'gate': if (e.ship.isPlayer) {
           const k = (e.mul - 1) / (RING_BOOST.last - 1); // 0 in the lead, 1 in last place

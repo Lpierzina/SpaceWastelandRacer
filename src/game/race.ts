@@ -198,9 +198,11 @@ export const ABILITY = {
    * times as fast at the top end for `time` seconds.
    */
   bombDrop: { cooldown: 17, time: 3, topMul: 1.1, accelMul: 2.5, fuse: 3, behind: 14, touch: 12, blast: 42, damage: 24, keep: 0.5, knock: 80, edge: 0.35 },
-  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: it stays ready), and
-   *  the ship is `topMul` times as fast at the top end for `time` seconds, boosting or not (1.36.1) */
-  juiceUp: { cooldown: 7, boost: 0.75, time: 4, topMul: 1.05 },
+  /** The Boost Junky (1.35.0): this share of a full bar back at once (a full bar takes no more: it stays ready), and for
+   *  `time` seconds a faster top end, boosting or not, that wears off: `topMul` times at first, evenly down to `endMul`
+   *  (1.53.0; before, 75% of the bar and 5% for 4 s). A trick meanwhile is faster by as much again as the bottle gives
+   *  when the spin starts. `accelMul` gets the ship up to speed while the bottle is still strong */
+  juiceUp: { cooldown: 7, boost: 0.5, time: 5, topMul: 1.2, endMul: 1.05, accelMul: 2.5 },
 };
 export const RESPAWN_TIME = 3;
 /** ship-to-ship bumps: sideways knock per unit of the other ship's mass (1 + armour x 0.08: a Hauler is about 1.8) */
@@ -331,11 +333,15 @@ export class Ship {
   reserve = 1; onReserves = false; reserveHeld = false;
   /** tricks: seconds of the spin left, how many this race, which way round the last one went, and the near miss it was for */
   trickT = 0; tricks = 0; trickDir = 1; private trickFor = -10;
+  /** the speed the last trick is worth (a share of the stock top speed): TRICK.speed, and what a Juice Up gave as it started */
+  trickSpeed = TRICK.speed;
   /** (flown elsewhere: the spin we were told about has been started here) */
   spun = false;
   /** a near miss just now, its rush still on, and no trick done for it yet: press Reserves */
   trickOpen(time: number) { return this.reserve > 0.005 && this.jammed <= 0 && this.respawn <= 0 && !this.phasing && time - this.comboTime < FLIGHT.rushTime && this.trickFor !== this.comboTime; }
-  startTrick(dir: number) { this.trickFor = this.comboTime; this.trickT = TRICK.time; this.tricks++; this.trickDir = dir; }
+  startTrick(dir: number) { this.trickFor = this.comboTime; this.trickT = TRICK.time; this.trickSpeed = TRICK.speed + this.juice; this.tricks++; this.trickDir = dir; }
+  /** the extra top speed a Juice Up gives right now (a share): less and less until it is over, then 0 */
+  get juice() { const J = ABILITY.juiceUp; return this.ability === 'juiceUp' && this.abilityT > 0 ? J.endMul - 1 + (J.topMul - J.endMul) * Math.min(1, this.abilityT / J.time) : 0; }
   /** ability: seconds of effect left, uses this race */
   abilityT = 0; abilityUses = 0;
   /** what is left of the cooldown that brings the next charge, s as last place counts them (0 with all of them), and the whole of it on this track (set by Race.addShip) */
@@ -477,7 +483,7 @@ export type RaceEvent =
   | { type: 'ability'; ship: Ship; ability: AbilityId; target?: Ship; victims?: Ship[]; bomb?: Bomb }
   | { type: 'abilityFail'; ship: Ship }
   /** a spin on the Reserves in the rush of a near miss; `boost`: the share of the bar it gave */
-  | { type: 'trick'; ship: Ship; boost: number }
+  | { type: 'trick'; ship: Ship; boost: number; /** the speed it is worth: a share of the stock top speed */ speed: number }
   /** the Reserves button with nothing left in them */
   | { type: 'reserveEmpty'; ship: Ship }
   /** the cooldown has brought a charge back, or a lap has given one to a ship that had none; `empty`: it had none */
@@ -1268,7 +1274,7 @@ export class Race {
       else if (sh.ability === 'phaseDash') { top = ABILITY.phaseDash.topMul; acc = ABILITY.phaseDash.accelMul; }
       else if (sh.ability === 'ramCharge') { top = ABILITY.ramCharge.topMul; acc = ABILITY.ramCharge.accelMul; }
       else if (sh.ability === 'bombDrop') { top = ABILITY.bombDrop.topMul; acc = ABILITY.bombDrop.accelMul; }
-      else if (sh.ability === 'juiceUp') top = ABILITY.juiceUp.topMul;
+      else if (sh.ability === 'juiceUp') { top = 1 + sh.juice; acc = ABILITY.juiceUp.accelMul; }
     }
     if (sh.jammed > 0) top *= ABILITY.empPulse.slow;
     return [top, acc];
@@ -1295,14 +1301,14 @@ export class Race {
   }
 
   /** a trick's extra speed while the ship spins, units/s */
-  private static trickSpeed(sh: Ship) { return sh.trickT > 0 ? sh.st.maxSpeed * sh.aiSpeed * TRICK.speed : 0; }
+  private static trickSpeed(sh: Ship) { return sh.trickT > 0 ? sh.st.maxSpeed * sh.aiSpeed * sh.trickSpeed : 0; }
 
   /** spin: once round, the way the stick leans (or the other way from last time), with a kick of speed and a drop of boost */
   private trick(sh: Ship, steer: number) {
     const boost = Math.min(TRICK.boost, 1 - sh.boost);
     sh.startTrick(Math.abs(steer) > 0.25 ? Math.sign(steer) : -sh.trickDir);
     sh.boost += boost; sh.v += Race.trickSpeed(sh);
-    this.events.push({ type: 'trick', ship: sh, boost });
+    this.events.push({ type: 'trick', ship: sh, boost, speed: sh.trickSpeed });
   }
 
   /** the share of its salvage a ship spills in a crash or a breach, or in a scrape: less the better its armour */

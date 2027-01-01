@@ -316,15 +316,16 @@ export class AiPilot {
   private nursing(race: Race) { return this.ship.hullFrac <= 0.25 && !race.isLast(this.ship); }
 
   /**
-   * The Reserves: some of them go on spins in the rush of a near miss (the better and bolder the pilot, the oftener), the
-   * rest on the straights, spread over the race so that there's some left for the last lap: best once the boost is low.
+   * The Reserves: some of them go on spins in the rush of a near miss (the better and bolder the pilot, the oftener, and
+   * oftener still on a fresh Juice Up), the rest on the straights, spread over the race so that there's some left for the
+   * last lap: best once the boost is low.
    */
   private wantReserves(race: Race, straight: boolean): boolean {
     const sh = this.ship, { skill, aggro } = this;
     const left = clamp(1 - sh.progress / (race.laps * race.track.length), 0, 1);
     if (race.phase !== 'racing' || sh.finished || (this.nursing(race) && left > 0.25)) return this.burning = false; // (nursing a wreck home, until the end is in sight)
     if (sh.trickOpen(race.time) && sh.reserve > left * 0.6) {
-      if (this.trickFor !== sh.comboTime) { this.trickFor = sh.comboTime; this.trickIn = this.rand() < skill * 0.5 + aggro * 0.2 ? 0.15 + this.rand() * 0.4 : Infinity; }
+      if (this.trickFor !== sh.comboTime) { this.trickFor = sh.comboTime; this.trickIn = this.rand() < skill * 0.5 + aggro * 0.2 + sh.juice * 2 ? 0.15 + this.rand() * 0.4 : Infinity; }
       if (this.trickIn < Infinity) { this.burning = false; return race.time - sh.comboTime > this.trickIn; } // (off until then: it takes a fresh press)
     }
     this.burning = straight && (left < 0.2 ? sh.reserve > 0.005 : this.burning ? sh.reserve > left - 0.05 : sh.reserve > left + 0.15) && (this.burning || sh.boost < 0.35 || left < 0.25 || sh.reserve > left + 0.3);
@@ -377,8 +378,8 @@ export class AiPilot {
       }
       // someone close enough behind to fly into it, or before long for the speed alone
       case 'bombDrop': return late || rivals.some(o => gap(o) < -40 && gap(o) > -260 && Math.hypot(o.x - sh.x, o.y - sh.y) < 24);
-      // the bar nearly empty (all of it is of use), or before long with room for most of it
-      case 'juiceUp': return sh.boost < 0.15 || (late && sh.boost < 0.5);
+      // once the bar has room for all of the bottle, or before long for the speed alone
+      case 'juiceUp': return sh.boost < 1 - ABILITY.juiceUp.boost || (late && sh.boost < 0.9);
       case 'ramCharge': {
         if (rivals.some(o => gap(o) > -6 && gap(o) < 45 && Math.hypot(o.x - sh.x, o.y - sh.y) < 22)) return true; // someone to shove
         return late || tr.sectionAt(sh.progress + 150)?.kind === 'wreckfield'; // the wreck lines: plough the small stuff
